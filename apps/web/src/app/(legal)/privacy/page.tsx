@@ -11,6 +11,10 @@ export default function PrivacyPage() {
       <ul>
         <li>Your account details, such as your name and email address.</li>
         <li>Your resumes and the profile details and answers you give us for application forms.</li>
+        <li>
+          If you use Government jobs: the documents and form details you save there, encrypted and never sent to AI services. Your birth date, category and disability are
+          saved only if you turn that on, and wiped when you turn it off.
+        </li>
         <li>A record of the jobs we found and the applications we sent for you.</li>
       </ul>
       <h2>How we use it</h2>

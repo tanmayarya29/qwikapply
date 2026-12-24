@@ -92,6 +92,14 @@ export type ProfileUpdate = Partial<
   Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string }
 >;
 
+// government jobs
+export type GovJob = Schemas['GovJobDto'];
+export type GovJobs = Schemas['GovJobsDto'];
+export type GovLinkCheck = Schemas['LinkCheckDto'];
+export type GovDocument = Schemas['GovDocumentDto'];
+export type GovPersonal = Schemas['GovPersonalDto'];
+export type GovStatus = Schemas['GovStatusDto']['status'];
+
 // resumes
 export type Resume = Schemas['ResumeDto'];
 export type StructuredResume = Schemas['StructuredResumeDto'];
@@ -203,6 +211,35 @@ export const api = {
     setSiteAccounts: (v: { enabled: boolean; host?: string }) => request<SiteAccountsSwitch>('admin/site-accounts', { method: 'PUT', json: v }),
     setEasyApply: (enabled: boolean) => request<EasyApplySwitch>('admin/easy-apply', { method: 'PUT', json: { enabled } }),
     audit: (p: { limit?: number; before?: string }) => request<AuditEntry[]>(`audit${qs(p)}`),
+  },
+
+  gov: {
+    jobs: () => request<GovJobs>('gov-jobs'),
+    checkLink: (url: string) => request<GovLinkCheck>('gov-jobs/check-link', { method: 'POST', json: { url } }),
+    add: (data: Schemas['AddGovJobDto']) => request<GovJob>('gov-jobs', { method: 'POST', json: data }),
+    addNotice: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return request<GovJob[]>('gov-jobs/notice', { method: 'POST', body: form });
+    },
+    setStatus: (id: string, status: GovStatus) => request<unknown>(`gov-jobs/${id}/status`, { method: 'PUT', json: { status } }),
+    documents: () => request<GovDocument[]>('gov-documents'),
+    upload: (file: File, kind: GovDocument['kind'], name: string, preset?: string) => {
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('name', name);
+      if (preset) form.append('preset', preset);
+      form.append('file', file);
+      return request<GovDocument>('gov-documents', { method: 'POST', body: form });
+    },
+    fileUrl: (id: string) => `/backend/gov-documents/${encodeURIComponent(id)}/file`,
+    removeDocument: (id: string) => request<unknown>(`gov-documents/${id}`, { method: 'DELETE' }),
+    details: () => request<{ details: Record<string, string> }>('gov-documents/details'),
+    saveDetails: (details: Record<string, string>) => request<{ details: Record<string, string> }>('gov-documents/details', { method: 'PUT', json: { details } }),
+    /** Birth date, category and disability: kept only while the user has opted in. */
+    personal: () => request<GovPersonal>('gov-documents/personal'),
+    savePersonal: (data: Schemas['SaveGovPersonalDto']) => request<GovPersonal>('gov-documents/personal', { method: 'PUT', json: data }),
+    forgetPersonal: () => request<unknown>('gov-documents/personal', { method: 'DELETE' }),
   },
 
   resumes: {

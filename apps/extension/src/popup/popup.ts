@@ -1,5 +1,6 @@
 import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { linkedInJobUrl } from '../shared/linkedin';
+import { isOfficialPage } from '../shared/official';
 import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -49,7 +50,9 @@ async function activeTab(): Promise<{ id: number; url: string; title: string }> 
 async function renderEasy(tabUrl: string | undefined) {
   const onJob = !!tabUrl && !!linkedInJobUrl(tabUrl);
   show('easy', onJob);
-  show('page', !onJob);
+  const official = isOfficialPage(tabUrl);
+  show('gov', official);
+  show('page', !onJob && !official);
   if (!onJob) return;
   const s = await bg<EasyApplyStatus>({ type: 'easyStatus' });
   const at = s.nextAllowedAt && new Date(s.nextAllowedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -108,6 +111,13 @@ async function render() {
     list.append(div);
   }
 }
+
+$('govFill').onclick = guard(async () => {
+  const tab = await activeTab();
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['govform.js'] });
+  await chrome.tabs.sendMessage(tab.id, { type: 'qwik:gov' });
+  window.close(); // the panel shows on the page
+});
 
 $('easyFill').onclick = guard(async () => {
   const tab = await activeTab();

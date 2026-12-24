@@ -62,6 +62,12 @@ async function fetchResume(applicationId: string): Promise<ResumeFile | null> {
   return { name, type: res.headers.get('content-type')?.split(';')[0] || 'application/pdf', base64: toBase64(buf) };
 }
 
+async function fetchGovFile(id: string, pageUrl: string): Promise<ResumeFile> {
+  const res = await apiRaw(`/extension/gov/files/${encodeURIComponent(id)}?url=${encodeURIComponent(pageUrl)}`);
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? `The file could not be loaded (${res.status})`);
+  return { name: 'file', type: res.headers.get('content-type')?.split(';')[0] || 'application/pdf', base64: toBase64(await res.arrayBuffer()) };
+}
+
 const pendingKey = (tabId: number) => `pending:${tabId}`;
 async function pendingFor(tabId: number): Promise<Pending | undefined> {
   return (await chrome.storage.session.get(pendingKey(tabId)))[pendingKey(tabId)];
@@ -99,7 +105,10 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
 });
 chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
 
-async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, tabId?: number): Promise<unknown> {
+/** The page's address without its query, which can hold a session or application number. */
+const bare = (href = '') => href.split(/[?#]/)[0];
+
+async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, tabId?: number, senderUrl?: string): Promise<unknown> {
   switch (req.type) {
     case 'state': {
       const { token, apiBase } = await store();
@@ -145,6 +154,10 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       });
     case 'resumeFile':
       return fetchResume(req.applicationId);
+    case 'govForm':
+      return api('/extension/gov/form', { method: 'POST', body: { url: bare(senderUrl), fields: req.fields } });
+    case 'govFile':
+      return fetchGovFile(req.id, bare(senderUrl));
     case 'answers':
       return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields } });
     case 'saveAnswers':
@@ -160,7 +173,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
 }
 
 chrome.runtime.onMessage.addListener((msg: BgRequest, sender: Sender, sendResponse: (r: BgResponse) => void) => {
-  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id);
+  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id, sender.url);
   run.then(
     (data) => sendResponse({ ok: true, data }),
     (err: Error) => sendResponse({ ok: false, error: err.message }),
