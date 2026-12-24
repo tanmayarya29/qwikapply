@@ -50,6 +50,30 @@ Default API URL is `http://localhost:3001/api/v1` (the dev API; the Docker image
 The panel is a closed shadow root and reacts to real clicks only, so the page cannot press it. The list of sites reflects
 their public terms as read on 2026-12-24. That is not legal advice: read them again before launch. Tested on made-up pages only.
 
+## Job site logins and accounts
+
+Off until the user turns on each part in the web app: signing in with saved logins, and creating accounts.
+
+1. When **Fill this application** meets a sign-in page, the saved login for that exact origin is used, once. If the site
+   refuses it, or it is unclear whether it worked, nothing is tried again until the user asks. Passwords are never reset.
+2. A new account is offered only when the site says there is none, or the user says so, and only on hosts listed in
+   `apps/api/src/modules/site-accounts/site-rules.ts` (none yet: a site is added after its terms were read). The form gets
+   the profile email and a random password, which is saved before the page receives it. The user ticks the terms, does any
+   human check and presses the site's own button.
+3. Then it signs in with the new login and carries on with the application. Codes and email links are left to the user.
+
+**The vault** (`src/vault`): one AES-256-GCM blob in `chrome.storage.local` that also hides sites and usernames. Its random
+key is wrapped with a key from the user's passphrase (PBKDF2-SHA-256, 600,000 rounds). The open key is held in
+`chrome.storage.session` (memory, closed to content scripts) and is dropped after 30 minutes without use. The service worker
+hands a login only to the top frame of its own origin, as reported by the browser. The server gets the site and the event, never
+a password or username. Known limits: a script running on the site itself can read what is typed there, as with any password
+manager, and a forgotten passphrase cannot be recovered.
+
+**Real sites are closed** until an outside security test has passed. Both locks have to be open:
+`QWIKAPPLY_REAL_LOGINS=true` when building the extension (`run-local.sh` reads it from `.env`), and
+`npm run user:allow-real-logins --workspace=apps/api -- you@example.com` for the account. Otherwise only `localhost`, `127.0.0.1`,
+`*.localhost` and `*.test` work.
+
 ## LinkedIn Easy Apply
 
 LinkedIn's rules ban tools like this and it may restrict or close the account, so it is off until the user turns it on in
@@ -90,4 +114,4 @@ npx tsc --noEmit -p apps/extension     # typecheck
 
 ## Not yet
 
-Workday multi-page wizards and account creation, cross-origin iframes, Firefox and Safari, store packaging and icons.
+Workday multi-page wizards, codes read from email, cross-origin iframes, Firefox and Safari, store packaging and icons.

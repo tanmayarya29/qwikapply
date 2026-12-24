@@ -40,6 +40,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
 import { AtsModule } from './modules/ats/ats.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { ExtensionModule } from './modules/extension/extension.module';
+import { SiteAccountsModule } from './modules/site-accounts/site-accounts.module';
 import { MatchingModule } from './modules/matching/matching.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { BillingModule } from './modules/billing/billing.module';
@@ -119,6 +120,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     MatchingModule,
     DiscoveryModule,
     ExtensionModule,
+    SiteAccountsModule,
     AuditModule,
     BillingModule,
     AiKeysModule,

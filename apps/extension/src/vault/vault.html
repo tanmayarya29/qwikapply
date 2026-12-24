@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My logins - QwikApply</title>
+<style>
+  :root { color-scheme: light dark; --bd:#c7cbd4; --mut:#5b6472; --pri:#4338ca; --err:#b91c1c; --warn:#8a4b00; }
+  @media (prefers-color-scheme: dark) { :root { --bd:#3b4252; --mut:#a3adbd; --pri:#6d66e8; --err:#f87171; --warn:#fbbf24; } }
+  body { max-width: 720px; margin: 0 auto; padding: 32px 20px; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 28px 0 8px; } p { margin: 0 0 12px; }
+  .mut { color: var(--mut); } .warn { color: var(--warn); } .hidden { display: none; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--bd); border-radius: 8px; background: transparent; color: inherit; }
+  button { font: inherit; cursor: pointer; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--bd); background: transparent; color: inherit; }
+  button.pri { background: var(--pri); border-color: var(--pri); color: #fff; } button.bad { color: var(--err); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  ul { list-style: none; margin: 0; padding: 0; } li { border-top: 1px solid var(--bd); padding: 12px 0; }
+  li b, li span { display: block; overflow-wrap: anywhere; } li code { font: 14px ui-monospace, monospace; overflow-wrap: anywhere; }
+  #msg { min-height: 24px; margin-top: 14px; } #msg.err { color: var(--err); }
+</style>
+</head>
+<body>
+  <h1>My logins</h1>
+  <p class="mut">Encrypted in this browser with your passphrase. QwikApply’s servers never receive a password.</p>
+  <p id="testOnly" class="warn hidden">Test version: it only takes made-up logins for test pages on this computer. Real sites open after an outside security test.</p>
+  <p id="msg" role="status"></p>
+
+  <form id="none" class="hidden">
+    <h2>Set a passphrase</h2>
+    <p>It opens your logins. We can’t recover it, so if you forget it, the logins here are lost.</p>
+    <label for="p1">Passphrase (at least 12 characters)</label><input id="p1" type="password" autocomplete="new-password" />
+    <label for="p2">Repeat it</label><input id="p2" type="password" autocomplete="new-password" />
+    <div class="row"><button class="pri">Set passphrase</button></div>
+  </form>
+
+  <form id="locked" class="hidden">
+    <h2>Unlock</h2>
+    <label for="pass">Passphrase</label><input id="pass" type="password" autocomplete="current-password" />
+    <div class="row"><button class="pri">Unlock</button><button type="button" id="forgot" class="bad">I forgot it</button></div>
+  </form>
+
+  <section id="open" class="hidden">
+    <div class="row"><button id="lock" type="button">Lock now</button><button id="export" type="button">Export</button><button id="wipe" type="button" class="bad">Delete all</button></div>
+    <h2>Saved</h2>
+    <ul id="list"></ul>
+    <form id="add">
+      <h2>Add or replace a login</h2>
+      <label for="url">Address of the site’s sign-in page</label><input id="url" inputmode="url" placeholder="https://" autocomplete="off" />
+      <label for="user">Email or username</label><input id="user" autocomplete="off" />
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="off" />
+      <div class="row"><button class="pri">Save login</button><button type="button" id="make">Make a random password</button></div>
+    </form>
+  </section>
+  <script src="vault.js"></script>
+</body>
+</html>

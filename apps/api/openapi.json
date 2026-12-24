@@ -3793,6 +3793,162 @@
         ]
       }
     },
+    "/api/v1/site-accounts": {
+      "get": {
+        "operationId": "SiteAccountsController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAccountsStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      },
+      "put": {
+        "operationId": "SiteAccountsController_set",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAccountsSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAccountsStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      }
+    },
+    "/api/v1/extension/site-accounts/check": {
+      "post": {
+        "operationId": "SiteAccountsController_check",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheckResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      }
+    },
+    "/api/v1/extension/site-accounts/event": {
+      "post": {
+        "operationId": "SiteAccountsController_event",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      }
+    },
+    "/api/v1/admin/site-accounts": {
+      "get": {
+        "operationId": "SiteAccountsController_getSwitch",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAccountsSwitchDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      },
+      "put": {
+        "operationId": "SiteAccountsController_setSwitch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAccountsSwitchSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAccountsSwitchDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stops or restarts it for every user at once, on every site or on one.",
+        "tags": [
+          "SiteAccounts"
+        ]
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "operationId": "AuditController_list",
@@ -9807,6 +9963,164 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "SiteAccountsStatusDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "false when an admin has stopped it for everyone."
+          },
+          "signIn": {
+            "type": "boolean"
+          },
+          "create": {
+            "type": "boolean"
+          },
+          "realSites": {
+            "type": "boolean",
+            "description": "false: only test pages until the vault has passed an outside security test."
+          },
+          "createHosts": {
+            "description": "Sites where accounts may be created.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "signIn",
+          "create",
+          "realSites",
+          "createHosts"
+        ]
+      },
+      "SiteAccountsSettingDto": {
+        "type": "object",
+        "properties": {
+          "signIn": {
+            "type": "boolean"
+          },
+          "create": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SiteCheckDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "SitePermissionDto": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Plain words for the user; empty when allowed."
+          }
+        },
+        "required": [
+          "allowed",
+          "reason"
+        ]
+      },
+      "SiteCheckResultDto": {
+        "type": "object",
+        "properties": {
+          "signIn": {
+            "$ref": "#/components/schemas/SitePermissionDto"
+          },
+          "create": {
+            "$ref": "#/components/schemas/SitePermissionDto"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email a new account gets."
+          },
+          "mayStore": {
+            "type": "boolean",
+            "description": "Whether this user may keep a login for this address at all."
+          }
+        },
+        "required": [
+          "signIn",
+          "create",
+          "email",
+          "mayStore"
+        ]
+      },
+      "SiteEventDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "sign_in_tried",
+              "signed_in",
+              "failed",
+              "no_account",
+              "create_started",
+              "created",
+              "exists"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "event"
+        ]
+      },
+      "SiteAccountsSwitchDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "stoppedHosts": {
+            "description": "Sites stopped one by one.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "stoppedHosts"
+        ]
+      },
+      "SiteAccountsSwitchSettingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string",
+            "description": "One site only. Left out: every site.",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9.-]+$"
           }
         },
         "required": [

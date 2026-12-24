@@ -19,12 +19,15 @@ await build({
     easyapply: join(root, 'src/content/easy-apply-main.ts'),
     govform: join(root, 'src/content/gov-form-main.ts'),
     popup: join(root, 'src/popup/popup.ts'),
+    vault: join(root, 'src/vault/page.ts'),
   },
   outdir: dist,
   bundle: true,
   format: 'iife',
   target: 'chrome110',
   sourcemap: false,
+  // Only made-up logins on test pages until an outside security test has passed. Then: QWIKAPPLY_REAL_LOGINS=true
+  define: { __QWIKAPPLY_REAL_LOGINS__: String(process.env.QWIKAPPLY_REAL_LOGINS === 'true') },
   logLevel: 'info',
 });
 
@@ -36,4 +39,5 @@ if (extra) {
 }
 await writeFile(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await cp(join(root, 'src/popup/popup.html'), join(dist, 'popup.html'));
+await cp(join(root, 'src/vault/vault.html'), join(dist, 'vault.html'));
 console.log('Built extension at', dist);
