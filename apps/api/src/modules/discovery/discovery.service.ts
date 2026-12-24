@@ -10,7 +10,7 @@ import type { AtsId } from '../ats/ats.types';
 import { MatchingService } from '../matching/matching.service';
 import { FollowCompanyDto } from './dto/discovery.dto';
 import { careerPageUrl, STARTER_COMPANIES, TECH_TITLE_RE } from './starter-companies';
-import { cleanKeywords, ensureProtocol, stripHtml, titleCaseToken } from './discovery.util';
+import { cleanKeywords, ensureProtocol, stripHtml, titleCaseToken, whoCanApply } from './discovery.util';
 
 export interface SyncResult {
   fetched: number;
@@ -203,17 +203,18 @@ export class DiscoveryService implements OnApplicationBootstrap {
       await Promise.all(
         chunk.map(async (j) => {
           const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
+          const who = whoCanApply({ title: j.title, location: j.location, description });
           try {
             await this.prisma.jobListing.upsert({
               where: { url: j.url },
               create: {
                 companyId, platform, externalId: j.externalId, title: j.title, url: j.url,
                 location: j.location ?? null, description, salary: j.salary ?? null, postedAt: j.postedAt ?? null,
-                isActive: true, missedSyncs: 0, scrapedAt: now,
+                isActive: true, missedSyncs: 0, scrapedAt: now, ...who,
               },
               update: {
                 platform, externalId: j.externalId, title: j.title, location: j.location ?? null,
-                description, salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now,
+                description, salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now, ...who,
               },
             });
             upserted++;

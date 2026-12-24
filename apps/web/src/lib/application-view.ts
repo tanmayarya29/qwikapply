@@ -115,10 +115,11 @@ export function descriptionBlocks(raw: string | null | undefined): DescriptionBl
 const PLATFORM_NAMES: Record<string, string> = {
   greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', workday: 'Workday', linkedin: 'LinkedIn',
   smartrecruiters: 'SmartRecruiters', workable: 'Workable', icims: 'iCIMS', indeed: 'Indeed',
+  remoteok: 'Remote OK', platsbanken: 'Platsbanken (Sweden)',
 };
 
-/** Job feeds whose terms say people must apply through the feed's own link. */
-export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy'].includes(platform ?? '');
+/** Job feeds where people apply on the feed's own page. */
+export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy', 'remoteok', 'platsbanken'].includes(platform ?? '');
 
 /** Friendly ATS name, e.g. "greenhouse" -> "Greenhouse". Unknown values are title-cased. */
 export function platformLabel(platform: string | null | undefined): string {

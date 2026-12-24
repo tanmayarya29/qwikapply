@@ -141,6 +141,8 @@ model JobPreference {
   searchAllCombinations Boolean  @default(true)
   /// Send LinkedIn's experience-level and job-type filters
   sendLevelFilter       Boolean  @default(true)
+  /// Also match jobs outside `locations` when the post offers a visa or the employer is on an official sponsor list
+  abroadIfSponsored     Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -166,6 +168,13 @@ model JobListing {
   missedSyncs    Int                    @default(0)
   /// Id of the posting on its ATS (stable across re-discovery)
   externalId     String?
+  /// What the post itself says: offered | relocation | unlikely (null = it says nothing)
+  sponsorship      String?
+  /// The sentence that was read
+  sponsorshipQuote String?
+  remote           Boolean                @default(false)
+  /// Where the job is or, if remote, may be done from: names from matching/places.ts, or "worldwide". Empty = not stated.
+  countries        String[]               @default([])
   /// Embedding of title + description for matching; written via raw SQL (pgvector)
   embedding      Unsupported("vector")?
   embeddingModel String?
@@ -271,6 +280,9 @@ model Company {
   /// Board token / site name on that ATS (e.g. boards.greenhouse.io/<token>)
   atsBoardToken   String?
   lastScrapedAt   DateTime?
+  /// Countries whose official sponsor list names this employer, and the entries: [{ country, employer, source }]
+  sponsorCountries String[]              @default([])
+  sponsorRecords   Json                  @default("[]")
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
   careerMonitors  CareerMonitor[]

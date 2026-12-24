@@ -279,7 +279,7 @@ export const api = {
   },
 
   jobs: {
-    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
+    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; visa?: 'stated' | 'likely'; remote?: 'open'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
     freshness: () => request<JobFreshness>('jobs/freshness'),
     apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
