@@ -30,7 +30,8 @@ const HEADINGS: [RegExp, Section][] = [
   [/^education(?:al)?(?: (?:background|qualifications?|details|history))?(?: (?:and|&) .+)?$|^academics?(?: (?:background|details|qualifications?|profile|history))?$|^(?:academic )?qualifications?$/, 'education'],
   [/^(?:technical |core |key |professional |tech |it |relevant |programming |computer )?(?:skills?|competenc(?:y|ies)|technologies|proficienc(?:y|ies)|expertise|strengths)(?: (?:set|summary|highlights))?(?: (?:and|&) .+)?$|^tech(?:nical|nology)? stack$|^skillset$|^tools(?: (?:and|&) technologies)?$|^areas of expertise$|^languages (?:and|&) (?:tools|technologies|frameworks)$/, 'skills'],
   [/^(?:personal |academic |key |side |major |notable |selected |relevant |open source )?projects?(?: (?:work|experience|undertaken))?(?: (?:and|&) .+)?$/, 'projects'],
-  [/^(?:professional )?(?:certifications?|certificates|licenses?|courses|trainings?)(?: (?:and|&) .+)?$/, 'certifications'],
+  // "Online Courses & Certifications", "Achievements and Certifications"
+  [/^(?:[a-z]+ ){0,2}(?:(?:and|&) )?(?:certifications?|certificates|licen[sc]es?|courses|trainings?)(?: (?:and|&) .+)?$/, 'certifications'],
   [/^(?:honou?rs|awards?|achievements?|accomplishments?|publications?|languages|languages known|interests|hobbies|volunteering|volunteer (?:work|experience)|references?|extra ?curricular(?: activities)?|co curricular activities|activities|open source(?: contributions)?|leadership(?: experience)?|positions? of responsibility|relevant coursework|coursework|declaration|links|social|profiles?|coding profiles?|patents|research|strengths and weaknesses)(?: (?:and|&) .+)?$/, 'other'],
 ];
 
