@@ -55,25 +55,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Elasticsearch - Job Search Engine
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
-    container_name: qwikapply-elasticsearch
-    restart: unless-stopped
-    environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
-    ports:
-      - '9200:9200'
-    volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   # ---- Application services (opt-in: `docker compose --profile app up --build`) ----
   # Plain `docker compose up` still starts infrastructure only.
   # Both read apps/api/.env for secrets; hosts below point at the compose network.
@@ -93,7 +74,6 @@ services:
       REDIS_PORT: 6379
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
-      ELASTICSEARCH_NODE: http://elasticsearch:9200
       TRUST_PROXY: 'true'
     ports:
       - '4000:4000'
@@ -129,5 +109,4 @@ volumes:
   postgres_data:
   redis_data:
   files_data:
-  elasticsearch_data:
 

@@ -17,7 +17,6 @@ await build({
     background: join(root, 'src/background/index.ts'),
     content: join(root, 'src/content/index.ts'),
     easyapply: join(root, 'src/content/easy-apply-main.ts'),
-    scan: join(root, 'src/content/scan-main.ts'),
     popup: join(root, 'src/popup/popup.ts'),
   },
   outdir: dist,

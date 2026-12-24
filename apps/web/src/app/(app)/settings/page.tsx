@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/ui/card';
 import { AutopilotForm } from '@/components/app/autopilot-form';
 import { AutomationControls } from '@/components/app/automation-controls';
+import { EasyApplySettings } from '@/components/app/easy-apply-section';
 import { FollowCompanies } from '@/components/app/follow-companies';
 import { JobPreferencesForm } from '@/components/app/job-preferences-form';
 import { GmailSection, NotificationSettingsSection, TelegramSection } from '@/components/app/settings-sections';
@@ -21,8 +22,11 @@ export default function SettingsPage() {
         <Section id="autopilot" title="Autopilot" description="How much we do for you, and when.">
           <AutopilotForm />
         </Section>
-        <Section id="automation" title="Automation controls" description="How often we look for jobs, how fast we apply, and how many things run at once.">
+        <Section id="automation" title="Company job sites" description="Greenhouse, Lever, Ashby and Workable applications.">
           <AutomationControls />
+        </Section>
+        <Section id="easy-apply" title="LinkedIn Easy Apply" description="Off until you turn it on.">
+          <EasyApplySettings />
         </Section>
         <Section title="Companies you follow" description="We watch these for new roles.">
           <FollowCompanies />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { runEasyApply, detectBlocker, EasyApplyDeps } from './easy-apply';
+import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser, type FillDeps } from './easy-apply';
 import type { FieldDescriptor } from '../shared/types';
 
 /**
@@ -16,7 +16,7 @@ interface Fixture {
   submitted: () => boolean;
 }
 
-function mountFixture(steps: Step[], opts: { noConfirm?: boolean; strict?: boolean } = {}): Fixture {
+function mountFixture(steps: Step[], opts: { strict?: boolean } = {}): Fixture {
   const fx: Fixture = { clicks: [], submitted: () => false };
   let submitted = false;
   fx.submitted = () => submitted;
@@ -35,7 +35,7 @@ function mountFixture(steps: Step[], opts: { noConfirm?: boolean; strict?: boole
       fx.clicks.push(s.button);
       if (s.button === 'Submit application') {
         submitted = true;
-        if (!opts.noConfirm) dialog.innerHTML = '<h2>Your application was sent to Acme</h2><button>Done</button>';
+        dialog.innerHTML = '<h2>Your application was sent to Acme</h2><button>Done</button>';
         return;
       }
       if (opts.strict) {
@@ -83,26 +83,16 @@ const ANSWERS: [RegExp, string][] = [
   [/authorized to work/i, 'Yes'],
 ];
 
-function deps(over: Partial<EasyApplyDeps> = {}): EasyApplyDeps & { events: string[] } {
-  const events: string[] = [];
-  return {
-    events,
-    mayAutoSubmit: true,
-    url: 'https://jobs.example.test/view/1',
-    sleep: async () => undefined,
-    pace: async () => undefined,
-    polls: 3,
-    pollMs: 0,
-    fetchAnswers: async (_u, fields: FieldDescriptor[]) =>
-      fields.map((f) => ({ key: f.key, value: ANSWERS.find(([re]) => re.test(f.label))?.[1] ?? null, source: 'profile' })),
-    getResume: async () => ({ name: 'Test_User_Resume.pdf', type: 'application/pdf', base64: btoa('%PDF-1.4 test') }),
-    beforeSubmit: async () => {
-      events.push('beforeSubmit');
-      return true;
-    },
-    ...over,
-  };
-}
+const deps = (over: Partial<FillDeps> = {}): FillDeps => ({
+  url: 'https://jobs.example.test/view/1',
+  sleep: async () => undefined,
+  polls: 3,
+  pollMs: 0,
+  fetchAnswers: async (_u, fields: FieldDescriptor[]) =>
+    fields.map((f) => ({ key: f.key, value: ANSWERS.find(([re]) => re.test(f.label))?.[1] ?? null, source: 'profile' })),
+  getResume: async () => ({ name: 'Test_User_Resume.pdf', type: 'application/pdf', base64: btoa('%PDF-1.4 test') }),
+  ...over,
+});
 
 beforeEach(() => {
   document.body.innerHTML = '';
@@ -119,164 +109,110 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('runEasyApply: eligibility', () => {
-  const page = (desc: string) => {
+describe('fillEasyApply', () => {
+  it('fills every step, attaches the resume and stops at Submit without pressing it', async () => {
     const fx = mountFixture(steps3);
-    document.body.insertAdjacentHTML('beforeend', `<section class="jobs-description__content"><h3>About the job</h3><p>${desc} ${'We build great software together. '.repeat(5)}</p></section>`);
-    return fx;
-  };
-  const limits = { title: 'Software Engineer', maxYearsRequired: 1, graduationYears: [2025] };
-
-  it('skips (outcome skipped + plain reason) before touching the page when the description asks for too many years', async () => {
-    const fx = page('Minimum 3 years of experience required.');
-    const r = await runEasyApply(document, deps({ eligibility: limits }));
-    expect(r).toEqual({ outcome: 'skipped', reason: 'asks for 3+ years of experience (you set a limit of 1)' });
-    expect(fx.clicks).toEqual([]); // Easy Apply was never clicked, nothing filled
-  });
-  it('skips another graduating batch and a senior title', async () => {
-    page('Open to the 2023 batch only.');
-    expect(await runEasyApply(document, deps({ eligibility: limits }))).toMatchObject({ outcome: 'skipped', reason: expect.stringContaining('2023') });
-    page('Great role.');
-    expect(await runEasyApply(document, deps({ eligibility: { ...limits, title: 'Senior Engineer' } }))).toEqual({ outcome: 'skipped', reason: 'Senior role' });
-  });
-  it('goes on when the job is open to the user, states nothing, or no limits are set', async () => {
-    page('0-1 years of experience. Class of 2025 welcome.');
-    expect((await runEasyApply(document, deps({ eligibility: limits }))).outcome).toBe('submitted');
-    page('Minimum 9 years of experience.');
-    expect((await runEasyApply(document, deps())).outcome).toBe('submitted');
-    page('Minimum 9 years of experience.');
-    expect((await runEasyApply(document, deps({ eligibility: { maxYearsRequired: null, graduationYears: [] } }))).outcome).toBe('submitted');
-    mountFixture(steps3); // no readable description at all: fail open
-    expect((await runEasyApply(document, deps({ eligibility: limits }))).outcome).toBe('submitted');
-  });
-  it('fails open when reading the page throws', async () => {
-    mountFixture(steps3);
-    const r = await runEasyApply(document, deps({ eligibility: limits, readDescription: () => { throw new Error('boom'); } }));
-    expect(r.outcome).toBe('submitted');
-  });
-  it('a login wall still wins over the eligibility check', async () => {
-    page('Minimum 3 years of experience required.');
-    document.body.insertAdjacentHTML('beforeend', '<input type="password">');
-    expect(await runEasyApply(document, deps({ eligibility: limits }))).toMatchObject({ outcome: 'needs_input', reason: 'login_wall' });
-  });
-});
-
-describe('runEasyApply', () => {
-  it('walks Next / Review / Submit, attaches the resume, records the attempt BEFORE the submit click', async () => {
-    const fx = mountFixture(steps3);
-    const d = deps();
-    const origBefore = d.beforeSubmit;
-    d.beforeSubmit = async () => {
-      expect(fx.submitted()).toBe(false); // marker is recorded while the form is not yet submitted
-      return origBefore();
-    };
-    const r = await runEasyApply(document, d);
-    expect(r).toEqual({ outcome: 'submitted' });
-    expect(fx.clicks).toEqual(['Easy Apply', 'Next', 'Next', 'Review', 'Submit application']);
-    expect(d.events).toEqual(['beforeSubmit']);
-    expect((document.getElementById('fn') ?? null)).toBeNull(); // modal replaced by confirmation
-  });
-
-  it('attaches the resume to the file input as a File', async () => {
-    mountFixture([{ title: 'Resume', html: RESUME, button: 'Next' }, { title: 'Review', html: '<p>ok</p>', button: 'Submit application' }]);
     const picked: string[] = [];
-    const onChange = (e: Event) => picked.push(((e.target as HTMLInputElement).files as any)?.[0]?.name);
+    const onChange = (e: Event) => picked.push(((e.target as HTMLInputElement).files as FileList | null)?.[0]?.name ?? '');
     document.addEventListener('change', onChange);
-    const r = await runEasyApply(document, deps()).finally(() => document.removeEventListener('change', onChange));
-    expect(r.outcome).toBe('submitted');
-    expect(picked).toEqual(['Test_User_Resume.pdf']);
+    const r = await fillEasyApply(document, deps()).finally(() => document.removeEventListener('change', onChange));
+    expect(r).toEqual({ outcome: 'ready' });
+    expect(fx.clicks).toEqual(['Easy Apply', 'Next', 'Next', 'Review']);
+    expect(fx.submitted()).toBe(false);
+    expect(findSubmit(document)?.textContent).toBe('Submit application');
+    expect(picked).toContain('Test_User_Resume.pdf');
   });
 
-  it('stops with the unanswered required question and never submits', async () => {
+  it('stops at a required question it cannot answer, and carries on once the user has answered', async () => {
     const fx = mountFixture([
-      { title: 'Contact', html: CONTACT, button: 'Next' },
       { title: 'Questions', html: UNKNOWN_Q, button: 'Review' },
       { title: 'Review', html: '', button: 'Submit application' },
     ]);
-    const d = deps();
-    const r = await runEasyApply(document, d);
-    expect(r).toMatchObject({ outcome: 'needs_input', reason: 'question_unanswered' });
-    if (r.outcome === 'needs_input') expect(r.questions.map((q) => q.label)).toEqual(['How many years of Rust do you have?']);
-    expect(d.events).toEqual([]);
-    expect(fx.submitted()).toBe(false);
-    expect(fx.clicks).not.toContain('Submit application');
-  });
-
-  it('does not submit when the server refuses the submit attempt', async () => {
-    const fx = mountFixture(steps3);
-    const r = await runEasyApply(document, deps({ beforeSubmit: async () => false }));
-    expect(r).toMatchObject({ outcome: 'needs_input', reason: 'submit_refused' });
+    const r = await fillEasyApply(document, deps());
+    expect(r).toMatchObject({ outcome: 'stopped', reason: 'question_unanswered', questions: [{ label: 'How many years of Rust do you have?' }] });
+    expect(fx.clicks).toEqual(['Easy Apply']);
+    (document.getElementById('rust') as HTMLInputElement).value = '2';
+    expect(await fillEasyApply(document, deps())).toEqual({ outcome: 'ready' });
     expect(fx.submitted()).toBe(false);
   });
 
-  it('does not submit when beforeSubmit throws (e.g. the second call is refused)', async () => {
-    const fx = mountFixture(steps3);
-    const r = await runEasyApply(document, deps({ beforeSubmit: async () => { throw new Error('already attempted'); } }));
-    expect(r).toMatchObject({ outcome: 'needs_input', reason: 'submit_refused' });
-    expect(fx.submitted()).toBe(false);
-  });
-
-  it('does not submit when the task may not be auto-submitted', async () => {
-    const fx = mountFixture(steps3);
-    const d = deps({ mayAutoSubmit: false });
-    const r = await runEasyApply(document, d);
-    expect(r).toMatchObject({ outcome: 'needs_input', reason: 'submit_not_allowed' });
-    expect(d.events).toEqual([]);
-    expect(fx.submitted()).toBe(false);
-  });
-
-  it('hands off when no resume is available or the upload fails', async () => {
+  it('stops when no resume is available or the upload fails', async () => {
     mountFixture(steps3);
-    expect(await runEasyApply(document, deps({ getResume: async () => null }))).toMatchObject({ outcome: 'needs_input', reason: 'resume_unavailable' });
+    expect(await fillEasyApply(document, deps({ getResume: async () => null }))).toMatchObject({ reason: 'resume_unavailable' });
     mountFixture(steps3);
     vi.stubGlobal('DataTransfer', undefined);
-    expect(await runEasyApply(document, deps())).toMatchObject({ outcome: 'needs_input', reason: 'resume_upload_failed' });
+    expect(await fillEasyApply(document, deps())).toMatchObject({ reason: 'resume_upload_failed' });
   });
 
-  it('reports an unconfirmed submit as failed (the server turns it into submit_unconfirmed)', async () => {
-    mountFixture(steps3, { noConfirm: true });
-    const r = await runEasyApply(document, deps());
-    expect(r).toEqual({ outcome: 'failed', reason: 'no_confirmation' });
-  });
-
-  it('stops with no_progress when Next is blocked by a validation error it cannot attribute', async () => {
+  it('stops when Next is blocked for a reason it cannot see, and after the maximum number of steps', async () => {
     mountFixture([{ title: 'Optional looking', html: '<label for="x">Notes</label><input type="text" id="x">', button: 'Next' }], { strict: true });
-    const r = await runEasyApply(document, deps());
-    expect(r).toMatchObject({ outcome: 'needs_input', reason: 'no_progress' });
+    expect(await fillEasyApply(document, deps())).toMatchObject({ outcome: 'stopped', reason: 'form_changed' });
+    mountFixture(Array.from({ length: 6 }, (_, n) => ({ title: `Step ${n}`, html: `<p>${n}</p>`, button: 'Next' as const })));
+    expect(await fillEasyApply(document, deps({ maxSteps: 3 }))).toMatchObject({ outcome: 'stopped', reason: 'form_changed' });
   });
 
-  it('reports external when the job has only a regular Apply button', async () => {
-    document.body.innerHTML = '<main><a href="https://careers.example.test/apply/42" aria-label="Apply on company website">Apply</a></main>';
-    const r = await runEasyApply(document, deps());
-    expect(r).toEqual({ outcome: 'external', url: 'https://careers.example.test/apply/42' });
+  it('touches nothing when the site shows a human check, a warning or a sign-in page', async () => {
+    for (const [html, reason] of [
+      ["<h1>Let's do a quick security check</h1>", 'captcha'],
+      ['<div role="alert">We noticed unusual activity from your account</div>', 'warning'],
+      ['<input type="password">', 'login_wall'],
+    ]) {
+      const fx = mountFixture(steps3);
+      document.body.insertAdjacentHTML('beforeend', html);
+      expect(await fillEasyApply(document, deps())).toMatchObject({ outcome: 'stopped', reason });
+      expect(fx.clicks).toEqual([]);
+    }
   });
 
-  it('reports already applied, and fails cleanly when there is nothing to click', async () => {
-    document.body.innerHTML = '<main><span>You applied 2 days ago</span></main>';
-    expect(await runEasyApply(document, deps())).toEqual({ outcome: 'submitted', alreadyApplied: true });
-    document.body.innerHTML = '<main><p>Nothing here</p></main>';
-    expect(await runEasyApply(document, deps())).toEqual({ outcome: 'failed', reason: 'no_apply_button' });
-  });
-
-  it('hands off on a captcha or login wall without clicking anything', async () => {
+  it('stops when a warning appears between steps', async () => {
     const fx = mountFixture(steps3);
-    document.body.insertAdjacentHTML('beforeend', '<p>Let\'s do a quick security check</p>');
-    expect(await runEasyApply(document, deps())).toMatchObject({ outcome: 'needs_input', reason: 'captcha' });
-    expect(fx.clicks).toEqual([]);
-    document.body.innerHTML = '<form><input type="password"></form>';
-    expect(await runEasyApply(document, deps())).toMatchObject({ outcome: 'needs_input', reason: 'login_wall' });
+    let asked = 0;
+    const base = deps();
+    const r = await fillEasyApply(document, {
+      ...base,
+      fetchAnswers: async (u, f) => {
+        if (asked++ === 0) document.body.insertAdjacentHTML('beforeend', '<div role="alert">You have reached the daily application limit</div>');
+        return base.fetchAnswers(u, f);
+      },
+    });
+    expect(r).toMatchObject({ outcome: 'stopped', reason: 'warning' });
+    expect(fx.clicks).toEqual(['Easy Apply', 'Next']);
   });
+});
 
-  it('gives up after the maximum number of steps', async () => {
-    const loop: Step[] = Array.from({ length: 6 }, (_, n) => ({ title: `Step ${n}`, html: `<p>${n}</p>`, button: 'Next' as const }));
-    mountFixture(loop);
-    expect(await runEasyApply(document, deps({ maxSteps: 3 }))).toMatchObject({ outcome: 'needs_input', reason: 'max_steps' });
+describe('readJobPage', () => {
+  it('tells Easy Apply, company site, already applied and nothing apart', () => {
+    mountFixture(steps3);
+    expect(readJobPage(document)).toEqual({ kind: 'ready', label: 'Easy Apply to Engineer at Acme' });
+    document.body.innerHTML = '<a href="https://careers.example.test/42" aria-label="Apply on company website">Apply</a>';
+    expect(readJobPage(document).kind).toBe('external');
+    document.body.innerHTML = '<main>You applied 2 days ago</main>';
+    expect(readJobPage(document).kind).toBe('applied');
+    document.body.innerHTML = '<main>Nothing here</main>';
+    expect(readJobPage(document).kind).toBe('none');
+  });
+});
+
+describe('waitForUser', () => {
+  const opts = { sleep: async () => undefined, maxChecks: 20 };
+  it('sees the user submit, close the form, or do nothing', async () => {
+    mountFixture(steps3);
+    await fillEasyApply(document, deps());
+    expect(await waitForUser(document, opts)).toBe('timeout');
+    findSubmit(document)!.click(); // the user
+    expect(await waitForUser(document, opts)).toBe('submitted');
+    document.querySelector('[role=dialog]')!.remove();
+    expect(await waitForUser(document, opts)).toBe('closed');
   });
 });
 
 describe('detectBlocker', () => {
-  it('ignores a hidden captcha frame', () => {
-    document.body.innerHTML = '<iframe src="https://x.test/recaptcha/bframe" style="display:none"></iframe>';
+  it('ignores a hidden captcha frame and a job description that mentions security checks', () => {
+    document.body.innerHTML = '<iframe src="https://x.test/recaptcha/bframe" style="display:none"></iframe><p>You will build security verification and detect unusual activity.</p>';
     expect(detectBlocker(document)).toBeNull();
+  });
+  it('sees a visible captcha frame', () => {
+    document.body.innerHTML = '<iframe src="https://x.test/recaptcha/bframe"></iframe>';
+    expect(detectBlocker(document)).toBe('captcha');
   });
 });

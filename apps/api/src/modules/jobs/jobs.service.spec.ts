@@ -11,7 +11,7 @@ function setup() {
     },
   };
   const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
-  return { svc: new JobsService({} as any, prisma, applications), prisma, applications };
+  return { svc: new JobsService(prisma, applications), prisma, applications };
 }
 
 describe('JobsService.feed', () => {
@@ -92,5 +92,18 @@ describe('JobsService: newly posted jobs', () => {
     expect(await svc.freshness('u1')).toMatchObject({ lastCheckedAt: null, checking: false });
     prisma.scheduledJob.findUnique.mockResolvedValue({ startedAt: new Date(now.getTime() - 2 * 3600_000), finishedAt: null, ok: null });
     expect(await svc.freshness('u1')).toMatchObject({ lastCheckedAt: null, checking: false });
+  });
+});
+
+describe('JobsService.searchJobs', () => {
+  it('needs every word to match the title, company or place, and only looks at open jobs', async () => {
+    const { prisma, svc } = setup();
+    prisma.jobListing = { findMany: vi.fn(async () => [{ id: 'j1', title: 'Go Engineer', company: { name: 'Acme' } }]) };
+    expect(await svc.searchJobs(' go  acme ')).toMatchObject([{ id: 'j1', companyName: 'Acme' }]);
+    const { where } = prisma.jobListing.findMany.mock.calls[0][0];
+    expect(where.isActive).toBe(true);
+    expect(where.AND.map((x: any) => x.OR[0].title.contains)).toEqual(['go', 'acme']);
+    expect(await svc.searchJobs('  ')).toEqual([]);
+    expect(await svc.searchJobs(undefined)).toEqual([]);
   });
 });

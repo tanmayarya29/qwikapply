@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Building2, ExternalLink, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { shortLocation } from '@/lib/application-view';
 import { api, type Follow } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
@@ -88,7 +89,7 @@ function CompanyDetail({ follow, open, onClose }: { follow: Follow; open: boolea
                       {r.title}<span className="sr-only"> (opens in a new tab)</span>
                     </a>
                     <p className="text-xs text-muted-foreground">
-                      {[r.location, r.postedAt ? `Posted ${timeAgo(r.postedAt)}` : null].filter(Boolean).join(' · ') || 'No location listed'}
+                      {[r.location && shortLocation(r.location), r.postedAt ? `Posted ${timeAgo(r.postedAt)}` : null].filter(Boolean).join(' · ') || 'No location listed'}
                     </p>
                   </li>
                 ))}

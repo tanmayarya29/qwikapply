@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { JobPreferencesFormBody, combinationCount, graduationYearsError, legacyLevel, parseMaxYears, parseSalary, presetFields, toUpdate, toValues } from './job-preferences-form';
+import { JobPreferencesFormBody, graduationYearsError, legacyLevel, parseMaxYears, parseSalary, presetFields, toUpdate, toValues } from './job-preferences-form';
 
 const update = vi.fn();
 const run = vi.fn();
@@ -16,7 +16,7 @@ const base = {
   experienceLevels: [], maxYearsRequired: null, graduationYears: [], postedWithin: 'month', searchAllCombinations: false, sendLevelFilter: true,
 } as unknown as Parameters<typeof toValues>[0];
 const initial = toValues(base);
-const renderIt = (scanSearches?: number, init = initial) => render(<QueryClientProvider client={new QueryClient()}><JobPreferencesFormBody initial={init} scanSearches={scanSearches} /></QueryClientProvider>);
+const renderIt = (init = initial) => render(<QueryClientProvider client={new QueryClient()}><JobPreferencesFormBody initial={init} /></QueryClientProvider>);
 const SAVE = 'Save and refresh matches';
 
 describe('job preferences helpers', () => {
@@ -53,11 +53,6 @@ describe('experience helpers', () => {
     expect(presetFields('early', now)).toEqual({ experienceLevels: ['entry', 'associate'], maxYears: '2', graduationYears: [] });
     expect(presetFields('experienced', now)).toEqual({ experienceLevels: [], maxYears: '', graduationYears: [] });
   });
-  it('counts distinct roles x places, case-insensitively', () => {
-    expect(combinationCount(['Designer', ' designer ', 'Engineer'], ['Berlin', 'berlin', 'Paris'])).toEqual({ roles: 2, places: 2, total: 4 });
-    expect(combinationCount(['A', 'B'], [])).toEqual({ roles: 2, places: 0, total: 2 });
-    expect(combinationCount([], ['Berlin']).total).toBe(0);
-  });
   it('pre-selects a level from the legacy value only when no levels are saved', () => {
     expect(legacyLevel('Entry')).toEqual(['entry']);
     expect(legacyLevel('Senior')).toEqual(['mid_senior']);
@@ -66,13 +61,13 @@ describe('experience helpers', () => {
     expect(toValues({ ...base, experienceLevel: 'Entry', experienceLevels: ['director'] }).experienceLevels).toEqual(['director']);
   });
   it('builds the PATCH payload with the new fields', () => {
-    const v = { ...initial, experienceLevels: ['entry' as const], maxYears: '1', graduationYears: ['2025', '2026'], postedWithin: 'week' as const, searchAllCombinations: true, sendLevelFilter: false };
+    const v = { ...initial, experienceLevels: ['entry' as const], maxYears: '1', graduationYears: ['2025', '2026'] };
     expect(toUpdate(v)).toEqual({
       roles: 'Designer', locations: '', workModes: [], employmentTypes: [], experienceLevels: ['entry'], maxYearsRequired: 1,
-      graduationYears: [2025, 2026], postedWithin: 'week', searchAllCombinations: true, sendLevelFilter: false,
+      graduationYears: [2025, 2026],
       salaryMin: 0, includeKeywords: [], excludeKeywords: [],
     });
-    expect(toUpdate(initial)).toMatchObject({ maxYearsRequired: null, graduationYears: [], postedWithin: 'month', sendLevelFilter: true });
+    expect(toUpdate(initial)).toMatchObject({ maxYearsRequired: null, graduationYears: [] });
   });
 });
 
@@ -116,7 +111,7 @@ describe('JobPreferencesFormBody', () => {
   });
 
   it('No limit clears the years box and sends null', async () => {
-    renderIt(undefined, toValues({ ...base, maxYearsRequired: 3 }));
+    renderIt(toValues({ ...base, maxYearsRequired: 3 }));
     const box = screen.getByLabelText(/Skip jobs that ask for more than/);
     expect(box).toHaveValue(3);
     await userEvent.click(screen.getByRole('checkbox', { name: 'No limit' }));
@@ -150,20 +145,4 @@ describe('JobPreferencesFormBody', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('up to 6');
   });
 
-  it('shows the combination preview using the saved searches per scan', async () => {
-    renderIt(5, toValues({ ...base, roles: ['Designer', 'designer', 'Engineer'], locations: ['Berlin', 'Paris', 'Rome', 'Oslo', 'Kyiv', 'Riga'] }));
-    expect(screen.queryByText(/covers everything/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('switch', { name: /Search every combination/ }));
-    const p = screen.getByRole('status');
-    expect(p).toHaveTextContent('Your 2 roles × 6 places = about 12 searches.');
-    expect(p).toHaveTextContent('We run 5 per scan, so it covers everything in about 3 scans.');
-  });
-
-  it('sends posted-within and the toggles', async () => {
-    renderIt();
-    await userEvent.selectOptions(screen.getByLabelText('Posted within'), 'day');
-    await userEvent.click(screen.getByRole('switch', { name: /LinkedIn’s level and job-type filters/ }));
-    await userEvent.click(screen.getByRole('button', { name: SAVE }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ postedWithin: 'day', sendLevelFilter: false })));
-  });
 });

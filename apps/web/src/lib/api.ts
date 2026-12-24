@@ -72,20 +72,17 @@ export type AiProviderModels = Schemas['AiProviderModelsDto'];
 export type AiRouting = Schemas['AiRoutingDto'];
 export type AiTestResult = Schemas['AiTestOkDto'] | Schemas['AiTestFailedDto'];
 export type AuditEntry = Schemas['AuditEntryDto'];
+export type EasyApplySwitch = Schemas['EasyApplySwitchDto'];
 
 // autopilot
 export type AutopilotSettings = Schemas['AutopilotSettingsWithLimitsDto'];
 /** The per-field {min,max} ranges (the response also carries `workerConcurrency`, a plain number). */
 export type AutomationLimits = Omit<Schemas['AutomationLimitsDto'], 'workerConcurrency'>;
-export type AutomationFields = Pick<
-  AutopilotSettings,
-  | 'scanMaxPerDay' | 'scanMinGapMinutes' | 'scanMaxPages' | 'scanSearches'
-  | 'serverApplyEnabled' | 'linkedinApplyEnabled' | 'linkedinDailyCap' | 'linkedinMinGapSeconds'
-  | 'serverParallel' | 'extensionTabs' | 'scanParallel'
->;
 export interface AutomationRange { min: number; max: number }
 export type AutopilotMode = AutopilotSettings['mode'];
-export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits'>>;
+export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits' | 'linkedinApplyEnabled'>>;
+
+export type EasyApplyStatus = Schemas['EasyApplyStatusDto'];
 
 // profile
 export type ApplicationProfile = Schemas['ApplicationProfileDto'];
@@ -188,6 +185,8 @@ export const api = {
     routing: () => request<AiRouting>('ai/routing'),
     saveRouting: (data: AiRouting) => request<AiRouting>('ai/routing', { method: 'PUT', json: data }),
     testModel: (provider: string, model: string) => request<AiTestResult>('ai/test', { method: 'POST', json: { provider, model } }),
+    easyApply: () => request<EasyApplySwitch>('admin/easy-apply'),
+    setEasyApply: (enabled: boolean) => request<EasyApplySwitch>('admin/easy-apply', { method: 'PUT', json: { enabled } }),
     audit: (p: { limit?: number; before?: string }) => request<AuditEntry[]>(`audit${qs(p)}`),
   },
 
@@ -241,6 +240,12 @@ export const api = {
     update: (data: AutopilotUpdate) => request<AutopilotSettings>('autopilot', { method: 'PUT', json: data }),
     pause: () => request<AutopilotSettings>('autopilot/pause', { method: 'POST' }),
     resume: () => request<AutopilotSettings>('autopilot/resume', { method: 'POST' }),
+  },
+
+  easyApply: {
+    get: () => request<EasyApplyStatus>('easy-apply'),
+    /** Turning it on is only offered after the user has accepted the LinkedIn warning. */
+    set: (enabled: boolean) => request<EasyApplyStatus>('easy-apply', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
   },
 
   discovery: {
@@ -342,11 +347,7 @@ export const api = {
 
 export type BillingOverview = Schemas['BillingOverviewDto'];
 export type AiKey = Schemas['AiKeyDto'];
-export type ExtensionDevice = Schemas['ExtensionDeviceDto'] & {
-  /** Present once the generated API types include the LinkedIn scan fields. */
-  lastScanAt?: string | null;
-  lastScanCounts?: { received: number; created: number; duplicates: number; skipped: number } | null;
-};
+export type ExtensionDevice = Schemas['ExtensionDeviceDto'];
 export const BYOK_PROVIDERS = ['gemini', 'anthropic', 'openai'] as const;
 export const optionalApi = {
   billing: {
