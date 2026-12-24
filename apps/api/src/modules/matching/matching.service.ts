@@ -92,9 +92,7 @@ export class MatchingService {
     const out: MatchSummary[] = [];
     for (const userId of [...new Set(userIds)]) {
       try {
-        const result = await this.matchForUser(userId);
-        out.push(result);
-        if (!result.byRules && !result.llmUnavailable) await this.scoreUnscoredApplications(userId);
+        out.push(await this.matchAndRescore(userId));
       } catch (err: any) {
         this.logger.error(`Matching failed for user ${userId}: ${err.message}`);
       }
@@ -102,16 +100,23 @@ export class MatchingService {
     return out;
   }
 
+  /** Finds new matches, then lets AI replace scores that rules or similarity gave earlier, when AI is available. */
+  private async matchAndRescore(userId: string): Promise<MatchSummary> {
+    const result = await this.matchForUser(userId);
+    if (!result.byRules && !result.llmUnavailable && result.skipped !== 'locked') await this.scoreUnscoredApplications(userId);
+    return result;
+  }
+
   /** Starts matching in the background after the user changes what they are matched on. */
   matchSoon(userId: string): void {
-    void this.matchForUser(userId).catch((err: any) => this.logger.error(`Matching failed for user ${userId}: ${err.message}`));
+    void this.matchAndRescore(userId).catch((err: any) => this.logger.error(`Matching failed for user ${userId}: ${err.message}`));
   }
 
   /** On-demand trigger. Returns false when the user already ran it within the last 10 minutes. */
   async requestRun(userId: string): Promise<boolean> {
     const ok = await this.ephemeral.acquireLock(`matching-run:${userId}`, RUN_COOLDOWN_SECONDS);
     if (!ok) return false;
-    void this.matchForUser(userId).catch((err: any) => this.logger.error(`On-demand matching failed for ${userId}: ${err.message}`));
+    void this.matchAndRescore(userId).catch((err: any) => this.logger.error(`On-demand matching failed for ${userId}: ${err.message}`));
     return true;
   }
 
@@ -362,7 +367,6 @@ export class MatchingService {
     return summary;
   }
 
-  /** Scores candidates without any AI. These matches are marked 'rules': they always need the user's approval. */
   /** Suggestions scored by rules follow the user's current resume and wishes; ones AI scored are left alone. */
   private async refreshRulesMatches(userId: string, profile: RulesProfile): Promise<void> {
     const rows = await this.prisma.application.findMany({
@@ -379,6 +383,7 @@ export class MatchingService {
     }
   }
 
+  /** Scores candidates without any AI. These matches are marked 'rules': they always need the user's approval. */
   private async matchByRules(userId: string, candidates: CandidateJob[], summary: MatchSummary): Promise<MatchSummary> {
     const resume = await this.prisma.resume.findFirst({
       where: { userId, type: 'master' },

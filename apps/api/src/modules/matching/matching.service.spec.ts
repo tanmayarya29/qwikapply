@@ -191,6 +191,18 @@ describe('MatchingService.requestRun', () => {
     expect(await svc.requestRun('u1')).toBe(false);
     expect(ephemeral.acquireLock).toHaveBeenCalledWith('matching-run:u1', 600);
   });
+  it('also lets AI replace provisional scores, but not while only rules are available', async () => {
+    const { svc } = setup();
+    const rescore = vi.spyOn(svc, 'scoreUnscoredApplications').mockResolvedValue({ scored: 0 });
+    const match = vi.spyOn(svc, 'matchForUser').mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0, byRules: true });
+    await svc.requestRun('u1');
+    await vi.waitFor(() => expect(match).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(rescore).not.toHaveBeenCalled();
+    match.mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0 });
+    await svc.requestRun('u1');
+    await vi.waitFor(() => expect(rescore).toHaveBeenCalledWith('u1'));
+  });
 });
 
 describe('MatchingService.ensureJobEmbeddings pacing', () => {
