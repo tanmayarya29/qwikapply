@@ -12,6 +12,8 @@ export interface LlmCallOpts {
   userId?: string;
   maxTokens?: number;
   route?: RouteEntry[];
+  /** For background work that may take longer than the configured time limit. */
+  minTimeoutMs?: number;
 }
 
 export interface GenerateOptions {
@@ -175,6 +177,18 @@ export class LlmService {
     return this.withUserKeys(userId, async () => this.providers.some((p) => p.isConfigured()));
   }
 
+  /** When this user's work of one kind can use AI: null is now, a date is when the first used-up model is back. */
+  async availability(userId: string, task: LlmTask): Promise<{ configured: boolean; availableAt: Date | null }> {
+    return this.withUserKeys(userId, async () => {
+      const waits: number[] = [];
+      for (const e of await this.config.getRoute(task)) {
+        if (this.provider(e.provider)?.isConfigured()) waits.push(await this.cooldownRemainingMs(e.provider, e.model));
+      }
+      const soonest = waits.length ? Math.min(...waits) : 0;
+      return { configured: waits.length > 0, availableAt: soonest > 0 ? new Date(Date.now() + soonest) : null };
+    });
+  }
+
   async isInCooldown(provider: string, model: string): Promise<boolean> {
     return (await this.cooldownRemainingMs(provider, model)) > 0;
   }
@@ -191,8 +205,10 @@ export class LlmService {
 
   // ---- routing -------------------------------------------------------
 
+  /** Limits belong to a key, so a user's own key resting does not stop anyone else. */
   private cooldownKey(provider: string, model: string) {
-    return `llm-cooldown:${provider}:${model}`;
+    const owner = this.creds?.ownKeyUser(provider);
+    return `llm-cooldown:${provider}:${model}${owner ? `:${owner}` : ''}`;
   }
 
   private provider(id: string): LlmProvider | undefined {
@@ -312,7 +328,7 @@ export class LlmService {
     pinned: boolean,
   ): Promise<LlmResponse> {
     const provider = this.provider(entry.provider)!;
-    return this.withRetries(entry, () => this.callOnce(provider, entry, req, timeoutMs), req.task, pinned);
+    return this.withRetries(entry, () => this.callOnce(provider, entry, req, Math.max(timeoutMs, req.minTimeoutMs ?? 0)), req.task, pinned);
   }
 
   /** Retry/backoff/cooldown policy shared by generation and embedding. */

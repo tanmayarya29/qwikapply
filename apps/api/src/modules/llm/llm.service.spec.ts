@@ -102,6 +102,22 @@ describe('LlmService routing', () => {
     expect(a.generate).toHaveBeenCalledTimes(1); // skipped
   });
 
+  it('a limit on one user’s own key does not stop others, and is reported with the time it ends', async () => {
+    const a = fakeProvider('a', async (_r, m) => resp('a', m));
+    a.generate.mockRejectedValueOnce(new LlmError('rate_limit', 'day', 3600_000));
+    const { config, store, kv } = setup([a], [A]);
+    let user: string | undefined;
+    const creds = { runWithUser: async (u: string | undefined, fn: () => Promise<unknown>) => { user = u; return fn(); }, ownKeyUser: () => user };
+    const svc = new LlmService([a], config as any, store as any, { llmUsage: { create: vi.fn(async () => ({})) } } as any, creds as any);
+    await expect(svc.generate(base({ userId: 'u1' }))).rejects.toMatchObject({ kind: 'rate_limit' });
+    expect([...kv.keys()]).toEqual(['llm-cooldown:a:ma:u1']);
+    expect((await svc.generate(base({ userId: 'u2' }))).provider).toBe('a');
+    const { configured, availableAt } = await svc.availability('u1', 'job_match');
+    expect(configured).toBe(true);
+    expect(availableAt!.getTime()).toBeGreaterThan(Date.now() + 3500_000);
+    expect(await svc.availability('u2', 'job_match')).toEqual({ configured: true, availableAt: null });
+  });
+
   it('all entries cooling down -> rate_limit with the soonest remaining cooldown', async () => {
     const a = fakeProvider('a', async (_r, m) => resp('a', m));
     const b = fakeProvider('b', async (_r, m) => resp('b', m));

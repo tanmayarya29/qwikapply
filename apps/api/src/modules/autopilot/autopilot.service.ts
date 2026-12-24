@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { AppStatus } from '../applications/statuses';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import { LlmService } from '../llm/llm.service';
 import { PlanService } from '../billing/plan.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateAutopilotDto } from './dto/autopilot.dto';
@@ -11,6 +13,7 @@ export class AutopilotService {
     private readonly prisma: PrismaService,
     @Optional() private readonly plans?: PlanService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly llm?: LlmService,
   ) {}
 
   private async limitsFor(userId: string) {
@@ -28,6 +31,14 @@ export class AutopilotService {
     // The plan caps daily applications regardless of what is stored.
     if (!this.plans) return settings;
     return { ...settings, dailyCap: await this.plans.clampDailyCap(userId, settings.dailyCap) };
+  }
+
+  async aiStatus(userId: string) {
+    const [ai, waiting] = await Promise.all([
+      this.llm?.availability(userId, 'job_match') ?? { configured: false, availableAt: null },
+      this.prisma.application.count({ where: { userId, status: AppStatus.MATCHED, archivedAt: null, job: { isActive: true }, matchSource: { not: 'ai' } } }),
+    ]);
+    return { ...ai, waiting };
   }
 
   /** GET /autopilot: the settings plus the ceilings that apply to this user. */

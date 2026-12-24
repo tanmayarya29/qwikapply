@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Switch } from '@/components/ui/form';
 import { offerRate } from '@/lib/stats';
+import { AiWaiting } from '@/components/app/ai-waiting';
 import { ScoreBadge } from '@/components/app/score-badge';
 
 function Counter({ label, value, href, icon: Icon, loading, highlight }: {
@@ -77,6 +78,7 @@ export default function HomePage() {
           {autopilot.data && stats.data && (
             <p className="mt-1 text-sm font-medium tabular-nums">{stats.data.todayApplied} of {autopilot.data.dailyCap} sent today</p>
           )}
+          {on && <AiWaiting />}
         </div>
         {autopilot.isLoading ? (
           <Skeleton className="h-7 w-12" />

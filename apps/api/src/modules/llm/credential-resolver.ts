@@ -48,6 +48,12 @@ export class ProviderCredentialResolver {
     return this.platformKey(provider);
   }
 
+  /** The ambient user when the call would use their own key, else undefined (the platform's key). Sync, like resolve. */
+  ownKeyUser(provider: string): string | undefined {
+    const uid = this.ambientUser.getStore();
+    return uid && this.cache.get(uid)?.keys.get(provider) ? uid : undefined;
+  }
+
   /** Primes the cache first, so the user's key is honored even on a cold cache. */
   async resolveForUser(provider: string, userId: string): Promise<string | undefined> {
     await this.prime(userId);
