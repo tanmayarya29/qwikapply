@@ -361,6 +361,7 @@ export class AtsRunnerService {
         resumeText: resume.text,
         resumeCompanies: resume.companies,
         facts: resume.facts,
+        fromCareersPage: true,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
       const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx);

@@ -10,7 +10,7 @@ import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppStatus } from '../applications/statuses';
 import { type NewAnswer, saveAnswers } from '../profile/saved-answers';
-import { isUserOnly } from '../../common/form-rules/user-only';
+import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { resumeFacts } from '../profile/resume-facts';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
@@ -118,7 +118,7 @@ export class ExtensionTasksService {
         ...(f.options?.length ? { options: f.options } : {}),
       };
       const r = resolveAnswer(field, rp, qa, ctx);
-      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) };
+      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
 
     return {

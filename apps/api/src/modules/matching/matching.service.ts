@@ -90,10 +90,10 @@ export class MatchingService {
     return out;
   }
 
-  /** Finds new matches, then lets AI replace scores that rules or similarity gave earlier, when AI is available. */
+  /** Finds new matches, then lets AI replace scores that rules or similarity gave. That needs no embeddings, so it also runs after a rules-only match. */
   private async matchAndRescore(userId: string): Promise<MatchSummary> {
     const result = await this.matchForUser(userId);
-    if (!result.byRules && !result.llmUnavailable && result.skipped !== 'locked') await this.scoreUnscoredApplications(userId);
+    if (!result.llmUnavailable && result.skipped !== 'locked') await this.scoreUnscoredApplications(userId);
     return result;
   }
 
@@ -127,9 +127,10 @@ export class MatchingService {
 
   /**
    * Embeds jobs whose embedding is missing or was made by a different model than the current one.
+   * Uses the user's own AI key when they have one (postings are public, so nothing private is shared through the vectors).
    * Returns how many were written. Throws LlmError when no embedding provider is usable.
    */
-  async ensureJobEmbeddings(jobIds: string[]): Promise<{ embedded: number; model: string | null }> {
+  async ensureJobEmbeddings(jobIds: string[], userId?: string): Promise<{ embedded: number; model: string | null }> {
     if (!jobIds.length) return { embedded: 0, model: null };
     const current = await this.currentEmbedModel();
     const rows = await this.prisma.$queryRaw<{ id: string; title: string; location: string | null; description: string }[]>`
@@ -144,7 +145,7 @@ export class MatchingService {
       const chunk = rows.slice(i, i + EMBED_CHUNK);
       let res: Awaited<ReturnType<LlmService['embed']>>;
       try {
-        res = await this.llm.embed(chunk.map(jobEmbeddingText));
+        res = await this.llm.embed(chunk.map(jobEmbeddingText), { userId });
       } catch (err: any) {
         // Per-minute limits: wait once as asked and retry this chunk; otherwise keep what we have.
         const waitMs = err instanceof LlmError && err.kind === 'rate_limit' ? (err.retryAfterMs ?? 60_000) : null;
@@ -152,7 +153,7 @@ export class MatchingService {
           this.logger.log(`Embedding rate-limited; waiting ${Math.round(waitMs / 1000)}s (${embedded}/${rows.length} done)`);
           await this.sleep(waitMs + 500);
           try {
-            res = await this.llm.embed(chunk.map(jobEmbeddingText));
+            res = await this.llm.embed(chunk.map(jobEmbeddingText), { userId });
           } catch (err2) {
             if (embedded > 0) break;
             throw err2;
@@ -294,7 +295,7 @@ export class MatchingService {
     if (!fresh.length) return { ...summary, skipped: 'nothing_new' };
 
     try {
-      await this.ensureJobEmbeddings(fresh.map((j) => j.id));
+      await this.ensureJobEmbeddings(fresh.map((j) => j.id), userId);
     } catch (err: any) {
       this.logger.warn(`Job embeddings unavailable: ${err.message}; matching by rules`);
       return this.matchByRules(userId, fresh, summary);
@@ -429,7 +430,8 @@ export class MatchingService {
     try {
       const apps = await this.prisma.application.findMany({
         where: { userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
-        orderBy: { createdAt: 'desc' },
+        // Jobs with no score at all first, then the most promising: a free AI plan may not get through all of them today.
+        orderBy: [{ matchScore: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }],
         take: limit,
         select: {
           id: true,
@@ -437,21 +439,20 @@ export class MatchingService {
         },
       });
       if (!apps.length) return { scored: 0 };
-      let resume: ResumeEmbedding | null;
-      try {
-        resume = await this.ensureResumeEmbedding(userId);
-      } catch (err: any) {
-        this.logger.warn(`Resume embedding unavailable for ${userId}: ${err.message}`);
-        return { scored: 0 };
-      }
-      if (!resume) return { scored: 0 };
+      const master = await this.prisma.resume.findFirst({
+        where: { userId, type: 'master' },
+        orderBy: { updatedAt: 'desc' },
+        select: { contentJson: true },
+      });
+      const resumeText = master?.contentJson == null ? '' : resumeEmbeddingText(master.contentJson);
+      if (resumeText.length < 20) return { scored: 0 };
       const prefsText = this.prefsText(await this.prisma.jobPreference.findUnique({ where: { userId } }));
       let scored = 0;
       for (let i = 0; i < apps.length; i += RERANK_BATCH_SIZE) {
         const batch = apps.slice(i, i + RERANK_BATCH_SIZE);
         let results: RerankItem[];
         try {
-          results = await this.rerank(userId, resume.text, prefsText, batch.map((a) => a.job as CandidateJob));
+          results = await this.rerank(userId, resumeText, prefsText, batch.map((a) => a.job as CandidateJob));
         } catch (err: any) {
           this.logger.warn(`Scoring saved jobs unavailable for ${userId}: ${err.message}`);
           break;

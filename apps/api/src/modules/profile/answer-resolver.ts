@@ -5,8 +5,8 @@
 
 import { matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
-import { isUserOnly } from '../../common/form-rules/user-only';
-import { deriveAnswer } from './derived-answers';
+import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
+import { deriveAnswer, fallbackAnswer } from './derived-answers';
 import type { DerivedContext } from './derived-answers';
 
 export type FieldType =
@@ -250,7 +250,7 @@ export function resolveAnswer(
 ): ResolvedAnswer {
   if (field.fieldType === 'file') return NONE;
   // Visa, legal, demographic, signature and terms questions are the user's alone; traps and human checks are left untouched.
-  if (isUserOnly(field.label, field.key) || notAQuestion(field.label, field.key)) return NONE;
+  if (isUserOnly(field.label, field.key) || onlyPromises(field.options, field.label) || notAQuestion(field.label, field.key)) return NONE;
   const n = questionIdentity(field.label, field.key);
   if (!n) return NONE;
 
@@ -267,5 +267,9 @@ export function resolveAnswer(
     }
   }
   // 3. The user's own earlier answers.
-  return fromQA(n, field, qaEntries) ?? NONE;
+  const own = fromQA(n, field, qaEntries);
+  if (own) return own;
+  // 4. What the app knows about how it found the job.
+  const known = fallbackAnswer(field, n, ctx ?? {});
+  return known?.answer ? { answer: known.answer, source: 'derived', confidence: 0.85, basis: known.basis } : NONE;
 }

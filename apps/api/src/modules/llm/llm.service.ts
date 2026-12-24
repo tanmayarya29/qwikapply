@@ -170,6 +170,11 @@ export class LlmService {
     throw new LlmError(last.kind, `All embedding routes failed: ${labels.join(' | ')}`, last.retryAfterMs, last);
   }
 
+  /** Whether this user's work can reach any AI at all, with their own key or the platform's. */
+  isAvailableFor(userId: string): Promise<boolean> {
+    return this.withUserKeys(userId, async () => this.providers.some((p) => p.isConfigured()));
+  }
+
   async isInCooldown(provider: string, model: string): Promise<boolean> {
     return (await this.cooldownRemainingMs(provider, model)) > 0;
   }

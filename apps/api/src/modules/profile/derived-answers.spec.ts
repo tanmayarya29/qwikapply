@@ -164,3 +164,33 @@ describe('late-hours flag', () => {
     expect(detectAnswerCategory('Why Acme?')).toBeNull();
   });
 });
+
+describe('7. latest job, where the job was found, and mailing lists', () => {
+  const facts = { education: { school: 'Test University', degree: 'Bachelor of Technology', field: 'Computer Science', start: '2014', end: '2018' }, latestJob: { company: 'Initech', title: 'Senior Engineer' } };
+  it.each([
+    ['What is the name of your current employer?', 'Initech'],
+    ['Who is your current or previous employer?', 'Initech'],
+    ['Please provide the name of your current (or most recent) company', 'Initech'],
+    ['Where are you currently employed or where were you last employed?', 'Initech'],
+    ['What is your current or previous job title?', 'Senior Engineer'],
+    ['What was your major field of study?', 'Computer Science'],
+    ['What university did you attend?', 'Test University'],
+  ])('%s', (q, want) => expect(run(field(q), base, ctx({ facts })).answer).toBe(want));
+  it.each(['Tell us about your current role', 'What do you like about your current company?', 'May we contact your current employer?'])(
+    'does not take "%s" for a question about the name', (q) => expect(run(field(q), base, ctx({ facts })).answer).toBeNull());
+
+  const heard = field('How did you hear about this job?', ['LinkedIn', 'Company Website (Rubrik Careers)', 'Referral']);
+  it('says where the job was found, only when the app found it there', () => {
+    expect(run(heard, base, ctx({ fromCareersPage: true })).answer).toBe('Company Website (Rubrik Careers)');
+    expect(run(heard).answer).toBeNull();
+    expect(run(field('How did you hear about us?', ['LinkedIn', 'Glassdoor']), base, ctx({ fromCareersPage: true })).answer).toBeNull();
+  });
+  it("prefers the user's own answer", () => {
+    expect(resolveAnswer(heard, base, [{ question: 'How did you hear about this job?', answer: 'LinkedIn' }], ctx({ fromCareersPage: true })).answer).toBe('LinkedIn');
+  });
+  it('never signs the user up to mailing lists', () => {
+    expect(run(field('Please email me about future job openings', YN)).answer).toBe('No');
+    expect(run(field('Do you opt-in to receive WhatsApp messages from Rubrik Recruiting?', YN)).answer).toBe('No');
+    expect(run(field('Have you worked in marketing?', YN)).answer).toBeNull();
+  });
+});

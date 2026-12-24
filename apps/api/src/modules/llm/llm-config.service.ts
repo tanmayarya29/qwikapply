@@ -31,7 +31,8 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 @Injectable()
 export class LlmConfigService {
   private readonly logger = new Logger(LlmConfigService.name);
-  private cache: { value: AiRoutingSettings; at: number } | null = null;
+  /** Only what is stored: the default route also depends on whose keys are in use, so it is worked out on every call. */
+  private cache: { value: Partial<AiRoutingSettings>; at: number } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -49,7 +50,7 @@ export class LlmConfigService {
   }
 
   async get(): Promise<AiRoutingSettings> {
-    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache.value;
+    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.withDefaults(this.cache.value);
     let stored: Partial<AiRoutingSettings> = {};
     try {
       const row = await this.prisma.aiRoutingConfig.findUnique({ where: { id: 'default' } });
@@ -57,9 +58,8 @@ export class LlmConfigService {
     } catch (err: any) {
       this.logger.warn(`Could not load AiRoutingConfig, using defaults: ${err?.message}`);
     }
-    const value = this.withDefaults(stored);
-    this.cache = { value, at: Date.now() };
-    return value;
+    this.cache = { value: stored, at: Date.now() };
+    return this.withDefaults(stored);
   }
 
   async getRoute(task: LlmTask): Promise<RouteEntry[]> {
@@ -111,7 +111,7 @@ export class LlmConfigService {
       create: { id: 'default', config: json, updatedBy: userId },
       update: { config: json, updatedBy: userId },
     });
-    this.cache = { value, at: Date.now() };
+    this.cache = { value: config, at: Date.now() };
     return value;
   }
 

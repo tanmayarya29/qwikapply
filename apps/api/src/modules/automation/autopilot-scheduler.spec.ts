@@ -95,8 +95,29 @@ describe('AutopilotSchedulerService', () => {
   it('queries only matched, scored, not-yet-attempted, active-job applications', async () => {
     const t = build([]);
     await t.svc.runOnce(WED);
-    const where = t.prisma.application.findMany.mock.calls[0][0].where;
+    const where = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
     expect(where).toMatchObject({ userId: 'u1', status: 'matched', matchScore: { not: null }, submitAttemptedAt: null });
+  });
+
+  it('leaves out companies applied to within the cooldown, and only those', async () => {
+    const t = build([]);
+    const matched = t.prisma.application.findMany.getMockImplementation();
+    t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.OR?.[0]?.appliedAt?.gt ? [{ job: { companyId: 'c-sent' } }] : matched(a)));
+    await t.svc.runOnce(WED);
+    const calls = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where);
+    expect(calls.find((w: any) => w.status === 'matched').job.companyId).toEqual({ notIn: ['c-sent'] });
+    // Forms that stopped (needs_input, failed) are not in the question.
+    expect(calls.find((w: any) => w.OR?.[0]?.appliedAt?.gt).OR).toEqual([
+      { appliedAt: { gt: new Date(WED.getTime() - 30 * 86_400_000) } },
+      { status: { in: ['queued', 'applying'] } },
+    ]);
+  });
+
+  it('closes an open approval request when autopilot applies without needing it', async () => {
+    const t = build([row('a', 95, { inboxItems: [{ status: 'open', response: null }] })]);
+    t.prisma.inboxItem = { updateMany: vi.fn() };
+    expect((await t.svc.runOnce(WED)).applied).toBe(1);
+    expect(t.prisma.inboxItem.updateMany.mock.calls[0][0].where).toMatchObject({ applicationId: 'a', kind: 'approval', status: 'open' });
   });
 
   it('review mode creates an approval request once (open approvals are excluded next tick)', async () => {

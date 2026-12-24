@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyScore, pickApplyTarget } from './click-target';
 import { isPlaceholderOption, matchNumberOption, matchOption } from './option-match';
 import { cleanQuestionText, notAQuestion, stripOptionDump } from './question-text';
-import { userOnlyKind } from './user-only';
+import { onlyPromises, userOnlyKind } from './user-only';
 
 describe('cleanQuestionText', () => {
   it.each([
@@ -116,4 +116,30 @@ describe('apply buttons', () => {
     expect(pickApplyTarget([])).toBeNull();
   });
   it.each(['Apply with LinkedIn', 'Sign in to apply', 'Join now', 'Save job', 'Apply filters', '…', 'Submit application'])('never picks %s', (t) => expect(applyScore(t)).toBe(0));
+});
+
+describe('promises and office days', () => {
+  it.each([
+    [['I understand and agree to the terms of the Agreement to Arbitrate set forth above.']],
+    [['Acknowledge/Confirm']],
+    [['Select...', 'I Agree']],
+    [['I consent to the recording', 'I do not consent']],
+  ])('leaves %j to the user whatever the label says', (options) => expect(onlyPromises(options, 'Please review the linked document')).toBe(true));
+  it('does not mistake ordinary choices for promises', () => {
+    expect(onlyPromises(['Yes', 'No'], 'Do you like Go?')).toBe(false);
+    expect(onlyPromises(undefined, 'Name')).toBe(false);
+  });
+  it.each([
+    'Agreement to Arbitrate',
+    'Processing of Personal Data',
+    'AI Policy for Application',
+    'Your authorization to work in the country where you live.',
+    'Do you currently work for a U.S. government entity?',
+    'Are you located in one of the following: Belarus, Cuba, Iran, North Korea (DPRK) or Syria?',
+    'Do you actively hold a clearance?',
+  ])('only the user: %s', (q) => expect(userOnlyKind(q)).not.toBeNull());
+  it('office days can be answered in the app, also when they are phrased as an acknowledgement', () => {
+    expect(userOnlyKind('I acknowledge this role follows a hybrid schedule with in-office work on Monday and Tuesday.')).toBeNull();
+    expect(userOnlyKind('I consent to the privacy policy for work in the office.')).toBe('terms');
+  });
 });
