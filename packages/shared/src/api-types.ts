@@ -2706,6 +2706,7 @@ export interface components {
             includeKeywords: string[];
             excludeKeywords: string[];
             remoteOnly: boolean;
+            abroadIfSponsored: boolean;
             experienceLevel: string | null;
             searchAllCombinations: boolean;
             sendLevelFilter: boolean;
@@ -2737,6 +2738,8 @@ export interface components {
             searchAllCombinations?: boolean;
             /** @description Send LinkedIn's experience-level and job-type filters. */
             sendLevelFilter?: boolean;
+            /** @description Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+            abroadIfSponsored?: boolean;
             /** @description Terms a good job mentions. */
             includeKeywords?: string[];
             /** @description Jobs mentioning any of these in the title or the start of the description are skipped. */
@@ -2857,8 +2860,29 @@ export interface components {
         CloneResumeDto: {
             name?: string;
         };
+        JobVisaDto: {
+            /**
+             * @description offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.
+             * @enum {string}
+             */
+            status: "offered" | "relocation" | "unlikely" | "likely";
+            /** @description The employer's own words, when the post says something. */
+            quote: string | null;
+            /** @description The name on the official list, which can belong to another firm with the same name. */
+            employer: string | null;
+            source: string | null;
+            sourceUrl: string | null;
+        };
+        JobRemoteDto: {
+            /** @description Where people may work from; "Worldwide" for anywhere. Empty when not stated. */
+            places: string[];
+            /** @description null: the post does not say, or the user's country is not on their profile. */
+            openToYou: boolean | null;
+        };
         FeedJobDto: {
             requirements: string[];
+            visa: components["schemas"]["JobVisaDto"] | null;
+            remote: components["schemas"]["JobRemoteDto"] | null;
             id: string;
             title: string;
             url: string;
@@ -4954,6 +4978,13 @@ export interface operations {
                 minScore?: number;
                 /** @description Only jobs the company posted in the last day or week. */
                 postedWithin?: "day" | "week";
+                /**
+                 * @description Jobs abroad with a visa. stated: the post says the employer sponsors. likely: also relocation help, or an employer
+                 *     on an official sponsor list for that country, unless the post rules it out.
+                 */
+                visa?: "stated" | "likely";
+                /** @description Remote jobs that say they take people from the user's own country, or from anywhere. */
+                remote?: "open";
                 sort?: "best" | "newest";
                 cursor?: string;
                 limit?: number;

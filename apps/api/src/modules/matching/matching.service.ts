@@ -250,7 +250,8 @@ export class MatchingService {
       where: { id: { in: ids } },
       select: {
         id: true, companyId: true, title: true, location: true, description: true, postedAt: true,
-        company: { select: { name: true } },
+        sponsorship: true, remote: true, countries: true,
+        company: { select: { name: true, sponsorCountries: true } },
       },
       orderBy: { postedAt: { sort: 'desc', nulls: 'last' } },
     });
@@ -266,6 +267,7 @@ export class MatchingService {
         excludeCompanies: parseJsonArray(prefs?.excludeCompanies),
         remoteOnly: !!prefs?.remoteOnly,
         locations: parseJsonArray(prefs?.locations),
+        abroadIfSponsored: !!prefs?.abroadIfSponsored,
         excludeKeywords: parseJsonArray(prefs?.excludeKeywords),
         maxYearsRequired: prefs?.maxYearsRequired ?? null,
         graduationYears: Array.isArray(prefs?.graduationYears) ? prefs.graduationYears : [],
@@ -414,6 +416,7 @@ export class MatchingService {
       experienceLevel: prefs?.experienceLevel ?? null,
       locations: parseJsonArray(prefs?.locations),
       remoteOnly: !!prefs?.remoteOnly,
+      ...(prefs?.abroadIfSponsored ? { alsoAbroad: 'Will move abroad for a job that can sponsor a visa: do not lower the score for such a location.' } : {}),
       workModes: parseJsonArray(prefs?.workModes),
       employmentTypes: parseJsonArray(prefs?.employmentTypes),
       salaryMin: prefs?.salaryMin ?? null,

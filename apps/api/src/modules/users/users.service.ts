@@ -147,6 +147,7 @@ export class UsersService {
     if (data.graduationYears !== undefined) patch.graduationYears = [...new Set(data.graduationYears)].sort((a, b) => a - b);
     if (data.postedWithin !== undefined) patch.postedWithin = data.postedWithin;
     if (data.searchAllCombinations !== undefined) patch.searchAllCombinations = data.searchAllCombinations;
+    if (data.abroadIfSponsored !== undefined) patch.abroadIfSponsored = data.abroadIfSponsored;
     if (data.sendLevelFilter !== undefined) patch.sendLevelFilter = data.sendLevelFilter;
 
     const saved = await this.prisma.jobPreference.upsert({
@@ -180,6 +181,7 @@ function toPreferencesView(p: any) {
     postedWithin: (p?.postedWithin as string | undefined) ?? 'month',
     searchAllCombinations: p?.searchAllCombinations ?? true,
     sendLevelFilter: p?.sendLevelFilter ?? true,
+    abroadIfSponsored: !!p?.abroadIfSponsored,
     salaryMin: (p?.salaryMin as number | null | undefined) ?? null,
     includeKeywords: parseJsonArray(p?.includeKeywords),
     excludeKeywords: parseJsonArray(p?.excludeKeywords),

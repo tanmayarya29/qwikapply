@@ -2,8 +2,9 @@
 import { Briefcase, ExternalLink, MapPin, Wallet } from 'lucide-react';
 import { descriptionBlocks, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
+import { WhoCanApply, type WhoCanApplyFacts } from '@/components/app/who-can-apply';
 
-interface JobFields {
+interface JobFields extends WhoCanApplyFacts {
   url: string;
   location: string | null;
   platform: string;
@@ -29,6 +30,7 @@ export function JobDetails({ job, headingLevel = 3 }: { job: JobFields; headingL
         {job.postedAt && <li>Posted <time dateTime={job.postedAt}>{postedOn(job.postedAt)}</time></li>}
         <li><Badge tone="neutral">{platformLabel(job.platform)}</Badge></li>
       </ul>
+      <WhoCanApply job={job} heading={H} />
       {job.requirements.length > 0 && (
         <section>
           <H className="mb-2 text-sm font-semibold">Requirements</H>

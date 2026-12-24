@@ -1,6 +1,27 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { CompanyRefDto } from '../../companies/dto/company-ref.dto';
 
+/** Whether the employer may sponsor a visa. Only for jobs outside the user's own country. */
+export class JobVisaDto {
+  /** offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post. */
+  @ApiProperty({ enum: ['offered', 'relocation', 'unlikely', 'likely'] })
+  status: 'offered' | 'relocation' | 'unlikely' | 'likely';
+  /** The employer's own words, when the post says something. */
+  quote: string | null;
+  /** The name on the official list, which can belong to another firm with the same name. */
+  employer: string | null;
+  source: string | null;
+  sourceUrl: string | null;
+}
+
+export class JobRemoteDto {
+  /** null: the post does not say, or the user's country is not on their profile. */
+  openToYou: boolean | null;
+  /** Where people may work from; "Worldwide" for anywhere. Empty when not stated. */
+  @ApiProperty({ type: [String] })
+  places: string[];
+}
+
 export class FeedJobDto {
   id: string;
   title: string;
@@ -15,6 +36,10 @@ export class FeedJobDto {
   salary: string | null;
   jobType: string | null;
   company: CompanyRefDto;
+  @ApiProperty({ type: JobVisaDto, nullable: true })
+  visa: JobVisaDto | null;
+  @ApiProperty({ type: JobRemoteDto, nullable: true })
+  remote: JobRemoteDto | null;
 }
 
 export class FeedItemDto {

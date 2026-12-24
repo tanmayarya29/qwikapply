@@ -3,8 +3,8 @@ import { Cron } from '@nestjs/schedule';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { stripHtml } from './discovery.util';
-import { type FeedJob, type FeedSource, jobicyStatus, readHimalayas, readJobicy } from './job-feeds';
+import { stripHtml, whoCanApply } from './discovery.util';
+import { type FeedJob, type FeedSource, jobicyStatus, readHimalayas, readJobicy, readPlatsbanken, readRemoteOk } from './job-feeds';
 import { TECH_TITLE_RE } from './starter-companies';
 
 /** A job the feed has not confirmed for this long is closed; it reopens if the feed lists it again. */
@@ -13,9 +13,13 @@ const STATUS_BATCH = 100;
 
 const sameTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+const READERS = [['himalayas', readHimalayas], ['jobicy', readJobicy], ['remoteok', readRemoteOk], ['platsbanken', readPlatsbanken]] as const;
+
 /**
- * Remote jobs from Himalayas and Jobicy, whose terms (read 2026-12-24) allow commercial use when the source is named and
- * the apply link stays theirs. Himalayas jobs must not be passed on, so never put them in public JobPosting data.
+ * Jobs from feeds whose terms we read on 2026-12-24. Himalayas and Jobicy allow commercial use when the source is named
+ * and the apply link stays theirs. Himalayas jobs must not be passed on, so never put them in public JobPosting data.
+ * Remote OK asks for a followed link to its page and its name, never its logo. Platsbanken, the Swedish employment
+ * service, publishes its ads as CC0.
  */
 @Injectable()
 export class JobFeedsService {
@@ -37,7 +41,7 @@ export class JobFeedsService {
 
   async syncAll() {
     const failed: string[] = [];
-    for (const [source, read] of [['himalayas', readHimalayas], ['jobicy', readJobicy]] as const) {
+    for (const [source, read] of READERS) {
       let stored = 0;
       try {
         for await (const jobs of read(this.pause)) for (const job of jobs) if (await this.store(job)) stored++;
@@ -48,7 +52,7 @@ export class JobFeedsService {
       const closed = await this.closeStale(source);
       this.logger.log(`${source}: ${stored} stored, ${closed} closed`);
     }
-    // Both feeds had their turn; now let the run be recorded as failed.
+    // Every feed had its turn; now let the run be recorded as failed.
     if (failed.length) throw new Error(failed.join('; '));
   }
 
@@ -64,10 +68,12 @@ export class JobFeedsService {
     });
     if (others.some((o) => sameTitle(o.title) === sameTitle(job.title))) return false;
 
+    const description = stripHtml(job.descriptionHtml) || job.title;
     const data = {
       platform: job.source, externalId: job.externalId, title: job.title, location: job.location,
-      description: stripHtml(job.descriptionHtml) || job.title, salary: job.salary ?? null, jobType: job.jobType ?? null,
+      description, salary: job.salary ?? null, jobType: job.jobType ?? null,
       postedAt: job.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: new Date(),
+      ...whoCanApply({ title: job.title, location: job.location, description }),
     };
     await this.prisma.jobListing.upsert({ where: { url: job.url }, create: { companyId: company.id, url: job.url, ...data }, update: data });
     return true;

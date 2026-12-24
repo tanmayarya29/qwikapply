@@ -2,6 +2,8 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
+import { countriesIn } from '../matching/places';
+import { remoteWhere, toRemote, toVisa, visaWhere } from './who-can-apply';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 
 const DEFAULT_LIMIT = 20;
@@ -42,6 +44,8 @@ export class JobsService {
    */
   async feed(userId: string, q: FeedQueryDto = {}) {
     const limit = q.limit ?? DEFAULT_LIMIT;
+    const profile = await this.prisma.applicationProfile.findUnique({ where: { userId }, select: { country: true } });
+    const home = [...countriesIn(profile?.country ?? '')];
     const rows = await this.prisma.application.findMany({
       where: {
         userId,
@@ -50,7 +54,15 @@ export class JobsService {
         // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
         matchScore: { gte: q.minScore ?? 0 },
         // The company's own date. A posting without one is left out: we can't say it is new.
-        ...(q.postedWithin ? { job: { isActive: true, postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } } : {}),
+        ...(q.postedWithin || q.visa || q.remote
+          ? {
+              job: {
+                isActive: true,
+                ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
+                AND: [...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : [])],
+              },
+            }
+          : {}),
       },
       orderBy: [
         ...(q.sort === 'newest' ? [{ job: { postedAt: { sort: 'desc', nulls: 'last' } as const } }] : []),
@@ -70,16 +82,26 @@ export class JobsService {
           select: {
             id: true, title: true, url: true, location: true, platform: true, postedAt: true,
             description: true, requirements: true, salary: true, jobType: true,
-            company: { select: { id: true, name: true, logoUrl: true } },
+            sponsorship: true, sponsorshipQuote: true, remote: true, countries: true,
+            company: { select: { id: true, name: true, logoUrl: true, sponsorRecords: true } },
           },
         },
       },
     });
     const hasMore = rows.length > limit;
-    const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => ({
-      ...r,
-      job: { ...r.job, requirements: Array.isArray(r.job.requirements) ? r.job.requirements.filter((x): x is string => typeof x === 'string') : [] },
-    }));
+    const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => {
+      const { sponsorship: _s, sponsorshipQuote: _q, countries: _c, company: { sponsorRecords: _r, ...company }, ...job } = r.job;
+      return {
+        ...r,
+        job: {
+          ...job,
+          company,
+          requirements: Array.isArray(job.requirements) ? job.requirements.filter((x): x is string => typeof x === 'string') : [],
+          visa: toVisa(r.job, home),
+          remote: toRemote(r.job, home),
+        },
+      };
+    });
     return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
   }
 
