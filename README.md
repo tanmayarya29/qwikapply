@@ -71,11 +71,13 @@ Chrome → `chrome://extensions` → Developer mode → Load unpacked → `apps/
 
 ## Making yourself an admin
 
-The admin console (`/admin`) is for users with the `admin` role. Promote an account directly in the database:
+The admin console (`/admin`) is for users with the `admin` role. Make the first admin from the terminal; the account must already exist:
 
-```sql
-update users set role = 'admin' where email = 'you@example.com';
+```bash
+npm run user:set-admin --workspace=apps/api -- you@example.com
 ```
+
+Add `--remove` to take it away. After that, admins give and remove admin access under Admin > Users. Every change is in the audit log and applies at once. Sign-up addresses are not verified yet, so check that the account really is that person's. Admins cannot see resumes.
 
 ## Setting someone's password
 

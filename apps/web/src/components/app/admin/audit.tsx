@@ -23,6 +23,9 @@ const ACTIONS: Record<string, string> = {
   'billing.plan_changed': 'Plan changed',
   'billing.checkout_started': 'Started checkout',
   'admin.llm_routing_changed': 'AI routing changed',
+  'admin.companies_changed': 'Changed the company list',
+  'admin.job_sync_started': 'Started a job search for everyone',
+  'admin.easy_apply_switch': 'Easy Apply switch changed',
   'admin.user_role_changed': 'Role changed',
   'admin.user_suspended': 'Account suspended',
   'admin.user_unsuspended': 'Account restored',
@@ -78,7 +81,7 @@ export function AdminAuditView() {
                 {items.map((e) => (
                   <tr key={e.id}>
                     <td className={`${td} whitespace-nowrap`}>{fmtDate(e.createdAt)}</td>
-                    <td className={td}>{actionLabel(e.action)}</td>
+                    <td className={td}>{e.action === 'admin.user_role_changed' && e.meta?.to ? (e.meta.to === 'admin' ? 'Admin access given' : 'Admin access removed') : actionLabel(e.action)}</td>
                     <td className={`${td} break-all`}>{e.actorEmail ?? (e.actor === 'system' ? 'System' : e.actor)}</td>
                     <td className={`${td} break-all text-muted-foreground`}>{e.targetEmail ?? e.target ?? ''}</td>
                     <td className={`${td} text-muted-foreground`}>{e.ip ?? ''}</td>

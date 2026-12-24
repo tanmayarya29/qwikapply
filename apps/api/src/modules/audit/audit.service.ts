@@ -16,6 +16,8 @@ export const AuditAction = {
   PlanChanged: 'billing.plan_changed',
   CheckoutStarted: 'billing.checkout_started',
   AdminRoutingChanged: 'admin.llm_routing_changed',
+  AdminCompaniesChanged: 'admin.companies_changed',
+  AdminJobSyncStarted: 'admin.job_sync_started',
   TermsAccepted: 'auth.terms_accepted',
   ExtensionConsent: 'extension.consent',
   EasyApplyOn: 'easy_apply.on',
