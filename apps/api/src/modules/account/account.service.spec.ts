@@ -38,8 +38,8 @@ function setup(userRole = 'user') {
       aggregate: vi.fn(async () => ({ _count: { _all: 2 }, _sum: { inputTokens: 10, outputTokens: 5 } })),
       deleteMany: vi.fn(async () => ({})),
     },
-    jobLead: { findMany: findMany([]) },
-    outreachMessage: { findMany: findMany([]) },
+    jobLead: { findMany: findMany([{ source: 'linkedin', title: 'SRE' }]) },
+    outreachMessage: { findMany: findMany([{ kind: 'referral', text: 'Hi' }]) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),
@@ -57,6 +57,10 @@ describe('AccountService.export', () => {
     for (const s of SECRETS) expect(json).not.toContain(s);
     expect(out.user.email).toBe('a@b.c');
     expect(out.applications[0].timeline).toHaveLength(1);
+    expect(out.outreach).toEqual([{ kind: 'referral', text: 'Hi' }]);
+    expect(out.jobLeads).toEqual([{ source: 'linkedin', title: 'SRE' }]);
+    expect(out.outreach).toEqual([{ kind: 'referral', text: 'Hi' }]);
+    expect(out.jobLeads).toEqual([{ source: 'linkedin', title: 'SRE' }]);
     expect(out.follows).toHaveLength(1);
     expect(out.qaBank).toHaveLength(1);
     expect(out.autopilot).toMatchObject({ mode: 'review' });

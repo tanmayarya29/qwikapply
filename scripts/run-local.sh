@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Sets up and runs the whole app on this computer: ./scripts/run-local.sh   (stop it with ./scripts/run-local.sh stop)
+# Safe to run again: it keeps the settings, the database and the files from the last time.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RUN=.local; mkdir -p "$RUN"
+COMPOSE=(docker compose --env-file "$RUN/services.env" -f docker-compose.local.yml)
+
+stop_app() {
+  for part in api web; do
+    pid=$(cat "$RUN/$part.pid" 2>/dev/null || true)
+    [ -n "$pid" ] || continue
+    # Only our own process, never another one that now has the same number.
+    if ps -o command= -p "$pid" 2>/dev/null | grep -q 'dist/main\|next'; then kill "$pid" 2>/dev/null || true; fi
+    : > "$RUN/$part.pid"
+  done
+}
+if [ "${1:-}" = stop ]; then
+  stop_app
+  if [ -f "$RUN/services.env" ]; then "${COMPOSE[@]}" stop; fi
+  echo "Stopped. Your data is kept."; exit 0
+fi
+
+fail() { echo "✗ $1" >&2; exit 1; }
+command -v node >/dev/null || fail "Node.js 22 or newer is needed: https://nodejs.org"
+[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || fail "Node.js 22 or newer is needed; this is $(node -v)"
+docker info >/dev/null 2>&1 || fail "Docker isn't running. Open Docker Desktop, then run this again"
+
+stop_app; sleep 1
+free_port() { for p in "$@"; do if ! nc -z 127.0.0.1 "$p" >/dev/null 2>&1; then echo "$p"; return; fi; done; return 1; }
+# The browser extension is allowed to talk to these two only.
+API_PORT=$(free_port 3001 4000) || fail "Ports 3001 and 4000 are both in use"
+WEB_PORT=$(free_port 3000 3100 3200) || fail "Ports 3000, 3100 and 3200 are all in use"
+
+umask 077
+secret() { node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))'; }
+[ -f "$RUN/services.env" ] || printf 'LOCAL_DB_PASSWORD=%s\nLOCAL_FILES_PASSWORD=%s\n' "$(secret)" "$(secret)" > "$RUN/services.env"
+. "$RUN/services.env"
+[ -f .env ] || cat > .env <<ENV
+JWT_SECRET=$(secret)
+ENCRYPTION_KEY=$(secret)
+JWT_EXPIRES_IN=7d
+NODE_ENV=development
+BROWSER_HEADLESS=true
+ENV
+export DATABASE_URL="postgresql://qwikapply:$LOCAL_DB_PASSWORD@localhost:55432/qwikapply" REDIS_HOST=localhost REDIS_PORT=56379 REDIS_PASSWORD= \
+  MINIO_ENDPOINT=localhost MINIO_PORT=59000 MINIO_ACCESS_KEY=qwikapply MINIO_SECRET_KEY="$LOCAL_FILES_PASSWORD" \
+  API_HOST=127.0.0.1 API_PORT WEB_PORT API_URL="http://127.0.0.1:$API_PORT" WEB_URL="http://localhost:$WEB_PORT"
+
+echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
+echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
+(cd apps/api && npx patchright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
+echo "3/4 Building"
+{ npm run db:generate && npm run db:migrate:deploy --workspace=apps/api && npm run build --workspace=apps/api && npm run build --workspace=apps/web && npm run build:extension; } > "$RUN/build.log" 2>&1 || fail "Build failed, see $RUN/build.log"
+echo "4/4 Starting"
+(cd apps/api && exec nohup node dist/main) > "$RUN/api.log" 2>&1 & echo $! > "$RUN/api.pid"
+(cd apps/web && exec nohup node ../../node_modules/next/dist/bin/next start -p "$WEB_PORT" -H 127.0.0.1) > "$RUN/web.log" 2>&1 & echo $! > "$RUN/web.pid"
+for _ in $(seq 60); do
+  if curl -fs "$API_URL/api/v1/health" >/dev/null 2>&1 && curl -fs "$WEB_URL/login" >/dev/null 2>&1; then
+    echo "✓ Running. Open $WEB_URL"; echo "$WEB_URL" > "$RUN/url"; exit 0
+  fi
+  sleep 1
+done
+fail "It didn't start in a minute. See $RUN/api.log and $RUN/web.log"

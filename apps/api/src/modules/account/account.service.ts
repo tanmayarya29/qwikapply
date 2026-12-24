@@ -28,7 +28,7 @@ export class AccountService {
     const [
       resumes, applications, qaBank, inboxItems, notifications, notificationSettings, autopilot, profile,
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
-      usageByTask, usageTotals, audit, outreach, jobLeads,
+      usageByTask, usageTotals, audit, jobLeads, outreach,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },

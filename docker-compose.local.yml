@@ -1,0 +1,29 @@
+# Data services for scripts/run-local.sh. Own names, ports and volumes, so it never touches another copy of the app.
+name: qwikapply-app
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    ports: ['127.0.0.1:55432:5432']
+    environment: { POSTGRES_USER: qwikapply, POSTGRES_PASSWORD: '${LOCAL_DB_PASSWORD:?}', POSTGRES_DB: qwikapply }
+    volumes: ['pg:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U qwikapply'], interval: 3s, timeout: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports: ['127.0.0.1:56379:6379']
+    # noeviction: the job queue must never lose a job to make room.
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes: ['redis:/data']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, timeout: 3s, retries: 20 }
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    ports: ['127.0.0.1:59000:9000']
+    environment: { MINIO_ROOT_USER: qwikapply, MINIO_ROOT_PASSWORD: '${LOCAL_FILES_PASSWORD:?}' }
+    command: server /data
+    volumes: ['files:/data']
+volumes:
+  pg:
+  redis:
+  files:

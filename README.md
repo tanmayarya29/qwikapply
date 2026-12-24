@@ -9,6 +9,16 @@ Applies to jobs for you from your resume, in the background, within limits you s
 | Chrome extension | `apps/extension` (Manifest V3) | loaded unpacked from `apps/extension/dist` |
 | Shared API types | `packages/shared` (generated from the API's OpenAPI spec) | |
 
+## Quickest way to run it
+
+Needs Node 22+ and Docker running. Then:
+
+```bash
+./scripts/run-local.sh
+```
+
+It creates its own settings, database and file storage, builds everything and prints the address to open (use Chrome). Run it again after an update, and stop it with `./scripts/run-local.sh stop`. To develop, follow the steps below instead.
+
 ## First-time setup
 
 Needs Node 22+ and Docker.

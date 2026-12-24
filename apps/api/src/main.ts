@@ -69,7 +69,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = config.get('API_PORT', 4000);
-  await app.listen(port);
+  // Unset listens on every network interface, as a server needs; a personal computer sets 127.0.0.1.
+  const host = config.get<string>('API_HOST');
+  await (host ? app.listen(port, host) : app.listen(port));
   const log = app.get(Logger);
   log.log(`QwikApply ${role} running on http://localhost:${port}`, 'Bootstrap');
   log.log(`Bull Board (admin Bearer token required): http://localhost:${port}/api/v1/admin/queues`, 'Bootstrap');
