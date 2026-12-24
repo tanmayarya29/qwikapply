@@ -40,9 +40,9 @@ function ResumeSection({ app }: { app: Application }) {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  // The runner logs "Resume sent: …" when it uploads the file, even if the run then stops before submitting.
+  // The runner logs "Resume attached: …" when it uploads the file, even if the run then stops before submitting.
   const raw = resumeSentLine(app);
-  const line = raw && !sent ? raw.replace(/^Resume sent:\s*/i, 'Last attempt used: ') : raw;
+  const line = raw && !sent ? raw.replace(/^Resume (?:sent|attached):\s*/i, 'Last attempt used: ') : raw;
   if (!app.resume && !line && !canTailor) return null;
   return (
     <section aria-labelledby="resume-heading" className="space-y-2">

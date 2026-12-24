@@ -348,7 +348,7 @@ export class AtsRunnerService {
         resumePath = tmp.path;
         resumeCleanup = tmp.cleanup;
         await input
-          .timeline('RESUME', resume.source === 'tailored' ? `Resume sent: tailored version "${resume.resumeName ?? 'Tailored resume'}" (PDF)` : `Resume sent: your original file${resume.resumeName ? ` "${resume.resumeName}"` : ''}`)
+          .timeline('RESUME', resume.source === 'tailored' ? `Resume attached: tailored version "${resume.resumeName ?? 'Tailored resume'}" (PDF)` : `Resume attached: your original file${resume.resumeName ? ` "${resume.resumeName}"` : ''}`)
           .catch(() => undefined);
       } catch (err: any) {
         this.logger.warn(`Could not download resume ${resume.fileKey}: ${err?.message ?? err}`);
