@@ -12,17 +12,23 @@ interface JobFacts {
 
 const label = (country: string) => country.replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** A visa is offered by the post, or likely by an official list. Never when the post rules it out. Same rule as visaPossible() in matching. */
+export function sponsored(): Prisma.JobListingWhereInput[] {
+  return [
+    { sponsorship: 'offered' },
+    ...SPONSOR_COUNTRIES.map((c) => ({
+      // Spelled out because NOT 'unlikely' would also drop posts that say nothing (null).
+      OR: [{ sponsorship: null }, { sponsorship: 'relocation' }],
+      countries: { has: c },
+      company: { sponsorCountries: { has: c } },
+    })),
+  ];
+}
+
 /** `home`: the user's own country, or empty when their profile has none. */
 export function visaWhere(want: 'stated' | 'likely', home: string[]): Prisma.JobListingWhereInput {
   const abroad: Prisma.JobListingWhereInput = { NOT: { countries: { hasSome: [...home, WORLDWIDE] } } };
-  if (want === 'stated') return { ...abroad, sponsorship: 'offered' };
-  return {
-    ...abroad,
-    OR: [
-      { sponsorship: { in: ['offered', 'relocation'] } },
-      ...SPONSOR_COUNTRIES.map((c) => ({ sponsorship: null, countries: { has: c }, company: { sponsorCountries: { has: c } } })),
-    ],
-  };
+  return want === 'stated' ? { ...abroad, sponsorship: 'offered' } : { ...abroad, OR: sponsored() };
 }
 
 export function remoteWhere(home: string[]): Prisma.JobListingWhereInput {
