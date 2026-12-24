@@ -1616,6 +1616,28 @@
         ]
       }
     },
+    "/api/v1/gmail/check": {
+      "post": {
+        "operationId": "GmailController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Signs in now and says whether reading and sending work. Sends nothing.",
+        "tags": [
+          "Gmail"
+        ]
+      }
+    },
     "/api/v1/gmail/disconnect": {
       "post": {
         "operationId": "GmailController_disconnect",
@@ -1662,14 +1684,21 @@
     },
     "/api/v1/gmail/test": {
       "post": {
-        "operationId": "GmailController_runTest",
+        "operationId": "GmailController_sendTest",
         "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
           }
         },
-        "summary": "Run a live integration test (sends and reads back an email verification code).",
+        "summary": "Sends one email from the user's address to that same address, and reads it back.",
         "tags": [
           "Gmail"
         ]
@@ -1692,31 +1721,6 @@
           }
         },
         "summary": "Fetch the single most recent message from the user's inbox.",
-        "tags": [
-          "Gmail"
-        ]
-      }
-    },
-    "/api/v1/gmail/send-custom": {
-      "post": {
-        "operationId": "GmailController_sendCustom",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SendCustomEmailDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Send a custom test email. The recipient can only be the user's own linked mailbox.",
         "tags": [
           "Gmail"
         ]
@@ -2230,6 +2234,28 @@
         ]
       }
     },
+    "/api/v1/telegram/check": {
+      "post": {
+        "operationId": "TelegramController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sends the user a short test message.",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
     "/api/v1/telegram/unlink": {
       "post": {
         "operationId": "TelegramController_unlink",
@@ -2572,6 +2598,59 @@
         ]
       }
     },
+    "/api/v1/inbox/questions": {
+      "get": {
+        "operationId": "InboxController_questions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxQuestionGroupDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Inbox"
+        ]
+      },
+      "post": {
+        "operationId": "InboxController_answerQuestions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerQuestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxQuestionsAnsweredDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
     "/api/v1/inbox/{id}/answer": {
       "post": {
         "operationId": "InboxController_answer",
@@ -2639,6 +2718,91 @@
         },
         "tags": [
           "Inbox"
+        ]
+      }
+    },
+    "/api/v1/personal-answers": {
+      "get": {
+        "operationId": "PersonalAnswersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "put": {
+        "operationId": "PersonalAnswersController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePersonalAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "delete": {
+        "operationId": "PersonalAnswersController_forget",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      }
+    },
+    "/api/v1/personal-answers/exact/{id}": {
+      "delete": {
+        "operationId": "PersonalAnswersController_forgetExact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
         ]
       }
     },
@@ -4245,6 +4409,36 @@
         ]
       }
     },
+    "/api/v1/ai-keys/{provider}/check": {
+      "post": {
+        "operationId": "AiKeysController_check",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AiKeys"
+        ]
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "operationId": "AccountController_export",
@@ -4578,6 +4772,164 @@
         },
         "tags": [
           "Outreach"
+        ]
+      }
+    },
+    "/api/v1/linkedin/connections": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      },
+      "post": {
+        "operationId": "LinkedInConnectionsController_upload",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "LinkedIn's Connections.csv, from the member's own data export. Replaces the last upload.",
+        "tags": [
+          "LinkedInConnections"
+        ]
+      },
+      "delete": {
+        "operationId": "LinkedInConnectionsController_remove",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/linkedin/connections/companies": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_companies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyConnectionsDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/connections": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_forApplication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnownPersonDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/connections/{connectionId}/asked": {
+      "post": {
+        "operationId": "LinkedInConnectionsController_setAsked",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnownPersonDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
         ]
       }
     },
@@ -7262,19 +7614,21 @@
           "appPassword"
         ]
       },
-      "SendCustomEmailDto": {
+      "ConnectionCheckDto": {
         "type": "object",
         "properties": {
-          "to": {
-            "type": "string",
-            "description": "Optional; if provided it must be the user's own linked mailbox.",
-            "format": "email"
+          "working": {
+            "type": "boolean"
           },
           "message": {
             "type": "string",
-            "maxLength": 1000
+            "description": "One sentence for the user."
           }
-        }
+        },
+        "required": [
+          "working",
+          "message"
+        ]
       },
       "CreateCompanyDto": {
         "type": "object",
@@ -8103,6 +8457,11 @@
       "InboxQuestionDto": {
         "type": "object",
         "properties": {
+          "country": {
+            "type": "string",
+            "nullable": true,
+            "description": "For a work permit question: the country it is about."
+          },
           "key": {
             "type": "string"
           },
@@ -8130,6 +8489,10 @@
             "items": {
               "$ref": "#/components/schemas/InboxQuestionLinkDto"
             }
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers."
           }
         },
         "required": [
@@ -8307,6 +8670,80 @@
           "total"
         ]
       },
+      "InboxQuestionJobDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applicationId",
+          "title",
+          "company"
+        ]
+      },
+      "InboxQuestionGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/InboxQuestionDto"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxQuestionJobDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "jobs"
+        ]
+      },
+      "AnswerQuestionsDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Question group id -> answer"
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "InboxQuestionsAnsweredDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "number"
+          },
+          "resolvedApplicationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "saved",
+          "resolvedApplicationIds"
+        ]
+      },
       "AnswerInboxItemDto": {
         "type": "object",
         "properties": {
@@ -8400,6 +8837,253 @@
         "required": [
           "item",
           "resolvedApplicationIds"
+        ]
+      },
+      "WorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship"
+        ]
+      },
+      "PersonalUseDto": {
+        "type": "object",
+        "properties": {
+          "eligibility": {
+            "type": "boolean"
+          },
+          "legal": {
+            "type": "boolean"
+          },
+          "traits": {
+            "type": "boolean"
+          },
+          "privacyNotices": {
+            "type": "boolean",
+            "description": "Agree to employers' privacy notices. Never covers signatures or other terms."
+          }
+        },
+        "required": [
+          "eligibility",
+          "legal",
+          "traits",
+          "privacyNotices"
+        ]
+      },
+      "CountryWorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship",
+          "country"
+        ]
+      },
+      "PersonalFactsDto": {
+        "type": "object",
+        "properties": {
+          "over18": {
+            "type": "boolean"
+          },
+          "restrictedCountry": {
+            "type": "boolean",
+            "description": "Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine."
+          },
+          "boundByAgreement": {
+            "type": "boolean",
+            "description": "Bound by a non-compete, non-solicitation or other agreement that limits a new job."
+          },
+          "publicOfficial": {
+            "type": "boolean",
+            "description": "The user or a close relative is or recently was a government official."
+          },
+          "recording": {
+            "type": "boolean",
+            "description": "Interviews may be recorded or transcribed."
+          }
+        }
+      },
+      "PersonalTraitsDto": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "race": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "hispanic": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "veteran": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "disability": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "orientation": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "transgender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      },
+      "ExactAnswerDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "country",
+          "id",
+          "question",
+          "answer"
+        ]
+      },
+      "PersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "savedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          },
+          "exact": {
+            "description": "Questions answered one by one in the Inbox.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExactAnswerDto"
+            }
+          },
+          "waiting": {
+            "type": "number",
+            "description": "Applications that stopped on these questions and could go on once they are answered."
+          }
+        },
+        "required": [
+          "elsewhere",
+          "savedAt",
+          "use",
+          "work",
+          "facts",
+          "traits",
+          "exact",
+          "waiting"
+        ]
+      },
+      "SavePersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          }
+        },
+        "required": [
+          "use",
+          "work",
+          "facts",
+          "traits"
+        ]
+      },
+      "PersonalAnswersSavedDto": {
+        "type": "object",
+        "properties": {
+          "resumed": {
+            "type": "number",
+            "description": "Waiting applications sent back to autopilot."
+          }
+        },
+        "required": [
+          "resumed"
         ]
       },
       "ApplicationProfileDto": {
@@ -10832,6 +11516,107 @@
           }
         }
       },
+      "ConnectionsSummaryDto": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "number",
+            "description": "People in the user's last upload."
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "people",
+          "uploadedAt"
+        ]
+      },
+      "CompanyConnectionsDto": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "description": "The company as the job names it."
+          },
+          "people": {
+            "type": "number"
+          },
+          "possible": {
+            "type": "number",
+            "description": "People whose company has a similar name, so it may be another one."
+          }
+        },
+        "required": [
+          "company",
+          "people",
+          "possible"
+        ]
+      },
+      "KnownPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "company": {
+            "type": "string",
+            "description": "As it was in the user's LinkedIn file."
+          },
+          "profileUrl": {
+            "type": "string"
+          },
+          "connectedOn": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "sameCompany": {
+            "type": "boolean",
+            "description": "False when only a similar company name was found."
+          },
+          "message": {
+            "type": "string",
+            "description": "A referral request to this person about this job, for the user to send."
+          },
+          "askedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position",
+          "company",
+          "profileUrl",
+          "connectedOn",
+          "sameCompany",
+          "message",
+          "askedAt"
+        ]
+      },
+      "AskedDto": {
+        "type": "object",
+        "properties": {
+          "asked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asked"
+        ]
+      },
       "JobLeadDto": {
         "type": "object",
         "properties": {
@@ -11440,6 +12225,10 @@
           "dailyCap": {
             "type": "number"
           },
+          "autoSend": {
+            "type": "boolean",
+            "description": "First emails are written and sent without asking each time."
+          },
           "mailbox": {
             "type": "string",
             "nullable": true,
@@ -11457,6 +12246,7 @@
         "required": [
           "enabled",
           "dailyCap",
+          "autoSend",
           "mailbox",
           "canSend",
           "testOnly"
@@ -11472,6 +12262,9 @@
             "type": "number",
             "minimum": 1,
             "maximum": 20
+          },
+          "autoSend": {
+            "type": "boolean"
           }
         }
       },
@@ -11569,6 +12362,10 @@
           "attachResume": {
             "type": "boolean"
           },
+          "auto": {
+            "type": "boolean",
+            "description": "Written and released by automatic emails."
+          },
           "sentCount": {
             "type": "number"
           },
@@ -11607,6 +12404,7 @@
           "body",
           "followUps",
           "attachResume",
+          "auto",
           "sentCount",
           "lastSentAt",
           "nextSendAt",

@@ -1,5 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ConnectionCheckDto } from '../../common/dto/connection-check.dto';
 import { TelegramBotDto, TelegramStatusDto, TelegramUnlinkDto } from './dto/telegram-response.dto';
 import { SetTelegramBotDto } from './dto/telegram.dto';
 import { TelegramService } from './telegram.service';
@@ -42,6 +43,14 @@ export class TelegramController {
   async setBot(@CurrentUser('sub') userId: string, @Body() dto: SetTelegramBotDto) {
     if (!(await this.telegram.canSetUp(userId))) throw new ForbiddenException('Only the owner of this server can set up its Telegram bot.');
     return this.telegram.setToken(dto.token);
+  }
+
+  /** Sends the user a short test message. */
+  @Post('check')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ConnectionCheckDto })
+  check(@CurrentUser('sub') userId: string) {
+    return this.telegram.check(userId);
   }
 
   @Post('unlink')

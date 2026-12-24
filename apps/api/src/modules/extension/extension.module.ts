@@ -12,8 +12,10 @@ import { ExtensionTasksService } from './extension-tasks.service';
 import { PageApplyService } from './page-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
+import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
+
 @Module({
-  imports: [AtsModule, NotificationsModule, AutopilotModule, MatchingModule],
+  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule],
   controllers: [ExtensionController, EasyApplyController],
   providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, PageApplyService, ExtensionDeviceGuard],
 })

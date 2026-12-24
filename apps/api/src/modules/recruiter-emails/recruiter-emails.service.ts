@@ -1,13 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { pickResumeFile } from '../automation/ats-runner.service';
+import { AuditAction, AuditService } from '../audit/audit.service';
 import { GmailService } from '../gmail/gmail.service';
 import { OutreachService } from '../outreach/outreach.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { publishedAddresses } from './addresses';
 import type { UpdateRecruiterEmailDto, UpdateRecruiterEmailSettingsDto } from './dto/recruiter-email.dto';
 import { draftEmail, OPT_OUT, type Purpose } from './email-text';
-import { DAY, isLive, isPersonalAddress, isTestAddress, mayReceive, OVER_STATUSES, RECONTACT_DAYS } from './rules';
+import { DAY, isLive, isPersonalAddress, isTestAddress, OVER_STATUSES, RECONTACT_DAYS } from './rules';
 
 const DEFAULT_CAP = 5;
 const WITH_JOB = {
@@ -16,7 +17,8 @@ const WITH_JOB = {
 
 /**
  * Emails to recruiters from the user's own mailbox. The user reads and approves every word, follow-ups included, before
- * the first one goes out. Sending is in RecruiterEmailSender.
+ * the first one goes out, unless they turned automatic emails on (RecruiterEmailAutopilot). Sending is in
+ * RecruiterEmailSender.
  */
 @Injectable()
 export class RecruiterEmailsService {
@@ -25,6 +27,7 @@ export class RecruiterEmailsService {
     private readonly gmail: GmailService,
     private readonly outreach: OutreachService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
   ) {}
 
   async settings(userId: string) {
@@ -32,15 +35,30 @@ export class RecruiterEmailsService {
     return {
       enabled: row?.enabled ?? false,
       dailyCap: row?.dailyCap ?? DEFAULT_CAP,
+      autoSend: !!row?.enabled && row.autoSend,
       mailbox: sender.email,
       canSend: sender.canSend,
-      testOnly: !isLive(this.config),
+      testOnly: !isLive(this.config, row?.realSendingAt),
     };
   }
 
   async updateSettings(userId: string, dto: UpdateRecruiterEmailSettingsDto) {
-    if (dto.enabled && !(await this.gmail.sender(userId)).canSend) throw new BadRequestException('Allow sending from your Gmail account first');
-    await this.prisma.recruiterEmailSettings.upsert({ where: { userId }, create: { userId, ...dto }, update: dto });
+    const before = await this.prisma.recruiterEmailSettings.findUnique({ where: { userId } });
+    const turnsOn = dto.autoSend === true && !before?.autoSend;
+    if ((dto.enabled || turnsOn) && !(await this.gmail.sender(userId)).canSend) throw new BadRequestException('Allow sending from your Gmail account first');
+    if (turnsOn && !(dto.enabled ?? before?.enabled)) throw new BadRequestException('Turn on emails to recruiters first');
+    const data = {
+      ...dto,
+      ...(dto.enabled === false ? { autoSend: false } : {}),
+      ...(turnsOn && !before?.realSendingAt ? { realSendingAt: new Date() } : {}),
+    };
+    await this.prisma.recruiterEmailSettings.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+    const turnsOff = !!before?.autoSend && data.autoSend === false;
+    if (turnsOn || turnsOff) await this.audit.record({ userId, actor: userId, action: turnsOn ? AuditAction.AutoEmailsOn : AuditAction.AutoEmailsOff });
+    if (turnsOff) {
+      // What was about to go out becomes a draft for the user to decide on.
+      await this.prisma.recruiterEmail.updateMany({ where: { userId, status: 'approved', auto: true }, data: { status: 'draft', approvedAt: null, nextSendAt: null } });
+    }
     if (dto.enabled === false) {
       // Turning it back on later must not release anything that was waiting.
       await this.prisma.recruiterEmail.updateMany({ where: { userId, status: 'approved' }, data: { status: 'draft', approvedAt: null } });
@@ -90,12 +108,17 @@ export class RecruiterEmailsService {
     return this.one(userId, id);
   }
 
-  async approve(userId: string, id: string) {
+  approve(userId: string, id: string) {
+    return this.release(userId, id, { auto: false, sendAt: new Date() });
+  }
+
+  /** Every check before an email may go out, whoever decided to send it. */
+  async release(userId: string, id: string, { auto, sendAt }: { auto: boolean; sendAt: Date }) {
     const row = await this.own(userId, id);
     const settings = await this.settings(userId);
     if (!settings.enabled) throw new BadRequestException('Turn on emails to recruiters in Settings first');
     if (!settings.canSend) throw new BadRequestException('Allow sending from your Gmail account first');
-    if (!mayReceive(this.config, row.toEmail)) throw new BadRequestException('Emails to recruiters are still being tested, so this can’t be sent yet');
+    if (settings.testOnly && !isTestAddress(this.config, row.toEmail)) throw new BadRequestException('Emails to recruiters are still being tested, so this can’t be sent yet');
     if (!row.application.job.isActive) throw new BadRequestException('This job is closed');
     if (row.application.archivedAt || OVER_STATUSES.includes(row.application.status)) throw new BadRequestException('This application is over');
     if (await this.prisma.recruiterEmailBlock.findUnique({ where: { userId_email: { userId, email: row.toEmail } } })) {
@@ -109,7 +132,7 @@ export class RecruiterEmailsService {
     const { count } = await this.prisma.recruiterEmail.updateMany({
       // An email that may already have gone out is never tried again.
       where: { id, userId, OR: [{ status: 'draft' }, { status: 'failed', error: 'refused' }] },
-      data: { status: started ? 'active' : 'approved', approvedAt: new Date(), nextSendAt: new Date(), error: null, stopReason: null },
+      data: { status: started ? 'active' : 'approved', auto, approvedAt: new Date(), nextSendAt: sendAt, error: null, stopReason: null },
     });
     if (!count) throw new ConflictException('This email was already approved or stopped');
     return this.one(userId, id);
@@ -126,15 +149,16 @@ export class RecruiterEmailsService {
   }
 
   async discard(userId: string, id: string): Promise<void> {
-    await this.own(userId, id);
+    const { applicationId } = await this.own(userId, id);
     const { count } = await this.prisma.recruiterEmail.deleteMany({
       where: { id, userId, sentCount: 0, OR: [{ status: 'draft' }, { status: 'failed', error: 'refused' }] },
     });
     if (!count) throw new ConflictException('Only a draft can be deleted');
+    await this.prisma.application.updateMany({ where: { id: applicationId, userId }, data: { recruiterEmailSkippedAt: new Date() } });
   }
 
   /** Another conversation with this address that is waiting to start or was active recently. */
-  private async recentlyWritten(userId: string, row: { id: string; toEmail: string }): Promise<boolean> {
+  async recentlyWritten(userId: string, row: { id: string; toEmail: string }): Promise<boolean> {
     const other = await this.prisma.recruiterEmail.findFirst({
       where: {
         userId,
@@ -167,9 +191,9 @@ export class RecruiterEmailsService {
 }
 
 function shape(row: any) {
-  const { application, id, applicationId, purpose, toEmail, addressSource, subject, body, followUps, attachResume, status, stopReason, error, sentCount, lastSentAt, nextSendAt, createdAt } = row;
+  const { application, id, applicationId, purpose, toEmail, addressSource, subject, body, followUps, attachResume, auto, status, stopReason, error, sentCount, lastSentAt, nextSendAt, createdAt } = row;
   return {
-    id, applicationId, purpose, toEmail, addressSource, subject, body, followUps, attachResume, status,
+    id, applicationId, purpose, toEmail, addressSource, subject, body, followUps, attachResume, auto, status,
     stopReason: stopReason ?? null, error: error ?? null, sentCount, lastSentAt, nextSendAt, createdAt,
     optOut: OPT_OUT,
     job: { title: application.job.title, url: application.job.url, company: application.job.company.name },

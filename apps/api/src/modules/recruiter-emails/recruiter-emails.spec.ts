@@ -4,7 +4,8 @@ import { publishedAddresses } from './addresses';
 import { asksToStop, draftEmail, newText, OPT_OUT, withOptOut } from './email-text';
 import { RecruiterEmailSender } from './recruiter-email-sender';
 import { RecruiterEmailsService } from './recruiter-emails.service';
-import { isWorkingTime } from './rules';
+import { HOLD_MINUTES, RecruiterEmailAutopilot } from './recruiter-email-autopilot';
+import { isLive, isStrictPlace, isWorkingTime } from './rules';
 
 const DAY = 86_400_000;
 const NOW = new Date('2026-12-02T11:00:00Z'); // a Wednesday
@@ -87,7 +88,8 @@ function world(email: any = {}, env: Record<string, string> = { OUTREACH_EMAIL_T
   const notify = vi.fn(async () => {});
   const config: any = { get: (k: string) => env[k] };
   const sender = new RecruiterEmailSender(prisma, {} as any, gmail, {} as any, { notify } as any, config);
-  return { row, blocks, prisma, gmail, notify, sender, service: new RecruiterEmailsService(prisma, gmail, {} as any, config) };
+  const audit = { record: vi.fn() };
+  return { row, blocks, prisma, gmail, notify, sender, audit, service: new RecruiterEmailsService(prisma, gmail, {} as any, config, audit as any) };
 }
 const waiting = (o: any = {}) => ({
   status: 'active', sentCount: 1, lastSentAt: new Date(NOW.getTime() - 5 * DAY), nextSendAt: NOW,
@@ -205,5 +207,99 @@ describe('approving', () => {
   it('stopping before the first email puts the draft back, afterwards it ends the follow-ups', async () => {
     expect((await world().service.stop('u1', 'e1')).status).toBe('draft');
     expect(await world(waiting()).service.stop('u1', 'e1')).toMatchObject({ status: 'stopped', stopReason: 'by_you' });
+  });
+});
+
+describe('automatic emails', () => {
+  const setting = (o: any = {}) => ({ enabled: true, dailyCap: 5, autoSend: false, realSendingAt: null, ...o });
+
+  it('reaches real people only after the user turned them on, unless the server says otherwise', () => {
+    const config = (v?: string): any => ({ get: () => v });
+    expect(isLive(config(), null)).toBe(false);
+    expect(isLive(config(), NOW)).toBe(true);
+    expect(isLive(config('false'), NOW)).toBe(false);
+    expect(isLive(config('true'), null)).toBe(true);
+  });
+  it('turning them on needs a mailbox and is recorded; turning them off takes back what is waiting', async () => {
+    const w = world({ auto: true });
+    w.prisma.recruiterEmailSettings.findUnique.mockResolvedValue(setting());
+    w.gmail.sender.mockResolvedValueOnce({ email: null, canSend: false });
+    await expect(w.service.updateSettings('u1', { autoSend: true })).rejects.toThrow('Gmail');
+    await w.service.updateSettings('u1', { autoSend: true });
+    expect(w.prisma.recruiterEmailSettings.upsert.mock.calls[0][0].update).toMatchObject({ autoSend: true, realSendingAt: expect.any(Date) });
+    expect(w.audit.record).toHaveBeenCalledTimes(1);
+
+    w.prisma.recruiterEmailSettings.findUnique.mockResolvedValue(setting({ autoSend: true, realSendingAt: NOW }));
+    await w.service.updateSettings('u1', { autoSend: false });
+    expect(w.row.status).toBe('draft');
+    expect(w.prisma.recruiterEmailSettings.upsert.mock.calls[1][0].update).toEqual({ autoSend: false });
+    w.prisma.recruiterEmailSettings.findUnique.mockResolvedValue(setting({ enabled: false }));
+    await expect(w.service.updateSettings('u1', { autoSend: true })).rejects.toThrow('first');
+  });
+  it('waits before sending, and holds while autopilot is paused or it is night', async () => {
+    const live = async (o: any, now = NOW, paused = false) => {
+      const w = world({ auto: true, ...o }, {});
+      w.prisma.recruiterEmailSettings.findMany.mockResolvedValue([{ userId: 'u1', dailyCap: 5, realSendingAt: NOW }]);
+      w.prisma.autopilotSettings.findUnique.mockResolvedValue({ timezone: 'UTC', paused });
+      return w.sender.runOnce(now);
+    };
+    expect(await live({ nextSendAt: new Date(NOW.getTime() + 60_000) })).toBe(0);
+    expect(await live({}, NOW, true)).toBe(0);
+    expect(await live({}, new Date('2026-12-02T23:00:00Z'))).toBe(0);
+    expect(await live({})).toBe(1);
+  });
+
+  const job = (id: string, text: string, o: any = {}) => ({ id, job: { description: text, location: 'Bengaluru, India', company: { name: `Co ${id}` }, ...o } });
+  function auto(apps: any[], o: { cap?: number; sent?: number; waiting?: number; autopilot?: any; blocked?: string } = {}) {
+    const prisma: any = {
+      recruiterEmailSettings: { findMany: vi.fn(async () => [{ userId: 'u1', dailyCap: o.cap ?? 5 }]) },
+      autopilotSettings: { findUnique: vi.fn(async () => ({ timezone: 'UTC', paused: false, excludeCompanies: [], ...o.autopilot })) },
+      recruiterEmailSend: { count: vi.fn(async () => o.sent ?? 0) },
+      recruiterEmail: { count: vi.fn(async () => o.waiting ?? 0) },
+      application: { findMany: vi.fn(async () => apps) },
+      recruiterEmailBlock: { findUnique: vi.fn(async ({ where }: any) => (where.userId_email.email === o.blocked ? {} : null)) },
+    };
+    const written: string[] = [];
+    const emails: any = {
+      create: vi.fn(async (_u: string, id: string, to: string) => { written.push(to); return { id }; }),
+      release: vi.fn(async () => ({})),
+      recentlyWritten: vi.fn(async (_u: string, r: any) => written.includes(r.toEmail)),
+    };
+    const notify = vi.fn(async () => {});
+    const gmail: any = { sender: vi.fn(async () => ({ email: 'a@b.example', canSend: true })) };
+    return { prisma, emails, notify, written, run: (now = NOW) => new RecruiterEmailAutopilot(prisma, {} as any, gmail, emails, { notify } as any).runOnce(now) };
+  }
+
+  it('writes to published work addresses, one conversation each, and gives time to stop it', async () => {
+    const a = auto([
+      job('1', 'Send your CV to jobs@one.example.'),
+      job('2', 'Write to jobs@one.example.'),
+      job('3', 'No address here, only @mentions.'),
+      job('4', 'Send your CV to hr.four@gmail.com.'),
+      job('5', 'Send your CV to jobs@five.example.', { location: 'Berlin, Germany' }),
+      job('6', 'Send your CV to jobs@six.example.'),
+      job('7', 'Send your CV to jobs@seven.example.', { company: { name: 'Skip Me' } }),
+      job('8', 'Send your CV to jobs@eight.example.'),
+    ], { autopilot: { excludeCompanies: ['skip me'] }, blocked: 'jobs@eight.example' });
+    expect(await a.run()).toBe(2);
+    expect(a.written).toEqual(['jobs@one.example', 'jobs@six.example']);
+    expect(a.emails.create.mock.calls[0][3]).toBe('referral');
+    expect(a.emails.release).toHaveBeenCalledWith('u1', '1', { auto: true, sendAt: new Date(NOW.getTime() + HOLD_MINUTES * 60_000) });
+    expect(a.notify).toHaveBeenCalledTimes(1);
+  });
+  it('keeps to the daily limit, counting what was sent and what is waiting', async () => {
+    const apps = ['1', '2', '3'].map((n) => job(n, `CV to jobs@n${n}.example`));
+    expect(await auto(apps, { cap: 5, sent: 3, waiting: 1 }).run()).toBe(1);
+    expect(await auto(apps, { cap: 5, sent: 5 }).run()).toBe(0);
+  });
+  it('does nothing while autopilot is paused or outside working hours', async () => {
+    const apps = [job('1', 'CV to jobs@one.example')];
+    expect(await auto(apps, { autopilot: { paused: true } }).run()).toBe(0);
+    expect(await auto(apps).run(new Date('2026-12-05T11:00:00Z'))).toBe(0);
+  });
+  it('knows the places where unasked-for email is risky', () => {
+    expect(isStrictPlace('Remote - Germany', 'a@b.com')).toBe(true);
+    expect(isStrictPlace(null, 'jobs@firma.de')).toBe(true);
+    expect(isStrictPlace('Pune, India', 'jobs@acme.com')).toBe(false);
   });
 });

@@ -15,7 +15,7 @@ beforeEach(() => {
 
 const email = (o: Partial<RecruiterEmail> = {}): RecruiterEmail => ({
   id: 'e1', applicationId: 'a1', purpose: 'interest', toEmail: 'jobs@acme.example', addressSource: 'posting', subject: 'Role', body: 'Hello', followUps: ['One', 'Two'],
-  attachResume: true, status: 'draft', stopReason: null, error: null, sentCount: 0, lastSentAt: null, nextSendAt: null, createdAt: '2026-01-01T00:00:00Z' as never,
+  attachResume: true, auto: false, status: 'draft', stopReason: null, error: null, sentCount: 0, lastSentAt: null, nextSendAt: null, createdAt: '2026-01-01T00:00:00Z' as never,
   optOut: 'Reply stop.', job: { title: 'Eng', company: 'Acme', url: 'https://example.com' }, ...o,
 });
 const show = (e: RecruiterEmail) => render(<QueryClientProvider client={new QueryClient()}><RecruiterEmailCard email={e} /></QueryClientProvider>);

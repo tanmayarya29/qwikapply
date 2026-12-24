@@ -194,7 +194,7 @@ export class ParkingService {
         url: app.job.url,
         platform: app.job.platform,
         reason: 'user_only_questions',
-        message: `This form has ${questions.length === 1 ? 'a question' : `${questions.length} questions`} only you should answer. We never store or fill visa, legal, personal or terms answers. Nothing was submitted.`,
+        message: `This form has ${questions.length === 1 ? 'a question' : `${questions.length} questions`} only you should answer. We never sign, or accept terms, for you. Nothing was submitted.`,
         onlyYou: questions,
       },
     });

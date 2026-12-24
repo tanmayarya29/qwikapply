@@ -30,7 +30,9 @@ export class AccountService {
     const [
       resumes, applications, qaBank, inboxItems, notifications, notificationSettings, autopilot, profile,
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
-      usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks, govJobs, govDocuments, govDetails,
+      usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
+      linkedInConnections, connectionAsks,
+      govJobs, govDocuments, govDetails, personalAnswers,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },
@@ -72,9 +74,12 @@ export class AccountService {
         select: { applicationId: true, purpose: true, toEmail: true, addressSource: true, subject: true, body: true, followUps: true, status: true, stopReason: true, sentCount: true, lastSentAt: true, createdAt: true },
       }),
       p.recruiterEmailBlock.findMany({ where: { userId }, select: { email: true, reason: true, createdAt: true } }),
+      p.linkedInConnection.findMany({ where: { userId }, select: { name: true, profileUrl: true, company: true, position: true, connectedOn: true, importedAt: true } }),
+      p.connectionAsk.findMany({ where: { userId }, select: { applicationId: true, profileUrl: true, askedAt: true } }),
       p.govJobSave.findMany({ where: { userId }, select: { status: true, createdAt: true, govJob: { select: { title: true, noticeUrl: true, closesAt: true } } } }),
       p.govDocument.findMany({ where: { userId }, select: { kind: true, name: true, mimeType: true, size: true, createdAt: true } }),
       p.govDetails.findUnique({ where: { userId }, select: { data: true, personal: true } }),
+      p.personalAnswers.findUnique({ where: { userId } }),
     ]);
 
     await this.audit.record({ userId, actor: userId, action: AuditAction.AccountExport, ip });
@@ -90,9 +95,12 @@ export class AccountService {
       jobLeads,
       recruiterEmails,
       recruiterEmailBlocks,
+      linkedInConnections,
+      connectionAsks,
       governmentJobs: govJobs,
       governmentDocuments: govDocuments,
       governmentFormDetails: this.openDetails(govDetails?.data),
+      personalAnswers: personalAnswers && { ...personalAnswers, data: this.openDetails(personalAnswers.data) },
       governmentPersonalDetails: this.openDetails(govDetails?.personal),
       notifications,
       notificationSettings,

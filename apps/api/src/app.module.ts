@@ -50,9 +50,11 @@ import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { JobLeadsModule } from './modules/job-leads/job-leads.module';
 import { GovJobsModule } from './modules/gov-jobs/gov-jobs.module';
+import { PersonalAnswersModule } from './modules/personal-answers/personal-answers.module';
 import { GovDocumentsModule } from './modules/gov-documents/gov-documents.module';
 import { RecruiterEmailsModule } from './modules/recruiter-emails/recruiter-emails.module';
 import { OutreachModule } from './modules/outreach/outreach.module';
+import { LinkedInConnectionsModule } from './modules/linkedin-connections/linkedin-connections.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { RetentionModule } from './modules/retention/retention.module';
@@ -129,8 +131,10 @@ import { RetentionModule } from './modules/retention/retention.module';
     AccountModule,
     InsightsModule,
     OutreachModule,
+    LinkedInConnectionsModule,
     JobLeadsModule,
     GovJobsModule,
+    PersonalAnswersModule,
     GovDocumentsModule,
     RecruiterEmailsModule,
     ReferralsModule,

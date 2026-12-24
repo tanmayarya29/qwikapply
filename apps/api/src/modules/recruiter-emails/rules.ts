@@ -21,10 +21,21 @@ const testAddresses = (config: ConfigService) =>
     .map((a) => a.trim())
     .filter(Boolean);
 
-/** Until this is set to true, only the test addresses can receive anything. */
-export const isLive = (config: ConfigService) => config.get<string>('OUTREACH_EMAIL_LIVE') === 'true';
+/**
+ * Whether this user's emails may reach real people. Until the user has turned automatic emails on, only the test
+ * addresses can receive anything. OUTREACH_EMAIL_LIVE decides for everyone when set: true opens it, false closes it.
+ */
+export function isLive(config: ConfigService, realSendingAt: Date | null | undefined): boolean {
+  const all = config.get<string>('OUTREACH_EMAIL_LIVE');
+  return all === 'true' || (all !== 'false' && !!realSendingAt);
+}
 export const isTestAddress = (config: ConfigService, email: string) => testAddresses(config).includes(email.toLowerCase());
-export const mayReceive = (config: ConfigService, email: string) => isLive(config) || isTestAddress(config, email);
+export const mayReceive = (config: ConfigService, realSendingAt: Date | null | undefined, email: string) =>
+  isLive(config, realSendingAt) || isTestAddress(config, email);
+
+/** Rules on unasked-for emails are strict in these countries, so nothing goes there unless the user sends it. */
+const STRICT_PLACE = /\b(germany|deutschland|berlin|munich|münchen|hamburg|frankfurt|cologne|köln|stuttgart|düsseldorf|united arab emirates|uae|dubai|abu dhabi|sharjah)\b/i;
+export const isStrictPlace = (location: string | null, email: string) => STRICT_PLACE.test(location ?? '') || /\.(de|ae)$/i.test(email);
 
 /** Follow-ups go out in the user's working hours, Monday to Friday. */
 export function isWorkingTime(now: Date, timezone: string): boolean {

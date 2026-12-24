@@ -50,3 +50,28 @@ describe('connecting with an app password', () => {
     expect(p.message).toMatch(message);
   });
 });
+
+describe('the test email', () => {
+  function setup(readBack: (text: string) => string[]) {
+    const svc = Object.create(GmailService.prototype) as any;
+    svc.logger = { warn: vi.fn(), log: vi.fn() };
+    svc.sender = vi.fn(async () => ({ email: 'me@example.com', canSend: true }));
+    let text = '';
+    svc.sendAsUser = vi.fn(async (_u: string, mail: any) => { text = mail.text; });
+    svc.answersTo = vi.fn(async () => readBack(text).map((t) => ({ text: t })));
+    return svc;
+  }
+
+  it('goes only to the user and works when it is read back', async () => {
+    const svc = setup((t) => ['older mail', t]);
+    expect(await svc.sendTest('u1', [0])).toMatchObject({ working: true });
+    expect(svc.sendAsUser.mock.calls[0][1].to).toBe('me@example.com');
+  });
+
+  it('says which half failed', async () => {
+    expect((await setup(() => ['older mail']).sendTest('u1', [0, 0])).message).toMatch(/was sent, but we haven’t found it/);
+    const refused = setup(() => []);
+    refused.sendAsUser.mockRejectedValue(new Error('no'));
+    expect((await refused.sendTest('u1', [0])).message).toMatch(/didn’t send/);
+  });
+});

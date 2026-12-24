@@ -73,6 +73,15 @@ export default function ProfilePage() {
           Answers you give in your Inbox are saved here and reused, so you’re never asked the same thing twice.
         </Card>
         <ProfileForm />
+        <Link href="/answers" className="mt-4 block">
+          <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-muted">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">Work permit, legal and personal answers</p>
+              <p className="text-sm text-muted-foreground">Kept encrypted. You choose what autopilot may use.</p>
+            </div>
+            <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
+          </Card>
+        </Link>
       </section>
     </>
   );

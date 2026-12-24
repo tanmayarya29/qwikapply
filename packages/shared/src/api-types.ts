@@ -813,6 +813,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gmail/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signs in now and says whether reading and sending work. Sends nothing. */
+        post: operations["GmailController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gmail/disconnect": {
         parameters: {
             query?: never;
@@ -872,8 +889,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a live integration test (sends and reads back an email verification code). */
-        post: operations["GmailController_runTest"];
+        /** Sends one email from the user's address to that same address, and reads it back. */
+        post: operations["GmailController_sendTest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -891,23 +908,6 @@ export interface paths {
         get: operations["GmailController_getLatestMessage"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/gmail/send-custom": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a custom test email. The recipient can only be the user's own linked mailbox. */
-        post: operations["GmailController_sendCustom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1124,6 +1124,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telegram/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the user a short test message. */
+        post: operations["TelegramController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/telegram/unlink": {
         parameters: {
             query?: never;
@@ -1288,6 +1305,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InboxController_questions"];
+        put?: never;
+        post: operations["InboxController_answerQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/{id}/answer": {
         parameters: {
             query?: never;
@@ -1315,6 +1348,38 @@ export interface paths {
         put?: never;
         post: operations["InboxController_dismiss"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personal-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PersonalAnswersController_get"];
+        put: operations["PersonalAnswersController_save"];
+        post?: never;
+        delete: operations["PersonalAnswersController_forget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personal-answers/exact/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PersonalAnswersController_forgetExact"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2113,6 +2178,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-keys/{provider}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiKeysController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/export": {
         parameters: {
             query?: never;
@@ -2257,6 +2338,71 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["OutreachController_update"];
+        trace?: never;
+    };
+    "/api/v1/linkedin/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_summary"];
+        put?: never;
+        /** LinkedIn's Connections.csv, from the member's own data export. Replaces the last upload. */
+        post: operations["LinkedInConnectionsController_upload"];
+        delete: operations["LinkedInConnectionsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linkedin/connections/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_companies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_forApplication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/connections/{connectionId}/asked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LinkedInConnectionsController_setAsked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/job-leads": {
@@ -3125,13 +3271,10 @@ export interface components {
             email: string;
             appPassword: string;
         };
-        SendCustomEmailDto: {
-            /**
-             * Format: email
-             * @description Optional; if provided it must be the user's own linked mailbox.
-             */
-            to?: string;
-            message?: string;
+        ConnectionCheckDto: {
+            working: boolean;
+            /** @description One sentence for the user. */
+            message: string;
         };
         CreateCompanyDto: {
             name: string;
@@ -3358,6 +3501,8 @@ export interface components {
             url: string;
         };
         InboxQuestionDto: {
+            /** @description For a work permit question: the country it is about. */
+            country?: string | null;
             key: string;
             label: string;
             fieldType: string;
@@ -3366,6 +3511,8 @@ export interface components {
             /** @description The field's help text, as plain text. */
             description?: string;
             links?: components["schemas"]["InboxQuestionLinkDto"][];
+            /** @description Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers. */
+            personal?: boolean;
         };
         InboxPreviewRowDto: {
             label: string;
@@ -3410,6 +3557,26 @@ export interface components {
             };
             total: number;
         };
+        InboxQuestionJobDto: {
+            applicationId: string;
+            title: string;
+            company: string;
+        };
+        InboxQuestionGroupDto: {
+            id: string;
+            question: components["schemas"]["InboxQuestionDto"];
+            jobs: components["schemas"]["InboxQuestionJobDto"][];
+        };
+        AnswerQuestionsDto: {
+            /** @description Question group id -> answer */
+            answers: {
+                [key: string]: string;
+            };
+        };
+        InboxQuestionsAnsweredDto: {
+            saved: number;
+            resolvedApplicationIds: string[];
+        };
         AnswerInboxItemDto: {
             /** @description question items: map of question key -> answer */
             answers?: {
@@ -3437,6 +3604,73 @@ export interface components {
             item: components["schemas"]["InboxItemRecordDto"];
             /** @description Applications that are now unblocked and will be re-queued. */
             resolvedApplicationIds: string[];
+        };
+        WorkRightDto: {
+            authorized: boolean;
+            sponsorship: boolean;
+        };
+        PersonalUseDto: {
+            eligibility: boolean;
+            legal: boolean;
+            traits: boolean;
+            /** @description Agree to employers' privacy notices. Never covers signatures or other terms. */
+            privacyNotices: boolean;
+        };
+        CountryWorkRightDto: {
+            authorized: boolean;
+            sponsorship: boolean;
+            country: string;
+        };
+        PersonalFactsDto: {
+            over18?: boolean;
+            /** @description Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine. */
+            restrictedCountry?: boolean;
+            /** @description Bound by a non-compete, non-solicitation or other agreement that limits a new job. */
+            boundByAgreement?: boolean;
+            /** @description The user or a close relative is or recently was a government official. */
+            publicOfficial?: boolean;
+            /** @description Interviews may be recorded or transcribed. */
+            recording?: boolean;
+        };
+        PersonalTraitsDto: {
+            gender?: string;
+            race?: string;
+            hispanic?: string;
+            veteran?: string;
+            disability?: string;
+            orientation?: string;
+            transgender?: string;
+            pronouns?: string;
+        };
+        ExactAnswerDto: {
+            country: string | null;
+            id: string;
+            question: string;
+            answer: string;
+        };
+        PersonalAnswersDto: {
+            elsewhere: components["schemas"]["WorkRightDto"] | null;
+            /** Format: date-time */
+            savedAt: string | null;
+            use: components["schemas"]["PersonalUseDto"];
+            work: components["schemas"]["CountryWorkRightDto"][];
+            facts: components["schemas"]["PersonalFactsDto"];
+            traits: components["schemas"]["PersonalTraitsDto"];
+            /** @description Questions answered one by one in the Inbox. */
+            exact: components["schemas"]["ExactAnswerDto"][];
+            /** @description Applications that stopped on these questions and could go on once they are answered. */
+            waiting: number;
+        };
+        SavePersonalAnswersDto: {
+            elsewhere?: components["schemas"]["WorkRightDto"] | null;
+            use: components["schemas"]["PersonalUseDto"];
+            work: components["schemas"]["CountryWorkRightDto"][];
+            facts: components["schemas"]["PersonalFactsDto"];
+            traits: components["schemas"]["PersonalTraitsDto"];
+        };
+        PersonalAnswersSavedDto: {
+            /** @description Waiting applications sent back to autopilot. */
+            resumed: number;
         };
         ApplicationProfileDto: {
             /** @enum {string|null} */
@@ -4100,6 +4334,38 @@ export interface components {
             /** @enum {string} */
             status?: "draft" | "sent" | "replied" | "dismissed";
         };
+        ConnectionsSummaryDto: {
+            /** @description People in the user's last upload. */
+            people: number;
+            /** Format: date-time */
+            uploadedAt: string | null;
+        };
+        CompanyConnectionsDto: {
+            /** @description The company as the job names it. */
+            company: string;
+            people: number;
+            /** @description People whose company has a similar name, so it may be another one. */
+            possible: number;
+        };
+        KnownPersonDto: {
+            id: string;
+            name: string;
+            position: string | null;
+            /** @description As it was in the user's LinkedIn file. */
+            company: string;
+            profileUrl: string;
+            /** Format: date-time */
+            connectedOn: string | null;
+            /** @description False when only a similar company name was found. */
+            sameCompany: boolean;
+            /** @description A referral request to this person about this job, for the user to send. */
+            message: string;
+            /** Format: date-time */
+            askedAt: string | null;
+        };
+        AskedDto: {
+            asked: boolean;
+        };
         JobLeadDto: {
             /** @enum {string} */
             source: "linkedin" | "indeed";
@@ -4252,6 +4518,8 @@ export interface components {
         RecruiterEmailSettingsDto: {
             enabled: boolean;
             dailyCap: number;
+            /** @description First emails are written and sent without asking each time. */
+            autoSend: boolean;
             /** @description The mailbox the emails go out from. */
             mailbox: string | null;
             /** @description False when no mailbox is connected, or it was connected for reading only. */
@@ -4262,6 +4530,7 @@ export interface components {
         UpdateRecruiterEmailSettingsDto: {
             enabled?: boolean;
             dailyCap?: number;
+            autoSend?: boolean;
         };
         RecruiterEmailJobDto: {
             title: string;
@@ -4289,6 +4558,8 @@ export interface components {
             body: string;
             followUps: string[];
             attachResume: boolean;
+            /** @description Written and released by automatic emails. */
+            auto: boolean;
             sentCount: number;
             /** Format: date-time */
             lastSentAt: string | null;
@@ -5613,6 +5884,25 @@ export interface operations {
             };
         };
     };
+    GmailController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
     GmailController_disconnect: {
         parameters: {
             query?: never;
@@ -5664,7 +5954,7 @@ export interface operations {
             };
         };
     };
-    GmailController_runTest: {
+    GmailController_sendTest: {
         parameters: {
             query?: never;
             header?: never;
@@ -5673,11 +5963,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
             };
         };
     };
@@ -5697,27 +5989,6 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
-            };
-        };
-    };
-    GmailController_sendCustom: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendCustomEmailDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -6106,6 +6377,25 @@ export interface operations {
             };
         };
     };
+    TelegramController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
     TelegramController_unlink: {
         parameters: {
             query?: never;
@@ -6353,6 +6643,48 @@ export interface operations {
             };
         };
     };
+    InboxController_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxQuestionGroupDto"][];
+                };
+            };
+        };
+    };
+    InboxController_answerQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerQuestionsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxQuestionsAnsweredDto"];
+                };
+            };
+        };
+    };
     InboxController_answer: {
         parameters: {
             query?: never;
@@ -6396,6 +6728,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InboxItemRecordDto"];
                 };
+            };
+        };
+    };
+    PersonalAnswersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalAnswersDto"];
+                };
+            };
+        };
+    };
+    PersonalAnswersController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePersonalAnswersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalAnswersSavedDto"];
+                };
+            };
+        };
+    };
+    PersonalAnswersController_forget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PersonalAnswersController_forgetExact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7635,6 +8045,27 @@ export interface operations {
             };
         };
     };
+    AiKeysController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
     AccountController_export: {
         parameters: {
             query?: never;
@@ -7868,6 +8299,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsSummaryDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsSummaryDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LinkedInConnectionsController_companies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyConnectionsDto"][];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_forApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownPersonDto"][];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_setAsked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskedDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownPersonDto"];
                 };
             };
         };

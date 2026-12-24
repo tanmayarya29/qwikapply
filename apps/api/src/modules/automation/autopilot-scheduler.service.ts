@@ -13,6 +13,8 @@ import { LlmService } from '../llm/llm.service';
 import { bumpCounters, loadPolicyCounters, startOfLocalDay } from './autopilot-counters';
 import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
+import type { PlacedJob } from '../personal-answers/abroad';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { onlySponsoredAbroad } from '../jobs/only-sponsored';
 import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
@@ -47,6 +49,7 @@ export class AutopilotSchedulerService {
     private readonly ephemeral: EphemeralStoreService,
     @Optional() private readonly plans?: PlanService,
     @Optional() private readonly llm?: LlmService,
+    @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
@@ -103,16 +106,18 @@ export class AutopilotSchedulerService {
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },
-      take: 100,
+      take: 500, // jobs abroad without a sponsor are left out below and must not crowd out the rest
       include: {
         job: { include: { company: true } },
         inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true, resolvedAt: true } },
       },
     });
     const summary = { applied: 0, askedApproval: 0, skipped: 0 };
-    const rows = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform)), summary);
+    // They stay in the matches, and go when the post or an official list shows a sponsor.
+    const noSponsor = (await this.personal?.sponsorshipCheck(userId)) ?? (() => false);
+    const rows = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform) && !noSponsor(r.job)).slice(0, 100), summary);
     const counters = await this.loadCounters(userId, settings.timezone, now);
-    summary.applied += await this.resumeParked(userId, settings, counters, now);
+    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor);
     if (rows.length === 0) return summary;
     const hasAi = !!(await this.llm?.isAvailableFor(userId).catch(() => false));
 
@@ -198,7 +203,7 @@ export class AutopilotSchedulerService {
    * 'defer'/'skip' leave the row parked for a later tick. Counters advance locally. Chosen over a separate
    * "resume on unpause" hook because it is stateless and self-healing: any missed re-enqueue is retried every tick.
    */
-  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date): Promise<number> {
+  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean): Promise<number> {
     const rows = await this.prisma.application.findMany({
       where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true } },
       orderBy: { matchScore: 'desc' },
@@ -212,7 +217,7 @@ export class AutopilotSchedulerService {
     let enqueued = 0;
     for (const r of rows) {
       if (enqueued >= 5) break;
-      if (!this.serverMayRun(settings, r.job.platform)) continue;
+      if (!this.serverMayRun(settings, r.job.platform) || noSponsor(r.job)) continue;
       if (r.inboxItems.some((i) => i.status === 'open')) continue;
       const resolvedAfterPark = r.inboxItems.some(
         (i) =>

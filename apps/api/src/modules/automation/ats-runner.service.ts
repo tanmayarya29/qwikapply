@@ -14,6 +14,9 @@ import { AtsRegistry } from '../ats/ats.registry';
 import { GmailService } from '../gmail/gmail.service';
 import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-outcome';
 import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
+import type { InboxQuestion } from '../inbox/inbox.types';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
+import type { PersonalContext } from '../personal-answers/personal-answers';
 import { SubmitGateService } from './submit-gate.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
 import { resumeFacts, type ResumeFacts } from '../profile/resume-facts';
@@ -27,13 +30,14 @@ import {
   formatQa,
   resolveFields,
   toInboxQuestion,
+  toPersonalQuestion,
   isUserOnlyField,
 } from './field-values';
 
 export interface AtsApplication extends ParkApp {
   userId: string;
   resumeId?: string | null;
-  job: ParkApp['job'] & { description: string; externalId?: string | null };
+  job: ParkApp['job'] & { description: string; location?: string | null; externalId?: string | null };
 }
 
 export interface AtsRunInput {
@@ -84,6 +88,7 @@ export class AtsRunnerService {
     private readonly parking: ParkingService,
     private readonly gate: SubmitGateService,
     @Optional() private readonly gmail?: GmailService,
+    @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
 
   /** The adapter + posting reference for a job URL, or null when the generic page loop must handle it. */
@@ -112,7 +117,12 @@ export class AtsRunnerService {
    * Required questions only the user may answer, read before anything is spent on the job (AI, a browser page). Ashby
    * shows its questions only on the page itself. Any problem here means "none known": the run finds out for itself.
    */
-  async onlyYouQuestions(adapter: AtsAdapter, ref: AtsJobRef, newPage: () => Promise<Page>): Promise<string[]> {
+  async onlyYouQuestions(
+    adapter: AtsAdapter,
+    ref: AtsJobRef,
+    newPage: () => Promise<Page>,
+    who: { userId: string; jobLocation?: string | null },
+  ): Promise<{ onPage: string[]; ask: InboxQuestion[] }> {
     try {
       let plan = await adapter.plan(ref);
       if (adapter.id === 'ashby' && adapter.discoverFields) {
@@ -120,11 +130,20 @@ export class AtsRunnerService {
         await page.goto(plan.applyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
         plan = await adapter.discoverFields(page, plan);
       }
-      return plan.fields.filter((f) => f.required && f.fieldType !== 'file' && isUserOnlyField(f)).map((f) => f.label || f.key);
+      const ctx = await this.personalContext(who.userId, who.jobLocation);
+      const { userOnly, personal } = resolveFields(plan.fields.filter((f) => f.fieldType !== 'file' && isUserOnlyField(f)), {}, [], null, undefined, ctx);
+      return { onPage: userOnly.map((f) => f.label || f.key), ask: personal.map((f) => toPersonalQuestion(f, ctx!)) };
     } catch (err: any) {
       this.logger.warn(`Could not read the ${adapter.id} form ahead of the run: ${err?.message ?? err}`);
-      return [];
+      return { onPage: [], ask: [] };
     }
+  }
+
+  /** The user's own work permit, legal and personal answers, as far as they allow their use. */
+  private async personalContext(userId: string, jobLocation?: string | null): Promise<PersonalContext | null> {
+    if (!this.personal) return null;
+    const profile = await this.profiles.get(userId);
+    return this.personal.context(userId, jobLocation, profile?.country);
   }
 
   async run(input: AtsRunInput): Promise<RunOutcome> {
@@ -169,7 +188,7 @@ export class AtsRunnerService {
       checkBudget();
       // b. decide every value BEFORE touching the form
       input.emit('FILLING', 'Deciding answers...');
-      const { values, resumeCleanup } = await this.decideValues(input, plan);
+      const { values, resumeCleanup, personalKeys } = await this.decideValues(input, plan);
       cleanupResume = resumeCleanup;
 
       // c. fill
@@ -194,7 +213,7 @@ export class AtsRunnerService {
 
       checkBudget();
       // d. dry run / approval gate: never click submit unless allowed (parks, never waits)
-      const preview = buildSubmissionPreview(plan, values, report.filled);
+      const preview = buildSubmissionPreview(plan, values, report.filled, personalKeys);
       await this.gate.assertMaySubmit(app, { site: plan.applyUrl, userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
 
       // e. submit. A captcha is never solved; a visible challenge parks the run.
@@ -347,7 +366,7 @@ export class AtsRunnerService {
   private async decideValues(
     input: AtsRunInput,
     plan: ApplyPlan,
-  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null }> {
+  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null; personalKeys: string[] }> {
     const { application: app } = input;
     const userId = app.userId;
 
@@ -384,10 +403,11 @@ export class AtsRunnerService {
         fromCareersPage: true,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
-      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx);
+      const personalCtx = await this.personalContext(userId, app.job.location);
+      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, personalCtx);
 
       if (resolved.userOnly.length > 0) {
-        throw await this.parking.parkForUserOnly(userId, app, resolved.userOnly.map((f) => f.label || f.key));
+        throw await this.parking.parkForUserOnly(userId, app, [...resolved.userOnly, ...resolved.personal].map((f) => f.label || f.key));
       }
 
       if (resolved.missingFiles.length > 0) {
@@ -413,10 +433,9 @@ export class AtsRunnerService {
         stillUnknown = [...stillUnknown, ...resolved.needsLlm.filter((f) => rejected.has(f.key))];
       }
 
-      if (stillUnknown.length > 0) {
-        throw await this.parking.parkQuestions(userId, app, stillUnknown.map(toInboxQuestion));
-      }
-      return { values, resumeCleanup };
+      const questions = [...resolved.personal.map((f) => toPersonalQuestion(f, personalCtx!)), ...stillUnknown.map(toInboxQuestion)];
+      if (questions.length > 0) throw await this.parking.parkQuestions(userId, app, questions);
+      return { values, resumeCleanup, personalKeys: resolved.personalKeys };
     } catch (err) {
       await resumeCleanup?.().catch(() => undefined);
       throw err;
@@ -524,7 +543,7 @@ export function parseLocations(raw: unknown): string[] {
 /** One line per filled field, exactly as it will be submitted, for the dry-run / approval Inbox item. */
 export interface SubmissionPreviewRow { label: string; value: string; required: boolean }
 
-export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], filledKeys: string[]): SubmissionPreviewRow[] {
+export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], filledKeys: string[], personalKeys: string[] = []): SubmissionPreviewRow[] {
   const filled = new Set(filledKeys);
   const byKey = new Map(plan.fields.map((f) => [f.key, f]));
   return values
@@ -532,7 +551,8 @@ export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], f
     .map((v) => {
       const f = byKey.get(v.key);
       const raw = v.value;
-      const value = typeof raw === 'string' ? raw
+      const value = personalKeys.includes(v.key) ? 'Your saved answer'
+        : typeof raw === 'string' ? raw
         : Array.isArray(raw) ? raw.join(', ')
         : `file: ${(raw.filePath.split('/').pop() ?? 'upload').replace(/^[0-9a-f-]{36}-/, '')}`;
       return { label: f?.label ?? v.key, value: value.length > 500 ? `${value.slice(0, 500)}…` : value, required: !!f?.required };

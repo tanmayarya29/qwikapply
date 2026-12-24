@@ -13,6 +13,8 @@ export class PublishedAddressDto {
 export class RecruiterEmailSettingsDto {
   enabled: boolean;
   dailyCap: number;
+  /** First emails are written and sent without asking each time. */
+  autoSend: boolean;
   /** The mailbox the emails go out from. */
   mailbox: string | null;
   /** False when no mailbox is connected, or it was connected for reading only. */
@@ -31,6 +33,10 @@ export class UpdateRecruiterEmailSettingsDto {
   @Min(1)
   @Max(MAX_DAILY_CAP)
   dailyCap?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  autoSend?: boolean;
 }
 
 export class CreateRecruiterEmailDto {
@@ -89,6 +95,8 @@ export class RecruiterEmailDto {
   body: string;
   followUps: string[];
   attachResume: boolean;
+  /** Written and released by automatic emails. */
+  auto: boolean;
   @ApiProperty({ enum: ['draft', 'approved', 'active', 'replied', 'stopped', 'failed'] })
   status: string;
   @ApiProperty({ type: String, nullable: true, enum: ['by_you', 'opted_out', 'bounced', 'auto_reply', 'no_reply', 'job_closed', 'application_over', 'blocked'] })

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
 import { AlertLeads } from '@/components/app/alert-leads';
 import { JobSearchLinks } from '@/components/app/job-search-links';
+import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
 import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
@@ -78,6 +79,7 @@ function JobCard({ item }: { item: FeedItem }) {
       )}
       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
+        <KnownPeopleBadge company={item.job.company.name} />
         <WhoCanApplyBadges job={item.job} />
         {item.job.salary && <span>{item.job.salary}</span>}
         {item.job.jobType && <span>{item.job.jobType}</span>}
@@ -102,6 +104,7 @@ function JobCard({ item }: { item: FeedItem }) {
       <Sheet open={details} onOpenChange={setDetails} title={item.job.title} description={item.job.company.name} size="lg" footer={actions} headerExtra={<ScoreBadge score={item.matchScore} />}>
         {item.matchReason && <p className="mb-4 text-sm">{item.matchReason}</p>}
         <JobDetails job={item.job} />
+        <div className="mt-6"><KnownPeoplePanel applicationId={item.id} company={item.job.company.name} /></div>
       </Sheet>
     </Card>
   );

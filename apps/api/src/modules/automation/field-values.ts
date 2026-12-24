@@ -1,6 +1,8 @@
 import type { ApplyField, FilledValue } from '../ats/ats.types';
 import { notAQuestion } from '../../common/form-rules/question-text';
-import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
+import { isUserOnly } from '../../common/form-rules/user-only';
+import { answerPersonal, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
+import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { normalizeQuestion, resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
@@ -25,11 +27,10 @@ export function fileRole(f: Pick<ApplyField, 'key' | 'label'>): FileRole {
 }
 
 /** Beyond the user-only questions, the model never decides these either: they are the user's own choices. */
-const PERSONAL_CHOICE_RE = /salary|compensation|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer/i;
+const PERSONAL_CHOICE_RE = /salary|compensation|legal name|postal code|zip code|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer/i;
 
 /** Only the user may answer this, on the employer's page. */
-export const isUserOnlyField = (f: Pick<ApplyField, 'key' | 'label' | 'meta' | 'options'>): boolean =>
-  f.meta?.signature === true || isUserOnly(f.label, f.key) || onlyPromises(f.options?.map((o) => o.label), f.label);
+export const isUserOnlyField = (f: ApplyField): boolean => personalKind(toPersonalField(f)) !== null;
 
 const LLM_TYPES: ApplyField['fieldType'][] = ['text', 'textarea', 'select', 'radio', 'multiselect'];
 
@@ -48,6 +49,16 @@ export function toResolverField(f: ApplyField): ResolverField {
     options: optionLabels(f),
     required: f.required,
   };
+}
+
+export function toPersonalField(f: ApplyField): PersonalField {
+  const { description } = describeQuestion(f.meta?.descriptionHtml);
+  return { ...toResolverField(f), ...(description ? { description } : {}), signature: f.meta?.signature === true };
+}
+
+/** A work permit, legal or personal question the user agreed to answer here: kept apart from ordinary answers. */
+export function toPersonalQuestion(f: ApplyField, ctx: PersonalContext): InboxQuestion {
+  return { ...toInboxQuestion(f), personal: true, country: personalIdentity(toPersonalField(f), ctx).country };
 }
 
 /** Turn a resolved/accepted answer into the adapter's value shape. */
@@ -110,6 +121,10 @@ export interface ResolvedFields {
   needsLlm: ApplyField[];
   /** Required, unresolved, must go straight to the user. */
   mustAsk: ApplyField[];
+  /** Required, answered only by the user, and the user lets the app ask for and keep the answer. */
+  personal: ApplyField[];
+  /** Fields filled from the user's saved work permit, legal or personal answers: never shown or stored in the open. */
+  personalKeys: string[];
   /** Required questions only the user may answer: the application has to be finished in their own browser. */
   userOnly: ApplyField[];
   /** Required file inputs we have no file for (resume missing, cover letter, any other upload). */
@@ -124,8 +139,9 @@ export function resolveFields(
   qa: ResolverQAEntry[],
   resumePath: string | null,
   ctx?: Omit<DerivedContext, 'profile'>,
+  personal?: PersonalContext | null,
 ): ResolvedFields {
-  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], userOnly: [], missingFiles: [], bases: {} };
+  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], personal: [], personalKeys: [], userOnly: [], missingFiles: [], bases: {} };
   for (const f of fields) {
     if (f.fieldType === 'file') {
       // Only the resume is ever uploaded. Cover letters and other files are skipped unless required.
@@ -134,7 +150,13 @@ export function resolveFields(
       continue;
     }
     if (isUserOnlyField(f)) {
-      if (f.required) out.userOnly.push(f);
+      if (!f.required) continue;
+      const pf = toPersonalField(f);
+      const own = personal ? answerPersonal(pf, personal) : null;
+      if (own) {
+        out.values.push(toFilledValue(f, own));
+        out.personalKeys.push(f.key);
+      } else (personal && mayUse(pf, personal.use) ? out.personal : out.userOnly).push(f);
       continue;
     }
     if (notAQuestion(f.label, f.key)) continue;

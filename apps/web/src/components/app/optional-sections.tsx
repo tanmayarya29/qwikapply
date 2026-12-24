@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, Skeleton } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/form';
 import { timeAgo } from '@/lib/utils';
+import { CheckButton } from './check-button';
 
 const PROVIDER_NAME: Record<string, string> = { gemini: 'Google Gemini', anthropic: 'Anthropic Claude', openai: 'OpenAI' };
 
@@ -83,14 +84,17 @@ export function AiKeysSection() {
   if (missing || q.isError) return null;
   if (q.isLoading) return <Skeleton className="h-28" />;
   return (
-    <Section title="Your own AI key" description="Optional. Use your own AI account so usage is billed to you. We never show the key again.">
+    <Section id="ai-key" title="Your own AI key" description="Optional. Use your own AI account so usage is billed to you. We never show the key again.">
       <Card className="space-y-3 p-4">
         {q.data!.length > 0 && (
           <ul className="space-y-2">
             {q.data!.map((k) => (
-              <li key={k.provider} className="flex items-center justify-between gap-2 text-sm">
-                <span>{PROVIDER_NAME[k.provider] ?? k.provider} <span className="text-muted-foreground">ending in {k.hint}</span></span>
-                <Button variant="ghost" size="sm" onClick={() => remove.mutate(k.provider)} disabled={remove.isPending}>Remove</Button>
+              <li key={k.provider} className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{PROVIDER_NAME[k.provider] ?? k.provider} <span className="text-muted-foreground">ending in {k.hint}</span></span>
+                  <Button variant="ghost" size="sm" onClick={() => remove.mutate(k.provider)} disabled={remove.isPending}>Remove</Button>
+                </div>
+                <CheckButton label="Check that the key works" check={() => optionalApi.aiKeys.check(k.provider)} />
               </li>
             ))}
           </ul>
@@ -124,7 +128,7 @@ export function ExtensionSection() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   if (missing || q.isError) return null;
-    return (
+  return (
     <Section id="extension" title="Browser extension" description="Link the QwikApply extension to use your saved answers on any application page.">
       <Card className="space-y-3 p-4">
         <Button onClick={() => link.mutate()} loading={link.isPending}>Link browser extension</Button>

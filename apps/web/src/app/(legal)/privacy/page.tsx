@@ -11,6 +11,11 @@ export default function PrivacyPage() {
       <ul>
         <li>Your account details, such as your name and email address.</li>
         <li>Your resumes and the profile details and answers you give us for application forms.</li>
+        <li>If you choose to save them: your answers about work permits, legal facts, and personal questions such as gender or disability. They are encrypted, filled only into forms for jobs you apply to, and never sent to AI services. You can wipe them at any time.</li>
+        <li>
+          If you upload it, the list of people in your LinkedIn connections file: name, company, position, profile link and
+          the date you connected. We don’t keep the email addresses in that file. You can delete the list at any time.
+        </li>
         <li>
           If you use Government jobs: the documents and form details you save there, encrypted and never sent to AI services. Your birth date, category and disability are
           saved only if you turn that on, and wiped when you turn it off.
@@ -34,10 +39,15 @@ export default function PrivacyPage() {
           Parts of your resume and the job description may be sent to AI services so we can match jobs and write answers.
         </li>
       </ul>
+      <h2>Emails and LinkedIn</h2>
+      <ul>
+        <li>If you turn it on, we send referral emails and follow-ups from your own Gmail account, with your resume attached.</li>
+        <li>We use your LinkedIn list only to show you who you know at a company. We never contact those people.</li>
+      </ul>
       <h2>Your choices</h2>
       <ul>
         <li>You can edit or remove your resumes and answers at any time.</li>
-        <li>You can disconnect the browser extension from Settings.</li>
+        <li>You can disconnect the browser extension and other accounts from Connections.</li>
         <li>You can export or delete your data from Settings.</li>
       </ul>
     </>
