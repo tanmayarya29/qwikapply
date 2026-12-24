@@ -635,6 +635,31 @@
             }
           },
           {
+            "name": "postedWithin",
+            "required": false,
+            "in": "query",
+            "description": "Only jobs the company posted in the last day or week.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "best",
+                "newest"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -667,6 +692,27 @@
           }
         },
         "summary": "Matched (or skipped) jobs for the current user with honest scores, best first.",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/freshness": {
+      "get": {
+        "operationId": "JobsController_freshness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobFreshnessDto"
+                }
+              }
+            }
+          }
+        },
         "tags": [
           "Jobs"
         ]
@@ -3811,6 +3857,168 @@
         ]
       }
     },
+    "/api/v1/outreach": {
+      "get": {
+        "operationId": "OutreachController_list",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutreachDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Referral and connection requests to send, newest first.",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/outreach": {
+      "post": {
+        "operationId": "OutreachController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOutreachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutreachDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/api/v1/outreach/{id}": {
+      "patch": {
+        "operationId": "OutreachController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOutreachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutreachDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/api/v1/job-leads": {
+      "get": {
+        "operationId": "JobLeadsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobLeadDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Jobs from the user's own alert emails in the last 7 days.",
+        "tags": [
+          "JobLeads"
+        ]
+      }
+    },
+    "/api/v1/job-leads/{id}/dismiss": {
+      "post": {
+        "operationId": "JobLeadsController_dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "JobLeads"
+        ]
+      }
+    },
     "/api/v1/referrals": {
       "get": {
         "operationId": "ReferralsController_get",
@@ -4903,6 +5111,29 @@
           "nextCursor"
         ]
       },
+      "JobFreshnessDto": {
+        "type": "object",
+        "properties": {
+          "lastCheckedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When we last finished reading company job boards; null if that has not finished yet."
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "newToday": {
+            "type": "number",
+            "description": "Matches the company posted in the last 24 hours."
+          }
+        },
+        "required": [
+          "lastCheckedAt",
+          "checking",
+          "newToday"
+        ]
+      },
       "SkipResultDto": {
         "type": "object",
         "properties": {
@@ -5163,6 +5394,10 @@
             "nullable": true,
             "description": "One-line, user-facing reason for the match score."
           },
+          "matchSource": {
+            "type": "string",
+            "description": "How the score was made: ai, similarity or rules."
+          },
           "stateMachineState": {
             "type": "string"
           },
@@ -5222,6 +5457,7 @@
           "status",
           "matchScore",
           "matchReason",
+          "matchSource",
           "stateMachineState",
           "notes",
           "appliedAt",
@@ -8781,6 +9017,158 @@
           "subject",
           "body",
           "sendAfter"
+        ]
+      },
+      "OutreachJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "company"
+        ]
+      },
+      "OutreachDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "connection",
+              "referral"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "sent",
+              "replied",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "maxLength": {
+            "type": "number",
+            "description": "Longest text the place it is sent from accepts."
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/OutreachJobDto"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "id",
+          "applicationId",
+          "text",
+          "maxLength",
+          "sentAt",
+          "createdAt",
+          "job"
+        ]
+      },
+      "CreateOutreachDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "connection",
+              "referral"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "UpdateOutreachDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "replied",
+              "dismissed"
+            ]
+          }
+        }
+      },
+      "JobLeadDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "indeed"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "id",
+          "title",
+          "company",
+          "location",
+          "url",
+          "emailedAt"
         ]
       },
       "ReferralsDto": {

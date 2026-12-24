@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -64,17 +65,7 @@ export class RetentionService {
   /** Daily at 03:30. Redis-locked so only one worker instance runs it. Only registered where ScheduleModule is (worker|all). */
   @Cron('30 3 * * *')
   async runDaily(): Promise<RetentionResult | null> {
-    const got = await this.ephemeral.acquireLock('cron:retention-daily', 23 * 3600);
-    if (!got) {
-      this.logger.debug('Cron "retention-daily" is held by another instance; skipping');
-      return null;
-    }
-    try {
-      return await this.run();
-    } catch (err: any) {
-      this.logger.error(`Retention run failed: ${err.message}`);
-      return null;
-    }
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'retention-daily', 23 * 3600, () => this.run());
   }
 
   async run(now: Date = new Date()): Promise<RetentionResult> {

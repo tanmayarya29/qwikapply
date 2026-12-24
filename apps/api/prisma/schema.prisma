@@ -44,6 +44,8 @@ model User {
   referralCode           String?                 @unique
   referredById           String?
   insightDocs            InsightDoc[]
+  outreach               OutreachMessage[]
+  jobLeads               JobLead[]
   termsAcceptedAt        DateTime?
   termsVersion           String?
   /// Non-null = account suspended by an admin (login and API access blocked)
@@ -197,6 +199,7 @@ model Application {
   timeline          ApplicationTimeline[]
   inboxItems        InboxItem[]
   insightDocs       InsightDoc[]
+  outreach          OutreachMessage[]
   platformAccount   PlatformAccount?      @relation(fields: [platformAccountId], references: [id])
   resume            Resume?               @relation(fields: [resumeId], references: [id])
   job               JobListing            @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -807,4 +810,58 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// A referral or connection request drafted for the user, who sends it personally.
+model OutreachMessage {
+  id            String      @id @default(uuid())
+  userId        String
+  applicationId String
+  /// connection | referral
+  kind          String
+  text          String
+  /// draft | sent | replied | dismissed
+  status        String      @default("draft")
+  sentAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, kind])
+  @@index([userId, status])
+  @@map("outreach_messages")
+}
+
+/// One row per scheduled job: when it last ran and how it went.
+model ScheduledJob {
+  name       String    @id
+  startedAt  DateTime
+  /// Null while it runs
+  finishedAt DateTime?
+  ok         Boolean?
+  error      String?
+  runs       Int       @default(0)
+
+  @@map("scheduled_jobs")
+}
+
+/// A job found in the user's own alert emails. Private to the user, and never applied to automatically.
+model JobLead {
+  id          String    @id @default(uuid())
+  userId      String
+  /// linkedin | indeed
+  source      String
+  title       String
+  company     String?
+  location    String?
+  url         String
+  emailedAt   DateTime
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, url])
+  @@index([userId, emailedAt])
+  @@map("job_leads")
 }

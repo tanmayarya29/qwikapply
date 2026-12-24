@@ -15,6 +15,11 @@ type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
 const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 const OAUTH_STATE_PREFIX = 'gmail-oauth-state:';
 
+const MAX_EMAILS_PER_READ = 25;
+
+/** `Name <a@b.c>` or `a@b.c`, as a lower-case address. */
+const addressOf = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
+
 export interface GmailMessage {
   id: string;
   from: string;
@@ -426,6 +431,69 @@ export class GmailService implements OnModuleInit {
       await conn.end();
     }
     return null;
+  }
+
+  /** HTML of emails from these exact senders since a date, newest first. Read only: nothing is marked as seen. */
+  async htmlEmailsFrom(userId: string, senders: string[], since: Date): Promise<{ html: string; date: Date }[]> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return [];
+    const wanted = new Set(senders.map((s) => s.toLowerCase()));
+    if (config.accessToken && this.oauth2Client) return this.htmlFromApi(config, wanted, since);
+    if (config.imapPassword) return this.htmlFromImap(config, wanted, since);
+    return [];
+  }
+
+  private async htmlFromApi(
+    config: { accessToken: string | null; refreshToken: string | null },
+    senders: Set<string>,
+    since: Date,
+  ): Promise<{ html: string; date: Date }[]> {
+    const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
+    const q = `from:(${[...senders].join(' OR ')}) after:${Math.floor(since.getTime() / 1000)}`;
+    const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: MAX_EMAILS_PER_READ });
+    const out: { html: string; date: Date }[] = [];
+    for (const msg of res.data.messages ?? []) {
+      const { data } = await gmail.users.messages.get({ userId: 'me', id: msg.id!, format: 'full' });
+      const from = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'from')?.value ?? '';
+      if (!senders.has(addressOf(from))) continue;
+      const html = this.htmlPart(data.payload);
+      if (html) out.push({ html, date: new Date(Number(data.internalDate) || Date.now()) });
+    }
+    return out;
+  }
+
+  private htmlPart(part: gmail_v1.Schema$MessagePart | undefined): string {
+    if (!part) return '';
+    if (part.mimeType === 'text/html' && part.body?.data) return Buffer.from(part.body.data, 'base64').toString('utf-8');
+    return (part.parts ?? []).map((p) => this.htmlPart(p)).join('');
+  }
+
+  private async htmlFromImap(
+    config: { email: string; imapPassword: string | null },
+    senders: Set<string>,
+    since: Date,
+  ): Promise<{ html: string; date: Date }[]> {
+    const conn = await imaps.connect({
+      imap: { user: config.email, password: config.imapPassword!, host: 'imap.gmail.com', port: 993, tls: true, authTimeout: 10000 },
+    });
+    try {
+      await conn.openBox('INBOX');
+      const out: { html: string; date: Date }[] = [];
+      for (const sender of senders) {
+        const messages = await conn.search([['SINCE', since], ['FROM', sender]], { bodies: [''], markSeen: false });
+        for (const msg of messages.slice(-MAX_EMAILS_PER_READ)) {
+          const all = msg.parts.find((p: any) => p.which === '');
+          if (!all) continue;
+          const parsed: ParsedMail = await simpleParser(all.body);
+          const date = parsed.date ?? new Date();
+          if (!parsed.html || date < since || !senders.has(addressOf(parsed.from?.text ?? ''))) continue;
+          out.push({ html: parsed.html, date });
+        }
+      }
+      return out.sort((a, b) => b.date.getTime() - a.date.getTime());
+    } finally {
+      await conn.end();
+    }
   }
 
   /**

@@ -6,10 +6,12 @@ import { ExternalLink, MapPin, Search } from 'lucide-react';
 import { platformLabel } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
-import { JobDetails } from '@/components/app/job-detail';
+import { AlertLeads } from '@/components/app/alert-leads';
+import { JobSearchLinks } from '@/components/app/job-search-links';
+import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
-import { emptyJobsMessage, UNREVIEWED_NOTE } from '@/lib/match-view';
+import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE } from '@/lib/match-view';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
@@ -71,6 +73,7 @@ function JobCard({ item }: { item: FeedItem }) {
         <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
         {item.job.salary && <span>{item.job.salary}</span>}
         {item.job.jobType && <span>{item.job.jobType}</span>}
+        {item.job.postedAt && <span>Posted <time dateTime={item.job.postedAt}>{postedOn(item.job.postedAt)}</time></span>}
       </p>
       {item.matchReason && <p className="mt-2 text-sm">{item.matchReason}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -96,17 +99,22 @@ function JobCard({ item }: { item: FeedItem }) {
   );
 }
 
+type Posted = 'any' | 'day' | 'week';
+
 export default function JobsPage() {
   const [minScore, setMinScore] = useState(0);
+  const [posted, setPosted] = useState<Posted>('any');
+  const [sort, setSort] = useState<'best' | 'newest'>('best');
   const follows = useFollows();
   const q = useInfiniteQuery({
-    queryKey: [...keys.jobs, minScore],
-    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, cursor: pageParam, limit: 20 }),
+    queryKey: [...keys.jobs, minScore, posted, sort],
+    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, sort, cursor: pageParam, limit: 20 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const freshness = useQuery({ queryKey: [...keys.jobs, 'freshness'], queryFn: api.jobs.freshness });
   const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
-  const empty = emptyJobsMessage({ minScore, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
+  const empty = emptyJobsMessage({ minScore, posted, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const refresh = useMutation({
@@ -119,14 +127,15 @@ export default function JobsPage() {
     <>
       <PageHeader
         title="Jobs"
-        description="Best matches first, scored against your resume."
+        description={freshnessLine(freshness.data)}
         actions={
           <Button variant="outline" size="sm" onClick={() => refresh.mutate()} loading={refresh.isPending}>
             <Search className="size-4" aria-hidden /> Find new matches
           </Button>
         }
       />
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2">
         <label htmlFor="minscore" className="text-sm font-medium">Show</label>
         <Select id="minscore" className="w-auto" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
           <option value={0}>All matches</option>
@@ -135,6 +144,22 @@ export default function JobsPage() {
           <option value={80}>80% and up</option>
           <option value={90}>90% and up</option>
         </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="posted" className="text-sm font-medium">Posted</label>
+          <Select id="posted" className="w-auto" value={posted} onChange={(e) => setPosted(e.target.value as Posted)}>
+            <option value="any">Any time</option>
+            <option value="day">Last 24 hours</option>
+            <option value="week">Last 7 days</option>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="sort" className="text-sm font-medium">Sort by</label>
+          <Select id="sort" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="best">Best match</option>
+            <option value="newest">Newest</option>
+          </Select>
+        </div>
       </div>
 
       {items.some((i) => i.matchSource !== 'ai') && <p className="mb-4 text-sm text-muted-foreground">{UNREVIEWED_NOTE}</p>}
@@ -168,6 +193,9 @@ export default function JobsPage() {
           )}
         </>
       )}
+
+      <AlertLeads />
+      {prefs.data && <JobSearchLinks roles={prefs.data.roles} places={prefs.data.locations} />}
     </>
   );
 }

@@ -16,6 +16,7 @@ import { onTabListKeyDown } from '@/components/ui/tablist';
 import { ScoreBadge } from '@/components/app/score-badge';
 import { ApplicationScreenshots } from '@/components/app/application-screenshots';
 import { FollowUpPanel, InterviewPrepPanel, StatusControl } from '@/components/app/application-extras';
+import { OutreachPanel } from '@/components/app/outreach-card';
 import { SubmittedAnswers } from '@/components/app/application-answers';
 import { JobDetails } from '@/components/app/job-detail';
 import { ResumeViewer } from '@/components/app/resume-viewer';
@@ -72,7 +73,7 @@ function ResumeSection({ app }: { app: Application }) {
 }
 
 export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const [tab, setTab] = useState<'timeline' | 'prep' | 'follow'>('timeline');
+  const [tab, setTab] = useState<'timeline' | 'referral' | 'prep' | 'follow'>('timeline');
   const q = useQuery({ queryKey: [...keys.applications, id], queryFn: () => api.applications.get(id) });
   const { run, archive } = useApplicationActions();
   const live = useLiveSteps()[id];
@@ -129,7 +130,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
         <StatusControl id={id} current={app.status} />
       )}
       <div role="tablist" aria-label="Application details" onKeyDown={onTabListKeyDown} className="flex gap-1 border-b border-border">
-        {([['timeline', 'Timeline'], ['prep', 'Interview prep'], ['follow', 'Follow-up']] as const).map(([t, label]) => (
+        {([['timeline', 'Timeline'], ['referral', 'Referral'], ['prep', 'Interview prep'], ['follow', 'Follow-up']] as const).map(([t, label]) => (
           <button
             key={t}
             role="tab"
@@ -146,6 +147,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
         ))}
       </div>
       <div id="dtab-panel" role="tabpanel" aria-labelledby={`dtab-${tab}`}>
+        {tab === 'referral' && <OutreachPanel applicationId={id} />}
         {tab === 'prep' && <InterviewPrepPanel id={id} />}
         {tab === 'follow' && <FollowUpPanel id={id} applied={!!app.appliedAt || stage === 'applied' || stage === 'interviewing' || stage === 'offer'} />}
         {tab === 'timeline' && (
@@ -161,7 +163,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
                     <p className="text-sm">{e.text}</p>
                     <p className="text-xs text-muted-foreground">
                       <time dateTime={e.at}>{new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
-                      {!e.automated && ' · by you'}
+                      {!e.automated && ', by you'}
                     </p>
                   </li>
                 ))}

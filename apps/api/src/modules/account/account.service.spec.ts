@@ -38,6 +38,8 @@ function setup(userRole = 'user') {
       aggregate: vi.fn(async () => ({ _count: { _all: 2 }, _sum: { inputTokens: 10, outputTokens: 5 } })),
       deleteMany: vi.fn(async () => ({})),
     },
+    jobLead: { findMany: findMany([]) },
+    outreachMessage: { findMany: findMany([]) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),

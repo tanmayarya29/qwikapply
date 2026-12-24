@@ -1,5 +1,5 @@
 import { ApiAcceptedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { ApplyQueuedDto, FeedPageDto, SkipResultDto } from './dto/jobs-response.dto';
+import { ApplyQueuedDto, FeedPageDto, JobFreshnessDto, SkipResultDto } from './dto/jobs-response.dto';
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { FeedQueryDto } from './dto/jobs.dto';
@@ -19,6 +19,12 @@ export class JobsController {
   @ApiOkResponse({ type: FeedPageDto })
   feed(@CurrentUser('sub') userId: string, @Query() query: FeedQueryDto) {
     return this.jobsService.feed(userId, query);
+  }
+
+  @Get('freshness')
+  @ApiOkResponse({ type: JobFreshnessDto })
+  freshness(@CurrentUser('sub') userId: string) {
+    return this.jobsService.freshness(userId);
   }
 
   @Post(':applicationId/skip')

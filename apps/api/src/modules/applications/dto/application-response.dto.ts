@@ -49,6 +49,8 @@ export class ApplicationDto {
   matchScore: number | null;
   /** One-line, user-facing reason for the match score. */
   matchReason: string | null;
+  /** How the score was made: ai, similarity or rules. */
+  matchSource: string;
   stateMachineState: string;
   notes: string | null;
   appliedAt: Date | null;

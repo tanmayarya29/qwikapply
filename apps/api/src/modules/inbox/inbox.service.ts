@@ -31,6 +31,8 @@ const questionNorm = (q: InboxQuestion) => questionIdentity(q.label, q.key);
 /** Visa, legal, demographic, signature and terms questions are answered on the employer's page only: we never ask for or keep them. */
 const mayAsk = (q: InboxQuestion) => !isUserOnly(q.label, q.key);
 const askable = (payload: unknown): InboxQuestion[] => ((payload as any)?.questions ?? []).filter(mayAsk);
+const traceText = (kind: string, approved?: boolean) =>
+  kind === 'question' ? 'You answered its questions' : kind === 'approval' ? (approved ? 'You approved it' : 'You decided against it') : 'You finished the step it was waiting for';
 const isChoice = (q: InboxQuestion) => (q.fieldType === 'select' || q.fieldType === 'radio') && !!q.options?.length;
 
 @Injectable()
@@ -236,12 +238,25 @@ export class InboxService {
     }
 
     const ids = [...resolvedApplicationIds];
+    await this.trace(item.kind === 'approval' && item.applicationId ? [item.applicationId] : ids, traceText(item.kind, approved));
     const updated = { ...item, status: 'answered', response, resolvedAt: new Date() };
     const eventIds = item.kind === 'approval' && !approved && item.applicationId ? [item.applicationId] : ids;
     if (eventIds.length) {
       await this.emit({ userId, applicationIds: eventIds, kind: item.kind, ...(approved !== undefined ? { approved } : {}) });
     }
     return { item: updated, resolvedApplicationIds: ids };
+  }
+
+  /** Adds the user's own step to each application's history. It never blocks the answer. */
+  private async trace(applicationIds: string[], details: string) {
+    if (!applicationIds.length) return;
+    try {
+      await this.prisma.applicationTimeline.createMany({
+        data: applicationIds.map((applicationId) => ({ applicationId, status: 'USER', details, automated: false })),
+      });
+    } catch (err: any) {
+      this.logger.warn(`Could not record an inbox answer: ${err.message}`);
+    }
   }
 
   private validateAnswers(questions: InboxQuestion[], raw: Record<string, string> | undefined) {

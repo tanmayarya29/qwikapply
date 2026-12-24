@@ -132,6 +132,12 @@ export type PreviewRow = Schemas['InboxPreviewRowDto'];
 export type InboxPayload = Schemas['InboxPayloadDto'];
 export type InboxCounts = Schemas['InboxCountsDto'];
 
+// outreach
+export type Outreach = Schemas['OutreachDto'];
+export type OutreachUpdate = { text?: string; status?: Outreach['status'] };
+export type JobLead = Schemas['JobLeadDto'];
+export type JobFreshness = Schemas['JobFreshnessDto'];
+
 // notifications
 export type AppNotification = Schemas['AppNotificationDto'];
 export type NotificationKind = AppNotification['kind'];
@@ -251,10 +257,22 @@ export const api = {
   },
 
   jobs: {
-    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; cursor?: string; limit?: number } = {}) =>
+    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
+    freshness: () => request<JobFreshness>('jobs/freshness'),
     apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
     skip: (applicationId: string) => request<unknown>(`jobs/${applicationId}/skip`, { method: 'POST' }),
+  },
+
+  jobLeads: {
+    list: () => request<JobLead[]>('job-leads'),
+    dismiss: (id: string) => request<void>(`job-leads/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  outreach: {
+    list: (applicationId?: string) => request<Outreach[]>(`outreach${qs({ applicationId })}`),
+    create: (applicationId: string, kind: Outreach['kind']) => request<Outreach>(`applications/${applicationId}/outreach`, { method: 'POST', json: { kind } }),
+    update: (id: string, data: OutreachUpdate) => request<Outreach>(`outreach/${id}`, { method: 'PATCH', json: data }),
   },
 
   applications: {

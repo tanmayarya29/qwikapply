@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -41,22 +42,12 @@ export class AutopilotSchedulerService {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async tick(): Promise<void> {
-    const got = await this.ephemeral.acquireLock('cron:autopilot-tick', 4 * 60);
-    if (!got) {
-      this.logger.debug('Autopilot tick is held by another instance; skipping');
-      return;
+    const s = await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'autopilot-tick', 4 * 60, () => this.runOnce(new Date()));
+    if (s && (s.applied || s.askedApproval || s.skipped)) {
+      this.logger.log(
+        `Autopilot tick: ${s.users} users, ${s.applied} enqueued, ${s.askedApproval} approvals requested, ${s.skipped} skipped`,
+      );
     }
-    try {
-      const s = await this.runOnce(new Date());
-      if (s.applied || s.askedApproval || s.skipped) {
-        this.logger.log(
-          `Autopilot tick: ${s.users} users, ${s.applied} enqueued, ${s.askedApproval} approvals requested, ${s.skipped} skipped`,
-        );
-      }
-    } catch (err: any) {
-      this.logger.error(`Autopilot tick failed: ${err.message}`);
-    }
-    // Intentionally NOT released: the TTL (shorter than the interval) keeps a slower instance from re-running the tick.
   }
 
   async runOnce(now: Date): Promise<TickSummary> {

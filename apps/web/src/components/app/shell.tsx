@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Settings, ShieldCheck, User } from 'lucide-react';
+import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { keys, useInboxCounts } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime';
@@ -18,6 +18,7 @@ const NAV = [
   { href: '/jobs', label: 'Jobs', icon: Briefcase },
   { href: '/applications', label: 'Applications', icon: KanbanSquare },
   { href: '/inbox', label: 'Inbox', icon: Inbox },
+  { href: '/outreach', label: 'Referrals', icon: Users },
   { href: '/companies', label: 'Companies', icon: Building2 },
   { href: '/insights', label: 'Insights', icon: BarChart3 },
   { href: '/profile', label: 'Profile', icon: User },
@@ -26,7 +27,7 @@ const NAV = [
 
 /** Sidebar grouping (the flat NAV above still drives the mobile bottom bar). */
 const GROUPS: { label: string; hrefs: string[] }[] = [
-  { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/companies'] },
+  { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/outreach', '/companies'] },
   { label: 'Insight', hrefs: ['/insights'] },
   { label: 'Account', hrefs: ['/profile', '/settings', '/admin'] },
 ];
@@ -217,7 +218,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </main>
         </div>
 
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
           {NAV.filter((n) => n.href !== '/settings' && n.href !== '/insights' && n.href !== '/companies').map(({ href, label, icon: Icon }) => (
             <Link
               key={href}

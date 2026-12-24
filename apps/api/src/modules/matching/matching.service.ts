@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash } from 'crypto';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppStatus } from '../applications/statuses';
 import { LlmService } from '../llm/llm.service';
@@ -59,19 +60,8 @@ export class MatchingService {
     private readonly ephemeral: EphemeralStoreService,
   ) {}
 
-  /** Runs `fn` only if this instance wins the lock, so a cron fires once across instances. */
-  private async runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
-    const got = await this.ephemeral.acquireLock(`cron:${name}`, ttlSeconds);
-    if (!got) {
-      this.logger.debug(`Cron "${name}" is held by another instance; skipping`);
-      return;
-    }
-    try {
-      await fn();
-    } catch (err: any) {
-      this.logger.error(`Cron "${name}" failed: ${err.message}`);
-    }
-    // Intentionally NOT released: the TTL (shorter than the interval) stops a slower instance re-running the tick.
+  private runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, name, ttlSeconds, fn);
   }
 
   /** Cron: match every user that has a resume. Hourly. */

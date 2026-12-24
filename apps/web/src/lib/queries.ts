@@ -10,6 +10,8 @@ export const keys = {
   resumes: ['resumes'] as const,
   follows: ['follows'] as const,
   jobs: ['jobs'] as const,
+  jobLeads: ['job-leads'] as const,
+  outreach: ['outreach'] as const,
   applications: ['applications'] as const,
   stats: ['stats'] as const,
   inbox: ['inbox'] as const,

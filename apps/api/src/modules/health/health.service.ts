@@ -27,13 +27,14 @@ export class HealthService {
   }
 
   async checkAll() {
-    const [db, redis, elastic] = await Promise.all([
+    const [db, redis, elastic, worker] = await Promise.all([
       this.checkDatabase(),
       this.checkRedis(),
       this.checkElasticsearch(),
+      this.checkWorker(),
     ]);
 
-    const isHealthy = db && redis && elastic;
+    const isHealthy = db && redis && elastic && worker;
 
     return {
       status: isHealthy ? 'healthy' : 'degraded',
@@ -43,9 +44,19 @@ export class HealthService {
         database: db ? 'up' : 'down',
         redis: redis ? 'up' : 'down',
         elasticsearch: elastic ? 'up' : 'down',
+        worker: worker ? 'up' : 'down',
         api: 'up',
       },
     };
+  }
+
+  /** The background worker's shortest job starts every 5 minutes, so silence for 15 means it is not running. */
+  private async checkWorker() {
+    try {
+      return !!(await this.prisma.scheduledJob.findFirst({ where: { startedAt: { gte: new Date(Date.now() - 15 * 60_000) } }, select: { name: true } }));
+    } catch {
+      return false;
+    }
   }
 
   private async checkDatabase() {

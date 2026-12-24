@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { ResumeTailorAgent } from '../agents/specialized/resume-tailor.agent';
@@ -171,6 +172,9 @@ export class ApplicationsService {
         removeOnComplete: 1000,
         removeOnFail: 5000,
       });
+      await this.prisma.applicationTimeline
+        .create({ data: { applicationId, status: 'QUEUED', automated: !opts.userInitiated } })
+        .catch((err: any) => this.logger.warn(`Could not record queueing of ${applicationId}: ${err.message}`));
       return { jobId: String(job.id ?? applicationId), platform: app.job.platform };
     } catch (err) {
       await this.prisma.application
@@ -187,14 +191,7 @@ export class ApplicationsService {
    */
   @Cron(CronExpression.EVERY_10_MINUTES)
   async sweepStaleRuns(): Promise<number> {
-    const got = await this.ephemeral.acquireLock('cron:sweep-stale-runs', 9 * 60);
-    if (!got) return 0;
-    try {
-      return await this.runStaleSweep(new Date());
-    } catch (err: any) {
-      this.logger.error(`Stale-run sweep failed: ${err.message}`);
-      return 0;
-    }
+    return (await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'sweep-stale-runs', 9 * 60, () => this.runStaleSweep(new Date()))) ?? 0;
   }
 
   async runStaleSweep(now: Date): Promise<number> {

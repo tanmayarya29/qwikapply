@@ -183,7 +183,7 @@ export function GmailSection() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <Section title="Email" description="Connect Gmail so we can read sign-in codes and confirmations for you.">
+    <Section title="Email" description="Connect Gmail so we can read sign-in codes, confirmations, and the job alerts LinkedIn and Indeed email you.">
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <p className="text-sm">
           {q.isLoading ? 'Checking…' : q.data?.configured ? <>Connected as <strong>{q.data.email}</strong></> : 'Not connected'}

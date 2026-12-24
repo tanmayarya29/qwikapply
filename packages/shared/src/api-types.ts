@@ -310,6 +310,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobsController_freshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{applicationId}/skip": {
         parameters: {
             query?: never;
@@ -1930,6 +1946,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Referral and connection requests to send, newest first. */
+        get: operations["OutreachController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OutreachController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outreach/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OutreachController_update"];
+        trace?: never;
+    };
+    "/api/v1/job-leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs from the user's own alert emails in the last 7 days. */
+        get: operations["JobLeadsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-leads/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobLeadsController_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/referrals": {
         parameters: {
             query?: never;
@@ -2227,6 +2325,16 @@ export interface components {
             /** @description Pass as `cursor` to get the next page; null on the last page. */
             nextCursor: string | null;
         };
+        JobFreshnessDto: {
+            /**
+             * Format: date-time
+             * @description When we last finished reading company job boards; null if that has not finished yet.
+             */
+            lastCheckedAt: string | null;
+            checking: boolean;
+            /** @description Matches the company posted in the last 24 hours. */
+            newToday: number;
+        };
         SkipResultDto: {
             id: string;
             status: string;
@@ -2297,6 +2405,8 @@ export interface components {
             matchScore: number | null;
             /** @description One-line, user-facing reason for the match score. */
             matchReason: string | null;
+            /** @description How the score was made: ai, similarity or rules. */
+            matchSource: string;
             stateMachineState: string;
             notes: string | null;
             /** Format: date-time */
@@ -3283,6 +3393,47 @@ export interface components {
             /** @description ISO timestamp: a week after applying. */
             sendAfter: string;
         };
+        OutreachJobDto: {
+            title: string;
+            url: string;
+            company: string;
+        };
+        OutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral";
+            /** @enum {string} */
+            status: "draft" | "sent" | "replied" | "dismissed";
+            id: string;
+            applicationId: string;
+            text: string;
+            /** @description Longest text the place it is sent from accepts. */
+            maxLength: number;
+            /** Format: date-time */
+            sentAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            job: components["schemas"]["OutreachJobDto"];
+        };
+        CreateOutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral";
+        };
+        UpdateOutreachDto: {
+            text?: string;
+            /** @enum {string} */
+            status?: "draft" | "sent" | "replied" | "dismissed";
+        };
+        JobLeadDto: {
+            /** @enum {string} */
+            source: "linkedin" | "indeed";
+            id: string;
+            title: string;
+            company: string | null;
+            location: string | null;
+            url: string;
+            /** Format: date-time */
+            emailedAt: string;
+        };
         ReferralsDto: {
             code: string;
             link: string;
@@ -3878,6 +4029,9 @@ export interface operations {
             query?: {
                 status?: "matched" | "skipped";
                 minScore?: number;
+                /** @description Only jobs the company posted in the last day or week. */
+                postedWithin?: "day" | "week";
+                sort?: "best" | "newest";
                 cursor?: string;
                 limit?: number;
             };
@@ -3893,6 +4047,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedPageDto"];
+                };
+            };
+        };
+    };
+    JobsController_freshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobFreshnessDto"];
                 };
             };
         };
@@ -6290,6 +6463,115 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FollowUpDraftDto"];
                 };
+            };
+        };
+    };
+    OutreachController_list: {
+        parameters: {
+            query?: {
+                applicationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"][];
+                };
+            };
+        };
+    };
+    OutreachController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    OutreachController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    JobLeadsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLeadDto"][];
+                };
+            };
+        };
+    };
+    JobLeadsController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -9,7 +9,7 @@ function setup(app: any, existingJob: any = null) {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({ ...app, job: { company: {} } }),
     },
-    applicationTimeline: { create: vi.fn() },
+    applicationTimeline: { create: vi.fn(async () => ({})) },
     automationLog: { create: vi.fn() },
   };
   const queue: any = {
