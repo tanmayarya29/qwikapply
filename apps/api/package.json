@@ -22,6 +22,7 @@
     "openapi": "nest build && node dist/openapi.js",
     "user:set-password": "ts-node scripts/set-password.ts",
     "user:set-admin": "ts-node scripts/set-admin.ts",
+    "user:allow-real-logins": "ts-node scripts/allow-real-logins.ts",
     "user:set-gemini-key": "ts-node scripts/set-gemini-key.ts",
     "user:import-answers": "ts-node scripts/import-answers.ts"
   },

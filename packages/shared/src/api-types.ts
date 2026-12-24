@@ -1934,6 +1934,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteAccountsController_status"];
+        put: operations["SiteAccountsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-accounts/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteAccountsController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-accounts/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteAccountsController_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/site-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteAccountsController_getSwitch"];
+        /** Stops or restarts it for every user at once, on every site or on one. */
+        put: operations["SiteAccountsController_setSwitch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -3644,6 +3709,51 @@ export interface components {
         };
         FeatureSwitchDto: {
             enabled: boolean;
+        };
+        SiteAccountsStatusDto: {
+            /** @description false when an admin has stopped it for everyone. */
+            available: boolean;
+            signIn: boolean;
+            create: boolean;
+            /** @description false: only test pages until the vault has passed an outside security test. */
+            realSites: boolean;
+            /** @description Sites where accounts may be created. */
+            createHosts: string[];
+        };
+        SiteAccountsSettingDto: {
+            signIn?: boolean;
+            create?: boolean;
+        };
+        SiteCheckDto: {
+            url: string;
+        };
+        SitePermissionDto: {
+            allowed: boolean;
+            /** @description Plain words for the user; empty when allowed. */
+            reason: string;
+        };
+        SiteCheckResultDto: {
+            signIn: components["schemas"]["SitePermissionDto"];
+            create: components["schemas"]["SitePermissionDto"];
+            /** @description The email a new account gets. */
+            email: string;
+            /** @description Whether this user may keep a login for this address at all. */
+            mayStore: boolean;
+        };
+        SiteEventDto: {
+            url: string;
+            /** @enum {string} */
+            event: "sign_in_tried" | "signed_in" | "failed" | "no_account" | "create_started" | "created" | "exists";
+        };
+        SiteAccountsSwitchDto: {
+            enabled: boolean;
+            /** @description Sites stopped one by one. */
+            stoppedHosts: string[];
+        };
+        SiteAccountsSwitchSettingDto: {
+            enabled: boolean;
+            /** @description One site only. Left out: every site. */
+            host?: string;
         };
         AuditEntryDto: {
             meta: {
@@ -6891,6 +7001,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyApplySwitchDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAccountsStatusDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAccountsSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAccountsStatusDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteCheckDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheckResultDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteEventDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SiteAccountsController_getSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAccountsSwitchDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_setSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAccountsSwitchSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAccountsSwitchDto"];
                 };
             };
         };

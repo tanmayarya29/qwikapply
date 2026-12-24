@@ -169,12 +169,33 @@ function EasyApplySwitchCard() {
   );
 }
 
+function SiteAccountsSwitchCard() {
+  const qc = useQueryClient();
+  const key = ['admin', 'site-accounts'];
+  const q = useQuery({ queryKey: key, queryFn: api.admin.siteAccounts });
+  const set = useMutation({
+    mutationFn: api.admin.setSiteAccounts,
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      toast.success('Saved. It counts from the next step on.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (!q.data) return null;
+  return (
+    <Card className="mb-8 px-4 py-2">
+      <SwitchRow title="Job site sign-ins and new accounts for everyone" description="Switch this off to stop the extension signing in or creating accounts, for every user." checked={q.data.enabled} disabled={set.isPending} onCheckedChange={(enabled) => set.mutate({ enabled })} />
+    </Card>
+  );
+}
+
 export function AdminOverviewView() {
   const q = useQuery({ queryKey: ['admin', 'overview'], queryFn: api.admin.overview, refetchInterval: 30_000 });
   return (
     <>
       <PageHeader title="Admin" description="How the service is doing right now." />
       <EasyApplySwitchCard />
+      <SiteAccountsSwitchCard />
       {q.isPending ? (
         <div className="space-y-4" aria-busy="true">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

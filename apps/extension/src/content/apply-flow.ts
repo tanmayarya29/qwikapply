@@ -10,6 +10,7 @@ import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofil
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
 import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
 import type { PanelItem, PanelView } from './panel';
+import { AccountApi, createAccountFlow } from './account-flow';
 import { base64ToFile, setFileOnInput } from './resume-file';
 
 export interface FlowApi {
@@ -27,6 +28,8 @@ export interface FlowOptions {
   doc: Document;
   api: FlowApi;
   render: (view: PanelView) => void;
+  /** Saved logins and new accounts. Without it, sign-in pages are left to the user. */
+  accounts?: AccountApi;
   openTab?: (url: string) => void;
   sleep?: (ms: number) => Promise<void>;
   /** How many seconds to watch for the site's reply after Submit was pressed. */
@@ -66,6 +69,21 @@ export function createFlow(o: FlowOptions) {
     fetchAnswers: (u, fields) => api.answers(u, fields),
     onItem: (i) => items.push(i),
   };
+
+  const accounts =
+    o.accounts &&
+    createAccountFlow({
+      doc,
+      api: o.accounts,
+      render: o.render,
+      sleep,
+      done: () => void fill(),
+      fillRest: async (form) => {
+        // Boxes on a sign-up form are terms and mailing lists: the user's to tick.
+        const fetchAnswers: RunOptions['fetchAnswers'] = (u, fields) => api.answers(u, fields.filter((f) => f.fieldType !== 'checkbox'));
+        await runAutofill(form.root, { ...opts, fetchAnswers, onItem: undefined });
+      },
+    });
 
   async function attachResume(form: Root) {
     for (const el of queryControls(form)) {
@@ -217,6 +235,7 @@ export function createFlow(o: FlowOptions) {
   async function fill() {
     if (phase === 'filling' || phase === 'sending' || phase === 'over') return;
     const obstacle = findObstacle(doc);
+    if (accounts?.isAccountPage() && (obstacle === 'login' || !findApplicationForm(doc))) return accounts.run();
     if (obstacle === 'login') return say('Sign in or create the account on this page yourself, then fill again.', { actions: [again] });
     const form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
     if (!form) {
@@ -245,5 +264,8 @@ export function createFlow(o: FlowOptions) {
     }
   }
 
-  return { fill };
+  /** The page changed while signing in or creating an account: carry on from there. */
+  const resumeAccount = () => void accounts?.run(true);
+
+  return { fill, resumeAccount };
 }

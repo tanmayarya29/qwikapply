@@ -1,6 +1,9 @@
 import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
+import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
+import { Sender, ServerCheck, createAccountService } from '../vault/service';
+import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
 
 const TOKEN_KEY = 'deviceToken';
@@ -69,7 +72,34 @@ const clearPending = (tabId: number) => chrome.storage.session.remove(pendingKey
 const reportPage = (applicationId: string, outcome: PageOutcome, pageUrl?: string) =>
   api(`/extension/page/${encodeURIComponent(applicationId)}/result`, { method: 'POST', body: { outcome, pageUrl } });
 
-async function handle(req: BgRequest, tabId?: number): Promise<unknown> {
+// Content scripts must never read the open vault key, even if Chrome changes its default.
+void chrome.storage.session.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+const vault = new Vault(chrome.storage.local, chrome.storage.session);
+const accounts = createAccountService({
+  vault,
+  memory: chrome.storage.session,
+  check: (origin) => api('/extension/site-accounts/check', { method: 'POST', body: { url: origin } }) as Promise<ServerCheck>,
+  log: (origin, event) => api('/extension/site-accounts/event', { method: 'POST', body: { url: origin, event } }),
+  openVaultPage: () => chrome.tabs.create({ url: chrome.runtime.getURL('vault.html') }),
+  extensionUrl: chrome.runtime.getURL(''),
+});
+chrome.alarms.create('lockVault', { periodInMinutes: 5 });
+chrome.alarms.onAlarm.addListener((a: { name: string }) => {
+  if (a.name === 'lockVault') void vault.lockIfIdle();
+});
+
+/** Signing in or signing up took the tab to a new page: look at that page, on the same site only. */
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) => {
+  if (change.status !== 'complete') return;
+  void (async () => {
+    if (!(await accounts.underWay(tabId))) return;
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.tabs.sendMessage(tabId, { type: 'qwik:account' }, { frameId: 0 });
+  })().catch(() => undefined); // the tab went to a site we have no access to
+});
+chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
+
+async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, tabId?: number): Promise<unknown> {
   switch (req.type) {
     case 'state': {
       const { token, apiBase } = await store();
@@ -129,8 +159,9 @@ async function handle(req: BgRequest, tabId?: number): Promise<unknown> {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: BgRequest, sender: { tab?: { id?: number } }, sendResponse: (r: BgResponse) => void) => {
-  handle(msg, sender.tab?.id).then(
+chrome.runtime.onMessage.addListener((msg: BgRequest, sender: Sender, sendResponse: (r: BgResponse) => void) => {
+  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id);
+  run.then(
     (data) => sendResponse({ ok: true, data }),
     (err: Error) => sendResponse({ ok: false, error: err.message }),
   );

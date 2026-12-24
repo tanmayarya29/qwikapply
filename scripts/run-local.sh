@@ -52,6 +52,9 @@ export DATABASE_URL="postgresql://qwikapply:$LOCAL_DB_PASSWORD@localhost:55432/q
 unset OPENAI_API_KEY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS \
   AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_BEARER_TOKEN_BEDROCK 2>/dev/null || true
 
+# The login vault takes real sites only when the owner of this computer put this in .env (see apps/extension/README.md).
+export QWIKAPPLY_REAL_LOGINS="$(sed -n 's/^QWIKAPPLY_REAL_LOGINS=//p' .env | tail -1)"
+
 echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
 echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
 (cd apps/api && npx patchright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"

@@ -1,3 +1,5 @@
+import type { AccountRequest, VaultRequest } from '../vault/messages';
+
 export type FieldType =
   | 'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'file'
   | 'email' | 'tel' | 'url' | 'number' | 'date';
@@ -79,6 +81,8 @@ export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
 /** Messages: popup/content -> background. */
 export type BgRequest =
+  | AccountRequest
+  | VaultRequest
   | { type: 'state' }
   | { type: 'link'; code: string; consent: boolean }
   | { type: 'unlink' }

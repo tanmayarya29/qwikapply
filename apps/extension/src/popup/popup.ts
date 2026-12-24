@@ -176,6 +176,10 @@ $('skip').onclick = guard(async () => {
   await render();
 });
 
+$('logins').onclick = guard(async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('vault.html') });
+  window.close();
+});
 $('refresh').onclick = guard(render);
 $('saveBase').onclick = guard(async () => {
   const apiBase = $<HTMLInputElement>('apiBase').value;
