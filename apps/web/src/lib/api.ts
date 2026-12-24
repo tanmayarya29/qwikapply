@@ -73,6 +73,7 @@ export type AiRouting = Schemas['AiRoutingDto'];
 export type AiTestResult = Schemas['AiTestOkDto'] | Schemas['AiTestFailedDto'];
 export type AuditEntry = Schemas['AuditEntryDto'];
 export type EasyApplySwitch = Schemas['EasyApplySwitchDto'];
+export type SiteAccountsSwitch = Schemas['SiteAccountsSwitchDto'];
 
 // autopilot
 export type AutopilotSettings = Schemas['AutopilotSettingsWithLimitsDto'];
@@ -83,6 +84,7 @@ export type AutopilotMode = AutopilotSettings['mode'];
 export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits' | 'linkedinApplyEnabled'>>;
 
 export type EasyApplyStatus = Schemas['EasyApplyStatusDto'];
+export type SiteAccountsStatus = Schemas['SiteAccountsStatusDto'];
 
 // profile
 export type ApplicationProfile = Schemas['ApplicationProfileDto'];
@@ -207,6 +209,9 @@ export const api = {
     saveRouting: (data: AiRouting) => request<AiRouting>('ai/routing', { method: 'PUT', json: data }),
     testModel: (provider: string, model: string) => request<AiTestResult>('ai/test', { method: 'POST', json: { provider, model } }),
     easyApply: () => request<EasyApplySwitch>('admin/easy-apply'),
+    siteAccounts: () => request<SiteAccountsSwitch>('admin/site-accounts'),
+    /** One site, or every site when no host is given. */
+    setSiteAccounts: (v: { enabled: boolean; host?: string }) => request<SiteAccountsSwitch>('admin/site-accounts', { method: 'PUT', json: v }),
     setEasyApply: (enabled: boolean) => request<EasyApplySwitch>('admin/easy-apply', { method: 'PUT', json: { enabled } }),
     audit: (p: { limit?: number; before?: string }) => request<AuditEntry[]>(`audit${qs(p)}`),
   },
@@ -298,6 +303,11 @@ export const api = {
     update: (data: AutopilotUpdate) => request<AutopilotSettings>('autopilot', { method: 'PUT', json: data }),
     pause: () => request<AutopilotSettings>('autopilot/pause', { method: 'POST' }),
     resume: () => request<AutopilotSettings>('autopilot/resume', { method: 'POST' }),
+  },
+
+  siteAccounts: {
+    get: () => request<SiteAccountsStatus>('site-accounts'),
+    set: (v: { signIn?: boolean; create?: boolean }) => request<SiteAccountsStatus>('site-accounts', { method: 'PUT', json: v }),
   },
 
   easyApply: {

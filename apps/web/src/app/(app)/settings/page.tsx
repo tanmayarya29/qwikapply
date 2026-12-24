@@ -9,6 +9,7 @@ import { JobPreferencesForm } from '@/components/app/job-preferences-form';
 import { NotificationSettingsSection } from '@/components/app/settings-sections';
 import { InstallSection } from '@/components/app/pwa';
 import { RecruiterEmailSettingsCard } from '@/components/app/recruiter-email-settings';
+import { SiteAccountsSettings } from '@/components/app/site-accounts-section';
 import { ReferralsSection } from '@/components/app/referrals-section';
 import { AccountSection, BillingSection, Section } from '@/components/app/optional-sections';
 
@@ -28,6 +29,9 @@ export default function SettingsPage() {
         </Section>
         <Section id="easy-apply" title="LinkedIn Easy Apply" description="Off until you turn it on.">
           <EasyApplySettings />
+        </Section>
+        <Section id="site-accounts" title="Job site accounts" description="Off until you turn it on.">
+          <SiteAccountsSettings />
         </Section>
         <Section title="Companies you follow" description="We watch these for new roles.">
           <FollowCompanies />
