@@ -2793,7 +2793,7 @@
             "description": ""
           }
         },
-        "summary": "Enrich a company profile with publicly available data.",
+        "summary": "Refresh a company's share price. `enriched` is false when there was nothing to save.",
         "tags": [
           "Scraper"
         ]
@@ -2897,21 +2897,6 @@
             "description": ""
           }
         },
-        "tags": [
-          "Scraper"
-        ]
-      }
-    },
-    "/api/v1/scraper/run-all": {
-      "post": {
-        "operationId": "ScraperController_runAll",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only.",
         "tags": [
           "Scraper"
         ]

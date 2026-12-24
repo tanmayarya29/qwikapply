@@ -29,13 +29,12 @@ export class ScraperController {
   }
 
   /**
-   * Enrich a company profile with publicly available data.
+   * Refresh a company's share price. `enriched` is false when there was nothing to save.
    */
   @Roles('admin')
   @Post('enrich/:companyId')
   async enrichCompany(@Param('companyId') companyId: string) {
-    await this.scraper.enrichCompany(companyId);
-    return { enriched: true };
+    return { enriched: await this.scraper.enrichCompany(companyId) };
   }
 
   /**
@@ -110,16 +109,6 @@ export class ScraperController {
         isActive: body.isActive,
       },
     });
-  }
-
-  /**
-   * Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only.
-   */
-  @Roles('admin')
-  @Post('run-all')
-  async runAll() {
-    await this.scraper.runScheduledScrapes();
-    return { triggered: true };
   }
 
   /**

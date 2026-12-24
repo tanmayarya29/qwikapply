@@ -21,6 +21,8 @@ export interface DiscoveredJob {
   postedAt?: Date;
   updatedAt?: Date;
   remote?: boolean;
+  /** Pay as the employer published it on the board, ready to show. Never estimated. */
+  salary?: string;
 }
 
 export interface ApplyField {
