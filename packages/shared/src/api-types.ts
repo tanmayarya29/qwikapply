@@ -2742,6 +2742,11 @@ export interface components {
             submitAttemptedAt: string | null;
             /**
              * Format: date-time
+             * @description Set when the extension started a LinkedIn Easy Apply form for it.
+             */
+            easyApplyStartedAt: string | null;
+            /**
+             * Format: date-time
              * @description Set when the user removed the application.
              */
             archivedAt: string | null;

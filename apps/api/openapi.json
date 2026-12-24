@@ -6150,6 +6150,12 @@
             "nullable": true,
             "description": "Set when the final submit click was recorded: the application may already have gone through."
           },
+          "easyApplyStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the extension started a LinkedIn Easy Apply form for it."
+          },
           "archivedAt": {
             "format": "date-time",
             "type": "string",
@@ -6187,6 +6193,7 @@
           "nextRetryAt",
           "lastError",
           "submitAttemptedAt",
+          "easyApplyStartedAt",
           "archivedAt",
           "openInboxItems",
           "createdAt",

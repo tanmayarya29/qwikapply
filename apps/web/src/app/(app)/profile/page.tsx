@@ -49,7 +49,7 @@ export default function ProfilePage() {
       <div className="mb-10 space-y-3">
         {[
           { href: '/profile/answers', icon: MessageSquareText, title: 'Saved answers', text: 'Review and edit the answers we reuse on applications.' },
-          { href: '/profile/linkedin', icon: PenLine, title: 'Your LinkedIn profile', text: 'Get a headline, an About text and skills to add, from your resume.' },
+          { href: '/linkedin?tab=profile', icon: PenLine, title: 'Your LinkedIn profile', text: 'Get a headline, an About text and skills to add, from your resume.' },
         ].map(({ href, icon: Icon, title, text }) => (
           <Link key={href} href={href} className="block">
             <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-muted">

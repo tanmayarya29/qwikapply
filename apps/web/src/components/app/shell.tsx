@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Network, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { keys, useInboxCounts } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime';
@@ -19,6 +19,7 @@ const NAV = [
   { href: '/jobs', label: 'Jobs', icon: Briefcase },
   { href: '/applications', label: 'Applications', icon: KanbanSquare },
   { href: '/inbox', label: 'Inbox', icon: Inbox },
+  { href: '/linkedin', label: 'LinkedIn', icon: Network },
   { href: '/outreach', label: 'Referrals', icon: Users },
   { href: '/companies', label: 'Companies', icon: Building2 },
   { href: '/insights', label: 'Insights', icon: BarChart3 },
@@ -26,9 +27,12 @@ const NAV = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
-/** Sidebar grouping (the flat NAV above still drives the mobile bottom bar). */
+/** The bottom bar on phones has room for six. Referrals is reached from the LinkedIn page there. */
+const PHONE_BAR = ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/profile'];
+
+/** Sidebar grouping. */
 const GROUPS: { label: string; hrefs: string[] }[] = [
-  { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/outreach', '/companies'] },
+  { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/outreach', '/companies'] },
   { label: 'Insight', hrefs: ['/insights'] },
   { label: 'Account', hrefs: ['/profile', '/settings', '/admin'] },
 ];
@@ -223,7 +227,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-          {NAV.filter((n) => n.href !== '/settings' && n.href !== '/insights' && n.href !== '/companies').map(({ href, label, icon: Icon }) => (
+          {NAV.filter((n) => PHONE_BAR.includes(n.href)).map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
