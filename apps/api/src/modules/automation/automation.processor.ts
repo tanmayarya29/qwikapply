@@ -3,6 +3,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { DelayedError, Job } from 'bullmq';
 import { withLogContext } from '../../common/logging/log-context';
 import { runBudgetMs } from '../agents/core/hitl';
+import { onlySponsoredAbroad } from '../jobs/only-sponsored';
 import { AppStatus } from '../applications/statuses';
 import { applyConcurrency, resolveControls } from '../autopilot/automation-controls';
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
@@ -76,6 +77,19 @@ export class AutomationProcessor extends WorkerHost implements OnApplicationBoot
       await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.QUEUED }, data: { status: AppStatus.MATCHED } });
       this.logger.log(`Job ${job.id}: server applying is off for this user; not run`);
       return { status: 'skipped', reason: 'server_apply_disabled' };
+    }
+
+    // Queued before the user asked for sponsored jobs only. One they already answered questions for is theirs to finish.
+    const allowed = job.data.userInitiated ? null : await onlySponsoredAbroad(this.prisma, userId);
+    if (allowed && !(await this.prisma.application.count({ where: { id: applicationId, userId, job: { is: allowed } } }))) {
+      const dropped = await this.prisma.application.updateMany({
+        where: { id: applicationId, userId, status: AppStatus.QUEUED, inboxItems: { none: { status: 'answered' } } },
+        data: { status: AppStatus.MATCHED },
+      });
+      if (dropped.count) {
+        this.logger.log(`Job ${job.id}: abroad without a visa; not run`);
+        return { status: 'skipped', reason: 'no_visa_sponsorship' };
+      }
     }
 
     // Per-user parallelism (never above the global worker concurrency).

@@ -31,8 +31,10 @@ export interface HardPreferences {
   excludeCompanies: string[];
   remoteOnly: boolean;
   locations: string[];
-  /** Also accept jobs elsewhere when a visa is offered or likely. */
+  /** Accept jobs in other countries when a visa is offered or likely, and only then. */
   abroadIfSponsored?: boolean;
+  /** The user's own country, from their profile. Empty: "abroad" is unknown, so no job is dropped for lack of a visa. */
+  home?: string[];
   /** Jobs whose title or opening description mention any of these are dropped. */
   excludeKeywords?: string[];
   /** Jobs asking for more years than this never become applications (null/undefined = no limit). */
@@ -132,7 +134,12 @@ export function visaPossible(job: CandidateJob): boolean {
 }
 
 function placeFits(job: CandidateJob, prefs: HardPreferences): boolean {
-  if (prefs.abroadIfSponsored && visaPossible(job)) return true;
+  if (prefs.abroadIfSponsored) {
+    const { home = [] } = prefs;
+    const abroad = home.length > 0 && !!job.countries?.length && !job.countries.some((c) => c === WORLDWIDE || home.includes(c));
+    if (visaPossible(job)) return true;
+    if (abroad) return false;
+  }
   if (closedToUser(job, prefs.locations)) return false;
   return prefs.remoteOnly ? looksRemote(job) : locationMatches(job, prefs.locations);
 }

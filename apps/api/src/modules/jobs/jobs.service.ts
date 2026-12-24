@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
-import { countriesIn } from '../matching/places';
+import { homeOf, onlySponsoredAbroad } from './only-sponsored';
 import { remoteWhere, toRemote, toVisa, visaWhere } from './who-can-apply';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 
@@ -44,8 +44,7 @@ export class JobsService {
    */
   async feed(userId: string, q: FeedQueryDto = {}) {
     const limit = q.limit ?? DEFAULT_LIMIT;
-    const profile = await this.prisma.applicationProfile.findUnique({ where: { userId }, select: { country: true } });
-    const home = [...countriesIn(profile?.country ?? '')];
+    const [home, allowed] = await Promise.all([homeOf(this.prisma, userId), onlySponsoredAbroad(this.prisma, userId)]);
     const rows = await this.prisma.application.findMany({
       where: {
         userId,
@@ -54,12 +53,12 @@ export class JobsService {
         // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
         matchScore: { gte: q.minScore ?? 0 },
         // The company's own date. A posting without one is left out: we can't say it is new.
-        ...(q.postedWithin || q.visa || q.remote
+        ...(q.postedWithin || q.visa || q.remote || allowed
           ? {
               job: {
-                isActive: true,
+                ...(q.postedWithin || q.visa || q.remote ? { isActive: true } : {}),
                 ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
-                AND: [...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : [])],
+                AND: [...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : []), ...(allowed ? [allowed] : [])],
               },
             }
           : {}),
@@ -107,10 +106,11 @@ export class JobsService {
 
   /** When company sites were last read, and how many matches were posted in the last 24 hours. */
   async freshness(userId: string) {
+    const allowed = await onlySponsoredAbroad(this.prisma, userId);
     const [sync, newToday] = await Promise.all([
       this.prisma.scheduledJob.findUnique({ where: { name: 'discovery-sync' } }),
       this.prisma.application.count({
-        where: { userId, archivedAt: null, status: 'matched', matchScore: { gte: 0 }, job: { isActive: true, postedAt: { gte: new Date(Date.now() - DAY) } } },
+        where: { userId, archivedAt: null, status: 'matched', matchScore: { gte: 0 }, job: { isActive: true, postedAt: { gte: new Date(Date.now() - DAY) }, ...allowed } },
       }),
     ]);
     return { lastCheckedAt: sync?.ok ? sync.finishedAt : null, checking: !!sync && !sync.finishedAt && Date.now() - sync.startedAt.getTime() < 3600_000, newToday };

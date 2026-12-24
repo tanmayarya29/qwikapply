@@ -115,7 +115,7 @@ export class UpdatePreferencesDto {
   @IsBoolean()
   sendLevelFilter?: boolean;
 
-  /** Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+  /** Match jobs in other countries when, and only when, a visa is offered or the employer is on an official sponsor list. */
   @IsOptional()
   @IsBoolean()
   abroadIfSponsored?: boolean;
