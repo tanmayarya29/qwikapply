@@ -74,7 +74,9 @@ export class MatchingService {
         select: { userId: true },
       });
       this.logger.log(`Scheduled matching for ${rows.length} user(s)`);
-      await this.matchForUsers(rows.map((r) => r.userId));
+      const results = await this.matchForUsers(rows.map((r) => r.userId));
+      const without = results.filter((r) => r.llmUnavailable).length;
+      if (without) this.logger.warn(`AI scoring was unavailable for ${without} of ${rows.length} user(s); their jobs wait for the next run`);
     });
   }
 
@@ -93,8 +95,9 @@ export class MatchingService {
   /** Finds new matches, then lets AI replace scores that rules or similarity gave. That needs no embeddings, so it also runs after a rules-only match. */
   private async matchAndRescore(userId: string): Promise<MatchSummary> {
     const result = await this.matchForUser(userId);
-    if (!result.llmUnavailable && result.skipped !== 'locked') await this.scoreUnscoredApplications(userId);
-    return result;
+    if (result.llmUnavailable || result.skipped === 'locked') return result;
+    const { unavailable } = await this.scoreUnscoredApplications(userId);
+    return unavailable ? { ...result, llmUnavailable: true } : result;
   }
 
   /** Starts matching in the background after the user changes what they are matched on. */
@@ -424,7 +427,7 @@ export class MatchingService {
    * discovered through a followed company, and ones scored by rules or similarity while AI was unavailable. Writes only the score and reason; nothing is created or removed, and a
    * job that cannot be scored (no resume, no embedding/LLM provider) stays unscored rather than getting a made-up number.
    */
-  async scoreUnscoredApplications(userId: string, limit = 40): Promise<{ scored: number }> {
+  async scoreUnscoredApplications(userId: string, limit = 40): Promise<{ scored: number; unavailable?: boolean }> {
     const lockKey = `score-unscored:${userId}`;
     if (!(await this.ephemeral.acquireLock(lockKey, 5 * 60))) return { scored: 0 };
     try {
@@ -455,7 +458,7 @@ export class MatchingService {
           results = await this.rerank(userId, resumeText, prefsText, batch.map((a) => a.job as CandidateJob));
         } catch (err: any) {
           this.logger.warn(`Scoring saved jobs unavailable for ${userId}: ${err.message}`);
-          break;
+          return { scored, unavailable: true };
         }
         const byJob = new Map(batch.map((a) => [a.job.id, a.id]));
         for (const r of results) {
@@ -483,7 +486,7 @@ export class MatchingService {
       description: (j.description ?? '').slice(0, RERANK_DESCRIPTION_CHARS),
     }));
     const user = `CANDIDATE RESUME:\n${resumeText}\n\nCANDIDATE PREFERENCES (JSON):\n${prefsText}\n\nJOBS (JSON):\n${JSON.stringify(payload)}`;
-    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId });
+    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId, minTimeoutMs: 180_000 });
     return validateRerank(raw, new Set(jobs.map((j) => j.id)));
   }
 

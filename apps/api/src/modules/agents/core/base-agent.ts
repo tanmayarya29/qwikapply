@@ -100,6 +100,8 @@ export abstract class BaseAgent {
           messages,
           tools: declarations.length > 0 ? declarations : undefined,
           userId: ctx.userId,
+          // Agents write long answers in the background, such as a whole tailored resume.
+          minTimeoutMs: 180_000,
         });
 
         let response;
@@ -143,7 +145,7 @@ export abstract class BaseAgent {
           }
 
           toolsUsed.push(call.name);
-          this.logger.debug(`Calling tool: ${call.name}(${JSON.stringify(call.args).substring(0, 100)})`);
+          this.logger.debug(`Calling tool: ${call.name}`); // never the arguments: they hold resume text
 
           try {
             const result = await tool.execute(call.args);

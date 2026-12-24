@@ -27,6 +27,7 @@ import {
   formatQa,
   resolveFields,
   toInboxQuestion,
+  isUserOnlyField,
 } from './field-values';
 
 export interface AtsApplication extends ParkApp {
@@ -105,6 +106,25 @@ export class AtsRunnerService {
       if (byId) return { adapter: byId, ref: { ats: byId.id, boardToken: known.atsBoardToken, jobId: externalId } };
     }
     return null;
+  }
+
+  /**
+   * Required questions only the user may answer, read before anything is spent on the job (AI, a browser page). Ashby
+   * shows its questions only on the page itself. Any problem here means "none known": the run finds out for itself.
+   */
+  async onlyYouQuestions(adapter: AtsAdapter, ref: AtsJobRef, newPage: () => Promise<Page>): Promise<string[]> {
+    try {
+      let plan = await adapter.plan(ref);
+      if (adapter.id === 'ashby' && adapter.discoverFields) {
+        const page = await newPage();
+        await page.goto(plan.applyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+        plan = await adapter.discoverFields(page, plan);
+      }
+      return plan.fields.filter((f) => f.required && f.fieldType !== 'file' && isUserOnlyField(f)).map((f) => f.label || f.key);
+    } catch (err: any) {
+      this.logger.warn(`Could not read the ${adapter.id} form ahead of the run: ${err?.message ?? err}`);
+      return [];
+    }
   }
 
   async run(input: AtsRunInput): Promise<RunOutcome> {

@@ -64,3 +64,12 @@ export class AutomationLimitsDto {
 export class AutopilotSettingsWithLimitsDto extends AutopilotSettingsDto {
   limits: AutomationLimitsDto;
 }
+
+export class AiStatusDto {
+  /** false: neither the user nor the server has an AI key. */
+  configured: boolean;
+  /** Set when every model is used up: when the first one is back. */
+  availableAt: Date | null;
+  /** Matched jobs that AI has not scored yet. */
+  waiting: number;
+}

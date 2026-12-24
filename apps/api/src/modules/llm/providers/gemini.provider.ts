@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { ApiError, GoogleGenAI } from '@google/genai';
+import { ApiError, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { Content, Part } from '@google/genai';
 import {
   LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponse, LlmStopReason, ModelInfo,
 } from '../llm.types';
 import { ProviderCredentialResolver } from '../credential-resolver';
 
-export const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash';
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+/** Thinking counts towards the output limit, so a small default would cut answers short. */
+const DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
 /** Verified live 2026-11-16: native output is 3072-d with no usage metadata. */
 export const GEMINI_EMBED_MODEL = 'gemini-embedding-001';
 /**
@@ -20,7 +22,9 @@ const SYNTHETIC_ID_PREFIX = 'gemini-call-';
 
 // Fallback only: listModels() prefers the live list from the API. Verified live 2026-11-16.
 const STATIC_MODELS: ModelInfo[] = [
-  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', provider: 'gemini', description: 'Default. Fast, balanced model for most tasks.' },
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', provider: 'gemini', description: 'Default. Fast, balanced model for most tasks.' },
+  { id: 'gemini-helium', name: 'Gemini Helium', provider: 'gemini', description: 'Default for scoring jobs.' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', provider: 'gemini', description: 'Stands in when the default is used up.' },
   { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', provider: 'gemini', description: 'Cheapest and fastest; good for classification and selectors.' },
 ];
 
@@ -93,11 +97,11 @@ export class GeminiProvider implements LlmProvider {
   }
 
   async generate(req: LlmRequest, model: string, signal: AbortSignal): Promise<LlmResponse> {
-    const isJson = !!req.jsonSchema && !req.tools?.length;
     const config: Record<string, unknown> = {
       systemInstruction: req.system,
-      maxOutputTokens: req.maxTokens ?? 8192,
-      temperature: isJson ? 0.1 : 0.3,
+      maxOutputTokens: req.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+      // It thinks at length unless told otherwise, which is slow for scoring a batch of jobs.
+      ...(model === 'gemini-helium' ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } } : {}),
       abortSignal: signal,
     };
     if (req.tools?.length) {
@@ -128,7 +132,7 @@ export class GeminiProvider implements LlmProvider {
     const candidate = result.candidates?.[0];
     const usage = {
       inputTokens: result.usageMetadata?.promptTokenCount ?? 0,
-      outputTokens: result.usageMetadata?.candidatesTokenCount ?? 0,
+      outputTokens: (result.usageMetadata?.candidatesTokenCount ?? 0) + (result.usageMetadata?.thoughtsTokenCount ?? 0),
     };
     if (!candidate) {
       if ((result as any).promptFeedback?.blockReason) {

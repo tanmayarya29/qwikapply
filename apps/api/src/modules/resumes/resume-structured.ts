@@ -140,6 +140,47 @@ const normDate = (v: string): string => {
 
 export interface GroundingResult { ok: boolean; violations: string[] }
 
+/** The one master entry this text names: the same name, or the only one whose name contains it or is contained in it. */
+function onlyMatch<T>(entries: T[], name: (e: T) => string, value: string): T | undefined {
+  const v = norm(value);
+  if (!v) return undefined;
+  const same = entries.filter((e) => norm(name(e)) === v);
+  if (same.length) return same.length === 1 ? same[0] : undefined;
+  const near = entries.filter((e) => norm(name(e)) && (` ${v} `.includes(` ${norm(name(e))} `) || ` ${norm(name(e))} `.includes(` ${v} `)));
+  return near.length === 1 ? near[0] : undefined;
+}
+
+/**
+ * Models rewrite facts in their own format ("July 2021 – June 2022" as one date, degree and field as one line). Tailoring
+ * is about wording, so the facts are copied back from the master resume: contact details, and for every job and school
+ * that is clearly one of the master's, its name, title, degree and dates. Anything not clearly the master's stays as
+ * written, for checkGrounding to judge.
+ */
+export function restoreFacts(masterContent: unknown, tailoredContent: unknown): unknown {
+  const master = toStructured(masterContent);
+  const t = toStructured(tailoredContent);
+  if (!t.experience.length && !t.education.length) return tailoredContent;
+  const used = new Set<unknown>();
+  const claim = <T>(e: T | undefined): T | undefined => {
+    if (!e || used.has(e)) return undefined;
+    used.add(e);
+    return e;
+  };
+  t.contact = master.contact;
+  t.links = master.links;
+  t.experience = t.experience.map((e) => {
+    // Several jobs at one employer are told apart by their title.
+    const titled = master.experience.filter((m) => norm(m.title) === norm(e.title));
+    const m = claim(onlyMatch(master.experience, (x) => x.company, e.company) ?? onlyMatch(titled, (x) => x.company, e.company));
+    return m ? { ...m, bullets: e.bullets } : e;
+  });
+  t.education = t.education.map((e) => {
+    const degreed = master.education.filter((m) => onlyMatch([m], (x) => `${x.degree} ${x.field}`, `${e.degree} ${e.field}`) || onlyMatch([m], (x) => x.degree, e.degree));
+    return claim(onlyMatch(master.education, (x) => x.school, e.school) ?? onlyMatch(degreed, (x) => x.school, e.school)) ?? e;
+  });
+  return fromStructured(t, tailoredContent);
+}
+
 /**
  * A tailored resume may rephrase and reorder, but it must not add employers, titles, degrees, schools,
  * dates or certifications the master resume does not have. Deterministic comparison of structured fields;

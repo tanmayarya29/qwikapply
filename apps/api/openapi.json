@@ -2793,7 +2793,7 @@
             "description": ""
           }
         },
-        "summary": "Enrich a company profile with publicly available data.",
+        "summary": "Refresh a company's share price. `enriched` is false when there was nothing to save.",
         "tags": [
           "Scraper"
         ]
@@ -2902,21 +2902,6 @@
         ]
       }
     },
-    "/api/v1/scraper/run-all": {
-      "post": {
-        "operationId": "ScraperController_runAll",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only.",
-        "tags": [
-          "Scraper"
-        ]
-      }
-    },
     "/api/v1/scraper/monitors/{id}/results": {
       "get": {
         "operationId": "ScraperController_getResults",
@@ -3017,6 +3002,28 @@
             }
           }
         },
+        "tags": [
+          "Autopilot"
+        ]
+      }
+    },
+    "/api/v1/autopilot/ai-status": {
+      "get": {
+        "operationId": "AutopilotController_aiStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Whether AI can score jobs now. Autopilot applies by itself only to jobs AI has scored.",
         "tags": [
           "Autopilot"
         ]
@@ -8717,6 +8724,30 @@
           "linkedinOnlyMatching",
           "serverApplyEnabled",
           "serverParallel"
+        ]
+      },
+      "AiStatusDto": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "false: neither the user nor the server has an AI key."
+          },
+          "availableAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Set when every model is used up: when the first one is back."
+          },
+          "waiting": {
+            "type": "number",
+            "description": "Matched jobs that AI has not scored yet."
+          }
+        },
+        "required": [
+          "configured",
+          "availableAt",
+          "waiting"
         ]
       },
       "UpdateAutopilotDto": {

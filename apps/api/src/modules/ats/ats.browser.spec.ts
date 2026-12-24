@@ -474,6 +474,21 @@ describe('AshbyAdapter DOM', () => {
     expect(by['a76e67f9-eeb8-4d06-a9a5-b1596a9726e7']).toMatchObject({ fieldType: 'multiselect' });
   }, 30_000);
 
+  it('types a phone number into the number box, not the country list in front of it', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('data-field-path', 'phone1');
+      d.innerHTML = '<label for="phone1">Phone</label><select><option>India</option><option>Germany</option></select><input type="tel" id="phone1" required>';
+      document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+    });
+    const plan = await ashby.discoverFields!(page, base0());
+    expect(plan.fields.find((f) => f.key === 'phone1')).toMatchObject({ fieldType: 'tel', required: true });
+    const report = await ashby.fill(page, plan, [{ key: 'phone1', value: '+15550100' }]);
+    expect(report.failed).toEqual([]);
+    expect(await page.inputValue('#phone1')).toBe('+15550100');
+  }, 30_000);
+
   const values = () => [
     { key: '_systemfield_name', value: 'Ada Lovelace' },
     { key: '_systemfield_email', value: 'ada@example.com' },

@@ -12,7 +12,7 @@ const user = (text: string): LlmMessage => ({ role: 'user', parts: [{ type: 'tex
 const signal = new AbortController().signal;
 
 describe('GeminiProvider', () => {
-  it('sends JSON config with raw schema fields and low temperature', async () => {
+  it('sends JSON config with raw schema fields and no sampling settings, which newer models refuse', async () => {
     const gc = vi.fn().mockResolvedValue({
       candidates: [{ content: { parts: [{ text: '{"a":1}' }] }, finishReason: 'STOP' }],
       usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 },
@@ -22,9 +22,11 @@ describe('GeminiProvider', () => {
     const arg = gc.mock.calls[0][0];
     expect(arg.model).toBe('gemini-2.5-flash');
     expect(arg.config).toMatchObject({
-      systemInstruction: 'sys', maxOutputTokens: 8192, temperature: 0.1,
+      systemInstruction: 'sys', maxOutputTokens: 32_768,
       responseMimeType: 'application/json', responseJsonSchema: schema, abortSignal: signal,
     });
+    expect(arg.config).not.toHaveProperty('temperature');
+    expect(arg.config).not.toHaveProperty('thinkingConfig');
     expect(r.text).toBe('{"a":1}');
     expect(r.usage).toEqual({ inputTokens: 5, outputTokens: 6 });
   });
@@ -43,7 +45,6 @@ describe('GeminiProvider', () => {
     );
     const cfg = gc.mock.calls[0][0].config;
     expect(cfg.tools[0].functionDeclarations[0]).toEqual({ name: 'a', description: 'd', parametersJsonSchema: params });
-    expect(cfg.temperature).toBe(0.3);
     expect(cfg).not.toHaveProperty('responseMimeType');
     expect(r.stopReason).toBe('tool_use');
     expect(r.text).toBe('');

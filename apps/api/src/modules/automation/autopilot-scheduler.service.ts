@@ -12,6 +12,7 @@ import { LlmService } from '../llm/llm.service';
 import { bumpCounters, loadPolicyCounters, startOfLocalDay } from './autopilot-counters';
 import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
+import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
 import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
 
@@ -86,12 +87,15 @@ export class AutopilotSchedulerService {
     const userId = settings.userId;
     // Left out here rather than deferred one by one: they can wait for weeks and would crowd out the jobs that can go now.
     const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
+    // Forms already found to need the user come back only when there is room to hand them over.
+    const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
     const allRows = await this.prisma.application.findMany({
       where: {
         userId,
         status: AppStatus.MATCHED,
         matchScore: { not: null },
         submitAttemptedAt: null,
+        ...(room ? {} : { needsYouCheckedAt: null }),
         job: { isActive: true, ...(resting.length ? { companyId: { notIn: resting } } : {}) },
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },

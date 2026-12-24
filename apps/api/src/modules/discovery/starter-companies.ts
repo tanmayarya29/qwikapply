@@ -96,6 +96,36 @@ export const STARTER_COMPANIES: ReadonlyArray<{ name: string; atsProvider: AtsId
   { name: 'Temporal', atsProvider: 'ashby', atsBoardToken: 'temporal' },
   { name: 'Railway', atsProvider: 'ashby', atsBoardToken: 'railway' },
   { name: 'Render', atsProvider: 'ashby', atsBoardToken: 'render' },
+  { name: 'Binance', atsProvider: 'greenhouse', atsBoardToken: 'binance' },
+  { name: 'Bybit', atsProvider: 'greenhouse', atsBoardToken: 'bybit' },
+  { name: 'Netskope', atsProvider: 'greenhouse', atsBoardToken: 'netskope' },
+  { name: 'Tamara', atsProvider: 'greenhouse', atsBoardToken: 'tamara' },
+  { name: 'Scale AI', atsProvider: 'greenhouse', atsBoardToken: 'scaleai' },
+  { name: 'Tower Research Capital', atsProvider: 'greenhouse', atsBoardToken: 'towerresearchcapital' },
+  { name: 'Graphcore', atsProvider: 'greenhouse', atsBoardToken: 'graphcore' },
+  { name: 'IMC', atsProvider: 'greenhouse', atsBoardToken: 'imc' },
+  { name: 'Jane Street', atsProvider: 'greenhouse', atsBoardToken: 'janestreet' },
+  { name: 'DRW', atsProvider: 'greenhouse', atsBoardToken: 'drweng' },
+  { name: 'Jump Trading', atsProvider: 'greenhouse', atsBoardToken: 'jumptrading' },
+  { name: 'Canonical', atsProvider: 'greenhouse', atsBoardToken: 'canonical' },
+  { name: 'Grafana Labs', atsProvider: 'greenhouse', atsBoardToken: 'grafanalabs' },
+  { name: 'Vercel', atsProvider: 'greenhouse', atsBoardToken: 'vercel' },
+  { name: 'Nium', atsProvider: 'lever', atsBoardToken: 'nium' },
+  { name: 'Tekion', atsProvider: 'ashby', atsBoardToken: 'tekion' },
+  { name: 'Ema', atsProvider: 'ashby', atsBoardToken: 'ema' },
+  { name: 'Ziina', atsProvider: 'ashby', atsBoardToken: 'ziina' },
+  { name: 'Cognition', atsProvider: 'ashby', atsBoardToken: 'cognition' },
+  { name: 'Thoughtworks', atsProvider: 'ashby', atsBoardToken: 'thoughtworks' },
+  { name: 'Doctolib', atsProvider: 'ashby', atsBoardToken: 'doctolib' },
+  { name: 'Wayve', atsProvider: 'ashby', atsBoardToken: 'wayve' },
+  { name: 'GetYourGuide', atsProvider: 'ashby', atsBoardToken: 'getyourguide' },
+  { name: 'Mollie', atsProvider: 'ashby', atsBoardToken: 'mollie' },
+  { name: 'Back Market', atsProvider: 'ashby', atsBoardToken: 'backmarket' },
+  { name: 'Plaid', atsProvider: 'ashby', atsBoardToken: 'plaid' },
+  { name: 'Snyk', atsProvider: 'ashby', atsBoardToken: 'snyk' },
+  { name: 'Freshworks', atsProvider: 'smartrecruiters', atsBoardToken: 'Freshworks' },
+  { name: 'Wise', atsProvider: 'smartrecruiters', atsBoardToken: 'Wise' },
+  { name: 'Foodics', atsProvider: 'workable', atsBoardToken: 'foodics' },
 ];
 
 /** Titles worth storing for a company nobody follows: this product is for software people, and boards list every role. */
@@ -103,7 +133,7 @@ export const TECH_TITLE_RE =
   /\b(?:software|engineer(?:ing)?|developer|programmer|sde|swe|sre|devops|back-?\s?end|front-?\s?end|full-?\s?stack|data|machine learning|ml|ai|cloud|platform|security|qa|test|android|ios|mobile|architect|technical|product manager)\b/i;
 
 export function careerPageUrl(c: { atsProvider: string; atsBoardToken: string }): string {
-  const host = { greenhouse: 'job-boards.greenhouse.io', lever: 'jobs.lever.co', ashby: 'jobs.ashbyhq.com' }[c.atsProvider];
+  const host = { greenhouse: 'job-boards.greenhouse.io', lever: 'jobs.lever.co', ashby: 'jobs.ashbyhq.com', smartrecruiters: 'jobs.smartrecruiters.com', workable: 'apply.workable.com' }[c.atsProvider];
   if (!host) throw new Error(`No careers page known for ${c.atsProvider}`);
   return `https://${host}/${c.atsBoardToken}`;
 }

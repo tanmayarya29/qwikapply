@@ -1411,7 +1411,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enrich a company profile with publicly available data. */
+        /** Refresh a company's share price. `enriched` is false when there was nothing to save. */
         post: operations["ScraperController_enrichCompany"];
         delete?: never;
         options?: never;
@@ -1452,23 +1452,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ScraperController_updateMonitor"];
-        trace?: never;
-    };
-    "/api/v1/scraper/run-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only. */
-        post: operations["ScraperController_runAll"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/scraper/monitors/{id}/results": {
@@ -1517,6 +1500,23 @@ export interface paths {
         };
         get: operations["AutopilotController_get"];
         put: operations["AutopilotController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/autopilot/ai-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether AI can score jobs now. Autopilot applies by itself only to jobs AI has scored. */
+        get: operations["AutopilotController_aiStatus"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3509,6 +3509,17 @@ export interface components {
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
+        };
+        AiStatusDto: {
+            /** @description false: neither the user nor the server has an AI key. */
+            configured: boolean;
+            /**
+             * Format: date-time
+             * @description Set when every model is used up: when the first one is back.
+             */
+            availableAt: string | null;
+            /** @description Matched jobs that AI has not scored yet. */
+            waiting: number;
         };
         UpdateAutopilotDto: {
             /** @enum {string} */
@@ -6474,23 +6485,6 @@ export interface operations {
             };
         };
     };
-    ScraperController_runAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ScraperController_getResults: {
         parameters: {
             query?: {
@@ -6571,6 +6565,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutopilotSettingsWithLimitsDto"];
+                };
+            };
+        };
+    };
+    AutopilotController_aiStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
                 };
             };
         };

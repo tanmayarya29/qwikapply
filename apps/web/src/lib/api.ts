@@ -290,6 +290,7 @@ export const api = {
 
   autopilot: {
     get: () => request<AutopilotSettings>('autopilot'),
+    aiStatus: () => request<Schemas['AiStatusDto']>('autopilot/ai-status'),
     update: (data: AutopilotUpdate) => request<AutopilotSettings>('autopilot', { method: 'PUT', json: data }),
     pause: () => request<AutopilotSettings>('autopilot/pause', { method: 'POST' }),
     resume: () => request<AutopilotSettings>('autopilot/resume', { method: 'POST' }),

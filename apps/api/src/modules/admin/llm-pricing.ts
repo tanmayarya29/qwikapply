@@ -9,11 +9,14 @@ export interface ModelPrice {
 }
 
 export const MODEL_PRICES: Record<string, ModelPrice> = {
-  'claude-opus-5-5': { inputPerMTok: 15, outputPerMTok: 75 },
-  'claude-sonnet-5-5': { inputPerMTok: 3, outputPerMTok: 15 },
-  'claude-haiku-5-5': { inputPerMTok: 1, outputPerMTok: 5 },
+  'claude-opus-5-5': { inputPerMTok: 4, outputPerMTok: 20 },
+  'claude-sonnet-5-5': { inputPerMTok: 2, outputPerMTok: 10 },
+  'claude-haiku-5-5': { inputPerMTok: 0.1, outputPerMTok: 0.5 },
   'gemini-3.5-flash': { inputPerMTok: 0.3, outputPerMTok: 2.5 },
-  'gemini-3.5-flash-lite': { inputPerMTok: 0.1, outputPerMTok: 0.4 },
+  'gemini-helium': { inputPerMTok: 1.5, outputPerMTok: 7.5 },
+  'gemini-3.8-flash': { inputPerMTok: 1.5, outputPerMTok: 7.5 },
+  'gemini-3.6-flash': { inputPerMTok: 1.5, outputPerMTok: 7.5 },
+  'gemini-3.5-flash-lite': { inputPerMTok: 0.3, outputPerMTok: 2.5 },
   'gemini-2.5-flash': { inputPerMTok: 0.3, outputPerMTok: 2.5 },
   'gemini-2.5-flash-lite': { inputPerMTok: 0.1, outputPerMTok: 0.4 },
   'gemini-2.5-pro': { inputPerMTok: 1.25, outputPerMTok: 10 },

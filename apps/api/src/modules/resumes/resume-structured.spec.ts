@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkGrounding, fromStructured, toStructured } from './resume-structured';
+import { checkGrounding, restoreFacts, fromStructured, toStructured } from './resume-structured';
 
 const master = {
   personalInfo: { name: 'Sample Person', email: 'sample@example.com', phone: '', location: 'Springfield', linkedin: 'https://example.com/in/sample' },
@@ -65,6 +65,33 @@ describe('checkGrounding', () => {
     const r = checkGrounding(master, tailored(mut));
     expect(r.ok).toBe(false);
     expect(r.violations.join(' ')).toContain(kind);
+  });
+
+  describe('after restoreFacts', () => {
+    const check = (mut: (c: any) => void) => checkGrounding(master, restoreFacts(master, tailored(mut)));
+
+    it('accepts facts from the master written another way, and puts the master’s own wording back', () => {
+      const mut = (c: any) => {
+        const e = c.education[0];
+        e.degree = `${e.degree} in ${e.field}`;
+        e.startDate = `${e.startDate} – ${e.endDate}`;
+        c.experience[0].startDate = `${c.experience[0].startDate} – ${c.experience[0].endDate}`;
+        c.experience[0].bullets = ['Reworded'];
+        c.personalInfo.phone = 'garbled';
+      };
+      expect(check(mut).ok).toBe(true);
+      const out = toStructured(restoreFacts(master, tailored(mut)));
+      const orig = toStructured(master);
+      expect(out.education).toEqual(orig.education);
+      expect(out.contact).toEqual(orig.contact);
+      expect(out.experience[0]).toEqual({ ...orig.experience[0], bullets: ['Reworded'] });
+    });
+
+    it('still rejects invented employers, schools and certifications', () => {
+      expect(check((c) => c.experience.push({ company: 'Invented Inc', role: 'Software Engineer', startDate: 'Jan 2020', endDate: 'Present' })).ok).toBe(false);
+      expect(check((c) => c.education.push({ institution: 'Other College', degree: 'PhD' })).ok).toBe(false);
+      expect(check((c) => c.certifications.push({ name: 'Made Up Cert' })).ok).toBe(false);
+    });
   });
 
   it('rejects an empty or unreadable tailored version', () => {

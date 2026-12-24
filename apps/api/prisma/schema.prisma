@@ -205,6 +205,8 @@ model Application {
   submitAttemptedAt DateTime?
   /// When the extension last started filling this job's LinkedIn Easy Apply form; the daily limit counts these.
   easyApplyStartedAt DateTime?
+  /// When autopilot read the form, found questions only the user may answer, and left the job in the matches.
+  needsYouCheckedAt DateTime?
   /// Set when the user removes (hides) the application; it stays so the job is not re-matched. Undo clears it.
   archivedAt        DateTime?
   createdAt         DateTime              @default(now())
