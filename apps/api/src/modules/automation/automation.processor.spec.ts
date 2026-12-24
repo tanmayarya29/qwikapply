@@ -24,6 +24,7 @@ describe('AutomationProcessor per-user parallelism', () => {
     release = [];
     orchestrator = { applyToJob: vi.fn(() => new Promise((res) => release.push(() => res({ status: 'submitted' })))) };
     prisma = {
+      jobPreference: { findUnique: vi.fn(async (): Promise<any> => null) },
       autopilotSettings: { findUnique: vi.fn(async ({ where }: any) => settingsByUser[where.userId] ?? null) },
       application: { count: vi.fn(async () => foreign), updateMany: vi.fn(async () => ({ count: 1 })) },
     };
@@ -32,6 +33,17 @@ describe('AutomationProcessor per-user parallelism', () => {
   });
 
   const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('does not run a queued job abroad without a visa once the user wants only sponsored ones, unless they pressed Apply', async () => {
+    prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    expect(await proc.process(makeJob('a1', 'u1'), 't')).toEqual({ status: 'skipped', reason: 'no_visa_sponsorship' });
+    expect(prisma.application.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'a1', status: 'queued' }, data: { status: 'matched' } });
+    expect(orchestrator.applyToJob).not.toHaveBeenCalled();
+    void proc.process(makeJob('a2', 'u1', { userInitiated: true }), 't');
+    await settle();
+    expect(orchestrator.applyToJob).toHaveBeenCalledTimes(1);
+  });
 
   it('runs up to serverParallel at once and delays the next job without a retry attempt or a status change', async () => {
     settingsByUser.u1 = { serverParallel: 2 };

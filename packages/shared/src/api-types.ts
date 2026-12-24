@@ -2673,7 +2673,7 @@ export interface components {
             searchAllCombinations?: boolean;
             /** @description Send LinkedIn's experience-level and job-type filters. */
             sendLevelFilter?: boolean;
-            /** @description Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+            /** @description Match jobs in other countries when, and only when, a visa is offered or the employer is on an official sponsor list. */
             abroadIfSponsored?: boolean;
             /** @description Terms a good job mentions. */
             includeKeywords?: string[];

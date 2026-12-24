@@ -11,6 +11,7 @@ function setup() {
       updateMany: vi.fn(),
       findFirst: vi.fn(),
     },
+    jobPreference: { findUnique: vi.fn(async (): Promise<any> => null) },
     applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
   };
   const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
@@ -85,8 +86,20 @@ describe('JobsService.feed: abroad and remote', () => {
   it('leaves out jobs at home, and jobs whose post rules a visa out', async () => {
     const [visa] = await where({ visa: 'likely' });
     expect(visa.NOT).toEqual({ countries: { hasSome: ['india', 'worldwide'] } });
-    expect(visa.OR).toContainEqual({ sponsorship: null, countries: { has: 'united kingdom' }, company: { sponsorCountries: { has: 'united kingdom' } } });
+    expect(visa.OR).toContainEqual({
+      OR: [{ sponsorship: null }, { sponsorship: 'relocation' }], countries: { has: 'united kingdom' }, company: { sponsorCountries: { has: 'united kingdom' } },
+    });
     expect((await where({ visa: 'stated' }))[0].sponsorship).toBe('offered');
+  });
+  it('hides jobs abroad without a visa once the user asked for that, unless their country is unknown', async () => {
+    const { svc, prisma } = setup();
+    prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    await svc.feed('u1');
+    const { job } = prisma.application.findMany.mock.calls[0][0].where;
+    expect(job.AND[0].OR).toEqual(expect.arrayContaining([{ countries: { isEmpty: true } }, { countries: { hasSome: ['india', 'worldwide'] } }, { sponsorship: 'offered' }]));
+    prisma.applicationProfile.findUnique.mockResolvedValue({ country: null });
+    await svc.feed('u1');
+    expect(prisma.application.findMany.mock.calls[1][0].where).not.toHaveProperty('job');
   });
   it('remote means the post says the user’s country, or anywhere', async () => {
     expect(await where({ remote: 'open' })).toEqual([{ remote: true, countries: { hasSome: ['india', 'worldwide'] } }]);

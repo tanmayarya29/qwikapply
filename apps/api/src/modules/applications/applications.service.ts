@@ -3,6 +3,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { MANUAL_APPLY_SOURCES } from '../../common/manual-apply';
+import { onlySponsoredAbroad } from '../jobs/only-sponsored';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { ResumeTailorAgent } from '../agents/specialized/resume-tailor.agent';
@@ -381,11 +382,14 @@ export class ApplicationsService {
   }
 
   async getApplications(userId: string, status?: string) {
+    const allowed = await onlySponsoredAbroad(this.prisma, userId);
     const rows = await this.prisma.application.findMany({
       where: {
         userId,
         archivedAt: null,
         ...(status ? { status } : {}),
+        // Only jobs nothing was done with yet: what was started or sent stays in the list.
+        ...(allowed ? { OR: [{ status: { not: AppStatus.MATCHED } }, { job: { is: allowed } }] } : {}),
       },
       include: APPLICATION_INCLUDE,
       orderBy: {

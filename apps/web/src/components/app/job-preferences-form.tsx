@@ -34,7 +34,7 @@ export const MAX_YEARS_LIMIT = 15;
 export interface PrefValues {
   roles: string[];
   locations: string[];
-  /** Also jobs outside `locations` where a visa is offered or likely. */
+  /** Jobs in other countries only where a visa is offered or likely, and those in any country. */
   abroadIfSponsored: boolean;
   workModes: string[];
   employmentTypes: string[];
@@ -201,10 +201,10 @@ export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValu
         <div className="space-y-1">
           <label className="inline-flex min-h-10 items-center gap-2 text-sm">
             <input type="checkbox" className="size-4" checked={v.abroadIfSponsored} aria-describedby="pref-abroad-hint" onChange={(e) => set('abroadIfSponsored', e.target.checked)} />
-            Jobs abroad that can sponsor a visa
+            Jobs abroad, only with visa sponsorship
           </label>
           <p id="pref-abroad-hint" className="text-xs text-muted-foreground">
-            Also look outside your places, in any country, when the post offers a visa or the employer is on an official sponsor list. Automatic applying can include these jobs.
+            Shows jobs in any other country when the post offers a visa or the employer is on an official sponsor list, and hides all other jobs abroad, even in the places above. Set your country in Profile first. Automatic applying can include these jobs.
           </p>
         </div>
         <Checks legend="Where you’ll work" options={WORK_MODES} value={v.workModes} onChange={(x) => set('workModes', x)} />

@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash } from 'crypto';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
+import { homeOf } from '../jobs/only-sponsored';
 import { AppStatus } from '../applications/statuses';
 import { LlmService } from '../llm/llm.service';
 import { LlmError } from '../llm/llm.types';
@@ -268,6 +269,7 @@ export class MatchingService {
         remoteOnly: !!prefs?.remoteOnly,
         locations: parseJsonArray(prefs?.locations),
         abroadIfSponsored: !!prefs?.abroadIfSponsored,
+        home: prefs?.abroadIfSponsored ? await homeOf(this.prisma, userId) : [],
         excludeKeywords: parseJsonArray(prefs?.excludeKeywords),
         maxYearsRequired: prefs?.maxYearsRequired ?? null,
         graduationYears: Array.isArray(prefs?.graduationYears) ? prefs.graduationYears : [],
