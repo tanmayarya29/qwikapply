@@ -42,6 +42,9 @@ function setup(userRole = 'user') {
     outreachMessage: { findMany: findMany([{ kind: 'referral', text: 'Hi' }]) },
     recruiterEmail: { findMany: findMany([]) },
     recruiterEmailBlock: { findMany: findMany([]) },
+    govJobSave: { findMany: findMany([]) },
+    govDocument: { findMany: findMany([{ kind: 'photo', objectKey: 'gov-documents/u1/d1' }]) },
+    govDetails: { findUnique: vi.fn(async () => null) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),
@@ -110,7 +113,7 @@ describe('AccountService.delete', () => {
     expect(billing.cancelForUser).toHaveBeenCalledWith('u1');
     expect(prisma.llmUsage.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'account.delete', ip: '9.9.9.9' }));
-    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 1 });
+    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 2 });
   });
 
   it('refuses to delete the last admin', async () => {

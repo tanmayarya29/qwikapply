@@ -51,6 +51,10 @@ model User {
   recruiterEmails        RecruiterEmail[]
   recruiterEmailBlocks   RecruiterEmailBlock[]
   recruiterEmailSettings RecruiterEmailSettings?
+  govJobs                GovJob[]
+  govJobSaves            GovJobSave[]
+  govDocuments           GovDocument[]
+  govDetails             GovDetails?
   termsAcceptedAt        DateTime?
   termsVersion           String?
   /// Non-null = account suspended by an admin (login and API access blocked)
@@ -960,4 +964,94 @@ model AppSecret {
   updatedAt DateTime @updatedAt
 
   @@map("app_secrets")
+}
+
+/// A government job in India: facts from an official notice, with a link to it.
+model GovJob {
+  id             String       @id @default(uuid())
+  /// upsc | user (added by its owner)
+  source         String
+  sourceRef      String       @unique
+  /// Set when a user added it; only they see it.
+  ownerId        String?
+  /// exam | post
+  kind           String
+  title          String
+  organisation   String?
+  /// Who runs the recruitment, such as UPSC
+  recruiter      String
+  noticeNo       String?
+  vacancies      Int?
+  payLevel       String?
+  /// { limits: { UR: 30, ... }, extraForDisability: 10 | null }; null = not read from the notice
+  ageLimits      Json?
+  qualifications String[]     @default([])
+  feeRupees      Int?
+  feeExempt      String?
+  /// Only for people already in government service
+  departmental   Boolean      @default(false)
+  opensAt        DateTime?
+  closesAt       DateTime?
+  examDate       DateTime?
+  noticeUrl      String
+  applyUrl       String
+  checkedAt      DateTime
+  createdAt      DateTime     @default(now())
+  owner          User?        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  saves          GovJobSave[]
+
+  @@index([closesAt])
+  @@index([ownerId])
+  @@map("gov_jobs")
+}
+
+model GovJobSave {
+  userId       String
+  govJobId     String
+  /// saved | applying | applied
+  status       String   @default("saved")
+  /// The last "closes in N days" reminder sent
+  remindedDays Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  govJob       GovJob   @relation(fields: [govJobId], references: [id], onDelete: Cascade)
+
+  @@id([userId, govJobId])
+  @@index([govJobId])
+  @@map("gov_job_saves")
+}
+
+/// A document for government forms. The file is encrypted with its own key before it reaches storage.
+model GovDocument {
+  id         String   @id @default(uuid())
+  userId     String
+  kind       String
+  name       String
+  /// The photo or signature rule it was prepared for, such as upsc-photo
+  preset     String?
+  mimeType   String
+  size       Int
+  width      Int?
+  height     Int?
+  objectKey  String   @unique
+  /// The file's own key, AES-256-GCM encrypted with the app's key
+  wrappedKey String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("gov_documents")
+}
+
+/// Details government forms ask for, such as parents' names. One AES-256-GCM encrypted JSON value.
+model GovDetails {
+  userId            String    @id
+  data              String?
+  personal          String?
+  personalConsentAt DateTime?
+  updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gov_details")
 }

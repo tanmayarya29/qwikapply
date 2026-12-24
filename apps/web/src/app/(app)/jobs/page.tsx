@@ -215,6 +215,9 @@ export default function JobsPage() {
         </>
       )}
 
+      <p className="my-4 text-sm">
+        Looking for a government job in India? <Link href="/gov-jobs" className="font-medium text-primary underline underline-offset-2">Track official openings and prepare your documents</Link>
+      </p>
       <AlertLeads />
       {prefs.data && <JobSearchLinks roles={prefs.data.roles} places={prefs.data.locations} />}
     </>

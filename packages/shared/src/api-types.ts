@@ -2227,6 +2227,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gov-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open government jobs, the user's saved ones, and the official recruiters' sites. */
+        get: operations["GovJobsController_list"];
+        put?: never;
+        post: operations["GovJobsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/check-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether a notice's address is an official one. The page itself is never opened. */
+        post: operations["GovJobsController_checkLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A UPSC advertisement the user downloaded: its posts, dates, fees and age limits are saved for them. */
+        post: operations["GovJobsController_addNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["GovJobsController_setStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_list"];
+        put?: never;
+        post: operations["GovDocumentsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_details"];
+        put: operations["GovDocumentsController_saveDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_personal"];
+        put: operations["GovDocumentsController_savePersonal"];
+        post?: never;
+        delete: operations["GovDocumentsController_forgetPersonal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["GovDocumentsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GovFormController_form"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovFormController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recruiter-emails/settings": {
         parameters: {
             query?: never;
@@ -3821,6 +4000,144 @@ export interface components {
             url: string;
             /** Format: date-time */
             emailedAt: string;
+        };
+        GovAgeLimitsDto: {
+            /** @description Highest age in years by category: UR, EWS, OBC, SC, ST. */
+            limits: {
+                [key: string]: number;
+            };
+            extraForDisability: number | null;
+        };
+        GovJobDto: {
+            /** @enum {string} */
+            source: "upsc" | "user";
+            /** @enum {string} */
+            kind: "exam" | "post";
+            ageLimits: components["schemas"]["GovAgeLimitsDto"] | null;
+            /** @enum {string|null} */
+            status: "saved" | "applying" | "applied" | null;
+            id: string;
+            title: string;
+            organisation: string | null;
+            recruiter: string;
+            noticeNo: string | null;
+            vacancies: number | null;
+            payLevel: string | null;
+            qualifications: string[];
+            feeRupees: number | null;
+            feeExempt: string | null;
+            departmental: boolean;
+            /** Format: date-time */
+            opensAt: string | null;
+            /** Format: date-time */
+            closesAt: string | null;
+            /** Format: date-time */
+            examDate: string | null;
+            noticeUrl: string;
+            applyUrl: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        OfficialSiteDto: {
+            name: string;
+            covers: string;
+            url: string;
+            listed: boolean;
+        };
+        GovJobsDto: {
+            jobs: components["schemas"]["GovJobDto"][];
+            sites: components["schemas"]["OfficialSiteDto"][];
+            /**
+             * Format: date-time
+             * @description When the official lists were last read without an error.
+             */
+            readAt: string | null;
+        };
+        CheckLinkDto: {
+            url: string;
+        };
+        LinkCheckDto: {
+            official: boolean;
+            host: string;
+            reason: string;
+        };
+        AddGovJobDto: {
+            title: string;
+            url: string;
+            /** @description The last day to apply, as printed in the notice. */
+            closesOn?: string;
+            recruiter?: string;
+        };
+        GovStatusDto: {
+            /** @enum {string} */
+            status: "saved" | "applying" | "applied" | "none";
+        };
+        GovDocumentDto: {
+            /** @enum {string} */
+            kind: "photo" | "signature" | "thumb" | "declaration" | "id_card" | "class10" | "class12" | "degree" | "marksheet" | "experience" | "name_change" | "category_certificate" | "disability_certificate";
+            id: string;
+            name: string;
+            preset: string | null;
+            mimeType: string;
+            size: number;
+            width: number | null;
+            height: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UploadGovDocumentDto: {
+            /** @enum {string} */
+            kind: "photo" | "signature" | "thumb" | "declaration" | "id_card" | "class10" | "class12" | "degree" | "marksheet" | "experience" | "name_change" | "category_certificate" | "disability_certificate";
+            name: string;
+            /** @description The rule a photo or signature was prepared for: upsc-photo, ibps-signature, custom-photo. */
+            preset?: string;
+        };
+        GovDetailsDto: {
+            details: {
+                [key: string]: string;
+            };
+        };
+        GovPersonalDto: {
+            /** @enum {string|null} */
+            category: "UR" | "EWS" | "OBC" | "SC" | "ST" | null;
+            allowed: boolean;
+            birthDate: string | null;
+            benchmarkDisability: boolean | null;
+        };
+        SaveGovPersonalDto: {
+            /** @enum {string} */
+            category?: "UR" | "EWS" | "OBC" | "SC" | "ST";
+            /** @description The user ticked the box on this very screen. Nothing is saved without it. */
+            consent: boolean;
+            birthDate?: string;
+            benchmarkDisability?: boolean;
+        };
+        GovFormFieldDto: {
+            key: string;
+            label: string;
+        };
+        GovFormDto: {
+            url: string;
+            fields: components["schemas"]["GovFormFieldDto"][];
+        };
+        GovFormAnswerDto: {
+            key: string;
+            value: string | null;
+            /** @description Personal, legal and identity questions: always the user's. */
+            userOnly: boolean;
+        };
+        GovFormFileDto: {
+            id: string;
+            kind: string;
+            /** @description The file name this site asks for. */
+            fileName: string;
+            mimeType: string;
+            /** @description Prepared for this site's own photo and signature rules. */
+            fits: boolean;
+        };
+        GovFormHelpDto: {
+            answers: components["schemas"]["GovFormAnswerDto"][];
+            files: components["schemas"]["GovFormFileDto"][];
         };
         RecruiterEmailSettingsDto: {
             enabled: boolean;
@@ -7348,6 +7665,338 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovJobsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobsDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGovJobDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_checkLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckLinkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCheckDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_addNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobDto"][];
+                };
+            };
+        };
+    };
+    GovJobsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovStatusDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDocumentDto"][];
+                };
+            };
+        };
+    };
+    GovDocumentsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadGovDocumentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDocumentDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDetailsDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_saveDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovDetailsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDetailsDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_personal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovPersonalDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_savePersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGovPersonalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovPersonalDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_forgetPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovFormController_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovFormHelpDto"];
+                };
+            };
+        };
+    };
+    GovFormController_file: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
