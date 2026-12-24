@@ -79,7 +79,12 @@ manager, and a forgotten passphrase cannot be recovered.
 LinkedIn's rules ban tools like this and it may restrict or close the account, so it is off until the user turns it on in
 Settings and accepts that warning (`PUT /easy-apply {enabled, acceptRisk}`).
 
-1. The user opens a LinkedIn job and clicks **Fill this Easy Apply form** in the popup.
+**Connect LinkedIn** in the popup asks Chrome for access to `www.linkedin.com`. After that, on LinkedIn pages the user opens,
+`linkedin.js` tells the server only whether they are signed in (from the page's address and its sign-in or member links), and
+on a job with Easy Apply it offers a **Fill this form** button when the limits and the user's rules allow it. It opens no pages,
+presses nothing and collects nothing. **Disconnect** gives the access back.
+
+1. The user opens a LinkedIn job and clicks **Fill this form** on the page, or **Fill this Easy Apply form** in the popup.
 2. The script checks the open page against the user's rules (years, graduation year, keyword lists) and stops with the
    reason if the job does not fit. The description stays in the browser.
 3. `POST /extension/easy-apply/start` applies the switches and limits: off for everyone (admin), off for the user, resting,

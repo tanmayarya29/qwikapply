@@ -66,6 +66,15 @@ describe('device link codes', () => {
     vi.useRealTimers();
   });
 
+  it('keeps only the LinkedIn sign-in state, for the browser that reports it', async () => {
+    prisma.extensionDevice.updateMany = vi.fn(async () => ({ count: 1 }));
+    await svc.setLinkedIn('u1', 'd1', 'signed_in');
+    await svc.setLinkedIn('u1', 'd1', 'off');
+    const [on, off] = prisma.extensionDevice.updateMany.mock.calls.map((c: any) => c[0]);
+    expect(on).toEqual({ where: { id: 'd1', userId: 'u1' }, data: { linkedinState: 'signed_in', linkedinCheckedAt: expect.any(Date) } });
+    expect(off.data).toEqual({ linkedinState: null, linkedinCheckedAt: null });
+  });
+
   it('revoke is scoped to the owner', async () => {
     prisma.extensionDevice.updateMany = vi.fn(async () => ({ count: 0 }));
     await expect(svc.revoke('u2', 'd1')).rejects.toBeInstanceOf(NotFoundException);

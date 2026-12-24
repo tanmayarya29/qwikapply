@@ -1,5 +1,5 @@
 import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
-import { linkedInJobUrl } from '../shared/linkedin';
+import { LINKEDIN_ORIGINS, linkedInJobUrl } from '../shared/linkedin';
 import { isOfficialPage } from '../shared/official';
 import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
 
@@ -73,6 +73,9 @@ async function render() {
   const { tasks } = await bg<{ tasks: Task[] }>({ type: 'tasks' });
   const tab = await activeTab().catch(() => null);
   await renderEasy(tab?.url);
+  const connected = await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS });
+  show('liOff', !connected);
+  show('liOn', connected);
   const stored = (await chrome.storage.local.get('activeTask')).activeTask as Task | undefined;
   current = (tab && tasks.find((t) => samePage(t.url, tab.url))) || (stored && tasks.find((t) => t.applicationId === stored.applicationId)) || null;
 
@@ -160,6 +163,22 @@ $('autoOn').onclick = guard(async () => {
 $('autoOff').onclick = guard(async () => {
   await chrome.storage.local.set({ [AUTO_FILL_KEY]: false });
   msg('Off.');
+  await render();
+});
+
+$('liConnect').onclick = guard(async () => {
+  // Chrome asks the user; it has to be the first thing after the click.
+  const ok = await chrome.permissions.request({ origins: LINKEDIN_ORIGINS });
+  if (!ok) throw new Error('Chrome needs your permission for LinkedIn. Nothing was connected.');
+  await bg({ type: 'linkedInState', state: 'connected' });
+  await chrome.tabs.create({ url: 'https://www.linkedin.com/jobs/' });
+  window.close();
+});
+
+$('liDisconnect').onclick = guard(async () => {
+  await chrome.permissions.remove({ origins: LINKEDIN_ORIGINS });
+  await bg({ type: 'linkedInState', state: 'off' });
+  msg('Disconnected.');
   await render();
 });
 

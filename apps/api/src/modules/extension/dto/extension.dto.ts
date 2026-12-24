@@ -26,6 +26,13 @@ export class CreateDeviceDto {
   consent!: boolean;
 }
 
+export const LINKEDIN_STATES = ['connected', 'signed_in', 'signed_out', 'off'] as const;
+
+/** Only whether the user is signed in to LinkedIn in this browser. Nothing from LinkedIn itself. */
+export class LinkedInStateDto {
+  @IsIn(LINKEDIN_STATES) state!: (typeof LINKEDIN_STATES)[number];
+}
+
 export class AnswerFieldDto {
   @IsString() @MaxLength(300) key!: string;
   @IsString() @MaxLength(1000) label!: string;

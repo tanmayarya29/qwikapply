@@ -20,6 +20,22 @@ export function jobNames(buttonLabel: string, tabTitle: string): { title?: strin
   return {};
 }
 
+export const LINKEDIN_ORIGINS = ['https://www.linkedin.com/*'];
+export const isLinkedIn = (href: string | undefined) => !!href && /^https:\/\/www\.linkedin\.com\//i.test(href);
+
+/**
+ * Whether the user is signed in to LinkedIn, going by the page they have open: its address and whether it offers
+ * "Sign in" or the member menu. Reads no names, messages or cookies. null when the page does not tell.
+ */
+export function signInState(doc: Document, href: string): 'signed_in' | 'signed_out' | null {
+  const path = new URL(href).pathname;
+  if (/^\/(login|authwall|uas\/login|signup|checkpoint\/lg)(\/|$)/i.test(path)) return 'signed_out';
+  const has = (sel: string) => !!doc.querySelector(sel);
+  if (has('a[href*="/mynetwork"], a[href*="/messaging"], a[href*="/notifications"]')) return 'signed_in';
+  if (has('a[href*="/login"], a[href*="/signup"], input[type="password"]')) return 'signed_out';
+  return null;
+}
+
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasWord = (text: string, word: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegex(word.trim())}(?![\\p{L}\\p{N}_])`, 'iu').test(text);
 

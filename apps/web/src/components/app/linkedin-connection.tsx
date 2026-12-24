@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { api, optionalApi } from '@/lib/api';
-import { keys } from '@/lib/queries';
+import { api, type ExtensionDevice, optionalApi } from '@/lib/api';
+import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Badge, Card } from '@/components/ui/card';
 import { ConnectionsUpload, useConnectionsSummary } from './connections-upload';
@@ -22,13 +22,23 @@ function Part({ title, state, on, children }: { title: string; state: string | n
 
 const link = 'text-primary underline';
 
+/** The browser that saw LinkedIn last speaks for the account. */
+function signInView(devices: ExtensionDevice[]) {
+  const last = devices.filter((d) => d.linkedinState).sort((a, b) => (b.linkedinCheckedAt ?? '').localeCompare(a.linkedinCheckedAt ?? ''))[0];
+  if (!devices.length) return { state: 'Needs the extension', on: false, text: <><a href="#extension" className={link}>Link the browser extension</a> first. Then choose “Connect LinkedIn” in it.</> };
+  if (!last) return { state: 'Not connected', on: false, text: 'Open the extension and choose “Connect LinkedIn”. Chrome asks you to allow it, and you sign in on LinkedIn as usual.' };
+  if (last.linkedinState === 'signed_in') return { state: 'Connected', on: true, text: `You’re signed in, last seen ${timeAgo(last.linkedinCheckedAt!)}. With Easy Apply on, you get a button on LinkedIn jobs to fill the form.` };
+  if (last.linkedinState === 'signed_out') return { state: 'Signed out', on: false, text: <>You’re signed out of LinkedIn in your browser. <a href="https://www.linkedin.com/login" target="_blank" rel="noopener noreferrer" className={link}>Sign in on LinkedIn<span className="sr-only"> (opens in a new tab)</span></a></> };
+  return { state: 'Open LinkedIn once', on: false, text: <><a href="https://www.linkedin.com/jobs/" target="_blank" rel="noopener noreferrer" className={link}>Open LinkedIn<span className="sr-only"> (opens in a new tab)</span></a> in the browser with the extension, so we can see that you’re signed in.</> };
+}
+
 /** What is set up for LinkedIn, and the next step for each part. We never ask for a LinkedIn password. */
 export function LinkedInConnection() {
   const people = useConnectionsSummary();
   const devices = useQuery({ queryKey: ['optional', 'extension'], queryFn: optionalApi.extension.devices, retry: false });
   const easyApply = useQuery({ queryKey: keys.easyApply, queryFn: api.easyApply.get });
   const linked = devices.data ?? [];
-  const seen = linked.map((d) => d.lastSeenAt).filter(Boolean).sort().pop();
+  const signIn = signInView(linked);
   const uploaded = !!people.data?.people;
   return (
     <Section id="linkedin" title="LinkedIn" description="You stay signed in to LinkedIn in your own browser. We never ask for your LinkedIn password.">
@@ -36,16 +46,12 @@ export function LinkedInConnection() {
         <Part title="People you know" on={uploaded} state={people.data ? (uploaded ? 'Uploaded' : 'Not uploaded') : null}>
           <ConnectionsUpload />
         </Part>
-        <Part title="Browser extension" on={!!linked.length} state={devices.data ? (linked.length ? 'Linked' : 'Not linked') : null}>
-          <p className="text-sm">
-            {linked.length
-              ? `Fills forms on LinkedIn in your browser.${seen ? ` Last used ${timeAgo(seen)}.` : ' Not used yet.'}`
-              : <><a href="#extension" className={link}>Link the browser extension</a> to fill forms on LinkedIn.</>}
-          </p>
+        <Part title="Your LinkedIn sign-in" on={signIn.on} state={devices.data ? signIn.state : null}>
+          {devices.isError ? <p role="alert" className="text-sm text-danger">{errorMessage(devices.error)}</p> : <p className="text-sm">{signIn.text}</p>}
         </Part>
         <Part title="Easy Apply" on={!!easyApply.data?.enabled} state={easyApply.data ? (easyApply.data.enabled ? 'On' : 'Off') : null}>
           <p className="text-sm">
-            {easyApply.data?.enabled ? 'Open a job on LinkedIn and choose “Fill this Easy Apply form” in the extension. You press Submit. ' : 'Off until you read the warning and turn it on. '}
+            {easyApply.data?.enabled ? 'Open a job on LinkedIn and press “Fill this form”. You check it and press Submit. ' : 'Off until you read the warning and turn it on. '}
             <Link href="/linkedin?tab=easy-apply" className={link}>{easyApply.data?.enabled ? 'Change the limits' : 'Turn on Easy Apply'}</Link>
           </p>
         </Part>

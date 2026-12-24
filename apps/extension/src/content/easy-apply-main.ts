@@ -3,12 +3,11 @@
  * Checks the page against the user's own rules, asks the server whether their limits allow it, fills the form and
  * stops at Submit. Then it only watches for the confirmation so the application can be recorded.
  */
-import { checkEligibility } from '../shared/eligibility';
-import { jobNames, keywordProblem, linkedInJobUrl } from '../shared/linkedin';
+import { jobNames, linkedInJobUrl } from '../shared/linkedin';
 import type { AnswerResult, BgRequest, BgResponse, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, StopReason } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser } from './easy-apply';
-import { readJobDescription } from './job-text';
+import { pageProblem } from './job-fit';
 
 declare global {
   interface Window {
@@ -34,16 +33,6 @@ const STOP_TEXT: Record<StopReason, string> = {
   error: 'Something went wrong. Please finish the form yourself.',
 };
 const CAN_CARRY_ON: StopReason[] = ['question_unanswered', 'resume_unavailable', 'resume_upload_failed'];
-
-/** Why filling should not start on this page, or null. Reads the page the user is looking at and nothing else. */
-function pageProblem(status: EasyApplyStatus, title: string): string | null {
-  if (!status.rules) return null;
-  const description = readJobDescription(document);
-  if (!description) return null;
-  const verdict = checkEligibility({ title, description }, status.rules);
-  const why = verdict.eligible ? keywordProblem(`${title}\n${description}`, status.rules) : verdict.reason;
-  return why ? `This job does not fit your settings: ${why}. To fill it anyway, turn off “Only jobs that fit” in Settings.` : null;
-}
 
 let busy = false;
 async function run() {

@@ -1898,6 +1898,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ExtensionController_setLinkedIn"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/easy-apply": {
         parameters: {
             query?: never;
@@ -4038,6 +4054,10 @@ export interface components {
             lastSeenAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description connected | signed_in | signed_out, or null while LinkedIn is not connected in this browser. */
+            linkedinState: string | null;
+            /** Format: date-time */
+            linkedinCheckedAt: string | null;
         };
         OkDto: {
             ok: boolean;
@@ -4109,6 +4129,10 @@ export interface components {
              */
             outcome: "submitted" | "not_sent" | "unconfirmed";
             pageUrl?: string;
+        };
+        LinkedInStateDto: {
+            /** @enum {string} */
+            state: "connected" | "signed_in" | "signed_out" | "off";
         };
         EasyApplyRulesDto: {
             excludeKeywords: string[];
@@ -7629,6 +7653,29 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_setLinkedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInStateDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

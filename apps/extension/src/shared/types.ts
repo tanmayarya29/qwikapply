@@ -110,6 +110,10 @@ export type BgRequest =
   /** The user pressed "Submit for me": takes the one allowed attempt. */
   | { type: 'pageSubmit'; applicationId: string; url: string }
   | { type: 'pageResult'; applicationId: string; outcome: PageOutcome; pageUrl?: string }
+  /** From the popup: LinkedIn was connected or disconnected. From a LinkedIn page: signed in or out. */
+  | { type: 'linkedInState'; state: 'connected' | 'signed_in' | 'signed_out' | 'off' }
+  /** The user pressed the button on the LinkedIn job page they have open. */
+  | { type: 'easyRun' }
   | { type: 'easyStatus' }
   /** From the Easy Apply script, on the job page the user has open. */
   | { type: 'easyStart'; url: string; title?: string; company?: string }

@@ -1,6 +1,7 @@
 import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
+import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
 import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
@@ -105,6 +106,32 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
 });
 chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
 
+const LINKEDIN_KEY = 'linkedInSeen';
+const RECHECK_MS = 60 * 60_000;
+/** Tells the app when it changes, and otherwise once an hour. */
+async function reportLinkedIn(state: 'connected' | 'signed_in' | 'signed_out' | 'off') {
+  const seen = (await chrome.storage.session.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string; at: number } | undefined;
+  if (seen?.state === state && Date.now() - seen.at < RECHECK_MS) return { ok: true };
+  await api('/extension/linkedin', { method: 'PUT', body: { state } });
+  await chrome.storage.session.set({ [LINKEDIN_KEY]: { state, at: Date.now() } });
+  return { ok: true };
+}
+
+async function runEasyApply(tabId: number) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['easyapply.js'] });
+  await chrome.tabs.sendMessage(tabId, { type: 'qwik:easyapply' });
+  return { ok: true };
+}
+
+/** The user opened a LinkedIn page, or moved to another job on it. Only after they connected LinkedIn. */
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string; url?: string }, tab: { url?: string; status?: string }) => {
+  if (!isLinkedIn(tab.url) || !(change.status === 'complete' || (change.url && tab.status === 'complete'))) return;
+  void (async () => {
+    if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['linkedin.js'] });
+  })().catch(() => undefined);
+});
+
 /** The page's address without its query, which can hold a session or application number. */
 const bare = (href = '') => href.split(/[?#]/)[0];
 
@@ -143,6 +170,11 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
         else await clearPending(tabId);
       }
       return reportPage(req.applicationId, req.outcome, req.pageUrl);
+    case 'linkedInState':
+      return reportLinkedIn(req.state);
+    case 'easyRun':
+      if (tabId === undefined || !linkedInJobUrl(senderUrl ?? '')) throw new Error('Open a LinkedIn job first.');
+      return runEasyApply(tabId);
     case 'easyStatus':
       return api('/extension/easy-apply');
     case 'easyStart':
