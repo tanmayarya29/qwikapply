@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyingNowText, canRemove, canResume, canRetry, descriptionBlocks, platformLabel,
-  searchApplications, sortApplications, submittedAnswers,
+  searchApplications, shortLocation, sortApplications, submittedAnswers,
 } from './application-view';
 
 const mk = (company: string, title: string, createdAt: string) => ({ job: { title, company: { name: company } }, createdAt });
@@ -80,5 +80,14 @@ describe('labels', () => {
     expect(platformLabel('foo')).toBe('Foo');
     expect(applyingNowText('Acme', 'Filling the form')).toBe('Applying now: Acme — Filling the form');
     expect(applyingNowText('Acme', undefined)).toBe('Applying now: Acme');
+  });
+});
+
+describe('shortLocation', () => {
+  it('keeps ordinary places and cuts long lists', () => {
+    expect(shortLocation('Bengaluru, India')).toBe('Bengaluru, India');
+    const many = Array.from({ length: 150 }, (_, i) => `Country ${i}`).join(', ');
+    expect(shortLocation(many)).toBe('Country 0, Country 1, Country 2, Country 3, Country 4 and 145 more');
+    expect(shortLocation('x'.repeat(300)).length).toBeLessThanOrEqual(60);
   });
 });

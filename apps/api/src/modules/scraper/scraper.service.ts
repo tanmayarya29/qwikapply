@@ -6,7 +6,6 @@ import { parseJsonArray } from '../matching/matching.logic';
 import { LlmService } from '../llm/llm.service';
 import { TelegramService } from '../telegram/telegram.service';
 import * as cheerio from 'cheerio';
-import { SearchService } from '../search/search.service';
 import yahooFinance from 'yahoo-finance2';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { ApplicationsService } from '../applications/applications.service';
@@ -48,7 +47,6 @@ export class ScraperService {
     private readonly prisma: PrismaService,
     private readonly llm: LlmService,
     private readonly telegram: TelegramService,
-    private readonly searchService: SearchService,
     private readonly browser: BrowserService,
     private readonly ephemeral: EphemeralStoreService,
     private readonly applications: ApplicationsService,
@@ -207,8 +205,6 @@ export class ScraperService {
           },
         });
 
-        // Index for search
-        await this.searchService.indexJob({ ...listing, company: monitor.company });
       } catch (err: any) {
         this.logger.error(`Failed to persist scraped job "${job.title}" (${job.url}): ${err.message}`);
       }
@@ -804,8 +800,6 @@ Only return a valid index if you are confident it's a "Next page" or "Load more"
             description: job.description || `Discovered from ${careerUrl}`,
           },
         });
-        
-        await this.searchService.indexJob({ ...listing, company });
         created++;
       } catch (err: any) {
         this.logger.warn(`[Scrape Any URL] Failed to persist job "${job.title}": ${err.message}`);

@@ -590,17 +590,7 @@
         ],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                }
-              }
-            }
+            "description": ""
           }
         },
         "tags": [
@@ -3140,31 +3130,6 @@
         ]
       }
     },
-    "/api/v1/extension/auto-apply": {
-      "post": {
-        "operationId": "ExtensionController_autoApply",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AutoApplyDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Opt this browser in/out of hands-off auto-apply.",
-        "tags": [
-          "Extension"
-        ]
-      }
-    },
     "/api/v1/extension/answers": {
       "post": {
         "operationId": "ExtensionController_answers",
@@ -3229,30 +3194,6 @@
         ]
       }
     },
-    "/api/v1/extension/tasks/{applicationId}/submit-attempt": {
-      "post": {
-        "operationId": "ExtensionController_submitAttempt",
-        "parameters": [
-          {
-            "name": "applicationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Call immediately BEFORE clicking the final Submit; refused when policy forbids it or it was already called.",
-        "tags": [
-          "Extension"
-        ]
-      }
-    },
     "/api/v1/extension/tasks/{applicationId}/resume": {
       "get": {
         "operationId": "ExtensionController_resume",
@@ -3301,47 +3242,38 @@
         ]
       }
     },
-    "/api/v1/extension/scan-plan": {
+    "/api/v1/extension/easy-apply": {
       "get": {
-        "operationId": "ExtensionController_scanPlan",
-        "parameters": [
-          {
-            "name": "peek",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "ExtensionController_easyApplyStatus",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScanPlanDto"
+                  "$ref": "#/components/schemas/EasyApplyStatusDto"
                 }
               }
             }
           }
         },
-        "summary": "The LinkedIn searches this browser should run, with limits and whether scanning is allowed right now.",
+        "summary": "Whether Easy Apply can start now, and the user's own rules for which jobs qualify.",
         "tags": [
           "Extension"
         ]
       }
     },
-    "/api/v1/extension/scan-results": {
+    "/api/v1/extension/easy-apply/start": {
       "post": {
-        "operationId": "ExtensionController_scanResults",
+        "operationId": "ExtensionController_easyApplyStart",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScanResultsDto"
+                "$ref": "#/components/schemas/EasyApplyStartDto"
               }
             }
           }
@@ -3352,15 +3284,157 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScanCountsDto"
+                  "$ref": "#/components/schemas/EasyApplyStartedDto"
                 }
               }
             }
           }
         },
-        "summary": "Job cards the browser found on one LinkedIn search page set.",
+        "summary": "The user asked for the form of the job they have open to be filled. Refused when a limit or a switch says so.",
         "tags": [
           "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/easy-apply/{applicationId}/result": {
+      "post": {
+        "operationId": "ExtensionController_easyApplyResult",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyApplyResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/easy-apply": {
+      "get": {
+        "operationId": "EasyApplyController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplyStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "EasyApply"
+        ]
+      },
+      "put": {
+        "operationId": "EasyApplyController_set",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyApplySettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplyStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turning it on needs acceptRisk: true.",
+        "tags": [
+          "EasyApply"
+        ]
+      }
+    },
+    "/api/v1/admin/easy-apply": {
+      "get": {
+        "operationId": "EasyApplyController_getSwitch",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplySwitchDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "EasyApply"
+        ]
+      },
+      "put": {
+        "operationId": "EasyApplyController_setSwitch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureSwitchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplySwitchDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stops or restarts Easy Apply for every user at once.",
+        "tags": [
+          "EasyApply"
         ]
       }
     },
@@ -7245,18 +7319,6 @@
       "AutomationLimitsDto": {
         "type": "object",
         "properties": {
-          "scanMaxPerDay": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
-          "scanMinGapMinutes": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
-          "scanMaxPages": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
-          "scanSearches": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
           "linkedinDailyCap": {
             "$ref": "#/components/schemas/RangeDto"
           },
@@ -7266,27 +7328,15 @@
           "serverParallel": {
             "$ref": "#/components/schemas/RangeDto"
           },
-          "extensionTabs": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
-          "scanParallel": {
-            "$ref": "#/components/schemas/RangeDto"
-          },
           "workerConcurrency": {
             "type": "number",
             "description": "Global worker concurrency; serverParallel is also capped by it at run time."
           }
         },
         "required": [
-          "scanMaxPerDay",
-          "scanMinGapMinutes",
-          "scanMaxPages",
-          "scanSearches",
           "linkedinDailyCap",
           "linkedinMinGapSeconds",
           "serverParallel",
-          "extensionTabs",
-          "scanParallel",
           "workerConcurrency"
         ]
       },
@@ -7377,33 +7427,21 @@
           "tailorResume": {
             "type": "boolean"
           },
-          "scanMaxPerDay": {
-            "type": "number",
-            "description": "LinkedIn scan: scans per day (1-6, admins 1-12)."
-          },
-          "scanMinGapMinutes": {
-            "type": "number",
-            "description": "LinkedIn scan: minimum minutes between two scans (60-720)."
-          },
-          "scanMaxPages": {
-            "type": "number",
-            "description": "LinkedIn scan: result pages read per search (1-5)."
-          },
-          "scanSearches": {
-            "type": "number",
-            "description": "LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations."
-          },
           "linkedinApplyEnabled": {
             "type": "boolean",
-            "description": "false: LinkedIn tasks still list for manual fill but are never auto-submitted."
+            "description": "LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first."
           },
           "linkedinDailyCap": {
             "type": "number",
-            "description": "LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies."
+            "description": "Easy Apply forms the extension may start per day (1-25)."
           },
           "linkedinMinGapSeconds": {
             "type": "number",
-            "description": "Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra."
+            "description": "Minimum seconds between two Easy Apply forms (120-3600)."
+          },
+          "linkedinOnlyMatching": {
+            "type": "boolean",
+            "description": "true: only fill jobs that pass the job preferences and the keyword and company lists."
           },
           "serverApplyEnabled": {
             "type": "boolean",
@@ -7412,14 +7450,6 @@
           "serverParallel": {
             "type": "number",
             "description": "How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker)."
-          },
-          "extensionTabs": {
-            "type": "number",
-            "description": "2 lets a LinkedIn scan run while an application is in progress (separate background tab)."
-          },
-          "scanParallel": {
-            "type": "number",
-            "description": "LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8)."
           }
         },
         "required": [
@@ -7442,17 +7472,12 @@
           "activeHoursEnd",
           "timezone",
           "tailorResume",
-          "scanMaxPerDay",
-          "scanMinGapMinutes",
-          "scanMaxPages",
-          "scanSearches",
           "linkedinApplyEnabled",
           "linkedinDailyCap",
           "linkedinMinGapSeconds",
+          "linkedinOnlyMatching",
           "serverApplyEnabled",
-          "serverParallel",
-          "extensionTabs",
-          "scanParallel"
+          "serverParallel"
         ]
       },
       "UpdateAutopilotDto": {
@@ -7557,38 +7582,18 @@
             "type": "boolean",
             "description": "Same effect as POST /autopilot/pause or /resume; accepted here so the settings form can save it with everything else."
           },
-          "scanMaxPerDay": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 12
-          },
-          "scanMinGapMinutes": {
-            "type": "number",
-            "minimum": 60,
-            "maximum": 720
-          },
-          "scanMaxPages": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 5
-          },
-          "scanSearches": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 50
-          },
-          "linkedinApplyEnabled": {
+          "linkedinOnlyMatching": {
             "type": "boolean"
           },
           "linkedinDailyCap": {
             "type": "number",
-            "minimum": 0,
-            "maximum": 100
+            "minimum": 1,
+            "maximum": 25
           },
           "linkedinMinGapSeconds": {
             "type": "number",
             "minimum": 120,
-            "maximum": 1800
+            "maximum": 3600
           },
           "serverApplyEnabled": {
             "type": "boolean"
@@ -7597,16 +7602,6 @@
             "type": "number",
             "minimum": 1,
             "maximum": 10
-          },
-          "extensionTabs": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 2
-          },
-          "scanParallel": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8
           }
         }
       },
@@ -7694,33 +7689,21 @@
           "tailorResume": {
             "type": "boolean"
           },
-          "scanMaxPerDay": {
-            "type": "number",
-            "description": "LinkedIn scan: scans per day (1-6, admins 1-12)."
-          },
-          "scanMinGapMinutes": {
-            "type": "number",
-            "description": "LinkedIn scan: minimum minutes between two scans (60-720)."
-          },
-          "scanMaxPages": {
-            "type": "number",
-            "description": "LinkedIn scan: result pages read per search (1-5)."
-          },
-          "scanSearches": {
-            "type": "number",
-            "description": "LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations."
-          },
           "linkedinApplyEnabled": {
             "type": "boolean",
-            "description": "false: LinkedIn tasks still list for manual fill but are never auto-submitted."
+            "description": "LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first."
           },
           "linkedinDailyCap": {
             "type": "number",
-            "description": "LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies."
+            "description": "Easy Apply forms the extension may start per day (1-25)."
           },
           "linkedinMinGapSeconds": {
             "type": "number",
-            "description": "Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra."
+            "description": "Minimum seconds between two Easy Apply forms (120-3600)."
+          },
+          "linkedinOnlyMatching": {
+            "type": "boolean",
+            "description": "true: only fill jobs that pass the job preferences and the keyword and company lists."
           },
           "serverApplyEnabled": {
             "type": "boolean",
@@ -7729,14 +7712,6 @@
           "serverParallel": {
             "type": "number",
             "description": "How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker)."
-          },
-          "extensionTabs": {
-            "type": "number",
-            "description": "2 lets a LinkedIn scan run while an application is in progress (separate background tab)."
-          },
-          "scanParallel": {
-            "type": "number",
-            "description": "LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8)."
           }
         },
         "required": [
@@ -7758,17 +7733,12 @@
           "activeHoursEnd",
           "timezone",
           "tailorResume",
-          "scanMaxPerDay",
-          "scanMinGapMinutes",
-          "scanMaxPages",
-          "scanSearches",
           "linkedinApplyEnabled",
           "linkedinDailyCap",
           "linkedinMinGapSeconds",
+          "linkedinOnlyMatching",
           "serverApplyEnabled",
-          "serverParallel",
-          "extensionTabs",
-          "scanParallel"
+          "serverParallel"
         ]
       },
       "FollowCompanyDto": {
@@ -8087,29 +8057,6 @@
           "expiresInSeconds"
         ]
       },
-      "ScanCountsDto": {
-        "type": "object",
-        "properties": {
-          "received": {
-            "type": "number"
-          },
-          "created": {
-            "type": "number"
-          },
-          "duplicates": {
-            "type": "number"
-          },
-          "skipped": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "received",
-          "created",
-          "duplicates",
-          "skipped"
-        ]
-      },
       "ExtensionDeviceDto": {
         "type": "object",
         "properties": {
@@ -8127,31 +8074,13 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
-          },
-          "lastScanAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When this browser last reported LinkedIn search results (null = never)."
-          },
-          "lastScanCounts": {
-            "nullable": true,
-            "description": "Totals for that scan run.",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ScanCountsDto"
-              }
-            ]
           }
         },
         "required": [
           "id",
           "name",
           "lastSeenAt",
-          "createdAt",
-          "lastScanAt",
-          "lastScanCounts"
+          "createdAt"
         ]
       },
       "OkDto": {
@@ -8185,17 +8114,6 @@
         "required": [
           "code",
           "consent"
-        ]
-      },
-      "AutoApplyDto": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
         ]
       },
       "AnswerFieldDto": {
@@ -8271,33 +8189,11 @@
             "type": "string",
             "enum": [
               "submitted",
-              "abandoned",
-              "needs_input",
-              "failed",
-              "external",
-              "skipped"
+              "abandoned"
             ]
           },
           "pageUrl": {
             "type": "string",
-            "maxLength": 2048
-          },
-          "reason": {
-            "type": "string",
-            "description": "needs_input / failed: short machine reason, e.g. question_unanswered, captcha, login_wall. skipped: plain-English why.",
-            "maxLength": 200
-          },
-          "questions": {
-            "description": "needs_input: the required fields the extension could not answer.",
-            "maxItems": 50,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AnswerFieldDto"
-            }
-          },
-          "externalUrl": {
-            "type": "string",
-            "description": "external: where the Apply button leads.",
             "maxLength": 2048
           }
         },
@@ -8326,216 +8222,199 @@
           "url"
         ]
       },
-      "ScanSearchDto": {
+      "EasyApplyRulesDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
+          "excludeKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
-          "label": {
-            "type": "string"
+          "includeKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
-          "url": {
-            "type": "string",
-            "description": "The filtered LinkedIn search page."
+          "maxYearsRequired": {
+            "type": "number",
+            "nullable": true
           },
-          "relaxedUrl": {
-            "type": "string",
-            "description": "Role + place + Easy Apply + 30 days: opened when the filtered page has no results."
+          "graduationYears": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           }
         },
         "required": [
-          "id",
-          "label",
-          "url",
-          "relaxedUrl"
+          "excludeKeywords",
+          "includeKeywords",
+          "maxYearsRequired",
+          "graduationYears"
         ]
       },
-      "ScanPlanDto": {
+      "EasyApplyStatusDto": {
         "type": "object",
         "properties": {
-          "searches": {
-            "description": "This run's searches (the next window of the role x place combinations).",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScanSearchDto"
-            }
+          "available": {
+            "type": "boolean",
+            "description": "false when an admin has stopped Easy Apply for everyone."
           },
-          "totalCombinations": {
-            "type": "number",
-            "description": "All role x place combinations (capped at 200)."
-          },
-          "cursor": {
-            "type": "number",
-            "description": "Where this run starts in the combination list."
-          },
-          "coveredSoFar": {
-            "type": "number",
-            "description": "Combinations already searched in this pass before this run."
-          },
-          "limits": {
-            "type": "object",
-            "properties": {
-              "maxScansPerDay": {
-                "type": "number"
-              },
-              "minGapMinutes": {
-                "type": "number"
-              },
-              "maxPagesPerSearch": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "maxScansPerDay",
-              "minGapMinutes",
-              "maxPagesPerSearch"
-            ]
+          "enabled": {
+            "type": "boolean"
           },
           "allowed": {
             "type": "boolean"
           },
           "code": {
             "type": "string",
-            "description": "ok | no_consent | no_searches | paused | outside_hours | min_gap | daily_cap"
+            "description": "ok | stopped_for_everyone | off | held | daily_limit | too_soon"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Plain words for the user; empty when allowed."
           },
           "nextAllowedAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true
           },
-          "scansToday": {
+          "startedToday": {
             "type": "number"
           },
-          "lastScanAt": {
+          "dailyLimit": {
+            "type": "number"
+          },
+          "rules": {
+            "nullable": true,
+            "description": "null: the user turned \"only jobs that fit\" off.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EasyApplyRulesDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "allowed",
+          "code",
+          "reason",
+          "nextAllowedAt",
+          "startedToday",
+          "dailyLimit",
+          "rules"
+        ]
+      },
+      "EasyApplyStartDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The LinkedIn job page the user has open.",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "EasyApplyStartedDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applicationId"
+        ]
+      },
+      "EasyApplyResultDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "ready: the form is filled and waits for the user to press Submit.",
+            "enum": [
+              "ready",
+              "submitted",
+              "stopped"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "warning",
+              "login_wall",
+              "question_unanswered",
+              "resume_unavailable",
+              "resume_upload_failed",
+              "form_changed",
+              "closed",
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "EasyApplySettingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "acceptRisk": {
+            "type": "boolean",
+            "description": "Must be true when switching on: the user has read that LinkedIn bans this and may restrict or close the account."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "EasyApplySwitchDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true
           }
         },
         "required": [
-          "searches",
-          "totalCombinations",
-          "cursor",
-          "coveredSoFar",
-          "limits",
-          "allowed",
-          "code",
-          "reason",
-          "nextAllowedAt",
-          "scansToday",
-          "lastScanAt"
+          "enabled",
+          "updatedAt"
         ]
       },
-      "ScanJobDto": {
+      "FeatureSwitchDto": {
         "type": "object",
         "properties": {
-          "externalId": {
-            "type": "string",
-            "pattern": "^\\d{6,15}$"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          },
-          "company": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "location": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "url": {
-            "type": "string",
-            "description": "Must be an https LinkedIn /jobs/view/<id> URL (checked and canonicalised by the service).",
-            "maxLength": 2048
-          },
-          "isEasyApply": {
+          "enabled": {
             "type": "boolean"
-          },
-          "postedText": {
-            "type": "string",
-            "maxLength": 100
           }
         },
         "required": [
-          "externalId",
-          "title",
-          "company",
-          "url",
-          "isEasyApply"
-        ]
-      },
-      "ScanDiagDto": {
-        "type": "object",
-        "properties": {
-          "visibility": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "path": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "domCards": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
-          },
-          "embeddedCards": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
-          },
-          "placeholders": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
-          },
-          "occludableIds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
-          },
-          "scrolls": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
-          }
-        }
-      },
-      "ScanResultsDto": {
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "description": "Identifies one scan run (all searches of one run share it). Optional; absent = a run of its own.",
-            "pattern": "^[A-Za-z0-9_-]{8,64}$"
-          },
-          "searchId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
-          },
-          "jobs": {
-            "maxItems": 100,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScanJobDto"
-            }
-          },
-          "diag": {
-            "$ref": "#/components/schemas/ScanDiagDto"
-          }
-        },
-        "required": [
-          "searchId",
-          "jobs"
+          "enabled"
         ]
       },
       "AuditEntryDto": {

@@ -17,7 +17,7 @@ function build(rows: any[], st: any, applied: any[] = []) {
   };
   const applications: any = { enqueueApply: vi.fn(async () => ({})) };
   const ephemeral: any = { acquireLock: vi.fn(async () => true) };
-  const svc = new ScraperService(prisma, {} as any, {} as any, {} as any, {} as any, ephemeral, applications, {} as any);
+  const svc = new ScraperService(prisma, {} as any, {} as any, {} as any, ephemeral, applications, {} as any);
   return { svc, applications, prisma };
 }
 

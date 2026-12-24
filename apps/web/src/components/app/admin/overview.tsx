@@ -1,9 +1,11 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { BarChart3 } from 'lucide-react';
 import { api, type AdminOverview } from '@/lib/api';
 import { errorMessage } from '@/lib/queries';
-import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
+import { SwitchRow } from '@/components/ui/form';
 import { fmtNum, fmtUsd, Stat, TableWrap, td, th } from './common';
 
 const SERIES = [
@@ -147,11 +149,32 @@ export function OverviewBody({ data }: { data: AdminOverview }) {
   );
 }
 
+function EasyApplySwitchCard() {
+  const qc = useQueryClient();
+  const key = ['admin', 'easy-apply'];
+  const q = useQuery({ queryKey: key, queryFn: api.admin.easyApply });
+  const set = useMutation({
+    mutationFn: api.admin.setEasyApply,
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      toast.success(d.enabled ? 'Easy Apply is available again.' : 'Easy Apply is stopped for everyone.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (!q.data) return null;
+  return (
+    <Card className="mb-8 px-4 py-2">
+      <SwitchRow title="LinkedIn Easy Apply for everyone" description="Switch this off to stop it at once for every user, whatever their own setting." checked={q.data.enabled} disabled={set.isPending} onCheckedChange={(on) => set.mutate(on)} />
+    </Card>
+  );
+}
+
 export function AdminOverviewView() {
   const q = useQuery({ queryKey: ['admin', 'overview'], queryFn: api.admin.overview, refetchInterval: 30_000 });
   return (
     <>
       <PageHeader title="Admin" description="How the service is doing right now." />
+      <EasyApplySwitchCard />
       {q.isPending ? (
         <div className="space-y-4" aria-busy="true">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertCircle, BarChart3, Bell, CheckCircle2, Clock, Hourglass, Inbox, MessagesSquare, Percent, Sparkles, Trophy, XCircle } from 'lucide-react';
+import { shortLocation } from '@/lib/application-view';
 import { api, type AppNotification } from '@/lib/api';
 import { errorMessage, keys, useAutopilot, useAutopilotToggle, useInboxCounts, useStats } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
@@ -113,7 +114,7 @@ export default function HomePage() {
                     <ScoreBadge score={m.matchScore} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{m.job.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location].filter(Boolean).join(' · ')}</p>
+                      <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location && shortLocation(m.job.location)].filter(Boolean).join(' · ')}</p>
                     </div>
                   </Card>
                 </Link>

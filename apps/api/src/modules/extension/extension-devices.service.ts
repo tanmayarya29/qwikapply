@@ -1,8 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditService } from '../audit/audit.service';
-import { ExtensionScanService } from './extension-scan.service';
 import { linkCodeKey, newDeviceToken, newLinkCode, sha256 } from './device-token';
 
 export const LINK_CODE_TTL_SECONDS = 600;
@@ -13,7 +12,6 @@ export class ExtensionDevicesService {
     private readonly prisma: PrismaService,
     private readonly ephemeral: EphemeralStoreService,
     private readonly audit: AuditService,
-    @Optional() private readonly scans?: ExtensionScanService,
   ) {}
 
   /** Short single-use code the user types into the extension. Valid 10 minutes. */
@@ -43,30 +41,12 @@ export class ExtensionDevicesService {
     return { deviceToken: token, deviceId: device.id };
   }
 
-  /** Per-device opt-in to hands-off auto-apply. Enabling records the time; disabling clears it. Audited. */
-  async setAutoApply(userId: string, deviceId: string, enabled: boolean) {
-    const res = await this.prisma.extensionDevice.updateMany({
-      where: { id: deviceId, userId, revokedAt: null },
-      data: { autoApplyConsentedAt: enabled ? new Date() : null },
-    });
-    if (res.count === 0) throw new NotFoundException('Device not found');
-    await this.audit.record({
-      userId,
-      actor: userId,
-      action: enabled ? AuditAction.ExtensionAutoApplyOn : AuditAction.ExtensionAutoApplyOff,
-      target: deviceId,
-    });
-    return { enabled };
-  }
-
   async list(userId: string) {
-    const rows = await this.prisma.extensionDevice.findMany({
+    return this.prisma.extensionDevice.findMany({
       where: { userId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
       select: { id: true, name: true, lastSeenAt: true, createdAt: true },
     });
-    const last = this.scans ? await this.scans.lastScans(rows.map((r) => r.id)) : new Map();
-    return rows.map((r) => ({ ...r, lastScanAt: last.get(r.id)?.at ?? null, lastScanCounts: last.get(r.id)?.counts ?? null }));
   }
 
   async revoke(userId: string, id: string) {

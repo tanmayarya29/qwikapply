@@ -1,6 +1,6 @@
 'use client';
 import { Briefcase, ExternalLink, MapPin, Wallet } from 'lucide-react';
-import { descriptionBlocks, platformLabel } from '@/lib/application-view';
+import { descriptionBlocks, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 
 interface JobFields {
@@ -23,7 +23,7 @@ export function JobDetails({ job, headingLevel = 3 }: { job: JobFields; headingL
   return (
     <div className="space-y-4">
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        {job.location && <li className="flex items-center gap-1"><MapPin className="size-4" aria-hidden />{job.location}</li>}
+        {job.location && <li className="flex items-center gap-1"><MapPin className="size-4" aria-hidden />{shortLocation(job.location)}</li>}
         {job.salary && <li className="flex items-center gap-1"><Wallet className="size-4" aria-hidden /><span className="sr-only">Salary: </span>{job.salary}</li>}
         {job.jobType && <li className="flex items-center gap-1"><Briefcase className="size-4" aria-hidden /><span className="sr-only">Job type: </span>{job.jobType}</li>}
         {job.postedAt && <li>Posted <time dateTime={job.postedAt}>{postedOn(job.postedAt)}</time></li>}

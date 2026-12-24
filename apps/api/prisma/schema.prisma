@@ -192,6 +192,8 @@ model Application {
   lastError         String?
   /// Set right before the final submit click; a non-null value means the submit may have gone through.
   submitAttemptedAt DateTime?
+  /// When the extension last started filling this job's LinkedIn Easy Apply form; the daily limit counts these.
+  easyApplyStartedAt DateTime?
   /// Set when the user removes (hides) the application; it stays so the job is not re-matched. Undo clears it.
   archivedAt        DateTime?
   createdAt         DateTime              @default(now())
@@ -210,6 +212,7 @@ model Application {
   @@index([status])
   @@index([jobId])
   @@index([userId, archivedAt])
+  @@index([userId, easyApplyStartedAt])
   @@map("applications")
 }
 
@@ -529,21 +532,17 @@ model AutopilotSettings {
   excludeKeywords       Json          @default("[]")
   tailorResume          Boolean       @default(true)
   /// Per-user automation controls (ranges are enforced in autopilot/automation-controls.ts)
-  scanMaxPerDay         Int           @default(3)
-  scanMinGapMinutes     Int           @default(120)
-  scanMaxPages          Int           @default(3)
-  /// Searches per scan run (the rotation walks through all role x location combinations)
-  scanSearches          Int           @default(5)
-  /// Server-side rotation pointer into the combination list (not user-editable)
-  scanCursor            Int           @default(0)
-  linkedinApplyEnabled  Boolean       @default(true)
-  linkedinDailyCap      Int           @default(15)
+  /// LinkedIn Easy Apply (the user opens the job and presses Submit). Off until the user accepts the warning.
+  linkedinApplyEnabled  Boolean       @default(false)
+  linkedinConsentAt     DateTime?
+  /// Set for a day when LinkedIn shows a human check or a warning
+  linkedinHoldUntil     DateTime?
+  linkedinDailyCap      Int           @default(10)
   linkedinMinGapSeconds Int           @default(240)
+  /// Only fill jobs that pass the user's job preferences and keyword and company lists
+  linkedinOnlyMatching  Boolean       @default(true)
   serverApplyEnabled    Boolean       @default(true)
   serverParallel        Int           @default(2)
-  extensionTabs         Int           @default(1)
-  /// LinkedIn search tabs the extension scan runs at once
-  scanParallel          Int           @default(3)
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -659,34 +658,21 @@ model ExtensionDevice {
   revokedAt            DateTime?
   /// When the user consented to the extension acting on their behalf (set at link time)
   consentedAt          DateTime?
-  /// When the user opted this browser in to hands-off auto-apply (null = off; the API refuses auto-submit)
-  autoApplyConsentedAt DateTime?
   createdAt            DateTime        @default(now())
   user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scans                ExtensionScan[]
 
   @@index([userId])
   @@map("extension_devices")
 }
 
-/// One batch of LinkedIn search results the user's own browser reported (one row per search). Rows sharing a
-/// runId belong to one scan run; the daily cap and the gap between runs are counted from these rows.
-model ExtensionScan {
-  id         String          @id @default(uuid())
-  userId     String
-  deviceId   String
-  runId      String
-  searchId   String
-  received   Int             @default(0)
-  created    Int             @default(0)
-  duplicates Int             @default(0)
-  skipped    Int             @default(0)
-  createdAt  DateTime        @default(now())
-  device     ExtensionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+/// Switches an admin can flip for everyone at once. No row means on.
+model FeatureSwitch {
+  key       String   @id
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 
-  @@index([deviceId, createdAt])
-  @@index([userId])
-  @@map("extension_scans")
+  @@map("feature_switches")
 }
 
 /// Bring-your-own AI key (encrypted with EncryptionService). One per provider per user.

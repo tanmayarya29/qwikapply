@@ -28,7 +28,6 @@
     "@bull-board/api": "^7.0.0",
     "@bull-board/express": "^7.0.0",
     "@bull-board/nestjs": "^7.0.0",
-    "@elastic/elasticsearch": "^8.19.1",
     "@google/genai": "^3.3.0",
     "@googleapis/gmail": "^22.2.0",
     "@nestjs/bullmq": "^11.0.0",

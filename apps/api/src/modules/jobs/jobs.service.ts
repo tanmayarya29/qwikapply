@@ -1,5 +1,4 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { SearchService } from '../search/search.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
@@ -12,14 +11,29 @@ const WINDOW = { day: DAY, week: 7 * DAY };
 @Injectable()
 export class JobsService {
   constructor(
-    private readonly searchService: SearchService,
     private readonly prisma: PrismaService,
     private readonly applications: ApplicationsService,
   ) {}
 
-  async searchJobs(query: string) {
-    if (!query) return [];
-    return this.searchService.searchJobs(query);
+  /** Open jobs whose title, company or place contains every word asked for, newest first. */
+  async searchJobs(query?: string) {
+    const words = (query ?? '').trim().slice(0, 200).split(/\s+/).filter(Boolean).slice(0, 8);
+    if (!words.length) return [];
+    const rows = await this.prisma.jobListing.findMany({
+      where: {
+        isActive: true,
+        AND: words.map((w) => {
+          const has = { contains: w, mode: 'insensitive' as const };
+          return { OR: [{ title: has }, { location: has }, { company: { name: has } }] };
+        }),
+      },
+      orderBy: [{ postedAt: { sort: 'desc', nulls: 'last' } }, { scrapedAt: 'desc' }],
+      take: DEFAULT_LIMIT,
+      include: { company: { select: { name: true } } },
+    });
+    return rows.map(({ company, ...j }) => ({
+      id: j.id, title: j.title, description: j.description, companyName: company.name, location: j.location, platform: j.platform, url: j.url, scrapedAt: j.scrapedAt,
+    }));
   }
 
   /**

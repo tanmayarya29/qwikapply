@@ -7,7 +7,7 @@
   :root { color-scheme: light dark; --bd:#d1d5db; --mut:#6b7280; --pri:#2563eb; }
   body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
   h1 { font-size: 15px; margin: 0 0 10px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin: 14px 0 6px; }
+  h2 { font-size: 13px; margin: 14px 0 6px; }
   button, input { font: inherit; }
   input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--bd); border-radius: 6px; background: transparent; color: inherit; }
   button { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--bd); background: transparent; color: inherit; cursor: pointer; }
@@ -27,13 +27,8 @@
   label.consent input { width: auto; margin-top: 2px; }
   .hidden { display: none; }
   .auto { border: 1px solid var(--bd); border-radius: 8px; padding: 8px; margin-top: 12px; }
-  .auto label { display: flex; gap: 8px; align-items: center; font-weight: 600; }
-  .auto label input { width: auto; }
-  .auto p { margin: 6px 0 0; color: var(--mut); font-size: 12px; }
-  .scan { border-top: 1px solid var(--bd); margin-top: 10px; padding-top: 8px; }
-  .limits { margin-top: 8px; font-size: 12px; color: var(--mut); }
-  .limits ul { margin: 2px 0 2px 16px; padding: 0; }
-  .auto p.warn { color: #b45309; }
+  .auto p { margin: 0 0 8px; }
+  .auto button { width: 100%; }
 </style>
 </head>
 <body>
@@ -42,7 +37,7 @@
   <section id="unlinked" class="hidden">
     <p>Link this browser to your account. In the QwikApply web app, open Settings, Browser extension, and generate a code.</p>
     <input id="code" placeholder="Link code (8 characters)" maxlength="12" autocomplete="off" />
-    <label class="consent"><input type="checkbox" id="consent" /> <span>Allow QwikApply to fill application forms in this browser using my profile. Nothing is submitted for me unless I turn on auto-apply.</span></label>
+    <label class="consent"><input type="checkbox" id="consent" /> <span>Allow QwikApply to fill application forms in this browser using my profile. I check and submit every application myself.</span></label>
     <div class="row"><button id="link" class="primary" disabled>Link</button></div>
   </section>
 
@@ -53,32 +48,10 @@
     </div>
     <p style="color:var(--mut);margin:6px 0 0">QwikApply fills the form. You review it and click the site's own Submit.</p>
 
-    <div class="auto">
-      <label><input type="checkbox" id="autoOn" /> Auto-apply in this browser</label>
-      <p id="autoConsentText">QwikApply will submit LinkedIn Easy Apply applications for me in a background tab, within my autopilot limits, and will browse LinkedIn job search pages in a background tab to find jobs for me. LinkedIn may limit accounts that apply too fast.</p>
-      <div id="autoBody" class="hidden">
-        <p id="autoCount"></p>
-        <p id="autoNow" class="hidden"></p>
-        <p id="autoLast"></p>
-        <div class="row"><button id="autoPause">Pause</button></div>
-        <div id="limits" class="limits">
-          <b>Limits</b>
-          <ul id="limitList"></ul>
-          <span>Controlled from Settings on the web.</span>
-        </div>
-
-        <div class="scan">
-          <label><input type="checkbox" id="scanOn" /> Scan LinkedIn for jobs automatically</label>
-          <p id="scanNote"></p>
-          <p id="scanProgress" class="hidden"></p>
-          <p id="scanCover"></p>
-          <p id="scanLast"></p>
-          <p id="scanNext"></p>
-          <p id="scanPause" class="warn hidden"></p>
-          <div class="row"><button id="scanNow">Scan now</button></div>
-          <label><input type="checkbox" id="workWindows" /> Run scans and applications in their own small windows (more reliable)</label>
-        </div>
-      </div>
+    <div id="easy" class="auto hidden">
+      <h2 style="margin-top:0">LinkedIn Easy Apply</h2>
+      <p id="easyText"></p>
+      <button id="easyFill" class="primary">Fill this Easy Apply form</button>
     </div>
 
     <div id="current" class="hidden">

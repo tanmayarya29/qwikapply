@@ -6,6 +6,7 @@ import { api, ApiError } from './api';
 export const keys = {
   me: ['me'] as const,
   autopilot: ['autopilot'] as const,
+  easyApply: ['easy-apply'] as const,
   profile: ['profile'] as const,
   resumes: ['resumes'] as const,
   follows: ['follows'] as const,
