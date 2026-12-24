@@ -4448,6 +4448,420 @@
         ]
       }
     },
+    "/api/v1/gov-jobs": {
+      "get": {
+        "operationId": "GovJobsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovJobsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Open government jobs, the user's saved ones, and the official recruiters' sites.",
+        "tags": [
+          "GovJobs"
+        ]
+      },
+      "post": {
+        "operationId": "GovJobsController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGovJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovJobDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovJobs"
+        ]
+      }
+    },
+    "/api/v1/gov-jobs/check-link": {
+      "post": {
+        "operationId": "GovJobsController_checkLink",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Whether a notice's address is an official one. The page itself is never opened.",
+        "tags": [
+          "GovJobs"
+        ]
+      }
+    },
+    "/api/v1/gov-jobs/notice": {
+      "post": {
+        "operationId": "GovJobsController_addNotice",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GovJobDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "A UPSC advertisement the user downloaded: its posts, dates, fees and age limits are saved for them.",
+        "tags": [
+          "GovJobs"
+        ]
+      }
+    },
+    "/api/v1/gov-jobs/{id}/status": {
+      "put": {
+        "operationId": "GovJobsController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovJobs"
+        ]
+      }
+    },
+    "/api/v1/gov-documents": {
+      "get": {
+        "operationId": "GovDocumentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GovDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      },
+      "post": {
+        "operationId": "GovDocumentsController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadGovDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovDocumentDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      }
+    },
+    "/api/v1/gov-documents/details": {
+      "get": {
+        "operationId": "GovDocumentsController_details",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      },
+      "put": {
+        "operationId": "GovDocumentsController_saveDetails",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovDetailsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      }
+    },
+    "/api/v1/gov-documents/personal": {
+      "get": {
+        "operationId": "GovDocumentsController_personal",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovPersonalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      },
+      "put": {
+        "operationId": "GovDocumentsController_savePersonal",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveGovPersonalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovPersonalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      },
+      "delete": {
+        "operationId": "GovDocumentsController_forgetPersonal",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      }
+    },
+    "/api/v1/gov-documents/{id}/file": {
+      "get": {
+        "operationId": "GovDocumentsController_file",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      }
+    },
+    "/api/v1/gov-documents/{id}": {
+      "delete": {
+        "operationId": "GovDocumentsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovDocuments"
+        ]
+      }
+    },
+    "/api/v1/extension/gov/form": {
+      "post": {
+        "operationId": "GovFormController_form",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovFormDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovFormHelpDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovForm"
+        ]
+      }
+    },
+    "/api/v1/extension/gov/files/{id}": {
+      "get": {
+        "operationId": "GovFormController_file",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovForm"
+        ]
+      }
+    },
     "/api/v1/recruiter-emails/settings": {
       "get": {
         "operationId": "RecruiterEmailsController_settings",
@@ -10030,6 +10444,563 @@
           "location",
           "url",
           "emailedAt"
+        ]
+      },
+      "GovAgeLimitsDto": {
+        "type": "object",
+        "properties": {
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Highest age in years by category: UR, EWS, OBC, SC, ST."
+          },
+          "extraForDisability": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "limits",
+          "extraForDisability"
+        ]
+      },
+      "GovJobDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "upsc",
+              "user"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "exam",
+              "post"
+            ]
+          },
+          "ageLimits": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GovAgeLimitsDto"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "saved",
+              "applying",
+              "applied"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string",
+            "nullable": true
+          },
+          "recruiter": {
+            "type": "string"
+          },
+          "noticeNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "vacancies": {
+            "type": "number",
+            "nullable": true
+          },
+          "payLevel": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualifications": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "feeRupees": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeExempt": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmental": {
+            "type": "boolean"
+          },
+          "opensAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "closesAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "examDate": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "noticeUrl": {
+            "type": "string"
+          },
+          "applyUrl": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "kind",
+          "ageLimits",
+          "status",
+          "id",
+          "title",
+          "organisation",
+          "recruiter",
+          "noticeNo",
+          "vacancies",
+          "payLevel",
+          "qualifications",
+          "feeRupees",
+          "feeExempt",
+          "departmental",
+          "opensAt",
+          "closesAt",
+          "examDate",
+          "noticeUrl",
+          "applyUrl",
+          "checkedAt"
+        ]
+      },
+      "OfficialSiteDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "covers": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "listed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "covers",
+          "url",
+          "listed"
+        ]
+      },
+      "GovJobsDto": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovJobDto"
+            }
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfficialSiteDto"
+            }
+          },
+          "readAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the official lists were last read without an error."
+          }
+        },
+        "required": [
+          "jobs",
+          "sites",
+          "readAt"
+        ]
+      },
+      "CheckLinkDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "LinkCheckDto": {
+        "type": "object",
+        "properties": {
+          "official": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "official",
+          "host",
+          "reason"
+        ]
+      },
+      "AddGovJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "url": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "closesOn": {
+            "type": "string",
+            "description": "The last day to apply, as printed in the notice."
+          },
+          "recruiter": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ]
+      },
+      "GovStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "saved",
+              "applying",
+              "applied",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "GovDocumentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "signature",
+              "thumb",
+              "declaration",
+              "id_card",
+              "class10",
+              "class12",
+              "degree",
+              "marksheet",
+              "experience",
+              "name_change",
+              "category_certificate",
+              "disability_certificate"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string",
+            "nullable": true
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number",
+            "nullable": true
+          },
+          "height": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "preset",
+          "mimeType",
+          "size",
+          "width",
+          "height",
+          "createdAt"
+        ]
+      },
+      "UploadGovDocumentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "photo",
+              "signature",
+              "thumb",
+              "declaration",
+              "id_card",
+              "class10",
+              "class12",
+              "degree",
+              "marksheet",
+              "experience",
+              "name_change",
+              "category_certificate",
+              "disability_certificate"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "preset": {
+            "type": "string",
+            "description": "The rule a photo or signature was prepared for: upsc-photo, ibps-signature, custom-photo.",
+            "pattern": "^(upsc|ibps|custom)-[a-z]{3,20}$"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
+      "GovDetailsDto": {
+        "type": "object",
+        "properties": {
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "details"
+        ]
+      },
+      "GovPersonalDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "UR",
+              "EWS",
+              "OBC",
+              "SC",
+              "ST"
+            ]
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "birthDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "benchmarkDisability": {
+            "type": "boolean",
+            "nullable": true
+          }
+        },
+        "required": [
+          "category",
+          "allowed",
+          "birthDate",
+          "benchmarkDisability"
+        ]
+      },
+      "SaveGovPersonalDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "enum": [
+              "UR",
+              "EWS",
+              "OBC",
+              "SC",
+              "ST"
+            ],
+            "type": "string"
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "The user ticked the box on this very screen. Nothing is saved without it."
+          },
+          "birthDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "benchmarkDisability": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "consent"
+        ]
+      },
+      "GovFormFieldDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
+      "GovFormDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "fields": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovFormFieldDto"
+            }
+          }
+        },
+        "required": [
+          "url",
+          "fields"
+        ]
+      },
+      "GovFormAnswerDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "userOnly": {
+            "type": "boolean",
+            "description": "Personal, legal and identity questions: always the user's."
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "userOnly"
+        ]
+      },
+      "GovFormFileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The file name this site asks for."
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "fits": {
+            "type": "boolean",
+            "description": "Prepared for this site's own photo and signature rules."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "fileName",
+          "mimeType",
+          "fits"
+        ]
+      },
+      "GovFormHelpDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovFormAnswerDto"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovFormFileDto"
+            }
+          }
+        },
+        "required": [
+          "answers",
+          "files"
         ]
       },
       "RecruiterEmailSettingsDto": {
