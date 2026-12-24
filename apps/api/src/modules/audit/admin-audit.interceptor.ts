@@ -14,6 +14,12 @@ interface WatchedRoute {
  */
 export const WATCHED_ADMIN_ROUTES: WatchedRoute[] = [
   { method: 'PUT', path: /\/ai\/routing\/?$/, action: AuditAction.AdminRoutingChanged },
+  { method: 'POST', path: /\/companies(\/bulk-delete|\/[^/]+\/ats\/detect)?\/?$/, action: AuditAction.AdminCompaniesChanged },
+  { method: 'PATCH', path: /\/companies\/[^/]+\/?$/, action: AuditAction.AdminCompaniesChanged },
+  { method: 'PUT', path: /\/companies\/[^/]+\/ats\/?$/, action: AuditAction.AdminCompaniesChanged },
+  { method: 'DELETE', path: /\/companies\/[^/]+\/?$/, action: AuditAction.AdminCompaniesChanged },
+  { method: 'POST', path: /\/scraper\/(enrich\/[^/]+|run-all|scrape-url)\/?$/, action: AuditAction.AdminJobSyncStarted },
+  { method: 'POST', path: /\/discovery\/sync\/?$/, action: AuditAction.AdminJobSyncStarted },
 ];
 
 @Injectable()

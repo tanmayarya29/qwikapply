@@ -28,6 +28,7 @@ interface Setup {
   approvedItem?: boolean;
   userInitiated?: boolean;
   matchScore?: number | null;
+  matchSource?: string;
   qa?: { question: string; answer: string }[];
   adapter?: Partial<AtsAdapter>;
   llm?: any;
@@ -42,7 +43,6 @@ interface Setup {
   parks?: { payload: { reason: string }; createdAt: Date }[];
   approvalResolvedAt?: Date;
   gmail?: any;
-  oneTimeAnswers?: any;
   page?: { captchaAtLoad?: boolean; captchaAfterClick?: boolean; login?: boolean };
 }
 
@@ -77,7 +77,6 @@ function build(o: Setup = {}) {
   };
   const prisma: any = {
     qAEntry: { findMany: vi.fn(async () => o.qa ?? []) },
-    application: { findUnique: vi.fn(async () => ({ oneTimeAnswers: o.oneTimeAnswers ?? null })) },
     resume: {
       findFirst: vi.fn(async () => o.appResume ?? null),
       findMany: vi.fn(async () => [
@@ -118,6 +117,7 @@ function build(o: Setup = {}) {
       userId: 'u1',
       resumeId: o.applicationResumeId ?? null,
       matchScore: o.matchScore === undefined ? 90 : o.matchScore,
+      matchSource: o.matchSource ?? 'ai',
       matchReason: 'Strong Rust match',
       job: { title: 'Rust Engineer', url: 'https://job-boards.greenhouse.io/acme/jobs/1', platform: 'greenhouse', description: 'Build payments in Rust', company: { name: 'Acme' } },
     } as any,
@@ -207,36 +207,29 @@ describe('AtsRunner: derived answers and grounding', () => {
   });
 });
 
-describe('AtsRunner: signature (NDA) questions', () => {
-  const NDA = 'Please Review the NDA and indicate your agreement by typing your full name below';
-  const nda = F({ key: 'question_1', label: NDA, meta: { descriptionHtml: '<p>Read <a href="https://example.com/nda">the NDA</a></p>' } });
-
-  it('parks on a signature even when the Q&A bank has the same question, and the model is never asked', async () => {
-    const llm = { generateJSON: vi.fn(async () => ({ answers: [{ key: 'question_1', answer: 'Jane Example', evidence: 'Jane Example signs things' }] })) };
-    const t = build({ fields: [...FIELDS, nda], llm, qa: [{ question: NDA, answer: 'Jane Example' }] });
-    const r = await t.run();
-    expect(outcomeOf(r).reason).toBe('question_unanswered');
-    const q = (t.inbox.createQuestionItem as any).mock.calls[0][2][0];
-    expect(q).toMatchObject({ key: 'question_1', signature: true, links: [{ text: 'the NDA', url: 'https://example.com/nda' }] });
-    expect(q.description).toContain('Read the NDA');
-    expect(llm.generateJSON).not.toHaveBeenCalled();
+describe('AtsRunner: questions only the user may answer', () => {
+  const YN = [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }];
+  const cases: [string, ApplyField][] = [
+    ['visa', F({ key: 'q', label: 'Will you now or in the future require visa sponsorship?', fieldType: 'select', options: YN })],
+    ['signature', F({ key: 'q', label: 'Please Review the NDA and indicate your agreement by typing your full name below' })],
+    ['terms', F({ key: 'q', label: 'I acknowledge the Privacy Notice', fieldType: 'checkbox' })],
+    ['demographic', F({ key: 'q', label: 'Gender', fieldType: 'select', options: YN })],
+  ];
+  it.each(cases)('%s: hands over before filling or asking the model, even with a saved answer', async (_kind, field) => {
+    const other = F({ key: 'q_rust', label: 'How many years have you used Rust in production?' });
+    const t = build({ fields: [...FIELDS, other, field], qa: [{ question: field.label, answer: 'Yes' }] });
+    expect(outcomeOf(await t.run()).reason).toBe('requires_extension');
+    expect(t.adapter.fill).not.toHaveBeenCalled();
+    expect(t.markSubmitAttempt).not.toHaveBeenCalled();
+    expect(t.llm.generateJSON).not.toHaveBeenCalled();
+    expect(t.inbox.createQuestionItem).not.toHaveBeenCalled();
+    const item = (t.inbox.createItem as any).mock.calls[0][1];
+    expect(item).toMatchObject({ kind: 'login', payload: { reason: 'user_only_questions', onlyYou: [expect.any(String)] } });
   });
-
-  it("fills the signature from this application's one-time answers", async () => {
-    const t = build({ fields: [...FIELDS, nda], oneTimeAnswers: { question_1: 'Jane Example' } });
+  it('an optional one is left blank and the run goes on', async () => {
+    const t = build({ fields: [...FIELDS, { ...cases[3][1], required: false }] });
     expect((await t.run()).outcome).toEqual({ kind: 'submitted' });
-    const values = (t.adapter.fill as any).mock.calls[0][2];
-    expect(values).toEqual(expect.arrayContaining([{ key: 'question_1', value: 'Jane Example' }]));
-  });
-
-  it('matches a one-time answer by normalized label when the key changed', async () => {
-    const t = build({ fields: [...FIELDS, nda], oneTimeAnswers: { 'q:please review the nda and indicate your agreement by typing your full name below': 'Jane Example' } });
-    expect((await t.run()).outcome).toEqual({ kind: 'submitted' });
-  });
-
-  it('a second application (no one-time answers) with the same NDA question still parks', async () => {
-    const t = build({ fields: [...FIELDS, nda], oneTimeAnswers: null });
-    expect(outcomeOf(await t.run()).reason).toBe('question_unanswered');
+    expect((t.adapter.fill as any).mock.calls[0][2].map((v: any) => v.key)).not.toContain('q');
   });
 });
 
@@ -315,15 +308,8 @@ describe('AtsRunner: unknown required fields', () => {
     expect(t.adapter.fill.mock.calls[0][2]).toEqual(expect.arrayContaining([{ key: 'q_level', value: 'Senior' }]));
   });
 
-  it('sensitive questions (work authorization, consent, EEO...) never go to the model', async () => {
-    const sensitive = F({ key: 'q_auth', label: 'Will you now or in the future require visa sponsorship?', fieldType: 'select', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
-    const t = build({ fields: [...FIELDS, sensitive] });
-    expect(outcomeOf(await t.run()).reason).toBe('question_unanswered');
-    expect(t.llm.generateJSON).not.toHaveBeenCalled();
-  });
-
-  it('required checkboxes (consent) are asked, never guessed', async () => {
-    const consent = F({ key: 'ack', label: 'I acknowledge the Privacy Notice', fieldType: 'checkbox' });
+  it('required checkboxes are asked, never guessed', async () => {
+    const consent = F({ key: 'ack', label: 'I can work from the Pune office twice a week', fieldType: 'checkbox' });
     const t = build({ fields: [...FIELDS, consent] });
     expect(outcomeOf(await t.run()).reason).toBe('question_unanswered');
     expect(t.llm.generateJSON).not.toHaveBeenCalled();
@@ -403,6 +389,13 @@ describe('AtsRunner: approval gate and dry run', () => {
     expect(outcomeOf(await build({ settings, matchScore: 70 }).run()).reason).toBe('awaiting_approval');
     expect(outcomeOf(await build({ settings, matchScore: null }).run()).reason).toBe('awaiting_approval');
     expect((await build({ settings, matchScore: 70, userInitiated: true }).run()).outcome).toEqual({ kind: 'submitted' });
+    // A score AI did not make never submits unattended, however high it is; the user starting the run is their approval.
+    for (const matchSource of ['rules', 'similarity']) {
+      for (const mode of ['auto_threshold', 'full_auto']) {
+        expect(outcomeOf(await build({ settings: { ...settings, mode }, matchScore: 95, matchSource }).run()).reason).toBe('awaiting_approval');
+      }
+    }
+    expect((await build({ settings, matchScore: 95, matchSource: 'rules', userInitiated: true }).run()).outcome).toEqual({ kind: 'submitted' });
   });
 
   it('no autopilot settings row behaves like review mode', async () => {

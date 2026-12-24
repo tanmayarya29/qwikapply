@@ -32,6 +32,7 @@ import type {
   FillReport,
 } from './ats.types';
 import { assertSafeToken, atsFetchJson, atsFetchText } from './ats-http';
+import { formatPay, payPeriod } from './pay-range';
 import {
   allScopes,
   asFilePath,
@@ -66,6 +67,7 @@ interface LeverPosting {
   workplaceType?: string;
   description?: string;
   descriptionPlain?: string;
+  salaryRange?: { min?: number; max?: number; currency?: string; interval?: string };
   categories?: { location?: string; team?: string; department?: string; allLocations?: string[] };
 }
 
@@ -128,6 +130,7 @@ export class LeverAdapter implements AtsAdapter {
       descriptionText: p.descriptionPlain,
       postedAt: typeof p.createdAt === 'number' ? new Date(p.createdAt) : undefined,
       remote: p.workplaceType ? p.workplaceType === 'remote' : undefined,
+      salary: p.salaryRange ? formatPay([{ ...p.salaryRange, period: payPeriod(p.salaryRange.interval) }]) : undefined,
     }));
   }
 

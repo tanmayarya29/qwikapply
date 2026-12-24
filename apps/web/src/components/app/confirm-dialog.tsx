@@ -3,13 +3,14 @@ import * as React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button } from '@/components/ui/button';
 
-/** A small centred confirmation. Focus-trapped, Esc closes. Use for anything that deletes. */
+/** A small centred confirmation. Focus-trapped, Esc closes. Use for anything that deletes or can't be taken back. */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   confirmLabel = 'Delete',
+  tone = 'danger',
   onConfirm,
   loading,
 }: {
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel?: string;
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   loading?: boolean;
 }) {
@@ -32,7 +34,7 @@ export function ConfirmDialog({
             <Dialog.Close asChild>
               <Button variant="outline">Cancel</Button>
             </Dialog.Close>
-            <Button variant="danger" loading={loading} onClick={onConfirm}>{confirmLabel}</Button>
+            <Button variant={tone} loading={loading} onClick={onConfirm}>{confirmLabel}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

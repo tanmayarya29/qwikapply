@@ -31,28 +31,18 @@ export class AutopilotSettingsDto {
   @ApiProperty({ type: [String] })
   excludeKeywords: string[];
   tailorResume: boolean;
-  /** LinkedIn scan: scans per day (1-6, admins 1-12). */
-  scanMaxPerDay: number;
-  /** LinkedIn scan: minimum minutes between two scans (60-720). */
-  scanMinGapMinutes: number;
-  /** LinkedIn scan: result pages read per search (1-5). */
-  scanMaxPages: number;
-  /** LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations. */
-  scanSearches: number;
-  /** false: LinkedIn tasks still list for manual fill but are never auto-submitted. */
+  /** LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first. */
   linkedinApplyEnabled: boolean;
-  /** LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies. */
+  /** Easy Apply forms the extension may start per day (1-25). */
   linkedinDailyCap: number;
-  /** Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra. */
+  /** Minimum seconds between two Easy Apply forms (120-3600). */
   linkedinMinGapSeconds: number;
+  /** true: only fill jobs that pass the job preferences and the keyword and company lists. */
+  linkedinOnlyMatching: boolean;
   /** false: autopilot never queues or runs ATS (non-LinkedIn) applications on the server; "Apply now" still works. */
   serverApplyEnabled: boolean;
   /** How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
   serverParallel: number;
-  /** 2 lets a LinkedIn scan run while an application is in progress (separate background tab). */
-  extensionTabs: number;
-  /** LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8). */
-  scanParallel: number;
 }
 
 export class RangeDto {
@@ -62,19 +52,24 @@ export class RangeDto {
 
 /** The ceilings that apply to the calling user; out-of-range values are rejected with 400. */
 export class AutomationLimitsDto {
-  scanMaxPerDay: RangeDto;
-  scanMinGapMinutes: RangeDto;
-  scanMaxPages: RangeDto;
-  scanSearches: RangeDto;
+  /** The plan sets the most applications a day. */
+  dailyCap: RangeDto;
   linkedinDailyCap: RangeDto;
   linkedinMinGapSeconds: RangeDto;
   serverParallel: RangeDto;
-  extensionTabs: RangeDto;
-  scanParallel: RangeDto;
   /** Global worker concurrency; serverParallel is also capped by it at run time. */
   workerConcurrency: number;
 }
 
 export class AutopilotSettingsWithLimitsDto extends AutopilotSettingsDto {
   limits: AutomationLimitsDto;
+}
+
+export class AiStatusDto {
+  /** false: neither the user nor the server has an AI key. */
+  configured: boolean;
+  /** Set when every model is used up: when the first one is back. */
+  availableAt: Date | null;
+  /** Matched jobs that AI has not scored yet. */
+  waiting: number;
 }

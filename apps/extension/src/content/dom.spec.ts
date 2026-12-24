@@ -146,7 +146,7 @@ describe('runAutofill', () => {
       fields.map((f) => ({ key: f.key, value: f.key === 'fn' ? 'Ada' : null, source: f.key === 'fn' ? 'profile' : null })),
     );
     const s = await runAutofill(document, { seen: new WeakSet(), fetchAnswers, url: 'https://x.io/apply' });
-    expect(s).toMatchObject({ filled: 1, needsYou: 1, files: 1 });
+    expect(s).toMatchObject({ filled: 1, unanswered: [{ key: 'why' }] });
     expect(q<HTMLInputElement>('#fn').value).toBe('Ada');
     expect(q('#fn').getAttribute('data-qwikapply')).toBe('filled');
     expect(q('#why').getAttribute('data-qwikapply')).toBe('needs');

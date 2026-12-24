@@ -26,11 +26,12 @@ function setup(ats: any = null) {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 'co2', careerPageUrl: 'u', atsProvider: null }),
       update: vi.fn().mockResolvedValue({}),
+      createMany: vi.fn().mockResolvedValue({ count: 0 }),
       findMany: vi.fn().mockResolvedValue([]),
     },
     careerMonitor: {
       upsert: vi.fn().mockImplementation(async (a: any) => ({ id: 'm1', ...a.create })),
-      findFirst: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue({ id: 'm1' }),
       findMany: vi.fn().mockResolvedValue([]),
       delete: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -114,11 +115,11 @@ describe('DiscoveryService.follow', () => {
 describe('DiscoveryService.syncCompany', () => {
   const company = { id: 'co1', name: 'Acme', atsProvider: 'greenhouse', atsBoardToken: 'acme' };
   const jobs = [
-    { ats: 'greenhouse', boardToken: 'acme', externalId: '1', title: 'Eng', url: 'https://x/1', location: 'Remote', descriptionText: 'Plain text', postedAt: new Date('2026-01-01') },
+    { ats: 'greenhouse', boardToken: 'acme', externalId: '1', title: 'Eng', url: 'https://x/1', location: 'Remote', salary: 'USD 1 to 2', descriptionText: 'Plain text', postedAt: new Date('2026-01-01') },
     { ats: 'greenhouse', boardToken: 'acme', externalId: '2', title: 'PM', url: 'https://x/2', descriptionHtml: '<p>Hello&nbsp;<b>world</b></p><p>Second</p>' },
   ];
 
-  it('upserts listings by url and deactivates ones no longer returned (same platform only)', async () => {
+  it('upserts listings by url, and closes missing ones only on their second sync without them (same platform only)', async () => {
     const gh = adapter('greenhouse', 'acme', jobs);
     const { svc, prisma } = setup(gh);
     prisma.company.findUnique.mockResolvedValue(company);
@@ -127,13 +128,34 @@ describe('DiscoveryService.syncCompany', () => {
     expect(res).toEqual({ fetched: 2, upserted: 2, deactivated: 2 });
     const first = prisma.jobListing.upsert.mock.calls[0][0];
     expect(first.where).toEqual({ url: 'https://x/1' });
-    expect(first.create).toMatchObject({ companyId: 'co1', platform: 'greenhouse', externalId: '1', description: 'Plain text', isActive: true });
+    expect(first.create).toMatchObject({ companyId: 'co1', platform: 'greenhouse', externalId: '1', description: 'Plain text', salary: 'USD 1 to 2', isActive: true });
     const second = prisma.jobListing.upsert.mock.calls[1][0];
     expect(second.create.description).toBe('Hello world\nSecond');
-    expect(prisma.jobListing.updateMany).toHaveBeenCalledWith({
-      where: { companyId: 'co1', platform: 'greenhouse', isActive: true, url: { notIn: ['https://x/1', 'https://x/2'] } },
-      data: { isActive: false },
-    });
+    // A range the company took down goes away here too.
+    expect(second.update).toMatchObject({ isActive: true, missedSyncs: 0, salary: null });
+    const missing = { companyId: 'co1', platform: 'greenhouse', isActive: true, url: { notIn: ['https://x/1', 'https://x/2'] } };
+    // Close first, then count this miss, so one sync can never do both to the same job.
+    expect(prisma.jobListing.updateMany.mock.calls.map((c: any[]) => c[0])).toEqual([
+      { where: { ...missing, missedSyncs: { gte: 1 } }, data: { isActive: false } },
+      { where: missing, data: { missedSyncs: { increment: 1 } } },
+    ]);
+  });
+
+  it('stores only software roles for a company nobody follows, without treating the rest as missing', async () => {
+    const gh = adapter('greenhouse', 'acme', [{ ...jobs[0], title: 'Backend Engineer' }, { ...jobs[1], title: 'Account Executive' }]);
+    const { svc, prisma } = setup(gh);
+    prisma.company.findUnique.mockResolvedValue(company);
+    prisma.careerMonitor.findFirst.mockResolvedValue(null);
+    expect(await svc.syncCompany('co1')).toMatchObject({ fetched: 2, upserted: 1 });
+    expect(prisma.jobListing.updateMany.mock.calls[0][0].where.url).toEqual({ notIn: ['https://x/1', 'https://x/2'] });
+  });
+
+  it('closes nothing when the board comes back empty', async () => {
+    const gh = adapter('greenhouse', 'acme', []);
+    const { svc, prisma } = setup(gh);
+    prisma.company.findUnique.mockResolvedValue(company);
+    expect(await svc.syncCompany('co1')).toEqual({ fetched: 0, upserted: 0, deactivated: 0 });
+    expect(prisma.jobListing.updateMany).not.toHaveBeenCalled();
   });
 
   it('does not deactivate anything when the board fetch fails', async () => {
@@ -162,7 +184,8 @@ describe('DiscoveryService.runScheduledSync', () => {
     vi.spyOn(svc, 'syncCompany').mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ fetched: 1, upserted: 1, deactivated: 0 });
     await svc.runScheduledSync();
     expect(matching.matchForUsers).toHaveBeenCalledWith(['u2']);
-    expect(prisma.company.findMany.mock.calls[0][0].where.careerMonitors).toEqual({ some: { isActive: true } });
+    expect(prisma.company.findMany.mock.calls[0][0].where.OR[0]).toEqual({ careerMonitors: { some: { isActive: true } } });
+    expect(prisma.company.createMany.mock.calls[0][0]).toMatchObject({ skipDuplicates: true });
   });
 
   it('does nothing when another instance holds the lock', async () => {

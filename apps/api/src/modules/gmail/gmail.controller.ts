@@ -1,6 +1,6 @@
 import { ApiOkResponse } from '@nestjs/swagger';
 import { GmailAuthUrlDto, GmailStatusDto } from './dto/gmail-response.dto';
-import { Controller, Get, Post, Body, Query, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, Query, Res } from '@nestjs/common';
 import { GmailService } from './gmail.service';
 import { ConfigService } from '@nestjs/config';
 import { Public } from '../../common/decorators/public.decorator';
@@ -35,11 +35,10 @@ export class GmailController {
    */
   @Get('auth')
   @ApiOkResponse({ type: GmailAuthUrlDto })
-  async startAuth(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
-    const url = await this.gmail.getAuthUrl(userId);
+  async startAuth(@CurrentUser('sub') userId: string, @Query('send') send: string | undefined) {
+    const url = await this.gmail.getAuthUrl(userId, send === 'true');
     if (!url) {
-      res.status(400);
-      return { error: 'Gmail OAuth2 not configured. Use IMAP mode.' };
+      throw new BadRequestException('Signing in with Google isn’t set up on this server. Use an app password instead.');
     }
     return { url };
   }
@@ -53,9 +52,9 @@ export class GmailController {
   async handleCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
     try {
       await this.gmail.handleOAuthCallback(code, state);
-      return res.redirect(`${this.webUrl}?gmailLinked=true`);
-    } catch (err: any) {
-      return res.redirect(`${this.webUrl}?gmailError=${encodeURIComponent(err.message)}`);
+      return res.redirect(`${this.webUrl}/settings?gmailLinked=true#email`);
+    } catch {
+      return res.redirect(`${this.webUrl}/settings?gmailError=true#email`);
     }
   }
 
@@ -66,6 +65,12 @@ export class GmailController {
   async configureIMAP(@CurrentUser('sub') userId: string, @Body() body: ConfigureImapDto) {
     await this.gmail.configureIMAP(userId, body.email, body.appPassword);
     return { configured: true, mode: 'imap' };
+  }
+
+  @Post('disconnect')
+  async disconnect(@CurrentUser('sub') userId: string) {
+    await this.gmail.disconnect(userId);
+    return { configured: false };
   }
 
   /**

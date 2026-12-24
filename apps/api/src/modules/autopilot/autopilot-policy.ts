@@ -23,6 +23,8 @@ export interface PolicySettings {
 
 export interface PolicyCandidate {
   matchScore: number;
+  /** How the score was made. Anything but 'ai' always needs the user's approval. */
+  matchSource: string;
   companyName: string;
   companyId?: string;
   title: string;
@@ -186,15 +188,16 @@ function sameCompany(list: string[], name: string): boolean {
 /**
  * Rule order (first match wins):
  *  1. paused                         -> defer (no deferUntil)
- *  2. matchScore < minMatchScore     -> skip
+ *  2. matchScore < minMatchScore     -> skip when AI scored it, defer when only rules did (AI may see more)
  *  3. excludeCompanies               -> skip
  *  4. excludeKeywords (title/desc)   -> skip
  *  5. includeCompanies set, no match -> skip
  *  6. includeKeywords set, no match  -> skip
- *  7. company cooldown not elapsed   -> skip
+ *  7. company cooldown not elapsed   -> defer until it ends
  *  8. outside activeDays/Hours       -> defer until next window start
  *  9. dailyCap / per-platform cap    -> defer until next local midnight
- * 10. mode: review -> ask_approval; auto_threshold -> apply if score >= autoApplyThreshold else ask_approval;
+ * 10. score not made by AI           -> ask_approval, whatever the mode
+ * 11. mode: review -> ask_approval; auto_threshold -> apply if score >= autoApplyThreshold else ask_approval;
  *     full_auto -> apply; unknown modes fall back to ask_approval (safest).
  */
 export function evaluateCandidate(
@@ -207,7 +210,7 @@ export function evaluateCandidate(
 
   if (candidate.matchScore < settings.minMatchScore) {
     return {
-      decision: 'skip',
+      decision: candidate.matchSource === 'ai' ? 'skip' : 'defer',
       reason: `Match score ${candidate.matchScore} is below your minimum of ${settings.minMatchScore}`,
     };
   }
@@ -235,7 +238,8 @@ export function evaluateCandidate(
     if (elapsedMs < settings.companyCooldownDays * DAY_MS) {
       const daysLeft = Math.ceil((settings.companyCooldownDays * DAY_MS - elapsedMs) / DAY_MS);
       return {
-        decision: 'skip',
+        decision: 'defer',
+        deferUntil: new Date(candidate.lastAppliedToCompanyAt.getTime() + settings.companyCooldownDays * DAY_MS),
         reason: `Applied to ${candidate.companyName} recently; cooldown has ${daysLeft} day(s) left`,
       };
     }
@@ -267,6 +271,10 @@ export function evaluateCandidate(
       reason: `Daily cap of ${platformCap} for ${candidate.platform} reached`,
       deferUntil: nextLocalMidnight(settings.timezone, now),
     };
+  }
+
+  if (candidate.matchSource !== 'ai') {
+    return { decision: 'ask_approval', reason: 'This match was not reviewed by AI, so you approve it first' };
   }
 
   switch (settings.mode) {

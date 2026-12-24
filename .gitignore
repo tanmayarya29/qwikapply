@@ -43,3 +43,6 @@ Thumbs.db
 dump.rdb
 scratch/
 .tempmedia/
+
+# scripts/run-local.sh: passwords, logs and process ids
+/.local/

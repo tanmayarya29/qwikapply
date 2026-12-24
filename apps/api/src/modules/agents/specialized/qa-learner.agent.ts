@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { LlmService } from '../../llm/llm.service';
 import { LlmTask } from '../../llm/llm.types';
 import { PrismaService } from '../../prisma/prisma.service';
+import { isUserOnly } from '../../../common/form-rules/user-only';
 import { BaseAgent, AgentTool, AgentRunContext } from '../core/base-agent';
 
 export interface QAResult {
@@ -43,21 +44,19 @@ Your job is to answer application form questions using:
 Question categories:
 - PERSONAL: name, email, phone, address, LinkedIn, etc.
 - EXPERIENCE: years of experience, current role, past roles, etc.
-- AVAILABILITY: start date, visa status, relocation, remote preference
+- AVAILABILITY: start date, relocation, remote preference
 - COMPENSATION: salary expectations, equity preferences
 - TECHNICAL: specific tech skills, programming languages, frameworks
 - BEHAVIORAL: why this company, strengths, weaknesses, etc.
-- LEGAL: work authorization, background check consent, NDA agreement
-- DIVERSITY: optional demographics (always skip unless user opts in)
 - CUSTOM: anything that doesn't fit above categories
 
 Rules:
 - For PERSONAL questions, always use the resume/profile data
 - For previously answered questions, reuse the stored answer
 - For BEHAVIORAL questions, generate thoughtful answers based on resume context
-- For LEGAL/DIVERSITY questions, flag for HITL if not previously answered
+- Never answer visa, legal, demographic, signature or consent questions: only the user may
 - Set confidence < 0.5 for answers that need human review
-- NEVER guess at factual information (visa status, salary, etc.)
+- NEVER guess at factual information (salary, dates, employers, etc.)
 
 Use tools to search the Q&A bank and resume data.`;
   }
@@ -123,11 +122,11 @@ Use tools to search the Q&A bank and resume data.`;
 
   private async searchQABank(userId: string, question: string) {
     // Fetch all user's Q&A entries
-    const entries = await this.prisma.qAEntry.findMany({
+    const entries = (await this.prisma.qAEntry.findMany({
       where: { userId },
       orderBy: { usageCount: 'desc' },
       take: 50,
-    });
+    })).filter((e) => !isUserOnly(e.question));
 
     if (entries.length === 0) {
       return { matches: [], message: 'No Q&A entries found. This is a new question.' };
@@ -191,6 +190,7 @@ Only include matches with similarity > 0.6. "reusable" means the stored answer c
   }
 
   private async saveQAEntry(args: { userId: string; question: string; answer: string; category: string; confidence?: number }) {
+    if (isUserOnly(args.question)) return { action: 'refused', reason: 'Only the user may answer this question; it is never stored.' };
     // Check for existing similar question to update instead of duplicate
     const existing = await this.prisma.qAEntry.findFirst({
       where: { userId: args.userId, question: args.question },
@@ -227,6 +227,7 @@ Only include matches with similarity > 0.6. "reusable" means the stored answer c
    * Answer a question from an application form.
    */
   async answerQuestion(userId: string, question: string, fieldType?: string): Promise<QAResult> {
+    if (isUserOnly(question)) return { answer: '', confidence: 0, source: 'needs_human', questionCategory: 'user_only' };
     const result = await this.run(
       `Answer this application form question for the user.
 

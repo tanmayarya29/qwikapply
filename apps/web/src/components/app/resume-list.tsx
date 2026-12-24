@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, Eye, FileText, Pencil, Trash2 } from 'lucide-react';
+import { Download, Eye, FileText, Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import { useReadAgain } from './resume-reading';
 import { api, parseResume, type Resume } from '@/lib/api';
 import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
@@ -81,6 +82,8 @@ export function ResumeList({ resumes }: { resumes: Resume[] }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const again = useReadAgain();
+
   return (
     <>
       <ul className="space-y-2">
@@ -109,6 +112,11 @@ export function ResumeList({ resumes }: { resumes: Resume[] }) {
                   <Button variant="outline" size="sm" aria-expanded={isEditing} onClick={() => setEditing(isEditing ? null : r.id)}>
                     <Pencil className="size-4" aria-hidden />{isEditing ? 'Close editor' : 'Edit'}
                   </Button>
+                  {r.type === 'master' && (
+                    <Button variant="ghost" size="icon" aria-label={`Read ${r.name} again`} title="Read again" onClick={() => again.mutate(r.id)} disabled={again.isPending}>
+                      <RefreshCw className={`size-4 ${again.isPending && again.variables === r.id ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+                    </Button>
+                  )}
                   <Button variant="ghost" size="icon" aria-label={`Remove ${r.name}`} onClick={() => setRemoving(r)}>
                     <Trash2 className="size-4" />
                   </Button>

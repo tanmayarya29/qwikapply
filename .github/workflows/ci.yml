@@ -6,7 +6,7 @@ on:
 
 jobs:
   api:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Dummy values; only needed so Prisma generate and env-validation tests can run.
       JWT_SECRET: ci-dummy-jwt-secret-0123456789abcdef0123456789
@@ -22,6 +22,9 @@ jobs:
       - run: npm run db:generate --workspace=apps/api
       - run: npx tsc --noEmit -p apps/api/tsconfig.json
       - run: npm run lint --workspace=apps/api
+      # The form-filling tests drive a real browser.
+      - run: npx patchright install --with-deps chromium
+        working-directory: apps/api
       - run: npm test --workspace=apps/api
       - name: OpenAPI spec and generated types are up to date
         run: |
@@ -32,7 +35,7 @@ jobs:
           }
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,7 +48,7 @@ jobs:
       - run: npm run build --workspace=apps/web
 
   extension:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

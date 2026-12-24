@@ -82,23 +82,16 @@ describe('profile get/update', () => {
   });
 });
 
-describe('acknowledgePrivacyNotices', () => {
-  it('is stored in extra, preserving other flags, and is not a column', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { lateHoursOk: true, note: 'x' } }, null);
-    await svc.update('u1', { acknowledgePrivacyNotices: true });
-    const a = prisma.applicationProfile.upsert.mock.calls[0][0];
-    expect(a.update.acknowledgePrivacyNotices).toBeUndefined();
-    expect(a.update.extra).toEqual({ lateHoursOk: true, note: 'x', acknowledgePrivacyNotices: true });
-  });
-  it('a string-map extra update does not wipe boolean flags', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
+describe('extra answers', () => {
+  it('an update keeps the yes/no flags', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', extra: { lateHoursOk: true } }, null);
     await svc.update('u1', { extra: { hobby: 'chess' } });
-    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ acknowledgePrivacyNotices: true, hobby: 'chess' });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ lateHoursOk: true, hobby: 'chess' });
   });
-  it('can be revoked', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
-    await svc.update('u1', { acknowledgePrivacyNotices: false });
-    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra.acknowledgePrivacyNotices).toBe(false);
+  it('drops visa, legal and personal answers saved under a custom name', async () => {
+    const { svc, prisma } = setup({ userId: 'u1' }, null);
+    await svc.update('u1', { extra: { hobby: 'chess', visaStatus: 'H1B', Gender: 'x', 'Criminal record': 'no' } });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ hobby: 'chess' });
   });
 });
 
@@ -108,11 +101,16 @@ describe('helpers', () => {
     expect(splitName('  A  B  C ')).toEqual({ firstName: 'A', lastName: 'B C' });
     expect(splitName('')).toEqual({});
     expect(splitName(5)).toEqual({});
+    expect(splitName('Kiran R. Rao')).toEqual({ firstName: 'Kiran', lastName: 'Rao' });
+    expect(splitName('Kiran R.')).toEqual({ firstName: 'Kiran', lastName: 'R.' });
   });
   it('splitLocation', () => {
-    expect(splitLocation('San Francisco, CA')).toEqual({ city: 'San Francisco' });
+    expect(splitLocation('San Francisco, CA')).toEqual({ city: 'San Francisco', country: 'United States' });
+    expect(splitLocation('Smallville, KS')).toEqual({ city: 'Smallville' });
+    expect(splitLocation('Indore, Madhya Pradesh')).toEqual({ city: 'Indore', country: 'India' });
+    expect(splitLocation('Karnataka, India')).toEqual({ country: 'India' });
     expect(splitLocation('San Francisco, CA, USA')).toEqual({ city: 'San Francisco', country: 'USA' });
-    expect(splitLocation('Berlin')).toEqual({ city: 'Berlin' });
+    expect(splitLocation('Berlin')).toEqual({ city: 'Berlin', country: 'Germany' });
     expect(splitLocation('Remote')).toEqual({});
     expect(splitLocation(undefined)).toEqual({});
   });
@@ -122,9 +120,54 @@ describe('helpers', () => {
     expect(parseResumeDate('2019', NOW)).toEqual(new Date(Date.UTC(2019, 0, 1)));
     expect(parseResumeDate('Present', NOW)).toEqual(NOW);
     expect(parseResumeDate('sometime', NOW)).toBeNull();
+    for (const d of ["Sept '21", 'Sep-2021', '15 September 2021', '2021/09', '09.2021']) expect(parseResumeDate(d, NOW)).toEqual(new Date(Date.UTC(2021, 8, 1)));
+  });
+  it('counts overlapping jobs once and leaves gaps out', () => {
+    expect(estimateYearsExperience([{ startDate: 'Jan 2018', endDate: 'Dec 2019' }, { startDate: 'Jan 2019', endDate: 'Dec 2019' }, { startDate: 'Jan 2023', endDate: 'Dec 2023' }], NOW)).toBe(3);
+  });
+  it('writes an all-capitals name the way a form expects it', () => {
+    expect(splitName("KIRAN D'SOUZA-RAO")).toEqual({ firstName: 'Kiran', lastName: "D'Souza-Rao" });
   });
   it('estimateYearsExperience returns null when unparseable', () => {
     expect(estimateYearsExperience([{ startDate: 'x' }], NOW)).toBeNull();
     expect(estimateYearsExperience(undefined, NOW)).toBeNull();
+  });
+});
+
+describe('setUpFromResume', () => {
+  const build = (over: { extra?: any; prefs?: any; resume?: any } = {}) => {
+    let profile: any = { userId: 'u1', extra: over.extra ?? {}, country: null, salaryCurrency: 'USD', salaryExpectation: null, yearsExperience: null, updatedAt: new Date(1) };
+    const prisma: any = {
+      applicationProfile: {
+        upsert: vi.fn(async () => profile),
+        update: vi.fn(async (a: any) => (profile = { ...profile, ...a.data, updatedAt: new Date(2) })),
+      },
+      resume: { findFirst: vi.fn(async () => (over.resume === null ? null : { contentJson: { ...resume, experience: [{ role: 'Backend Engineer', startDate: '2020', endDate: 'Present' }] } })) },
+      jobPreference: { findUnique: vi.fn(async () => over.prefs ?? null), upsert: vi.fn(async () => ({})) },
+      autopilotSettings: { upsert: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    return { svc: new ApplicationProfileService(prisma), prisma, profile: () => profile };
+  };
+
+  it('fills blank settings, says which, and marks it done', async () => {
+    const t = build();
+    expect(await t.svc.setUpFromResume('u1', 'Asia/Kolkata')).toEqual({ filled: ['details', 'roles', 'locations', 'experience', 'timezone'] });
+    expect(t.prisma.jobPreference.upsert.mock.calls[0][0].update).toMatchObject({ keywords: ['Backend Engineer'], locations: ['India', 'Remote'] });
+    expect(t.prisma.autopilotSettings.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1', timezone: 'UTC' }, data: { timezone: 'Asia/Kolkata' } });
+    expect(t.profile()).toMatchObject({ salaryCurrency: 'INR', salaryExpectation: null, extra: { autoSetupDone: true } });
+  });
+  it('never replaces what the user chose', async () => {
+    const t = build({ prefs: { keywords: ['Designer'], locations: ['Berlin'], experienceLevels: ['entry'], experienceLevel: 'Entry', maxYearsRequired: null } });
+    await t.svc.setUpFromResume('u1');
+    expect(t.prisma.jobPreference.upsert).not.toHaveBeenCalled();
+    expect(t.prisma.autopilotSettings.updateMany).not.toHaveBeenCalled();
+  });
+  it('runs once, and waits for a resume', async () => {
+    const done = build({ extra: { autoSetupDone: true } });
+    expect(await done.svc.setUpFromResume('u1', 'Asia/Kolkata')).toEqual({ filled: [] });
+    expect(done.prisma.applicationProfile.update).not.toHaveBeenCalled();
+    const none = build({ resume: null });
+    expect(await none.svc.setUpFromResume('u1')).toEqual({ filled: [] });
+    expect(none.prisma.applicationProfile.update).not.toHaveBeenCalled();
   });
 });

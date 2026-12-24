@@ -1,7 +1,8 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AcceptTermsResultDto, UserDto } from './dto/auth-response.dto';
-import { Controller, Post, Body, Get, Req } from '@nestjs/common';
+import { AcceptTermsResultDto, ForgotPasswordResultDto, UserDto } from './dto/auth-response.dto';
+import { Controller, Post, Body, Get, HttpCode, Req } from '@nestjs/common';
 import type { Request } from 'express';
+import { PasswordResetService } from './password-reset.service';
 import { AuthService } from './auth.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -42,9 +43,29 @@ class LoginDto {
   password: string;
 }
 
+class ForgotPasswordDto {
+  @IsEmail()
+  @MaxLength(320)
+  email: string;
+}
+
+class ResetPasswordDto {
+  @IsString()
+  @MaxLength(2000)
+  token: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(200)
+  password: string;
+}
+
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly passwords: PasswordResetService,
+  ) {}
 
   @Public()
   @Post('register')
@@ -56,6 +77,22 @@ export class AuthController {
   @Post('login')
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.authService.login(dto.email, dto.password, req.ip);
+  }
+
+  /** The answer is the same for unknown addresses. */
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ForgotPasswordResultDto })
+  forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    return this.passwords.request(dto.email, req.ip);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(200)
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
+    return this.passwords.reset(dto.token, dto.password, req.ip);
   }
 
   @Post('accept-terms')

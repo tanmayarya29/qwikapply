@@ -1,27 +1,43 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { SearchService } from '../search/search.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 
 const DEFAULT_LIMIT = 20;
+const DAY = 86_400_000;
+const WINDOW = { day: DAY, week: 7 * DAY };
 
 @Injectable()
 export class JobsService {
   constructor(
-    private readonly searchService: SearchService,
     private readonly prisma: PrismaService,
     private readonly applications: ApplicationsService,
   ) {}
 
-  async searchJobs(query: string) {
-    if (!query) return [];
-    return this.searchService.searchJobs(query);
+  /** Open jobs whose title, company or place contains every word asked for, newest first. */
+  async searchJobs(query?: string) {
+    const words = (query ?? '').trim().slice(0, 200).split(/\s+/).filter(Boolean).slice(0, 8);
+    if (!words.length) return [];
+    const rows = await this.prisma.jobListing.findMany({
+      where: {
+        isActive: true,
+        AND: words.map((w) => {
+          const has = { contains: w, mode: 'insensitive' as const };
+          return { OR: [{ title: has }, { location: has }, { company: { name: has } }] };
+        }),
+      },
+      orderBy: [{ postedAt: { sort: 'desc', nulls: 'last' } }, { scrapedAt: 'desc' }],
+      take: DEFAULT_LIMIT,
+      include: { company: { select: { name: true } } },
+    });
+    return rows.map(({ company, ...j }) => ({
+      id: j.id, title: j.title, description: j.description, companyName: company.name, location: j.location, platform: j.platform, url: j.url, scrapedAt: j.scrapedAt,
+    }));
   }
 
   /**
-   * The user's matched/skipped applications, best score first. Scores and reasons come from the
+   * The user's matched/skipped applications, best score first unless asked for the newest. Scores and reasons come from the
    * matching pipeline (MatchingService); nothing is computed here.
    */
   async feed(userId: string, q: FeedQueryDto = {}) {
@@ -33,8 +49,14 @@ export class JobsService {
         status: q.status ?? 'matched',
         // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
         matchScore: { gte: q.minScore ?? 0 },
+        // The company's own date. A posting without one is left out: we can't say it is new.
+        ...(q.postedWithin ? { job: { isActive: true, postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } } : {}),
       },
-      orderBy: [{ matchScore: 'desc' }, { id: 'asc' }],
+      orderBy: [
+        ...(q.sort === 'newest' ? [{ job: { postedAt: { sort: 'desc', nulls: 'last' } as const } }] : []),
+        { matchScore: 'desc' as const },
+        { id: 'asc' as const },
+      ],
       take: limit + 1,
       ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
       select: {
@@ -42,6 +64,7 @@ export class JobsService {
         status: true,
         matchScore: true,
         matchReason: true,
+        matchSource: true,
         createdAt: true,
         job: {
           select: {
@@ -58,6 +81,17 @@ export class JobsService {
       job: { ...r.job, requirements: Array.isArray(r.job.requirements) ? r.job.requirements.filter((x): x is string => typeof x === 'string') : [] },
     }));
     return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
+
+  /** When company sites were last read, and how many matches were posted in the last 24 hours. */
+  async freshness(userId: string) {
+    const [sync, newToday] = await Promise.all([
+      this.prisma.scheduledJob.findUnique({ where: { name: 'discovery-sync' } }),
+      this.prisma.application.count({
+        where: { userId, archivedAt: null, status: 'matched', matchScore: { gte: 0 }, job: { isActive: true, postedAt: { gte: new Date(Date.now() - DAY) } } },
+      }),
+    ]);
+    return { lastCheckedAt: sync?.ok ? sync.finishedAt : null, checking: !!sync && !sync.finishedAt && Date.now() - sync.startedAt.getTime() < 3600_000, newToday };
   }
 
   /** matched -> skipped, own applications only. Never touches any other status. */

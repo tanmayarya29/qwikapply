@@ -10,7 +10,7 @@ const entry = (o: Partial<QAEntry>): QAEntry => ({
   createdAt: '2026-01-01T00:00:00Z' as never, updatedAt: '2026-01-01T00:00:00Z' as never, ...o,
 });
 const data: QAEntry[] = [
-  entry({ id: '1', question: 'Do you need visa sponsorship?', answer: 'No', category: 'work_auth', source: 'user', usageCount: 3 }),
+  entry({ id: '1', question: 'Are you open to relocating?', answer: 'No', category: 'preferences', source: 'user', usageCount: 3 }),
   entry({ id: '2', question: 'Notice period?', answer: '2 weeks', category: 'logistics', source: 'ai', usageCount: 1 }),
   entry({ id: '3', question: 'Favourite language?', answer: '', category: 'custom', source: 'pending_review' }),
 ];
@@ -26,7 +26,7 @@ function renderIt() {
 
 describe('filterAnswers', () => {
   it('searches question and answer, case-insensitively', () => {
-    expect(filterAnswers(data, { search: 'VISA', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['1']);
+    expect(filterAnswers(data, { search: 'RELOCAT', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['1']);
     expect(filterAnswers(data, { search: '2 weeks', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['2']);
   });
   it('filters by topic and by who wrote it', () => {
@@ -77,5 +77,15 @@ describe('SavedAnswers', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
     expect(update).toHaveBeenCalledWith('2', { answer: '1 month' });
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('imported answers can be used as they are, one by one or all at once', async () => {
+    list.mockResolvedValue([entry({ id: '7', question: 'Years with Go?', answer: '4', source: 'pending_review' }), entry({ id: '8', question: 'Empty one?', answer: '', source: 'pending_review' }), data[0]]);
+    update.mockImplementation(async (id: string, d: { answer: string }) => entry({ id, answer: d.answer, source: 'user' }));
+    renderIt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Check them' }));
+    expect(screen.getByRole('button', { name: /Use this answer to Empty one/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Use this answer' }));
+    await waitFor(() => expect(update.mock.calls).toEqual([['7', { answer: '4' }]]));
   });
 });

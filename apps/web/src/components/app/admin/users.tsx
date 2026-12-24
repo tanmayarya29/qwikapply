@@ -48,6 +48,9 @@ export function AdminUsersView() {
     if (patch.role === 'user') {
       return setPending({ user: u, patch, title: `Remove admin access for ${who}?`, description: 'They will no longer be able to open the admin console.', confirm: 'Remove admin' });
     }
+    if (patch.role === 'admin') {
+      return setPending({ user: u, patch, title: `Make ${who} an admin?`, description: `${u.email} will be able to see every account, suspend people, change AI routing, and give or remove admin access. We don’t check who owns a sign-up address, so make sure this account is theirs.`, confirm: 'Make admin' });
+    }
     update.mutate({ user: u, patch });
   }
 

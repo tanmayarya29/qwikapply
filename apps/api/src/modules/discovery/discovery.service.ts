@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PlanService } from '../billing/plan.service';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
@@ -8,6 +9,7 @@ import { AtsRegistry } from '../ats/ats.registry';
 import type { AtsId } from '../ats/ats.types';
 import { MatchingService } from '../matching/matching.service';
 import { FollowCompanyDto } from './dto/discovery.dto';
+import { careerPageUrl, STARTER_COMPANIES, TECH_TITLE_RE } from './starter-companies';
 import { cleanKeywords, ensureProtocol, stripHtml, titleCaseToken } from './discovery.util';
 
 export interface SyncResult {
@@ -19,7 +21,7 @@ export interface SyncResult {
 const UPSERT_CONCURRENCY = 10;
 
 @Injectable()
-export class DiscoveryService {
+export class DiscoveryService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DiscoveryService.name);
 
   /** Replaceable in tests. */
@@ -34,19 +36,8 @@ export class DiscoveryService {
     @Optional() private readonly plans?: PlanService,
   ) {}
 
-  /** Runs `fn` only if this instance wins the lock, so a cron fires once across instances. */
-  private async runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
-    const got = await this.ephemeral.acquireLock(`cron:${name}`, ttlSeconds);
-    if (!got) {
-      this.logger.debug(`Cron "${name}" is held by another instance; skipping`);
-      return;
-    }
-    try {
-      await fn();
-    } catch (err: any) {
-      this.logger.error(`Cron "${name}" failed: ${err.message}`);
-    }
-    // Intentionally NOT released: the TTL (shorter than the interval) stops a slower instance re-running the tick.
+  private runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, name, ttlSeconds, fn);
   }
 
   // ---- follow --------------------------------------------------------
@@ -203,10 +194,12 @@ export class DiscoveryService {
     const jobs = await adapter.listJobs(company.atsBoardToken);
     const now = new Date();
     const platform = adapter.id;
+    const followed = await this.prisma.careerMonitor.findFirst({ where: { companyId, isActive: true }, select: { id: true } });
+    const toStore = followed ? jobs : jobs.filter((j) => TECH_TITLE_RE.test(j.title));
 
     let upserted = 0;
-    for (let i = 0; i < jobs.length; i += UPSERT_CONCURRENCY) {
-      const chunk = jobs.slice(i, i + UPSERT_CONCURRENCY);
+    for (let i = 0; i < toStore.length; i += UPSERT_CONCURRENCY) {
+      const chunk = toStore.slice(i, i + UPSERT_CONCURRENCY);
       await Promise.all(
         chunk.map(async (j) => {
           const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
@@ -215,12 +208,12 @@ export class DiscoveryService {
               where: { url: j.url },
               create: {
                 companyId, platform, externalId: j.externalId, title: j.title, url: j.url,
-                location: j.location ?? null, description, postedAt: j.postedAt ?? null,
-                isActive: true, scrapedAt: now,
+                location: j.location ?? null, description, salary: j.salary ?? null, postedAt: j.postedAt ?? null,
+                isActive: true, missedSyncs: 0, scrapedAt: now,
               },
               update: {
                 platform, externalId: j.externalId, title: j.title, location: j.location ?? null,
-                description, postedAt: j.postedAt ?? null, isActive: true, scrapedAt: now,
+                description, salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now,
               },
             });
             upserted++;
@@ -231,15 +224,19 @@ export class DiscoveryService {
       );
     }
 
-    const gone = await this.prisma.jobListing.updateMany({
-      where: { companyId, platform, isActive: true, url: { notIn: jobs.map((j) => j.url) } },
-      data: { isActive: false },
-    });
+    // An empty board is more often a fault than a company closing every role, so it never closes jobs. Otherwise a job
+    // closes on its second complete sync in a row without it.
+    let closed = 0;
+    if (jobs.length > 0) {
+      const missing = { companyId, platform, isActive: true, url: { notIn: jobs.map((j) => j.url) } };
+      closed = (await this.prisma.jobListing.updateMany({ where: { ...missing, missedSyncs: { gte: 1 } }, data: { isActive: false } })).count;
+      await this.prisma.jobListing.updateMany({ where: missing, data: { missedSyncs: { increment: 1 } } });
+    }
 
     await this.prisma.company.update({ where: { id: companyId }, data: { lastScrapedAt: now } });
     await this.prisma.careerMonitor.updateMany({ where: { companyId, isActive: true }, data: { lastChecked: now } });
-    this.logger.log(`Synced ${company.name} (${platform}/${company.atsBoardToken}): ${jobs.length} fetched, ${gone.count} deactivated`);
-    return { fetched: jobs.length, upserted, deactivated: gone.count };
+    this.logger.log(`Synced ${company.name} (${platform}/${company.atsBoardToken}): ${jobs.length} fetched, ${closed} deactivated`);
+    return { fetched: jobs.length, upserted, deactivated: closed };
   }
 
   /** Sync one company then run matching for the given users. */
@@ -249,20 +246,37 @@ export class DiscoveryService {
     return result;
   }
 
-  /** Cron: every 3 hours, sync all ATS-backed companies someone follows, then match the affected users. */
+  /** Cron: every 3 hours, sync the starter companies and all ATS-backed ones someone follows, then match the affected users. */
   @Cron(CronExpression.EVERY_3_HOURS)
   async runScheduledSync() {
     await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
   }
 
+  /** A new install has no jobs at all, so it fetches them now instead of at the next 3-hour tick. */
+  async onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test' || (await this.prisma.jobListing.findFirst({ select: { id: true } }))) return;
+    void this.runScheduledSync();
+  }
+
+  private async ensureStarterCompanies() {
+    await this.prisma.company.createMany({
+      data: STARTER_COMPANIES.map((c) => ({ ...c, careerPageUrl: careerPageUrl(c) })),
+      skipDuplicates: true,
+    });
+  }
+
   /** Unlocked full pass (also used by the admin trigger). */
   async syncAll() {
     {
+      await this.ensureStarterCompanies();
       const companies = await this.prisma.company.findMany({
         where: {
           atsProvider: { not: null },
           atsBoardToken: { not: null },
-          careerMonitors: { some: { isActive: true } },
+          OR: [
+            { careerMonitors: { some: { isActive: true } } },
+            { OR: STARTER_COMPANIES.map(({ atsProvider, atsBoardToken }) => ({ atsProvider, atsBoardToken })) },
+          ],
         },
         select: { id: true, name: true, careerMonitors: { where: { isActive: true }, select: { userId: true } } },
       });

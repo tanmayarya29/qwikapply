@@ -15,7 +15,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 const BASE = (process.env.A11Y_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PUBLIC = ['/login', '/register', '/terms'];
-const PRIVATE = ['/onboarding', '/', '/jobs', '/applications', '/inbox', '/insights', '/profile', '/settings'];
+const PRIVATE = ['/onboarding', '/', '/jobs', '/applications', '/inbox', '/linkedin', '/linkedin?tab=easy-apply', '/linkedin?tab=messages', '/linkedin?tab=profile', '/gov-jobs', '/gov-jobs?tab=documents', '/gov-jobs?tab=details', '/insights', '/profile', '/settings'];
 const THEMES = ['light', 'dark'];
 const WIDTHS = [375, 1280];
 
@@ -27,7 +27,9 @@ async function audit(context, path, theme, width, authed) {
   const page = await context.newPage();
   await page.setViewportSize({ width, height: width < 600 ? 800 : 900 });
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto(BASE + path, { waitUntil: 'networkidle' });
+  // Not networkidle: signed-in pages keep a live connection open.
+  await page.goto(BASE + path, { waitUntil: 'load' });
+  await page.waitForTimeout(1500);
   if (authed && path !== '/onboarding') {
     // The setup-check redirect only fires for brand-new users; make sure we stayed put.
     await page.waitForTimeout(500);

@@ -1,5 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { MANUAL_APPLY_PLATFORMS } from '../../common/manual-apply';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -7,13 +9,19 @@ import { AppStatus, skippedUpdate } from '../applications/statuses';
 import { checkEligibility } from '../../common/eligibility';
 import { evaluateCandidate } from '../autopilot/autopilot-policy';
 import { PlanService } from '../billing/plan.service';
+import { LlmService } from '../llm/llm.service';
 import { bumpCounters, loadPolicyCounters, startOfLocalDay } from './autopilot-counters';
 import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
+import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
 import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
 
 export { startOfLocalDay };
+
+/** How long a rules-only score waits for AI before the user is asked instead (a free AI plan can run out for the day). */
+const AI_SCORE_WAIT_MS = 24 * 3600_000;
+const DAY_MS = 24 * 3600_000;
 
 export interface TickSummary {
   users: number;
@@ -37,26 +45,17 @@ export class AutopilotSchedulerService {
     private readonly parking: ParkingService,
     private readonly ephemeral: EphemeralStoreService,
     @Optional() private readonly plans?: PlanService,
+    @Optional() private readonly llm?: LlmService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async tick(): Promise<void> {
-    const got = await this.ephemeral.acquireLock('cron:autopilot-tick', 4 * 60);
-    if (!got) {
-      this.logger.debug('Autopilot tick is held by another instance; skipping');
-      return;
+    const s = await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'autopilot-tick', 4 * 60, () => this.runOnce(new Date()));
+    if (s && (s.applied || s.askedApproval || s.skipped)) {
+      this.logger.log(
+        `Autopilot tick: ${s.users} users, ${s.applied} enqueued, ${s.askedApproval} approvals requested, ${s.skipped} skipped`,
+      );
     }
-    try {
-      const s = await this.runOnce(new Date());
-      if (s.applied || s.askedApproval || s.skipped) {
-        this.logger.log(
-          `Autopilot tick: ${s.users} users, ${s.applied} enqueued, ${s.askedApproval} approvals requested, ${s.skipped} skipped`,
-        );
-      }
-    } catch (err: any) {
-      this.logger.error(`Autopilot tick failed: ${err.message}`);
-    }
-    // Intentionally NOT released: the TTL (shorter than the interval) keeps a slower instance from re-running the tick.
   }
 
   async runOnce(now: Date): Promise<TickSummary> {
@@ -87,13 +86,19 @@ export class AutopilotSchedulerService {
 
   private async processUser(settings: PolicySettings & { userId: string; serverApplyEnabled?: boolean }, now: Date) {
     const userId = settings.userId;
+    // Left out here rather than deferred one by one: they can wait for weeks and would crowd out the jobs that can go now.
+    const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
+    // Forms already found to need the user come back only when there is room to hand them over.
+    const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
     const allRows = await this.prisma.application.findMany({
       where: {
         userId,
         status: AppStatus.MATCHED,
         matchScore: { not: null },
         submitAttemptedAt: null,
-        job: { isActive: true },
+        ...(room ? {} : { needsYouCheckedAt: null }),
+        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(resting.length ? { companyId: { notIn: resting } } : {}) },
+        OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },
       take: 100,
@@ -107,16 +112,20 @@ export class AutopilotSchedulerService {
     const counters = await this.loadCounters(userId, settings.timezone, now);
     summary.applied += await this.resumeParked(userId, settings, counters, now);
     if (rows.length === 0) return summary;
+    const hasAi = !!(await this.llm?.isAvailableFor(userId).catch(() => false));
 
     const candidates: ScheduleCandidate[] = rows.map((r) => ({
       applicationId: r.id,
       matchScore: r.matchScore as number,
+      matchSource: r.matchSource,
       companyId: r.job.companyId,
       companyName: r.job.company.name,
       title: r.job.title,
       description: r.job.description,
       platform: r.job.platform,
-      approvalPending: r.inboxItems.some((i) => i.status === 'open' || i.status === 'dismissed'),
+      dismissed: r.inboxItems.some((i) => i.status === 'dismissed'),
+      approvalPending: r.inboxItems.some((i) => i.status === 'open'),
+      awaitingAi: hasAi && r.matchSource !== 'ai' && now.getTime() - r.updatedAt.getTime() < AI_SCORE_WAIT_MS,
       approved: r.inboxItems.some((i) => i.status === 'answered' && (i.response as any)?.approved === true),
     }));
 
@@ -215,6 +224,7 @@ export class AutopilotSchedulerService {
         settings,
         {
           matchScore: r.matchScore as number,
+          matchSource: r.matchSource,
           companyName: r.job.company.name,
           companyId: r.job.companyId,
           title: r.job.title,
@@ -244,6 +254,13 @@ export class AutopilotSchedulerService {
       case 'apply':
         try {
           await this.applications.enqueueApply(a.applicationId, userId); // system-initiated
+          // An earlier request for approval has nothing left to ask.
+          if (row.inboxItems.some((i: { status: string }) => i.status === 'open')) {
+            await this.prisma.inboxItem.updateMany({
+              where: { userId, applicationId: a.applicationId, kind: 'approval', status: 'open' },
+              data: { status: 'dismissed', resolvedAt: new Date(), response: { startedByAutopilot: true } },
+            });
+          }
           return true;
         } catch (err) {
           if (err instanceof ConflictException || err instanceof NotFoundException) {
@@ -270,6 +287,19 @@ export class AutopilotSchedulerService {
         return true;
       }
     }
+  }
+
+  /** Companies the user applied to within the cooldown, or that have an application running right now. Forms that stopped don't count. */
+  private async companiesOnHold(userId: string, cooldownDays: number, now: Date): Promise<string[]> {
+    if (!(cooldownDays > 0)) return [];
+    const rows = await this.prisma.application.findMany({
+      where: {
+        userId,
+        OR: [{ appliedAt: { gt: new Date(now.getTime() - cooldownDays * DAY_MS) } }, { status: { in: [AppStatus.QUEUED, AppStatus.APPLYING] } }],
+      },
+      select: { job: { select: { companyId: true } } },
+    });
+    return [...new Set(rows.map((r) => r.job.companyId))];
   }
 
   private loadCounters(userId: string, timezone: string, now: Date): Promise<PolicyCounters> {

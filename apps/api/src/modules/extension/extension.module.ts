@@ -1,19 +1,20 @@
 import { Module } from '@nestjs/common';
+import { AtsModule } from '../ats/ats.module';
 import { AutopilotModule } from '../autopilot/autopilot.module';
 import { MatchingModule } from '../matching/matching.module';
-import { InboxModule } from '../inbox/inbox.module';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { ParkingService } from '../automation/parking.service';
+import { EasyApplyController } from './easy-apply.controller';
+import { EasyApplyService } from './easy-apply.service';
 import { ExtensionController } from './extension.controller';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
-import { ExtensionScanService } from './extension-scan.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { PageApplyService } from './page-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
 @Module({
-  imports: [NotificationsModule, AutopilotModule, InboxModule, MatchingModule],
-  controllers: [ExtensionController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, ExtensionScanService, ExtensionDeviceGuard, ParkingService],
+  imports: [AtsModule, NotificationsModule, AutopilotModule, MatchingModule],
+  controllers: [ExtensionController, EasyApplyController],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, PageApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

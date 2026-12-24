@@ -66,25 +66,6 @@ describe('device link codes', () => {
     vi.useRealTimers();
   });
 
-  it('auto-apply opt-in: enabling stamps the device and audits, disabling clears it', async () => {
-    prisma.extensionDevice.updateMany = vi.fn(async () => ({ count: 1 }));
-    await expect(svc.setAutoApply('u1', 'd1', true)).resolves.toEqual({ enabled: true });
-    let call = prisma.extensionDevice.updateMany.mock.calls[0][0];
-    expect(call.where).toMatchObject({ id: 'd1', userId: 'u1', revokedAt: null });
-    expect(call.data.autoApplyConsentedAt).toBeInstanceOf(Date);
-    expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'u1', action: 'extension.auto_apply_on', target: 'd1' }));
-    await expect(svc.setAutoApply('u1', 'd1', false)).resolves.toEqual({ enabled: false });
-    call = prisma.extensionDevice.updateMany.mock.calls[1][0];
-    expect(call.data.autoApplyConsentedAt).toBeNull();
-    expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'extension.auto_apply_off' }));
-  });
-
-  it('auto-apply opt-in on an unknown/revoked device is a 404 and not audited', async () => {
-    prisma.extensionDevice.updateMany = vi.fn(async () => ({ count: 0 }));
-    await expect(svc.setAutoApply('u1', 'dX', true)).rejects.toBeInstanceOf(NotFoundException);
-    expect(audit.record).not.toHaveBeenCalled();
-  });
-
   it('revoke is scoped to the owner', async () => {
     prisma.extensionDevice.updateMany = vi.fn(async () => ({ count: 0 }));
     await expect(svc.revoke('u2', 'd1')).rejects.toBeInstanceOf(NotFoundException);
@@ -137,6 +118,7 @@ describe('ExtensionTasksService', () => {
     prisma = {
       application: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
       applicationProfile: { findUnique: vi.fn(async () => ({ firstName: 'Ada', lastName: 'L', email: 'ada@x.io', phone: '123' })) },
+      resume: { findFirst: vi.fn(async () => null) },
       qAEntry: { findMany: vi.fn(async () => [{ question: 'Favorite language?', answer: 'TypeScript' }]) },
       inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })) },
       applicationTimeline: { create: vi.fn(async () => ({})) },
@@ -152,11 +134,7 @@ describe('ExtensionTasksService', () => {
     ]);
     const r = await svc.listTasks('u1');
     expect(prisma.application.findMany.mock.calls[0][0].where).toEqual({ userId: 'u1', status: 'needs_input', lastError: 'requires_extension', submitAttemptedAt: null });
-    // No autopilot service wired: never auto-submittable.
-    expect(r.tasks[0]).toEqual({
-      applicationId: 'a1', jobTitle: 'SWE', company: 'Acme', url: 'https://linkedin.com/jobs/1', platform: 'linkedin',
-      autoSubmit: { allowed: false, code: 'no_settings', reason: expect.any(String) },
-    });
+    expect(r.tasks[0]).toEqual({ applicationId: 'a1', jobTitle: 'SWE', company: 'Acme', url: 'https://linkedin.com/jobs/1', platform: 'linkedin' });
   });
 
   it('answers use the resolver (profile, Q&A, null, never signing)', async () => {
@@ -167,10 +145,10 @@ describe('ExtensionTasksService', () => {
       { key: 's', label: 'Electronic signature', fieldType: 'text', required: true },
     ]);
     expect(r.answers).toEqual([
-      { key: 'fn', value: 'Ada', source: 'profile' },
-      { key: 'q', value: 'TypeScript', source: 'qa' },
-      { key: 'z', value: null, source: null },
-      { key: 's', value: null, source: null },
+      { key: 'fn', value: 'Ada', source: 'profile', userOnly: false },
+      { key: 'q', value: 'TypeScript', source: 'qa', userOnly: false },
+      { key: 'z', value: null, source: null, userOnly: false },
+      { key: 's', value: null, source: null, userOnly: true },
     ]);
     expect(r.profile.email).toBe('ada@x.io');
   });

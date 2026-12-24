@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, ApiError, type ExperienceLevelId, type JobPreferences, type PostedWithin } from '@/lib/api';
-import { errorMessage, keys, useAutopilot } from '@/lib/queries';
+import { api, ApiError, type ExperienceLevelId, type JobPreferences } from '@/lib/api';
+import { errorMessage, keys } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card, ErrorState, Skeleton } from '@/components/ui/card';
-import { Field, Input, Select, SwitchRow } from '@/components/ui/form';
+import { Field, Input } from '@/components/ui/form';
 import { ChipInput } from './chip-input';
 
 export const WORK_MODES = [
@@ -28,12 +28,6 @@ export const EXPERIENCE_LEVELS: { value: ExperienceLevelId; label: string }[] = 
   { value: 'director', label: 'Director' },
   { value: 'executive', label: 'Executive' },
 ];
-export const POSTED_WITHIN: { value: PostedWithin; label: string }[] = [
-  { value: 'day', label: 'Last 24 hours' },
-  { value: 'week', label: 'Last week' },
-  { value: 'month', label: 'Last month' },
-  { value: 'any', label: 'Any time (widest LinkedIn allows)' },
-];
 export const MAX_GRADUATION_YEARS = 6;
 export const MAX_YEARS_LIMIT = 15;
 
@@ -47,9 +41,6 @@ export interface PrefValues {
   maxYears: string;
   /** Typed as text so a half-typed year can be shown and corrected. */
   graduationYears: string[];
-  postedWithin: PostedWithin;
-  searchAllCombinations: boolean;
-  sendLevelFilter: boolean;
   salaryMin: string;
   includeKeywords: string[];
   excludeKeywords: string[];
@@ -71,9 +62,6 @@ export function toValues(p: JobPreferences): PrefValues {
     experienceLevels: levels,
     maxYears: p.maxYearsRequired == null ? '' : String(p.maxYearsRequired),
     graduationYears: (p.graduationYears ?? []).map(String),
-    postedWithin: p.postedWithin ?? 'month',
-    searchAllCombinations: p.searchAllCombinations ?? false,
-    sendLevelFilter: p.sendLevelFilter ?? true,
     salaryMin: p.salaryMin ? String(p.salaryMin) : '',
     includeKeywords: p.includeKeywords, excludeKeywords: p.excludeKeywords,
   };
@@ -125,16 +113,6 @@ export function presetFields(id: PresetId, now: Date = new Date()): Pick<PrefVal
   return { experienceLevels: [], maxYears: '', graduationYears: [] };
 }
 
-const norm = (s: string) => s.trim().toLowerCase();
-const distinct = (a: string[]) => new Set(a.map(norm).filter(Boolean)).size;
-
-/** How many searches "every role in every place" makes. No places means one search per role, anywhere. */
-export function combinationCount(roles: string[], locations: string[]) {
-  const r = distinct(roles);
-  const l = distinct(locations);
-  return { roles: r, places: l, total: r * Math.max(l, 1) };
-}
-
 /** The request body for the API. Roles and locations travel as comma-separated text. */
 export function toUpdate(v: PrefValues) {
   const salary = parseSalary(v.salaryMin);
@@ -147,9 +125,6 @@ export function toUpdate(v: PrefValues) {
     experienceLevels: v.experienceLevels,
     maxYearsRequired: years.ok ? years.value : null,
     graduationYears: v.graduationYears.filter((y) => /^\d{4}$/.test(y)).map(Number),
-    postedWithin: v.postedWithin,
-    searchAllCombinations: v.searchAllCombinations,
-    sendLevelFilter: v.sendLevelFilter,
     salaryMin: salary.ok ? salary.value : 0,
     includeKeywords: v.includeKeywords,
     excludeKeywords: v.excludeKeywords,
@@ -177,28 +152,12 @@ function Checks({ legend, options, value, onChange }: { legend: string; options:
   );
 }
 
-export function CombinationPreview({ combos, scanSearches }: { combos: ReturnType<typeof combinationCount>; scanSearches?: number }) {
-  const { roles, places, total } = combos;
-  const placesText = places === 0 ? 'anywhere' : `${places} ${places === 1 ? 'place' : 'places'}`;
-  return (
-    <p role="status" className="rounded-lg bg-accent p-3 text-sm">
-      {total === 0
-        ? 'Add a role to see how many searches this makes.'
-        : <>Your {roles} {roles === 1 ? 'role' : 'roles'} × {placesText} = about {total} {total === 1 ? 'search' : 'searches'}.
-          {scanSearches && scanSearches > 0
-            ? ` We run ${scanSearches} per scan, so it covers everything in about ${Math.ceil(total / scanSearches)} ${Math.ceil(total / scanSearches) === 1 ? 'scan' : 'scans'}.`
-            : ''}</>}
-    </p>
-  );
-}
-
-export function JobPreferencesFormBody({ initial, onSaved, scanSearches }: { initial: PrefValues; onSaved?: (v: PrefValues) => void; scanSearches?: number }) {
+export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValues; onSaved?: (v: PrefValues) => void }) {
   const qc = useQueryClient();
   const [v, setV] = useState<PrefValues>(initial);
   const [saved, setSaved] = useState<PrefValues>(initial);
   const [showProblems, setShowProblems] = useState(false);
   const problems = validatePrefs(v);
-  const combos = combinationCount(v.roles, v.locations);
   const dirty = JSON.stringify(v) !== JSON.stringify(saved);
   const set = <K extends keyof PrefValues>(k: K, val: PrefValues[K]) => setV((o) => ({ ...o, [k]: val }));
 
@@ -290,31 +249,6 @@ export function JobPreferencesFormBody({ initial, onSaved, scanSearches }: { ini
         </fieldset>
       </Card>
 
-      <Card className="space-y-5 p-4">
-        <fieldset className="space-y-4">
-          <legend className="text-base font-semibold">How we search</legend>
-          <Field label="Posted within" htmlFor="pref-posted">
-            <Select id="pref-posted" className="max-w-56" value={v.postedWithin} onChange={(e) => set('postedWithin', e.target.value as PostedWithin)}>
-              {POSTED_WITHIN.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </Select>
-          </Field>
-          <div>
-            <SwitchRow
-              title="Search every combination of my roles and places, one by one"
-              description="Otherwise we run one broad search with all of them together."
-              checked={v.searchAllCombinations}
-              onCheckedChange={(x) => set('searchAllCombinations', x)}
-            />
-            {v.searchAllCombinations && <CombinationPreview combos={combos} scanSearches={scanSearches} />}
-          </div>
-          <SwitchRow
-            title="Use LinkedIn’s level and job-type filters"
-            description="If a filtered search finds nothing, we automatically try again without them."
-            checked={v.sendLevelFilter}
-            onCheckedChange={(x) => set('sendLevelFilter', x)}
-          />
-        </fieldset>
-      </Card>
       <Button type="submit" loading={save.isPending} disabled={!dirty}>Save and refresh matches</Button>
     </form>
   );
@@ -322,8 +256,7 @@ export function JobPreferencesFormBody({ initial, onSaved, scanSearches }: { ini
 
 export function JobPreferencesForm() {
   const q = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
-  const auto = useAutopilot();
   if (q.isLoading) return <Skeleton className="h-64" />;
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
-  return <JobPreferencesFormBody initial={toValues(q.data!)} scanSearches={auto.data?.scanSearches} />;
+  return <JobPreferencesFormBody initial={toValues(q.data!)} />;
 }

@@ -13,6 +13,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Emitter } from '@socket.io/redis-emitter';
 import type Redis from 'ioredis';
 import { resolveRole, ProcessRole } from '../../common/process-role';
+import { signedInBefore } from '../auth/strategies/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { createRealtimeRedis, realtimeMode, redisSettings } from './realtime';
 
@@ -71,12 +72,12 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
         (typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : undefined);
       if (!token) throw new Error('missing token');
 
-      const payload = await this.jwt.verifyAsync<{ sub: string }>(token);
+      const payload = await this.jwt.verifyAsync<{ sub: string; iat?: number }>(token);
       if (!payload?.sub) throw new Error('invalid payload');
 
       // A still-valid JWT must not open a socket for a suspended (or deleted) account.
-      const account = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { suspendedAt: true } });
-      if (!account) throw new Error('unknown user');
+      const account = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { suspendedAt: true, passwordChangedAt: true } });
+      if (!account || signedInBefore(payload.iat, account.passwordChangedAt)) throw new Error('unknown user or old session');
       if (account.suspendedAt) {
         this.logger.warn(`Rejecting socket ${client.id}: user ${payload.sub.substring(0, 8)} is suspended`);
         client.emit('error', { code: 'suspended' });

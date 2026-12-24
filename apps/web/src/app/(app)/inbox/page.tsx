@@ -7,6 +7,7 @@ import { errorMessage, keys } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
+import { FinishList, isYoursToFinish } from '@/components/app/finish-list';
 import { InboxItemCard } from '@/components/app/inbox-item-card';
 
 const FILTERS: { id: InboxKind | 'all'; label: string }[] = [
@@ -25,6 +26,8 @@ export default function InboxPage() {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const toFinish = items.filter(isYoursToFinish);
+  const others = items.filter((i) => !isYoursToFinish(i));
 
   return (
     <>
@@ -52,11 +55,16 @@ export default function InboxPage() {
         <EmptyState icon={CheckCheck} title="You’re all caught up" description="When we need an answer or your approval, it will show up here." />
       ) : (
         <>
-          <ul className="space-y-3" aria-live="polite">
-            {items.map((it) => (
-              <li key={it.id}><InboxItemCard item={it} /></li>
-            ))}
-          </ul>
+          <div className="space-y-3" aria-live="polite">
+            {others.length > 0 && (
+              <ul className="space-y-3">
+                {others.map((it) => (
+                  <li key={it.id}><InboxItemCard item={it} /></li>
+                ))}
+              </ul>
+            )}
+            {toFinish.length > 0 && <FinishList items={toFinish} />}
+          </div>
           {q.hasNextPage && (
             <div className="mt-4 text-center">
               <Button variant="outline" onClick={() => q.fetchNextPage()} loading={q.isFetchingNextPage}>Show more</Button>

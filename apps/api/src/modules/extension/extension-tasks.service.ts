@@ -1,28 +1,18 @@
-import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import * as fs from 'fs';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { AppState } from '../agents/core/state-machine';
-import {
-  RunOutcome,
-  SUBMITTED_FAMILY_STATUSES,
-  buildTerminalUpdate,
-  finalizeOutcome,
-  outcomeToState,
-  terminalWriteWhere,
-} from '../automation/run-outcome';
-import { loadPolicyCounters } from '../automation/autopilot-counters';
-import { ParkingService } from '../automation/parking.service';
+import { SUBMITTED_FAMILY_STATUSES, buildTerminalUpdate } from '../automation/run-outcome';
 import { pickResumeFile, resumeFileName } from '../automation/ats-runner.service';
-import { AutopilotService } from '../autopilot/autopilot.service';
 import { StorageService } from '../storage/storage.service';
-import type { InboxQuestion } from '../inbox/inbox.types';
-import type { PolicySettings } from '../autopilot/autopilot-policy';
-import { AutoSubmitDecision, AutoSubmitSettings, decideAutoSubmit, minGapSeconds, withPlatformDefaults } from './auto-submit';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AppStatus, skippedUpdate } from '../applications/statuses';
-import { oneTimeLookup, resolveAnswer } from '../profile/answer-resolver';
+import { AppStatus } from '../applications/statuses';
+import { type NewAnswer, saveAnswers } from '../profile/saved-answers';
+import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
+import { resumeFacts } from '../profile/resume-facts';
+import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
 import { LOGIN_WALLED_PLATFORMS, detectPlatform } from './device-token';
@@ -31,8 +21,6 @@ export interface TaskResultResponse {
   ok: boolean;
   status: string;
   alreadySubmitted?: boolean;
-  ignored?: boolean;
-  reason?: string;
 }
 
 export const REQUIRES_EXTENSION = 'requires_extension';
@@ -46,181 +34,35 @@ export class ExtensionTasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-    @Optional() private readonly autopilot?: AutopilotService,
-    @Optional() private readonly parking?: ParkingService,
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly matching?: MatchingService,
   ) {}
 
-  /** Has this browser opted in to hands-off auto-apply? Unknown device = no. */
-  private async autoApplyConsented(userId: string, deviceId?: string): Promise<boolean> {
-    if (!deviceId) return false;
-    const d = await this.prisma.extensionDevice.findFirst({
-      where: { id: deviceId, userId, revokedAt: null },
-      select: { autoApplyConsentedAt: true },
-    });
-    return !!d?.autoApplyConsentedAt;
-  }
-
-  async listTasks(userId: string, deviceId?: string) {
-    const autoApplyConsented = await this.autoApplyConsented(userId, deviceId);
+  /** Jobs waiting for the user to apply in their own browser. */
+  async listTasks(userId: string) {
     const rows = await this.prisma.application.findMany({
       // A recorded submit attempt is never offered again: it may already have gone through.
       where: { userId, status: AppStatus.NEEDS_INPUT, lastError: REQUIRES_EXTENSION, submitAttemptedAt: null },
       orderBy: { updatedAt: 'desc' },
       take: 100,
-      select: {
-        id: true,
-        matchScore: true,
-        job: {
-          select: {
-            title: true,
-            url: true,
-            platform: true,
-            description: true,
-            companyId: true,
-            company: { select: { name: true } },
-          },
-        },
-        inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true } },
-      },
+      select: { id: true, job: { select: { title: true, url: true, platform: true, company: { select: { name: true } } } } },
     });
-    const now = new Date();
-    const settings = this.autopilot ? ((await this.autopilot.get(userId)) as unknown as AutoSubmitSettings) : null;
-    const counters = settings
-      ? await loadPolicyCounters(this.prisma, userId, settings.timezone, now)
-      : { appliedToday: 0, appliedTodayByPlatform: {} };
-    const lastApplied = settings ? await this.lastAppliedByCompany(userId, [...new Set(rows.map((r) => r.job.companyId))]) : {};
-
-    const tasks = rows.map((a) => {
-      const autoSubmit = decideAutoSubmit({
-        settings,
-        candidate: {
-          matchScore: a.matchScore ?? 0,
-          companyName: a.job.company?.name ?? '',
-          companyId: a.job.companyId,
-          title: a.job.title,
-          description: a.job.description ?? '',
-          platform: a.job.platform,
-          lastAppliedToCompanyAt: lastApplied[a.job.companyId] ?? null,
-        },
-        counters,
-        approved: a.inboxItems.some((i) => i.status === 'answered' && (i.response as any)?.approved === true),
-        now,
-        autoApplyConsented,
-      });
-      return {
+    return {
+      tasks: rows.map((a) => ({
         applicationId: a.id,
         jobTitle: a.job.title,
         company: a.job.company?.name ?? '',
         url: a.job.url,
         platform: a.job.platform,
-        autoSubmit: { allowed: autoSubmit.allowed, code: autoSubmit.code, reason: autoSubmit.reason },
-      };
-    });
-
-    const prefs = await this.prisma.jobPreference?.findUnique({ where: { userId }, select: { maxYearsRequired: true, graduationYears: true } }).catch(() => null);
-    const withDefaults = settings ? withPlatformDefaults(settings) : null;
-    const platformCaps = (withDefaults?.perPlatformDailyCap ?? {}) as Record<string, unknown>;
-    return {
-      tasks,
-      auto: {
-        appliedToday: counters.appliedTodayByPlatform.linkedin ?? 0,
-        appliedTodayTotal: counters.appliedToday,
-        dailyCap: settings?.dailyCap ?? 0,
-        linkedinCap: typeof platformCaps.linkedin === 'number' ? platformCaps.linkedin : null,
-        paused: settings?.paused ?? false,
-        dryRun: settings?.dryRun ?? false,
-        autoApplyConsented,
-        minGapSeconds: minGapSeconds(process.env, settings?.linkedinMinGapSeconds),
-        linkedinApplyEnabled: settings?.linkedinApplyEnabled !== false,
-        extensionTabs: settings?.extensionTabs === 2 ? 2 : 1,
-        /** The browser reads the job page and skips jobs outside these limits (see checkEligibility). */
-        eligibility: { maxYearsRequired: prefs?.maxYearsRequired ?? null, graduationYears: prefs?.graduationYears ?? [] },
-      },
+      })),
     };
-  }
-
-  private async lastAppliedByCompany(userId: string, companyIds: string[]): Promise<Record<string, Date>> {
-    if (!companyIds.length) return {};
-    const rows = await this.prisma.application.findMany({
-      where: { userId, appliedAt: { not: null }, job: { companyId: { in: companyIds } } },
-      select: { appliedAt: true, job: { select: { companyId: true } } },
-    });
-    const out: Record<string, Date> = {};
-    for (const r of rows) {
-      const at = r.appliedAt as Date;
-      if (!out[r.job.companyId] || at > out[r.job.companyId]) out[r.job.companyId] = at;
-    }
-    return out;
-  }
-
-  /** Re-evaluates the auto-submit policy for one application right now (used just before the Submit click). */
-  private async decideNow(userId: string, app: any, now: Date, autoApplyConsented: boolean): Promise<AutoSubmitDecision> {
-    const settings = this.autopilot ? ((await this.autopilot.get(userId)) as unknown as AutoSubmitSettings) : null;
-    if (!settings) return decideAutoSubmit({ settings, candidate: {} as any, counters: { appliedToday: 0, appliedTodayByPlatform: {} }, approved: false, now, autoApplyConsented });
-    const counters = await loadPolicyCounters(this.prisma, userId, (settings as PolicySettings).timezone, now);
-    const lastApplied = await this.lastAppliedByCompany(userId, [app.job.companyId]);
-    return decideAutoSubmit({
-      settings,
-      candidate: {
-        matchScore: app.matchScore ?? 0,
-        companyName: app.job.company?.name ?? '',
-        companyId: app.job.companyId,
-        title: app.job.title,
-        description: app.job.description ?? '',
-        platform: app.job.platform,
-        lastAppliedToCompanyAt: lastApplied[app.job.companyId] ?? null,
-      },
-      counters,
-      approved: (app.inboxItems ?? []).some((i: any) => i.status === 'answered' && i.response?.approved === true),
-      now,
-      autoApplyConsented,
-    });
-  }
-
-  /**
-   * Called by the extension immediately BEFORE it clicks the final Submit. Re-checks the policy, then sets
-   * submitAttemptedAt atomically; a second call (or a call after a crash) is refused, so a task can never be
-   * submitted twice. Once set, the application is no longer offered as a task.
-   */
-  async markSubmitAttempt(userId: string, applicationId: string, deviceId?: string) {
-    const app = await this.prisma.application.findFirst({
-      where: { id: applicationId, userId },
-      select: {
-        id: true,
-        status: true,
-        lastError: true,
-        matchScore: true,
-        submitAttemptedAt: true,
-        job: { select: { title: true, url: true, platform: true, description: true, companyId: true, company: { select: { name: true } } } },
-        inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true } },
-      },
-    });
-    if (!app) throw new NotFoundException('Application not found');
-    if (app.submitAttemptedAt) {
-      throw new ConflictException('A submit was already attempted for this application. Verify on the job site before retrying.');
-    }
-    if (app.status !== AppStatus.NEEDS_INPUT || app.lastError !== REQUIRES_EXTENSION) {
-      throw new ConflictException(`Application is not waiting for your browser (status "${app.status}")`);
-    }
-    const decision = await this.decideNow(userId, app, new Date(), await this.autoApplyConsented(userId, deviceId));
-    if (!decision.allowed) throw new ForbiddenException(decision.reason);
-
-    const res = await this.prisma.application.updateMany({
-      where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT, lastError: REQUIRES_EXTENSION, submitAttemptedAt: null },
-      data: { submitAttemptedAt: new Date() },
-    });
-    if (res.count === 0) throw new ConflictException('A submit was already attempted for this application.');
-    await this.timeline(applicationId, 'NOTE', 'Submitting from your browser (automatic)');
-    return { ok: true };
   }
 
   /** The resume file the extension should attach for this application (tailored PDF first, else the original). */
   async getResumeFile(userId: string, applicationId: string): Promise<{ buffer: Buffer; fileName: string; contentType: string }> {
     if (!this.storage) throw new NotFoundException('File storage is not available');
     const app = await this.prisma.application.findFirst({
-      where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT },
+      where: { id: applicationId, userId, status: { in: SUBMITTABLE_STATUSES } },
       select: { resumeId: true },
     });
     if (!app) throw new NotFoundException('Application not found');
@@ -250,17 +92,22 @@ export class ExtensionTasksService {
     }
   }
 
+  async saveAnswers(userId: string, answers: NewAnswer[]) {
+    return { saved: await saveAnswers(this.prisma, userId, answers) };
+  }
+
   async answers(userId: string, url: string, fields: AnswerFieldDto[]) {
-    const [profile, qa, app] = await Promise.all([
+    const [profile, qa, app, resume] = await Promise.all([
       this.prisma.applicationProfile.findUnique({ where: { userId } }),
-      this.prisma.qAEntry.findMany({ where: { userId }, select: { question: true, answer: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
-        select: { oneTimeAnswers: true, job: { select: { company: { select: { name: true } } } } },
+        select: { job: { select: { company: { select: { name: true } } } } },
       }),
+      this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
     ]);
     const rp: ResolverProfile = (profile ?? {}) as ResolverProfile;
-    const ctx = { companyName: app?.job?.company?.name ?? null };
+    const ctx = { companyName: app?.job?.company?.name ?? null, facts: resumeFacts(resume?.contentJson) };
 
     const answers = fields.map((f) => {
       const field: ResolverField = {
@@ -270,10 +117,8 @@ export class ExtensionTasksService {
         required: f.required,
         ...(f.options?.length ? { options: f.options } : {}),
       };
-      const once = oneTimeLookup(app?.oneTimeAnswers, f.key, f.label);
-      if (once) return { key: f.key, value: once, source: 'user' };
       const r = resolveAnswer(field, rp, qa, ctx);
-      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null };
+      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
 
     return {
@@ -290,9 +135,8 @@ export class ExtensionTasksService {
   async reportResult(
     userId: string,
     applicationId: string,
-    outcome: 'submitted' | 'abandoned' | 'needs_input' | 'failed' | 'external' | 'skipped',
+    outcome: 'submitted' | 'abandoned',
     pageUrl?: string,
-    extra: { reason?: string; questions?: InboxQuestion[]; externalUrl?: string } = {},
   ): Promise<TaskResultResponse> {
     const app = await this.prisma.application.findFirst({
       where: { id: applicationId, userId },
@@ -300,18 +144,13 @@ export class ExtensionTasksService {
         id: true,
         status: true,
         matchScore: true,
+        matchSource: true,
         matchReason: true,
         submitAttemptedAt: true,
         job: { select: { title: true, url: true, platform: true, company: { select: { name: true } } } },
       },
     });
     if (!app) throw new NotFoundException('Application not found');
-
-    if (outcome === 'needs_input' || outcome === 'failed' || outcome === 'external') {
-      return this.finishAuto(userId, app, outcome, extra);
-    }
-
-    if (outcome === 'skipped') return this.finishSkipped(userId, app, extra.reason);
 
     if (outcome === 'abandoned') {
       if (!SUBMITTED_FAMILY_STATUSES.includes(app.status)) {
@@ -347,90 +186,7 @@ export class ExtensionTasksService {
     return { ok: true, status: 'submitted' };
   }
 
-  /**
-   * The job page itself says the role is not open to this user (too many years asked, or another graduating batch).
-   * The application becomes skipped with lastError "not_eligible" and a plain-English note; no Inbox item is made and
-   * any open "sign in" item for it is closed. Never touches a submitted-family or already-terminal row.
-   */
-  private async finishSkipped(userId: string, app: { id: string; status: string }, reason?: string): Promise<TaskResultResponse> {
-    if (SUBMITTED_FAMILY_STATUSES.includes(app.status)) return { ok: true, status: app.status, alreadySubmitted: true };
-    const res = await this.prisma.application.updateMany({
-      where: { id: app.id, userId, status: { in: [AppStatus.NEEDS_INPUT, AppStatus.MATCHED, AppStatus.QUEUED] }, submitAttemptedAt: null },
-      data: skippedUpdate('not_eligible'),
-    });
-    if (res.count === 0) return { ok: true, status: app.status, ignored: true };
-    const why = (reason ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
-    await this.timeline(app.id, 'SKIPPED', `Skipped: ${why || 'this job is not open to you'}`);
-    await this.prisma.inboxItem.updateMany({
-      where: { applicationId: app.id, userId, kind: 'login', status: 'open' },
-      data: { status: 'answered', resolvedAt: new Date(), response: { acknowledged: true, via: 'extension' } as any },
-    });
-    return { ok: true, status: 'skipped', reason: 'not_eligible' };
-  }
-
-  /**
-   * An automatic run ended without a submit. Every task ends in exactly one outcome, using the same semantics as the
-   * server runner: park with an Inbox item (questions / captcha / info), pass through finalizeOutcome (a recorded
-   * submit attempt can never become a plain failure), and write once with the terminal-write guard.
-   */
-  private async finishAuto(
-    userId: string,
-    app: any,
-    kind: 'needs_input' | 'failed' | 'external',
-    extra: { reason?: string; questions?: InboxQuestion[]; externalUrl?: string },
-  ): Promise<TaskResultResponse> {
-    if (!this.parking) throw new ConflictException('Parking is not available');
-    if (SUBMITTED_FAMILY_STATUSES.includes(app.status)) return { ok: true, status: app.status, alreadySubmitted: true };
-    if (app.status !== AppStatus.NEEDS_INPUT) return { ok: true, status: app.status, ignored: true };
-
-    const reason = (extra.reason ?? '').replace(/[^a-z0-9_]/gi, '').slice(0, 60);
-    let outcome: RunOutcome;
-    if (kind === 'external') {
-      const url = (extra.externalUrl ?? '').slice(0, 2048);
-      outcome = (
-        await this.parking.parkInfo(userId, app, 'external_apply', {
-          title: 'This job applies on the company site',
-          body: 'LinkedIn sent us to another site for this application. Open it to apply there.',
-          payload: { externalUrl: url },
-        })
-      ).outcome;
-    } else if (kind === 'failed') {
-      outcome = { kind: 'failed', reason: reason || 'extension_failed', nextRetryAt: null };
-    } else if (extra.questions?.length) {
-      outcome = (await this.parking.parkQuestions(userId, app, extra.questions)).outcome;
-    } else if (reason === 'captcha') {
-      outcome = (await this.parking.parkCaptcha(userId, app)).outcome;
-    } else if (reason === 'login_wall') {
-      outcome = (
-        await this.parking.parkInfo(userId, app, 'login_wall', {
-          title: 'Sign in to LinkedIn in this browser',
-          body: 'LinkedIn asked for a login or verification, so automatic applying stopped. Nothing was submitted.',
-        })
-      ).outcome;
-    } else {
-      outcome = { kind: 'needs_input', reason: reason || 'needs_input' };
-    }
-
-    let final = finalizeOutcome(outcome, !!app.submitAttemptedAt);
-    if (final.kind === 'needs_input' && !final.inboxCreated) final = await this.parking.ensureItem(userId, app, final);
-
-    const res = await this.prisma.application.updateMany({
-      where: { ...terminalWriteWhere(app.id, final), userId },
-      data: buildTerminalUpdate(final, outcomeToState(final)),
-    });
-    if (res.count === 0) return { ok: true, status: app.status, ignored: true };
-
-    const label = final.kind === 'submitted' ? '' : 'reason' in final ? final.reason : '';
-    await this.timeline(app.id, final.kind === 'failed' ? 'FAILED' : 'NEEDS_INPUT', `From your browser: ${label}`.slice(0, 300));
-    if (final.kind !== 'failed') {
-      await this.prisma.inboxItem.updateMany({
-        where: { applicationId: app.id, userId, kind: 'login', status: 'open' },
-        data: { status: 'answered', resolvedAt: new Date(), response: { acknowledged: true, via: 'extension' } as any },
-      });
-    }
-    return { ok: true, status: outcomeToState(final) === 'failed' ? 'failed' : 'needs_input', reason: label };
-  }
-
+  /** Adds the job the user has open. */
   async saveJob(userId: string, input: { url: string; title?: string; company?: string }) {
     const parsed = await assertPublicHttpUrl(input.url);
     parsed.hash = '';

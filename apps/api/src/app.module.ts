@@ -27,7 +27,6 @@ import { HealthModule } from './modules/health/health.module';
 import { LlmModule } from './modules/llm/llm.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { BrowserModule } from './modules/browser/browser.module';
-import { SearchModule } from './modules/search/search.module';
 import { WebsocketsModule } from './modules/websockets/websockets.module';
 
 import { AutomationModule } from './modules/automation/automation.module';
@@ -47,6 +46,11 @@ import { BillingModule } from './modules/billing/billing.module';
 import { AiKeysModule } from './modules/ai-keys/ai-keys.module';
 import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
+import { JobLeadsModule } from './modules/job-leads/job-leads.module';
+import { GovJobsModule } from './modules/gov-jobs/gov-jobs.module';
+import { GovDocumentsModule } from './modules/gov-documents/gov-documents.module';
+import { RecruiterEmailsModule } from './modules/recruiter-emails/recruiter-emails.module';
+import { OutreachModule } from './modules/outreach/outreach.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { RetentionModule } from './modules/retention/retention.module';
@@ -106,7 +110,6 @@ import { RetentionModule } from './modules/retention/retention.module';
     TelegramModule,
     ScraperModule,
     GmailModule,
-    SearchModule,
     WebsocketsModule,
     StorageModule,
     AutopilotModule,
@@ -121,6 +124,11 @@ import { RetentionModule } from './modules/retention/retention.module';
     AiKeysModule,
     AccountModule,
     InsightsModule,
+    OutreachModule,
+    JobLeadsModule,
+    GovJobsModule,
+    GovDocumentsModule,
+    RecruiterEmailsModule,
     ReferralsModule,
     AdminModule,
     RetentionModule,

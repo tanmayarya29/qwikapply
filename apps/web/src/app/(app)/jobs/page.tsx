@@ -1,15 +1,18 @@
 'use client';
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink, MapPin, Search } from 'lucide-react';
-import { platformLabel } from '@/lib/application-view';
+import { appliesAtSource, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
-import { JobDetails } from '@/components/app/job-detail';
+import { AlertLeads } from '@/components/app/alert-leads';
+import { JobSearchLinks } from '@/components/app/job-search-links';
+import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
-import { Button } from '@/components/ui/button';
+import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE } from '@/lib/match-view';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
 import { ScoreBadge } from '@/components/app/score-badge';
@@ -43,9 +46,15 @@ function JobCard({ item }: { item: FeedItem }) {
   const [details, setDetails] = useState(false);
   const actions = (
     <>
-      <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
-        Apply now
-      </Button>
+      {appliesAtSource(item.job.platform) ? (
+        <a href={item.job.url} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>
+          Apply on {platformLabel(item.job.platform)} <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : (
+        <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
+          Apply now
+        </Button>
+      )}
       <Button variant="outline" onClick={() => skip.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={skip.isPending} disabled={busy} aria-label={`Skip ${item.job.title}`}>
         Skip
       </Button>
@@ -63,13 +72,14 @@ function JobCard({ item }: { item: FeedItem }) {
       </div>
       {item.job.location && (
         <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin className="size-4" aria-hidden /> {item.job.location}
+          <MapPin className="size-4" aria-hidden /> {shortLocation(item.job.location)}
         </p>
       )}
       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
         {item.job.salary && <span>{item.job.salary}</span>}
         {item.job.jobType && <span>{item.job.jobType}</span>}
+        {item.job.postedAt && <span>Posted <time dateTime={item.job.postedAt}>{postedOn(item.job.postedAt)}</time></span>}
       </p>
       {item.matchReason && <p className="mt-2 text-sm">{item.matchReason}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -95,15 +105,22 @@ function JobCard({ item }: { item: FeedItem }) {
   );
 }
 
+type Posted = 'any' | 'day' | 'week';
+
 export default function JobsPage() {
   const [minScore, setMinScore] = useState(0);
+  const [posted, setPosted] = useState<Posted>('any');
+  const [sort, setSort] = useState<'best' | 'newest'>('best');
   const follows = useFollows();
   const q = useInfiniteQuery({
-    queryKey: [...keys.jobs, minScore],
-    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, cursor: pageParam, limit: 20 }),
+    queryKey: [...keys.jobs, minScore, posted, sort],
+    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, sort, cursor: pageParam, limit: 20 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const freshness = useQuery({ queryKey: [...keys.jobs, 'freshness'], queryFn: api.jobs.freshness });
+  const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
+  const empty = emptyJobsMessage({ minScore, posted, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const refresh = useMutation({
@@ -116,14 +133,15 @@ export default function JobsPage() {
     <>
       <PageHeader
         title="Jobs"
-        description="Best matches first, scored against your resume."
+        description={freshnessLine(freshness.data)}
         actions={
           <Button variant="outline" size="sm" onClick={() => refresh.mutate()} loading={refresh.isPending}>
             <Search className="size-4" aria-hidden /> Find new matches
           </Button>
         }
       />
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2">
         <label htmlFor="minscore" className="text-sm font-medium">Show</label>
         <Select id="minscore" className="w-auto" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
           <option value={0}>All matches</option>
@@ -132,27 +150,37 @@ export default function JobsPage() {
           <option value={80}>80% and up</option>
           <option value={90}>90% and up</option>
         </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="posted" className="text-sm font-medium">Posted</label>
+          <Select id="posted" className="w-auto" value={posted} onChange={(e) => setPosted(e.target.value as Posted)}>
+            <option value="any">Any time</option>
+            <option value="day">Last 24 hours</option>
+            <option value="week">Last 7 days</option>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="sort" className="text-sm font-medium">Sort by</label>
+          <Select id="sort" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="best">Best match</option>
+            <option value="newest">Newest</option>
+          </Select>
+        </div>
       </div>
+
+      {items.some((i) => i.matchSource !== 'ai') && <p className="mb-4 text-sm text-muted-foreground">{UNREVIEWED_NOTE}</p>}
 
       {q.isLoading ? (
         <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : items.length === 0 ? (
-        (follows.data?.length ?? 0) === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="Follow a company to get started"
-            description="Paste a company’s careers page and we’ll watch it for roles that fit you."
-            action={<Link href="/settings"><Button>Follow companies</Button></Link>}
-          />
-        ) : (
-          <EmptyState
-            icon={Search}
-            title={minScore ? 'No matches at that level' : 'No matches yet'}
-            description={minScore ? 'Try a lower match level.' : 'We check your companies every few hours. New roles show up here.'}
-          />
-        )
+        <EmptyState
+          icon={Search}
+          title={empty.title}
+          description={empty.description}
+          action={empty.action && <Link href={empty.action.href}><Button>{empty.action.label}</Button></Link>}
+        />
       ) : (
         <>
           <ul className="space-y-3">
@@ -171,6 +199,12 @@ export default function JobsPage() {
           )}
         </>
       )}
+
+      <p className="my-4 text-sm">
+        Looking for a government job in India? <Link href="/gov-jobs" className="font-medium text-primary underline underline-offset-2">Track official openings and prepare your documents</Link>
+      </p>
+      <AlertLeads />
+      {prefs.data && <JobSearchLinks roles={prefs.data.roles} places={prefs.data.locations} />}
     </>
   );
 }

@@ -3,24 +3,13 @@
  * written to their profile, so every other company's wording of the same question resolves automatically.
  * Pure: returns the profile patch, the caller persists it.
  */
-import {
-  NO_RE,
-  YES_RE,
-  countryCode,
-  countryInLabel,
-  detectAnswerCategory,
-  isSponsorNegated,
-  questionIdentity,
-} from '../profile/answer-resolver';
-import type { ResolverProfile } from '../profile/answer-resolver';
+import { NO_RE, YES_RE, detectAnswerCategory } from '../profile/answer-resolver';
 import type { InboxQuestion } from './inbox.types';
 
 export interface ProfilePatch {
-  requiresSponsorship?: boolean;
   willingToRelocate?: boolean;
   noticePeriodDays?: number;
   earliestStartDate?: Date;
-  workAuthorization?: Record<string, string>;
   /** Flags merged into ApplicationProfile.extra. */
   extra?: Record<string, boolean>;
 }
@@ -54,24 +43,18 @@ export function parseStartDate(answer: string, now: Date): Date | null {
 export function profilePatchFromAnswer(
   q: Pick<InboxQuestion, 'key' | 'label' | 'fieldType'>,
   answer: string,
-  profile: ResolverProfile,
   now: Date = new Date(),
 ): ProfilePatch {
   if (q.fieldType === 'file' || !answer?.trim()) return {};
   const cat = detectAnswerCategory(q.label, q.key);
   if (!cat) return {};
-  const n = questionIdentity(q.label, q.key);
   const bool = toBool(answer);
 
   switch (cat) {
-    case 'sponsorship':
-      return bool === null ? {} : { requiresSponsorship: isSponsorNegated(n) ? !bool : bool };
     case 'relocation':
       return bool === null ? {} : { willingToRelocate: bool };
     case 'late_hours':
       return bool === null ? {} : { extra: { lateHoursOk: bool } };
-    case 'privacy_ack':
-      return bool === true ? { extra: { acknowledgePrivacyNotices: true } } : {};
     case 'notice_period': {
       const days = parseNoticeDays(answer);
       return days === null ? {} : { noticePeriodDays: days };
@@ -80,29 +63,16 @@ export function profilePatchFromAnswer(
       const d = parseStartDate(answer, now);
       return d ? { earliestStartDate: d } : {};
     }
-    case 'work_authorization': {
-      if (bool === null) return {};
-      const cc = countryInLabel(n) ?? countryCode(profile.country);
-      if (!cc) return {};
-      const current = profile.workAuthorization && typeof profile.workAuthorization === 'object' ? (profile.workAuthorization as Record<string, string>) : {};
-      const positive = ['citizen', 'permanent_resident', 'work_visa'].includes(current[cc]);
-      // "Yes" does not say HOW the candidate is authorized, so an existing status is kept; otherwise the generic one.
-      const status = bool ? (positive ? current[cc] : 'work_visa') : 'needs_sponsorship';
-      const patch: ProfilePatch = { workAuthorization: { ...current, [cc]: status } };
-      if (/\bsponsor/.test(n)) patch.requiresSponsorship = !bool; // "authorized to work without sponsorship?"
-      return patch;
-    }
   }
 }
 
-/** Merge several patches (later wins; extra and workAuthorization are merged key-wise). */
+/** Merge several patches (later wins; extra is merged key-wise). */
 export function mergePatches(patches: ProfilePatch[]): ProfilePatch {
   const out: ProfilePatch = {};
   for (const p of patches) {
-    const { extra, workAuthorization, ...rest } = p;
+    const { extra, ...rest } = p;
     Object.assign(out, rest);
     if (extra) out.extra = { ...out.extra, ...extra };
-    if (workAuthorization) out.workAuthorization = { ...out.workAuthorization, ...workAuthorization };
   }
   return out;
 }

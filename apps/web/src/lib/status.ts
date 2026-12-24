@@ -131,6 +131,7 @@ const TIMELINE_COPY: Record<string, string> = {
   NEEDS_INPUT: 'Needs your answer. Sent to your Inbox',
   FAILED: "Couldn't finish this application",
   RATE_LIMITED: 'Busy right now. We will try again later',
+  SET_ASIDE: 'Left in your matches: the form needs you',
   SKIPPED: 'Skipped',
   INTERVIEWING: 'Moved to interviews',
   OFFERED: 'You received an offer',
@@ -146,13 +147,23 @@ export function timelineText(e: Pick<TimelineEntry, 'status' | 'details'>): stri
   if (key === 'SKIPPED') return skipReason(e.details) ?? base;
   if (key === 'FAILED') return `${base}. ${plainFailureReason(e.details)}`;
   // Written by us (never by a job site), so safe to show as is: "Resume sent: ..."
-  if ((key === 'RESUME' || key === 'TAILORED') && e.details) return e.details;
+  if (['RESUME', 'TAILORED', 'USER', 'OUTREACH'].includes(key) && e.details) return e.details;
   return base;
 }
 
-/** Newest-first list of what happened, for the detail drawer. */
-export function plainTimeline(app: Pick<Application, 'timeline'>): { id: string; text: string; at: string; automated: boolean }[] {
-  return (app.timeline ?? []).map((e) => ({ id: e.id, text: timelineText(e), at: e.createdAt, automated: e.automated }));
+const SCORED_BY: Record<string, string> = { ai: 'AI', similarity: 'comparing it with your resume', rules: 'comparing skills and titles' };
+
+/** Newest-first list of what happened, for the detail drawer, down to how the job was found. */
+export function plainTimeline(
+  app: Pick<Application, 'timeline'> & Partial<Pick<Application, 'createdAt' | 'matchScore' | 'matchSource'>>,
+): { id: string; text: string; at: string; automated: boolean }[] {
+  const events = (app.timeline ?? []).map((e) => ({ id: e.id, text: timelineText(e), at: e.createdAt, automated: e.automated }));
+  const found = (app.timeline ?? []).some((e) => (e.status || '').toUpperCase() === 'MATCHED');
+  if (!found && app.createdAt) {
+    const scored = app.matchScore != null && app.matchSource ? `, scored ${app.matchScore} by ${SCORED_BY[app.matchSource] ?? 'us'}` : '';
+    events.push({ id: 'found', text: `Found as a match for you${scored}`, at: app.createdAt, automated: true });
+  }
+  return events;
 }
 
 export function groupByStage<T extends { status: string }>(items: T[]): Record<Stage, T[]> {

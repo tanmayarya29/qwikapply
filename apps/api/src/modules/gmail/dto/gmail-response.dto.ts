@@ -3,6 +3,8 @@ export class GmailStatusDto {
   mode: 'oauth' | 'imap' | 'none';
   email: string | null;
   status: string;
+  /** Whether this server can sign in with Google. An app password always works. */
+  googleSignIn: boolean;
 }
 
 export class GmailAuthUrlDto {

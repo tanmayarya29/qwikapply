@@ -35,6 +35,7 @@ import { LlmError } from "../llm/llm.types";
 import { NotificationsService } from "../notifications/notifications.service";
 import { MAX_AUTO_RETRIES } from "../applications/retry-policy";
 import { AtsRunnerService } from "./ats-runner.service";
+import { hasNeedsYouRoom } from "./needs-you-room";
 import { ParkingService } from "./parking.service";
 import { SubmitGateService } from "./submit-gate.service";
 import { requiresUserSession } from "./page-checks";
@@ -438,6 +439,8 @@ export class OrchestratorService {
         // ignore
       }
     };
+    /** Where the run is now: the newest tab that is still open. */
+    const trackedUrl = (): string => [...openPages].filter((p) => !p.isClosed?.()).at(-1)?.url?.() ?? jobUrl;
     let contextKey: string | null = null;
 
     let sm = new ApplicationStateMachine(AppState.IDLE);
@@ -472,7 +475,7 @@ export class OrchestratorService {
      */
     const gatedMarkSubmitAttempt = async () => {
       if (submitAttempted) return;
-      await this.gate.assertMaySubmit(application, { userInitiated: opts.userInitiated === true });
+      await this.gate.assertMaySubmit(application, { site: trackedUrl(), userInitiated: opts.userInitiated === true });
       await markSubmitAttempt();
     };
 
@@ -534,6 +537,48 @@ export class OrchestratorService {
           needsHuman: ["requires_extension"],
           durationMs: Date.now() - start,
         };
+      }
+      // Known ATS goes through the deterministic ServerRunner; everything else uses the generic page loop.
+      const atsTarget = this.atsRunner.resolveTarget(jobUrl, application.job.externalId, {
+        platform: application.job.platform,
+        atsProvider: application.job.company.atsProvider,
+        atsBoardToken: application.job.company.atsBoardToken,
+      });
+
+      // Autopilot reads the form first: no AI is spent on one it cannot send, and only a few a day go to the user.
+      if (atsTarget && !opts.userInitiated) {
+        const onlyYou = await this.atsRunner.onlyYouQuestions(atsTarget.adapter, atsTarget.ref, async () => {
+          const p = await this.browser.getPage(`user:${application.userId}`, platform);
+          trackPage(p);
+          return p;
+        });
+        if (onlyYou.length) {
+          const result = {
+            applicationId,
+            pagesProcessed: 0,
+            fieldsTotal: 0,
+            fieldsFilled: 0,
+            needsHuman: ["requires_extension"],
+          };
+          const settings = await this.prisma.autopilotSettings.findUnique({ where: { userId } });
+          if (await hasNeedsYouRoom(this.prisma, userId, settings, new Date())) {
+            const abort = await this.parking.parkForUserOnly(userId, application, onlyYou);
+            await this.persistOutcome(applicationId, userId, AppState.NEEDS_INPUT, abort.outcome);
+            persisted = true;
+            return { ...result, status: "needs_human", state: AppState.NEEDS_INPUT, durationMs: Date.now() - start };
+          }
+          await this.prisma.application.updateMany({
+            where: { id: applicationId, status: { in: [AppStatus.QUEUED, AppStatus.APPLYING] } },
+            data: { status: AppStatus.MATCHED, stateMachineState: AppState.IDLE, lastError: null, nextRetryAt: null, needsYouCheckedAt: new Date() },
+          });
+          persisted = true;
+          await this.addTimelineEvent(
+            applicationId,
+            "SET_ASIDE",
+            `The form has ${onlyYou.length === 1 ? "a question" : `${onlyYou.length} questions`} only you should answer, and enough of those are waiting for you already. The job stays in your matches.`,
+          );
+          return { ...result, status: "skipped", state: AppState.IDLE, durationMs: Date.now() - start };
+        }
       }
       bestStrategy = await this.knowledge.getBestStrategy(platform);
       const replayFlow = await this.knowledge.getReplayFlow(platform, jobUrl);
@@ -621,15 +666,9 @@ export class OrchestratorService {
 
       // 4. Tailor resume. start path: IDLE -match_job-> MATCHED -tailor_resume-> RESUME_TAILORED
       if (sm.state === AppState.IDLE) step("match_job");
-      // Known ATS goes through the deterministic ServerRunner; everything else uses the generic page loop.
       // The runner uploads the rendered PDF of the resume the application points at when it is a tailored
       // version, so tailoring follows the user's autopilot "tailor resume" setting on both paths. Retries
       // reuse a version already tailored for this job instead of tailoring again.
-      const atsTarget = this.atsRunner.resolveTarget(jobUrl, application.job.externalId, {
-        platform: application.job.platform,
-        atsProvider: application.job.company.atsProvider,
-        atsBoardToken: application.job.company.atsBoardToken,
-      });
       if (await this.shouldTailor(userId, application.jobId, application.resumeId)) {
         this.emitStatus(
           userId,
@@ -740,7 +779,7 @@ export class OrchestratorService {
           // it is refused up front: park awaiting_approval / dry_run BEFORE any browsing. User-initiated and
           // approved runs pass.
           step("start_filling"); // FORM_FILLING is a parkable state
-          await this.gate.assertMaySubmit(application, { userInitiated: opts.userInitiated === true });
+          await this.gate.assertMaySubmit(application, { site: application.job.url, userInitiated: opts.userInitiated === true });
         let page = await this.browser.getPage(contextKey, platform);
         trackPage(page);
           // 6. Navigate to the job URL
@@ -1008,7 +1047,8 @@ export class OrchestratorService {
                   {
                     onPage: trackPage,
                     resumeId: application.resumeId,
-                    oneTimeAnswers: (application as any).oneTimeAnswers,
+                    jobTitle: application.job.title,
+                    jobDescription: application.job.description,
                     beforeSubmit: gatedMarkSubmitAttempt,
                   },
                 );
@@ -1070,6 +1110,9 @@ export class OrchestratorService {
                   }
                   if (fillResult.reason === "login_required" || fillResult.reason === "requires_extension") {
                     throw await this.parking.parkRequiresExtension(userId, application);
+                  }
+                  if (fillResult.reason === "user_only") {
+                    throw await this.parking.parkForUserOnly(userId, application, (fillResult.questions ?? []).map((q) => q.question));
                   }
                   const inboxQuestions = (fillResult.questions ?? []).map(pendingToInboxQuestion);
                   if (inboxQuestions.length > 0) {

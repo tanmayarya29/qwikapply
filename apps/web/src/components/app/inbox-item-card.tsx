@@ -3,12 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, ExternalLink, ShieldAlert, X } from 'lucide-react';
 import { api, type InboxItem, type PreviewRow } from '@/lib/api';
-import { errorMessage, keys, useProfile } from '@/lib/queries';
+import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge, Card } from '@/components/ui/card';
 import { ScoreBadge } from './score-badge';
-import { InboxQuestionForm, onlySignatures } from './inbox-question-form';
+import { InboxQuestionForm } from './inbox-question-form';
 
 export function PreviewTable({ rows }: { rows: PreviewRow[] }) {
   return (
@@ -47,12 +47,10 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
     qc.invalidateQueries({ queryKey: keys.applications });
     qc.invalidateQueries({ queryKey: keys.stats });
   };
-  const isQuestion = item.kind === 'question';
-  const profile = useProfile();
   const answer = useMutation({
     mutationFn: (body: { answers?: Record<string, string>; approved?: boolean }) => api.inbox.answer(item.id, body),
     onSuccess: (_d, vars) => {
-      if (vars.answers) toast.success(onlySignatures(item.payload?.questions ?? []) ? 'Saved for this application.' : 'Saved. We’ll reuse this next time.');
+      if (vars.answers) toast.success('Saved. We’ll reuse this next time.');
       else if (vars.approved === true) toast.success('Approved. We’re sending it now.');
       else if (vars.approved === false) toast('Okay, we won’t send this one.');
       else toast.success('Thanks. We’ll pick this back up.');
@@ -69,15 +67,28 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const applied = useMutation({
+    mutationFn: async () => {
+      if (item.applicationId) await api.applications.setStatus(item.applicationId, 'submitted');
+      await api.inbox.dismiss(item.id);
+    },
+    onSuccess: () => {
+      toast.success('Marked as applied.');
+      refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   const p = item.payload ?? {};
+  // The form has questions only the user may answer, so there is nothing for us to retry.
+  const finishYourself = item.kind === 'login' && ['user_only_questions', 'site_not_allowed'].includes(String(p.reason));
   const job = item.application?.job;
   const url = (typeof p.url === 'string' && p.url) || job?.url;
   const preview = Array.isArray(p.preview) ? p.preview : undefined;
   const isDryRun = item.kind === 'info' && !!preview;
   const score = p.matchScore ?? item.application?.matchScore;
   const reason = p.matchReason ?? item.application?.matchReason;
-  const fullName = isQuestion ? [profile.data?.firstName, profile.data?.lastName].filter(Boolean).join(' ') || undefined : undefined;
-  const busy = answer.isPending || dismiss.isPending;
+  const busy = answer.isPending || dismiss.isPending || applied.isPending;
 
   const jobLink = url && (
     <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-primary underline">
@@ -91,7 +102,7 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
         <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="mb-1 flex items-center gap-2">
-              <Badge tone={item.kind === 'info' ? 'neutral' : 'warning'}>{isDryRun ? 'Test run' : KIND_LABEL[item.kind] ?? 'Needs you'}</Badge>
+              <Badge tone={item.kind === 'info' ? 'neutral' : 'warning'}>{isDryRun ? 'Test run' : finishYourself ? 'Yours to finish' : KIND_LABEL[item.kind] ?? 'Needs you'}</Badge>
               <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{timeAgo(item.createdAt)}</time>
             </div>
             <h2 className="font-semibold leading-snug">{item.title}</h2>
@@ -101,13 +112,9 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
 
         {item.kind === 'question' && (
           <>
-            {!onlySignatures(p.questions ?? []) && (
-              <p className="mb-3 text-sm text-muted-foreground">Answer once and we’ll reuse it for similar questions.</p>
-            )}
+            <p className="mb-3 text-sm text-muted-foreground">Answer once and we’ll reuse it for similar questions.</p>
             <InboxQuestionForm
               questions={p.questions ?? []}
-              jobUrl={job?.url}
-              defaultName={fullName}
               submitting={answer.isPending}
               onSubmit={async (answers) => { await answer.mutateAsync({ answers }).catch(() => undefined); }}
             />
@@ -160,7 +167,23 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
           </div>
         )}
 
-        {(item.kind === 'login' || item.kind === 'captcha') && (
+        {finishYourself && (
+          <div className="space-y-3">
+            <p className="text-sm">{p.message}</p>
+            {!!p.onlyYou?.length && (
+              <ul className="list-disc space-y-1 pl-5 text-sm">
+                {p.onlyYou.map((q) => <li key={q}>{q}</li>)}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {jobLink}
+              <Button size="sm" onClick={() => applied.mutate()} loading={applied.isPending} disabled={busy}>I’ve applied</Button>
+              <Button variant="ghost" size="sm" onClick={() => dismiss.mutate()} loading={dismiss.isPending} disabled={busy}>Dismiss</Button>
+            </div>
+          </div>
+        )}
+
+        {((item.kind === 'login' && !finishYourself) || item.kind === 'captcha') && (
           <div className="space-y-3">
             <p className="flex items-start gap-2 text-sm">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />

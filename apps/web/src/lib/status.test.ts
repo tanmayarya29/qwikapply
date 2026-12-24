@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationSkipReason, groupByStage, skipReason, plainFailureReason, scoreTone, stageOf, timelineText } from './status';
+import { applicationSkipReason, groupByStage, skipReason, plainFailureReason, scoreTone, stageOf, plainTimeline, timelineText } from './status';
 
 describe('stageOf', () => {
   it.each([
@@ -89,5 +89,17 @@ describe('not_eligible skips', () => {
     expect(plainFailureReason('not_eligible: asks for 3+ years')).toBe('Skipped: asks for 3+ years of experience');
     expect(timelineText({ status: 'SKIPPED', details: 'not_eligible' })).toMatch(/^Skipped: /);
     expect(timelineText({ status: 'SKIPPED', details: null })).toBe('Skipped');
+  });
+});
+
+describe('plainTimeline', () => {
+  const at = '2026-12-24T10:00:00Z';
+  const row = (status: string, details: string) => ({ id: status, applicationId: 'a', status, details, automated: false, metadata: null, createdAt: at });
+  it('shows what the user did in our words, and ends with how the job was found', () => {
+    const t = plainTimeline({ timeline: [row('OUTREACH', 'You asked for a referral')], createdAt: at, matchScore: 82, matchSource: 'ai' });
+    expect(t.map((e) => e.text)).toEqual(['You asked for a referral', 'Found as a match for you, scored 82 by AI']);
+  });
+  it('does not repeat how it was found', () => {
+    expect(plainTimeline({ timeline: [row('MATCHED', 'x')], createdAt: at, matchScore: 82, matchSource: 'ai' })).toHaveLength(1);
   });
 });

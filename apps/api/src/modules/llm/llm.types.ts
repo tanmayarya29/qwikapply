@@ -72,6 +72,7 @@ export interface LlmRequest {
   maxTokens?: number;
   userId?: string;
   route?: RouteEntry[];
+  minTimeoutMs?: number;
 }
 
 export type LlmStopReason = 'end' | 'tool_use' | 'max_tokens' | 'refusal';

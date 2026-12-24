@@ -52,6 +52,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answer is the same for unknown addresses. */
+        post: operations["AuthController_forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/accept-terms": {
         parameters: {
             query?: never;
@@ -148,6 +181,23 @@ export interface paths {
         patch: operations["UsersController_updatePreferences"];
         trace?: never;
     };
+    "/api/v1/matching/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-run matching for the current user (at most once per 10 minutes). Runs in the background. */
+        post: operations["MatchingController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resumes/upload": {
         parameters: {
             query?: never;
@@ -228,6 +278,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resumes/{id}/reread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the uploaded file again, keeping the user's own edits. */
+        post: operations["ResumesController_reread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resumes/{id}/enrich": {
         parameters: {
             query?: never;
@@ -285,6 +352,22 @@ export interface paths {
         };
         /** Matched (or skipped) jobs for the current user with honest scores, best first. */
         get: operations["JobsController_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobsController_freshness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -730,6 +813,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gmail/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GmailController_disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gmail/otp": {
         parameters: {
             query?: never;
@@ -1008,6 +1107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telegram/bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner of this install pastes the token that BotFather gave them. */
+        post: operations["TelegramController_setBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/telegram/unlink": {
         parameters: {
             query?: never;
@@ -1236,6 +1352,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fills blank settings from the resume, once. */
+        post: operations["ProfileController_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/linkedin-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProfileController_linkedIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scraper/career-page/{monitorId}": {
         parameters: {
             query?: never;
@@ -1262,7 +1411,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enrich a company profile with publicly available data. */
+        /** Refresh a company's share price. `enriched` is false when there was nothing to save. */
         post: operations["ScraperController_enrichCompany"];
         delete?: never;
         options?: never;
@@ -1305,23 +1454,6 @@ export interface paths {
         patch: operations["ScraperController_updateMonitor"];
         trace?: never;
     };
-    "/api/v1/scraper/run-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only. */
-        post: operations["ScraperController_runAll"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/scraper/monitors/{id}/results": {
         parameters: {
             query?: never;
@@ -1359,23 +1491,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/matching/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Re-run matching for the current user (at most once per 10 minutes). Runs in the background. */
-        post: operations["MatchingController_run"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/autopilot": {
         parameters: {
             query?: never;
@@ -1385,6 +1500,23 @@ export interface paths {
         };
         get: operations["AutopilotController_get"];
         put: operations["AutopilotController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/autopilot/ai-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether AI can score jobs now. Autopilot applies by itself only to jobs AI has scored. */
+        get: operations["AutopilotController_aiStatus"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1569,23 +1701,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/extension/auto-apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Opt this browser in/out of hands-off auto-apply. */
-        post: operations["ExtensionController_autoApply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/extension/answers": {
         parameters: {
             query?: never;
@@ -1602,6 +1717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/answers/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user asked to keep what they typed. Visa, legal and personal answers are dropped here too. */
+        post: operations["ExtensionController_saveAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/tasks/{applicationId}/result": {
         parameters: {
             query?: never;
@@ -1612,23 +1744,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ExtensionController_result"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/extension/tasks/{applicationId}/submit-attempt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Call immediately BEFORE clicking the final Submit; refused when policy forbids it or it was already called. */
-        post: operations["ExtensionController_submitAttempt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1668,24 +1783,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/extension/scan-plan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The LinkedIn searches this browser should run, with limits and whether scanning is allowed right now. */
-        get: operations["ExtensionController_scanPlan"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/extension/scan-results": {
+    "/api/v1/extension/page/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -1694,8 +1792,125 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Job cards the browser found on one LinkedIn search page set. */
-        post: operations["ExtensionController_scanResults"];
+        /** The user asked for the form on the page they have open to be filled. */
+        post: operations["ExtensionController_pageStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user checked the form and pressed "Submit for me". Allowed once, and only on listed sites. */
+        post: operations["ExtensionController_pageSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_pageResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/easy-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */
+        get: operations["ExtensionController_easyApplyStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/easy-apply/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user asked for the form of the job they have open to be filled. Refused when a limit or a switch says so. */
+        post: operations["ExtensionController_easyApplyStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/easy-apply/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_easyApplyResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/easy-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EasyApplyController_status"];
+        /** Turning it on needs acceptRisk: true. */
+        put: operations["EasyApplyController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/easy-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EasyApplyController_getSwitch"];
+        /** Stops or restarts Easy Apply for every user at once. */
+        put: operations["EasyApplyController_setSwitch"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1930,6 +2145,382 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Referral and connection requests to send, newest first. */
+        get: operations["OutreachController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OutreachController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outreach/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OutreachController_update"];
+        trace?: never;
+    };
+    "/api/v1/job-leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs from the user's own alert emails in the last 7 days. */
+        get: operations["JobLeadsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-leads/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobLeadsController_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open government jobs, the user's saved ones, and the official recruiters' sites. */
+        get: operations["GovJobsController_list"];
+        put?: never;
+        post: operations["GovJobsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/check-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether a notice's address is an official one. The page itself is never opened. */
+        post: operations["GovJobsController_checkLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A UPSC advertisement the user downloaded: its posts, dates, fees and age limits are saved for them. */
+        post: operations["GovJobsController_addNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-jobs/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["GovJobsController_setStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_list"];
+        put?: never;
+        post: operations["GovDocumentsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_details"];
+        put: operations["GovDocumentsController_saveDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_personal"];
+        put: operations["GovDocumentsController_savePersonal"];
+        post?: never;
+        delete: operations["GovDocumentsController_forgetPersonal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovDocumentsController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gov-documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["GovDocumentsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GovFormController_form"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovFormController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecruiterEmailsController_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["RecruiterEmailsController_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecruiterEmailsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/recruiter-addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hiring addresses the job posting gives out. */
+        get: operations["RecruiterEmailsController_addresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/recruiter-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecruiterEmailsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a draft that was never sent. */
+        delete: operations["RecruiterEmailsController_discard"];
+        options?: never;
+        head?: never;
+        patch: operations["RecruiterEmailsController_update"];
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the first email within minutes, and the follow-ups later if there is no reply. */
+        post: operations["RecruiterEmailsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecruiterEmailsController_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/referrals": {
         parameters: {
             query?: never;
@@ -2000,6 +2591,12 @@ export interface components {
     schemas: {
         RegisterDto: Record<string, never>;
         LoginDto: Record<string, never>;
+        ForgotPasswordDto: Record<string, never>;
+        ForgotPasswordResultDto: {
+            /** @description False when this server has no email set up, so no link can be sent. */
+            emailAvailable: boolean;
+        };
+        ResetPasswordDto: Record<string, never>;
         AcceptTermsDto: Record<string, never>;
         AcceptTermsResultDto: {
             termsVersion: string;
@@ -2079,6 +2676,9 @@ export interface components {
             includeKeywords?: string[];
             /** @description Jobs mentioning any of these in the title or the start of the description are skipped. */
             excludeKeywords?: string[];
+        };
+        MatchingStartedDto: {
+            started: boolean;
         };
         CompanyRefDto: {
             id: string;
@@ -2213,6 +2813,8 @@ export interface components {
             status: string;
             matchScore: number | null;
             matchReason: string | null;
+            /** @description How the score was made: ai, similarity or rules. */
+            matchSource: string;
             /** Format: date-time */
             createdAt: string;
             job: components["schemas"]["FeedJobDto"];
@@ -2221,6 +2823,16 @@ export interface components {
             items: components["schemas"]["FeedItemDto"][];
             /** @description Pass as `cursor` to get the next page; null on the last page. */
             nextCursor: string | null;
+        };
+        JobFreshnessDto: {
+            /**
+             * Format: date-time
+             * @description When we last finished reading company job boards; null if that has not finished yet.
+             */
+            lastCheckedAt: string | null;
+            checking: boolean;
+            /** @description Matches the company posted in the last 24 hours. */
+            newToday: number;
         };
         SkipResultDto: {
             id: string;
@@ -2292,6 +2904,8 @@ export interface components {
             matchScore: number | null;
             /** @description One-line, user-facing reason for the match score. */
             matchReason: string | null;
+            /** @description How the score was made: ai, similarity or rules. */
+            matchSource: string;
             stateMachineState: string;
             notes: string | null;
             /** Format: date-time */
@@ -2305,6 +2919,11 @@ export interface components {
              * @description Set when the final submit click was recorded: the application may already have gone through.
              */
             submitAttemptedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Set when the extension started a LinkedIn Easy Apply form for it.
+             */
+            easyApplyStartedAt: string | null;
             /**
              * Format: date-time
              * @description Set when the user removed the application.
@@ -2405,6 +3024,8 @@ export interface components {
             mode: "none" | "oauth" | "imap";
             email: string | null;
             status: string;
+            /** @description Whether this server can sign in with Google. An app password always works. */
+            googleSignIn: boolean;
         };
         GmailAuthUrlDto: {
             /** @description Google consent URL for the client to navigate to. */
@@ -2536,6 +3157,16 @@ export interface components {
             linkToken: string | null;
             /** @description The bot's username, or null when Telegram is not set up on this server. */
             botUsername: string | null;
+            /** @description This user may enter the bot token for this server. */
+            canSetUp: boolean;
+            /** @description Another program is using the same bot, so it can't answer here. */
+            usedElsewhere: boolean;
+        };
+        SetTelegramBotDto: {
+            token: string;
+        };
+        TelegramBotDto: {
+            botUsername: string;
         };
         TelegramUnlinkDto: {
             success: boolean;
@@ -2643,9 +3274,7 @@ export interface components {
             fieldType: string;
             options?: string[];
             required: boolean;
-            /** @description Signs / agrees to something (NDA, e-signature): answered per application only, never reused. */
-            signature?: boolean;
-            /** @description The field's help text (e.g. the NDA text), as plain text. */
+            /** @description The field's help text, as plain text. */
             description?: string;
             links?: components["schemas"]["InboxQuestionLinkDto"][];
         };
@@ -2662,6 +3291,8 @@ export interface components {
             message?: string;
             reason?: string;
             url?: string;
+            /** @description Questions on the form that only the user may answer. */
+            onlyYou?: string[];
         };
         InboxItemDto: {
             /** @enum {string} */
@@ -2719,18 +3350,11 @@ export interface components {
             resolvedApplicationIds: string[];
         };
         ApplicationProfileDto: {
-            /** @description ISO country code to work authorization (citizen, permanent_resident, work_visa, needs_sponsorship). */
-            workAuthorization: {
-                [key: string]: string;
-            };
             /** @enum {string|null} */
             remotePreference: "remote" | "hybrid" | "onsite" | "any" | null;
             /** @enum {string} */
             salaryPeriod: "year" | "month" | "hour";
-            eeo: {
-                [key: string]: string;
-            };
-            /** @description Free-form answers; also holds flags such as acknowledgePrivacyNotices. */
+            /** @description Free-form answers; also holds flags such as lateHoursOk. */
             extra: {
                 [key: string]: unknown;
             };
@@ -2744,7 +3368,6 @@ export interface components {
             linkedinUrl: string | null;
             githubUrl: string | null;
             portfolioUrl: string | null;
-            requiresSponsorship: boolean | null;
             willingToRelocate: boolean | null;
             salaryExpectation: number | null;
             salaryCurrency: string;
@@ -2752,7 +3375,6 @@ export interface components {
             /** Format: date-time */
             earliestStartDate: string | null;
             yearsExperience: number | null;
-            eeoOptIn: boolean;
         };
         UpdateApplicationProfileDto: {
             firstName?: string;
@@ -2768,10 +3390,6 @@ export interface components {
             githubUrl?: string;
             /** Format: uri */
             portfolioUrl?: string;
-            workAuthorization?: {
-                [key: string]: string;
-            };
-            requiresSponsorship?: boolean;
             willingToRelocate?: boolean;
             /** @enum {string} */
             remotePreference?: "remote" | "hybrid" | "onsite" | "any";
@@ -2782,15 +3400,40 @@ export interface components {
             noticePeriodDays?: number;
             earliestStartDate?: string;
             yearsExperience?: number;
-            eeoOptIn?: boolean;
-            eeo?: {
-                [key: string]: string;
-            };
             extra?: {
                 [key: string]: string;
             };
-            /** @description Standing consent: let QwikApply tick "I acknowledge the privacy notice" items. Stored in `extra`. Never assumed. */
-            acknowledgePrivacyNotices?: boolean;
+        };
+        SetupDto: {
+            /** @description The browser's time zone, such as Asia/Kolkata. */
+            timezone?: string;
+        };
+        SetupResultDto: {
+            /** @description The settings that were blank and are now filled from the resume and the browser. */
+            filled: ("details" | "roles" | "locations" | "experience" | "timezone")[];
+        };
+        LinkedInTextDto: {
+            headline?: string;
+            about?: string;
+            skills?: string;
+        };
+        SkillDemandDto: {
+            skill: string;
+            /** @description How many of the user's matched jobs mention it. */
+            jobs: number;
+        };
+        LinkedInTipDto: {
+            /** @enum {string} */
+            area: "headline" | "about" | "skills" | "experience";
+            text: string;
+        };
+        LinkedInSuggestionsDto: {
+            hasResume: boolean;
+            jobsCompared: number;
+            headline: string;
+            about: string;
+            skills: components["schemas"]["SkillDemandDto"][];
+            tips: components["schemas"]["LinkedInTipDto"][];
         };
         CreateMonitorDto: {
             companyId: string;
@@ -2812,23 +3455,16 @@ export interface components {
             keywords?: string[];
             maxPages?: number;
         };
-        MatchingStartedDto: {
-            started: boolean;
-        };
         RangeDto: {
             min: number;
             max: number;
         };
         AutomationLimitsDto: {
-            scanMaxPerDay: components["schemas"]["RangeDto"];
-            scanMinGapMinutes: components["schemas"]["RangeDto"];
-            scanMaxPages: components["schemas"]["RangeDto"];
-            scanSearches: components["schemas"]["RangeDto"];
+            /** @description The plan sets the most applications a day. */
+            dailyCap: components["schemas"]["RangeDto"];
             linkedinDailyCap: components["schemas"]["RangeDto"];
             linkedinMinGapSeconds: components["schemas"]["RangeDto"];
             serverParallel: components["schemas"]["RangeDto"];
-            extensionTabs: components["schemas"]["RangeDto"];
-            scanParallel: components["schemas"]["RangeDto"];
             /** @description Global worker concurrency; serverParallel is also capped by it at run time. */
             workerConcurrency: number;
         };
@@ -2861,28 +3497,29 @@ export interface components {
             activeHoursEnd: number;
             timezone: string;
             tailorResume: boolean;
-            /** @description LinkedIn scan: scans per day (1-6, admins 1-12). */
-            scanMaxPerDay: number;
-            /** @description LinkedIn scan: minimum minutes between two scans (60-720). */
-            scanMinGapMinutes: number;
-            /** @description LinkedIn scan: result pages read per search (1-5). */
-            scanMaxPages: number;
-            /** @description LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations. */
-            scanSearches: number;
-            /** @description false: LinkedIn tasks still list for manual fill but are never auto-submitted. */
+            /** @description LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first. */
             linkedinApplyEnabled: boolean;
-            /** @description LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies. */
+            /** @description Easy Apply forms the extension may start per day (1-25). */
             linkedinDailyCap: number;
-            /** @description Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra. */
+            /** @description Minimum seconds between two Easy Apply forms (120-3600). */
             linkedinMinGapSeconds: number;
+            /** @description true: only fill jobs that pass the job preferences and the keyword and company lists. */
+            linkedinOnlyMatching: boolean;
             /** @description false: autopilot never queues or runs ATS (non-LinkedIn) applications on the server; "Apply now" still works. */
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
-            /** @description 2 lets a LinkedIn scan run while an application is in progress (separate background tab). */
-            extensionTabs: number;
-            /** @description LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8). */
-            scanParallel: number;
+        };
+        AiStatusDto: {
+            /** @description false: neither the user nor the server has an AI key. */
+            configured: boolean;
+            /**
+             * Format: date-time
+             * @description Set when every model is used up: when the first one is back.
+             */
+            availableAt: string | null;
+            /** @description Matched jobs that AI has not scored yet. */
+            waiting: number;
         };
         UpdateAutopilotDto: {
             /** @enum {string} */
@@ -2906,17 +3543,11 @@ export interface components {
             tailorResume?: boolean;
             /** @description Same effect as POST /autopilot/pause or /resume; accepted here so the settings form can save it with everything else. */
             paused?: boolean;
-            scanMaxPerDay?: number;
-            scanMinGapMinutes?: number;
-            scanMaxPages?: number;
-            scanSearches?: number;
-            linkedinApplyEnabled?: boolean;
+            linkedinOnlyMatching?: boolean;
             linkedinDailyCap?: number;
             linkedinMinGapSeconds?: number;
             serverApplyEnabled?: boolean;
             serverParallel?: number;
-            extensionTabs?: number;
-            scanParallel?: number;
         };
         AutopilotSettingsDto: {
             /**
@@ -2946,28 +3577,18 @@ export interface components {
             activeHoursEnd: number;
             timezone: string;
             tailorResume: boolean;
-            /** @description LinkedIn scan: scans per day (1-6, admins 1-12). */
-            scanMaxPerDay: number;
-            /** @description LinkedIn scan: minimum minutes between two scans (60-720). */
-            scanMinGapMinutes: number;
-            /** @description LinkedIn scan: result pages read per search (1-5). */
-            scanMaxPages: number;
-            /** @description LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations. */
-            scanSearches: number;
-            /** @description false: LinkedIn tasks still list for manual fill but are never auto-submitted. */
+            /** @description LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first. */
             linkedinApplyEnabled: boolean;
-            /** @description LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies. */
+            /** @description Easy Apply forms the extension may start per day (1-25). */
             linkedinDailyCap: number;
-            /** @description Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra. */
+            /** @description Minimum seconds between two Easy Apply forms (120-3600). */
             linkedinMinGapSeconds: number;
+            /** @description true: only fill jobs that pass the job preferences and the keyword and company lists. */
+            linkedinOnlyMatching: boolean;
             /** @description false: autopilot never queues or runs ATS (non-LinkedIn) applications on the server; "Apply now" still works. */
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
-            /** @description 2 lets a LinkedIn scan run while an application is in progress (separate background tab). */
-            extensionTabs: number;
-            /** @description LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8). */
-            scanParallel: number;
         };
         FollowCompanyDto: {
             careersUrl?: string;
@@ -3051,12 +3672,6 @@ export interface components {
             code: string;
             expiresInSeconds: number;
         };
-        ScanCountsDto: {
-            received: number;
-            created: number;
-            duplicates: number;
-            skipped: number;
-        };
         ExtensionDeviceDto: {
             id: string;
             name: string;
@@ -3064,13 +3679,6 @@ export interface components {
             lastSeenAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            /**
-             * Format: date-time
-             * @description When this browser last reported LinkedIn search results (null = never).
-             */
-            lastScanAt: string | null;
-            /** @description Totals for that scan run. */
-            lastScanCounts: components["schemas"]["ScanCountsDto"] | null;
         };
         OkDto: {
             ok: boolean;
@@ -3080,9 +3688,6 @@ export interface components {
             name?: string;
             /** @description The user must explicitly consent to the extension acting on their behalf. Raw value kept (no implicit conversion). */
             consent: boolean;
-        };
-        AutoApplyDto: {
-            enabled: boolean;
         };
         AnswerFieldDto: {
             key: string;
@@ -3096,16 +3701,21 @@ export interface components {
             url: string;
             fields: components["schemas"]["AnswerFieldDto"][];
         };
+        NewAnswerDto: {
+            key: string;
+            question: string;
+            answer: string;
+        };
+        SaveAnswersDto: {
+            answers: components["schemas"]["NewAnswerDto"][];
+        };
+        SavedAnswersDto: {
+            saved: number;
+        };
         TaskResultDto: {
             /** @enum {string} */
-            outcome: "submitted" | "abandoned" | "needs_input" | "failed" | "external" | "skipped";
+            outcome: "submitted" | "abandoned";
             pageUrl?: string;
-            /** @description needs_input / failed: short machine reason, e.g. question_unanswered, captcha, login_wall. skipped: plain-English why. */
-            reason?: string;
-            /** @description needs_input: the required fields the extension could not answer. */
-            questions?: components["schemas"]["AnswerFieldDto"][];
-            /** @description external: where the Apply button leads. */
-            externalUrl?: string;
         };
         SaveJobDto: {
             /** Format: uri */
@@ -3113,63 +3723,89 @@ export interface components {
             title?: string;
             company?: string;
         };
-        ScanSearchDto: {
-            id: string;
-            label: string;
-            /** @description The filtered LinkedIn search page. */
+        PageStartDto: {
+            /**
+             * Format: uri
+             * @description The application page the user has open.
+             */
             url: string;
-            /** @description Role + place + Easy Apply + 30 days: opened when the filtered page has no results. */
-            relaxedUrl: string;
+            title?: string;
+            company?: string;
         };
-        ScanPlanDto: {
-            /** @description This run's searches (the next window of the role x place combinations). */
-            searches: components["schemas"]["ScanSearchDto"][];
-            /** @description All role x place combinations (capped at 200). */
-            totalCombinations: number;
-            /** @description Where this run starts in the combination list. */
-            cursor: number;
-            /** @description Combinations already searched in this pass before this run. */
-            coveredSoFar: number;
-            limits: {
-                maxScansPerDay: number;
-                minGapMinutes: number;
-                maxPagesPerSearch: number;
-            };
+        PageStartedDto: {
+            applicationId: string;
+            /** @description Whether the extension may press the site's Submit button when the user asks for it. */
+            maySubmit: boolean;
+            /** @description Plain words on why it only fills here; null when it may submit. */
+            fillOnlyReason: string | null;
+        };
+        PageSubmitDto: {
+            /** Format: uri */
+            url: string;
+        };
+        PageResultDto: {
+            /**
+             * @description not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed.
+             * @enum {string}
+             */
+            outcome: "submitted" | "not_sent" | "unconfirmed";
+            pageUrl?: string;
+        };
+        EasyApplyRulesDto: {
+            excludeKeywords: string[];
+            includeKeywords: string[];
+            maxYearsRequired: number | null;
+            graduationYears: number[];
+        };
+        EasyApplyStatusDto: {
+            /** @description false when an admin has stopped Easy Apply for everyone. */
+            available: boolean;
+            enabled: boolean;
             allowed: boolean;
-            /** @description ok | no_consent | no_searches | paused | outside_hours | min_gap | daily_cap */
+            /** @description ok | stopped_for_everyone | off | held | daily_limit | too_soon */
             code: string;
+            /** @description Plain words for the user; empty when allowed. */
             reason: string;
             /** Format: date-time */
             nextAllowedAt: string | null;
-            scansToday: number;
-            /** Format: date-time */
-            lastScanAt: string | null;
+            startedToday: number;
+            dailyLimit: number;
+            /** @description null: the user turned "only jobs that fit" off. */
+            rules: components["schemas"]["EasyApplyRulesDto"] | null;
         };
-        ScanJobDto: {
-            externalId: string;
-            title: string;
-            company: string;
-            location?: string;
-            /** @description Must be an https LinkedIn /jobs/view/<id> URL (checked and canonicalised by the service). */
+        EasyApplyStartDto: {
+            /**
+             * Format: uri
+             * @description The LinkedIn job page the user has open.
+             */
             url: string;
-            isEasyApply: boolean;
-            postedText?: string;
+            title?: string;
+            company?: string;
         };
-        ScanDiagDto: {
-            visibility?: string;
-            path?: string;
-            domCards?: number;
-            embeddedCards?: number;
-            placeholders?: number;
-            occludableIds?: number;
-            scrolls?: number;
+        EasyApplyStartedDto: {
+            applicationId: string;
         };
-        ScanResultsDto: {
-            /** @description Identifies one scan run (all searches of one run share it). Optional; absent = a run of its own. */
-            runId?: string;
-            searchId: string;
-            jobs: components["schemas"]["ScanJobDto"][];
-            diag?: components["schemas"]["ScanDiagDto"];
+        EasyApplyResultDto: {
+            /**
+             * @description ready: the form is filled and waits for the user to press Submit.
+             * @enum {string}
+             */
+            outcome: "ready" | "submitted" | "stopped";
+            /** @enum {string} */
+            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "resume_unavailable" | "resume_upload_failed" | "form_changed" | "closed" | "error";
+        };
+        EasyApplySettingDto: {
+            enabled: boolean;
+            /** @description Must be true when switching on: the user has read that LinkedIn bans this and may restrict or close the account. */
+            acceptRisk?: boolean;
+        };
+        EasyApplySwitchDto: {
+            enabled: boolean;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        FeatureSwitchDto: {
+            enabled: boolean;
         };
         AuditEntryDto: {
             meta: {
@@ -3299,6 +3935,254 @@ export interface components {
             body: string;
             /** @description ISO timestamp: a week after applying. */
             sendAfter: string;
+        };
+        OutreachJobDto: {
+            title: string;
+            url: string;
+            company: string;
+        };
+        OutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral";
+            /** @enum {string} */
+            status: "draft" | "sent" | "replied" | "dismissed";
+            id: string;
+            applicationId: string;
+            text: string;
+            /** @description Longest text the place it is sent from accepts. */
+            maxLength: number;
+            /** Format: date-time */
+            sentAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            job: components["schemas"]["OutreachJobDto"];
+        };
+        CreateOutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral";
+        };
+        UpdateOutreachDto: {
+            text?: string;
+            /** @enum {string} */
+            status?: "draft" | "sent" | "replied" | "dismissed";
+        };
+        JobLeadDto: {
+            /** @enum {string} */
+            source: "linkedin" | "indeed";
+            id: string;
+            title: string;
+            company: string | null;
+            location: string | null;
+            url: string;
+            /** Format: date-time */
+            emailedAt: string;
+        };
+        GovAgeLimitsDto: {
+            /** @description Highest age in years by category: UR, EWS, OBC, SC, ST. */
+            limits: {
+                [key: string]: number;
+            };
+            extraForDisability: number | null;
+        };
+        GovJobDto: {
+            /** @enum {string} */
+            source: "upsc" | "user";
+            /** @enum {string} */
+            kind: "exam" | "post";
+            ageLimits: components["schemas"]["GovAgeLimitsDto"] | null;
+            /** @enum {string|null} */
+            status: "saved" | "applying" | "applied" | null;
+            id: string;
+            title: string;
+            organisation: string | null;
+            recruiter: string;
+            noticeNo: string | null;
+            vacancies: number | null;
+            payLevel: string | null;
+            qualifications: string[];
+            feeRupees: number | null;
+            feeExempt: string | null;
+            departmental: boolean;
+            /** Format: date-time */
+            opensAt: string | null;
+            /** Format: date-time */
+            closesAt: string | null;
+            /** Format: date-time */
+            examDate: string | null;
+            noticeUrl: string;
+            applyUrl: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        OfficialSiteDto: {
+            name: string;
+            covers: string;
+            url: string;
+            listed: boolean;
+        };
+        GovJobsDto: {
+            jobs: components["schemas"]["GovJobDto"][];
+            sites: components["schemas"]["OfficialSiteDto"][];
+            /**
+             * Format: date-time
+             * @description When the official lists were last read without an error.
+             */
+            readAt: string | null;
+        };
+        CheckLinkDto: {
+            url: string;
+        };
+        LinkCheckDto: {
+            official: boolean;
+            host: string;
+            reason: string;
+        };
+        AddGovJobDto: {
+            title: string;
+            url: string;
+            /** @description The last day to apply, as printed in the notice. */
+            closesOn?: string;
+            recruiter?: string;
+        };
+        GovStatusDto: {
+            /** @enum {string} */
+            status: "saved" | "applying" | "applied" | "none";
+        };
+        GovDocumentDto: {
+            /** @enum {string} */
+            kind: "photo" | "signature" | "thumb" | "declaration" | "id_card" | "class10" | "class12" | "degree" | "marksheet" | "experience" | "name_change" | "category_certificate" | "disability_certificate";
+            id: string;
+            name: string;
+            preset: string | null;
+            mimeType: string;
+            size: number;
+            width: number | null;
+            height: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UploadGovDocumentDto: {
+            /** @enum {string} */
+            kind: "photo" | "signature" | "thumb" | "declaration" | "id_card" | "class10" | "class12" | "degree" | "marksheet" | "experience" | "name_change" | "category_certificate" | "disability_certificate";
+            name: string;
+            /** @description The rule a photo or signature was prepared for: upsc-photo, ibps-signature, custom-photo. */
+            preset?: string;
+        };
+        GovDetailsDto: {
+            details: {
+                [key: string]: string;
+            };
+        };
+        GovPersonalDto: {
+            /** @enum {string|null} */
+            category: "UR" | "EWS" | "OBC" | "SC" | "ST" | null;
+            allowed: boolean;
+            birthDate: string | null;
+            benchmarkDisability: boolean | null;
+        };
+        SaveGovPersonalDto: {
+            /** @enum {string} */
+            category?: "UR" | "EWS" | "OBC" | "SC" | "ST";
+            /** @description The user ticked the box on this very screen. Nothing is saved without it. */
+            consent: boolean;
+            birthDate?: string;
+            benchmarkDisability?: boolean;
+        };
+        GovFormFieldDto: {
+            key: string;
+            label: string;
+        };
+        GovFormDto: {
+            url: string;
+            fields: components["schemas"]["GovFormFieldDto"][];
+        };
+        GovFormAnswerDto: {
+            key: string;
+            value: string | null;
+            /** @description Personal, legal and identity questions: always the user's. */
+            userOnly: boolean;
+        };
+        GovFormFileDto: {
+            id: string;
+            kind: string;
+            /** @description The file name this site asks for. */
+            fileName: string;
+            mimeType: string;
+            /** @description Prepared for this site's own photo and signature rules. */
+            fits: boolean;
+        };
+        GovFormHelpDto: {
+            answers: components["schemas"]["GovFormAnswerDto"][];
+            files: components["schemas"]["GovFormFileDto"][];
+        };
+        RecruiterEmailSettingsDto: {
+            enabled: boolean;
+            dailyCap: number;
+            /** @description The mailbox the emails go out from. */
+            mailbox: string | null;
+            /** @description False when no mailbox is connected, or it was connected for reading only. */
+            canSend: boolean;
+            /** @description True while only the app's test addresses can receive anything. */
+            testOnly: boolean;
+        };
+        UpdateRecruiterEmailSettingsDto: {
+            enabled?: boolean;
+            dailyCap?: number;
+        };
+        RecruiterEmailJobDto: {
+            title: string;
+            company: string;
+            url: string;
+        };
+        RecruiterEmailDto: {
+            /** @enum {string} */
+            purpose: "interest" | "referral";
+            /** @enum {string} */
+            addressSource: "posting" | "user";
+            /** @enum {string} */
+            status: "draft" | "approved" | "active" | "replied" | "stopped" | "failed";
+            /** @enum {string|null} */
+            stopReason: "by_you" | "opted_out" | "bounced" | "auto_reply" | "no_reply" | "job_closed" | "application_over" | "blocked" | null;
+            /**
+             * @description refused: certainly not sent. unsure: it may have gone out.
+             * @enum {string|null}
+             */
+            error: "refused" | "unsure" | null;
+            id: string;
+            applicationId: string;
+            toEmail: string;
+            subject: string;
+            body: string;
+            followUps: string[];
+            attachResume: boolean;
+            sentCount: number;
+            /** Format: date-time */
+            lastSentAt: string | null;
+            /** Format: date-time */
+            nextSendAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Added to the end of every message. */
+            optOut: string;
+            job: components["schemas"]["RecruiterEmailJobDto"];
+        };
+        PublishedAddressDto: {
+            email: string;
+            /** @description The sentence in the posting that gives this address. */
+            context: string;
+        };
+        CreateRecruiterEmailDto: {
+            /** @enum {string} */
+            purpose: "interest" | "referral";
+            /** Format: email */
+            toEmail: string;
+        };
+        UpdateRecruiterEmailDto: {
+            subject?: string;
+            body?: string;
+            /** @description The follow-ups to send if there is no reply. An empty list means none. */
+            followUps?: string[];
+            attachResume?: boolean;
         };
         ReferralsDto: {
             code: string;
@@ -3450,6 +4334,50 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgotPasswordResultDto"];
+                };
+            };
+        };
+    };
+    AuthController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3636,6 +4564,25 @@ export interface operations {
             };
         };
     };
+    MatchingController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingStartedDto"];
+                };
+            };
+        };
+    };
     ResumesController_upload: {
         parameters: {
             query?: never;
@@ -3808,6 +4755,27 @@ export interface operations {
             };
         };
     };
+    ResumesController_reread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeDto"];
+                };
+            };
+        };
+    };
     ResumesController_enrich: {
         parameters: {
             query?: never;
@@ -3865,9 +4833,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>[];
-                };
+                content?: never;
             };
         };
     };
@@ -3876,6 +4842,9 @@ export interface operations {
             query?: {
                 status?: "matched" | "skipped";
                 minScore?: number;
+                /** @description Only jobs the company posted in the last day or week. */
+                postedWithin?: "day" | "week";
+                sort?: "best" | "newest";
                 cursor?: string;
                 limit?: number;
             };
@@ -3891,6 +4860,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedPageDto"];
+                };
+            };
+        };
+    };
+    JobsController_freshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobFreshnessDto"];
                 };
             };
         };
@@ -4424,7 +5412,9 @@ export interface operations {
     };
     GmailController_startAuth: {
         parameters: {
-            query?: never;
+            query?: {
+                send?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4473,6 +5463,23 @@ export interface operations {
                 "application/json": components["schemas"]["ConfigureImapDto"];
             };
         };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GmailController_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {
@@ -4935,6 +5942,29 @@ export interface operations {
             };
         };
     };
+    TelegramController_setBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTelegramBotDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramBotDto"];
+                };
+            };
+        };
+    };
     TelegramController_unlink: {
         parameters: {
             query?: never;
@@ -5289,6 +6319,52 @@ export interface operations {
             };
         };
     };
+    ProfileController_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupResultDto"];
+                };
+            };
+        };
+    };
+    ProfileController_linkedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInTextDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInSuggestionsDto"];
+                };
+            };
+        };
+    };
     ScraperController_scrapeCareerPage: {
         parameters: {
             query?: never;
@@ -5409,23 +6485,6 @@ export interface operations {
             };
         };
     };
-    ScraperController_runAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ScraperController_getResults: {
         parameters: {
             query?: {
@@ -5468,25 +6527,6 @@ export interface operations {
             };
         };
     };
-    MatchingController_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MatchingStartedDto"];
-                };
-            };
-        };
-    };
     AutopilotController_get: {
         parameters: {
             query?: never;
@@ -5525,6 +6565,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutopilotSettingsWithLimitsDto"];
+                };
+            };
+        };
+    };
+    AutopilotController_aiStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
                 };
             };
         };
@@ -5786,27 +6845,6 @@ export interface operations {
             };
         };
     };
-    ExtensionController_autoApply: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoApplyDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ExtensionController_answers: {
         parameters: {
             query?: never;
@@ -5825,6 +6863,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ExtensionController_saveAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAnswersDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAnswersDto"];
+                };
             };
         };
     };
@@ -5850,25 +6911,6 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
-            };
-        };
-    };
-    ExtensionController_submitAttempt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                applicationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -5912,11 +6954,82 @@ export interface operations {
             };
         };
     };
-    ExtensionController_scanPlan: {
+    ExtensionController_pageStart: {
         parameters: {
-            query?: {
-                peek?: string;
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageStartDto"];
             };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageSubmitDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_easyApplyStatus: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -5928,12 +7041,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanPlanDto"];
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
                 };
             };
         };
     };
-    ExtensionController_scanResults: {
+    ExtensionController_easyApplyStart: {
         parameters: {
             query?: never;
             header?: never;
@@ -5942,7 +7055,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScanResultsDto"];
+                "application/json": components["schemas"]["EasyApplyStartDto"];
             };
         };
         responses: {
@@ -5951,7 +7064,116 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanCountsDto"];
+                    "application/json": components["schemas"]["EasyApplyStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_easyApplyResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplyResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplySettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_getSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplySwitchDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_setSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureSwitchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplySwitchDto"];
                 };
             };
         };
@@ -6306,6 +7528,642 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowUpDraftDto"];
+                };
+            };
+        };
+    };
+    OutreachController_list: {
+        parameters: {
+            query?: {
+                applicationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"][];
+                };
+            };
+        };
+    };
+    OutreachController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    OutreachController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    JobLeadsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLeadDto"][];
+                };
+            };
+        };
+    };
+    JobLeadsController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovJobsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobsDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGovJobDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_checkLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckLinkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCheckDto"];
+                };
+            };
+        };
+    };
+    GovJobsController_addNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovJobDto"][];
+                };
+            };
+        };
+    };
+    GovJobsController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovStatusDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDocumentDto"][];
+                };
+            };
+        };
+    };
+    GovDocumentsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadGovDocumentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDocumentDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDetailsDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_saveDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovDetailsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovDetailsDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_personal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovPersonalDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_savePersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGovPersonalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovPersonalDto"];
+                };
+            };
+        };
+    };
+    GovDocumentsController_forgetPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovDocumentsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GovFormController_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovFormHelpDto"];
+                };
+            };
+        };
+    };
+    GovFormController_file: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecruiterEmailsController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailSettingsDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRecruiterEmailSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailSettingsDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_list: {
+        parameters: {
+            query?: {
+                applicationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"][];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_addresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedAddressDto"][];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRecruiterEmailDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_discard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecruiterEmailsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRecruiterEmailDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
                 };
             };
         };

@@ -36,41 +36,21 @@ services:
       timeout: 5s
       retries: 5
 
-  # MinIO - S3-compatible Object Storage (resumes, screenshots)
+  # S3-compatible file storage (resumes, screenshots). MinIO no longer publishes its image, so this runs SeaweedFS.
   minio:
-    image: minio/minio:latest
-    container_name: qwikapply-minio
+    image: chrislusf/seaweedfs:4.59
+    container_name: qwikapply-files
     restart: unless-stopped
     ports:
       - '9000:9000'
-      - '9001:9001'
     environment:
-      MINIO_ROOT_USER: qwikapply
-      MINIO_ROOT_PASSWORD: qwikapply_minio_2024
-    command: server /data --console-address ":9001"
+      AWS_ACCESS_KEY_ID: qwikapply
+      AWS_SECRET_ACCESS_KEY: qwikapply_minio_2024
+    command: server -dir=/data -s3 -s3.port=9000 -ip.bind=0.0.0.0
     volumes:
-      - minio_data:/data
+      - files_data:/data
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Elasticsearch - Job Search Engine
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
-    container_name: qwikapply-elasticsearch
-    restart: unless-stopped
-    environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
-    ports:
-      - '9200:9200'
-    volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 9000']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -94,7 +74,6 @@ services:
       REDIS_PORT: 6379
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
-      ELASTICSEARCH_NODE: http://elasticsearch:9200
       TRUST_PROXY: 'true'
     ports:
       - '4000:4000'
@@ -129,6 +108,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  minio_data:
-  elasticsearch_data:
+  files_data:
 

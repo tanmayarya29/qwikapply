@@ -19,14 +19,14 @@ interface CacheEntry {
  * stored one, otherwise the platform key from env.
  *
  * Providers call resolve() synchronously, so user keys are loaded ahead of time: LlmService wraps
- * each call in runWithUser(userId, ...), which primes the 60s cache and sets an ambient userId so
- * resolve(provider) with no explicit user (e.g. inside embed(), isConfigured()) still sees the
- * caller's key. Decrypted keys live only in this in-memory cache.
+ * each call in runWithUser(userId, ...), which primes the 60s cache and holds the user's keys for the
+ * whole call, however long it takes, so resolve(provider) with no explicit user (e.g. inside embed(), isConfigured()) still sees the
+ * caller's key. Decrypted keys live only in memory.
  */
 @Injectable()
 export class ProviderCredentialResolver {
   private readonly logger = new Logger(ProviderCredentialResolver.name);
-  private readonly ambientUser = new AsyncLocalStorage<string | undefined>();
+  private readonly ambientUser = new AsyncLocalStorage<{ userId: string; keys: Map<string, string> }>();
   private readonly cache = new Map<string, CacheEntry>();
 
   constructor(
@@ -37,15 +37,24 @@ export class ProviderCredentialResolver {
 
   /** Sync. Returns the user's cached key when present, else the platform key. */
   resolve(provider: string, userId?: string): string | undefined {
-    const uid = userId ?? this.ambientUser.getStore();
-    if (uid) {
-      const entry = this.cache.get(uid);
+    const running = this.ambientUser.getStore();
+    if (running && (!userId || userId === running.userId)) {
+      const own = running.keys.get(provider);
+      if (own) return own;
+    } else if (userId) {
+      const entry = this.cache.get(userId);
       if (entry && Date.now() - entry.at < USER_KEY_TTL_MS) {
         const own = entry.keys.get(provider);
         if (own) return own;
       }
     }
     return this.platformKey(provider);
+  }
+
+  /** The ambient user when the call would use their own key, else undefined (the platform's key). Sync, like resolve. */
+  ownKeyUser(provider: string): string | undefined {
+    const running = this.ambientUser.getStore();
+    return running?.keys.get(provider) ? running.userId : undefined;
   }
 
   /** Primes the cache first, so the user's key is honored even on a cold cache. */
@@ -64,7 +73,8 @@ export class ProviderCredentialResolver {
   async runWithUser<T>(userId: string | undefined, fn: () => Promise<T>): Promise<T> {
     if (!userId) return fn();
     await this.prime(userId);
-    return this.ambientUser.run(userId, fn);
+    const keys = this.cache.get(userId)?.keys ?? new Map<string, string>();
+    return this.ambientUser.run({ userId, keys }, fn);
   }
 
   /** Drop a user's cached keys (call after set/delete so this process sees the change immediately). */

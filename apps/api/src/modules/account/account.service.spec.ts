@@ -38,6 +38,13 @@ function setup(userRole = 'user') {
       aggregate: vi.fn(async () => ({ _count: { _all: 2 }, _sum: { inputTokens: 10, outputTokens: 5 } })),
       deleteMany: vi.fn(async () => ({})),
     },
+    jobLead: { findMany: findMany([{ source: 'linkedin', title: 'SRE' }]) },
+    outreachMessage: { findMany: findMany([{ kind: 'referral', text: 'Hi' }]) },
+    recruiterEmail: { findMany: findMany([]) },
+    recruiterEmailBlock: { findMany: findMany([]) },
+    govJobSave: { findMany: findMany([]) },
+    govDocument: { findMany: findMany([{ kind: 'photo', objectKey: 'gov-documents/u1/d1' }]) },
+    govDetails: { findUnique: vi.fn(async () => null) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),
@@ -55,6 +62,10 @@ describe('AccountService.export', () => {
     for (const s of SECRETS) expect(json).not.toContain(s);
     expect(out.user.email).toBe('a@b.c');
     expect(out.applications[0].timeline).toHaveLength(1);
+    expect(out.outreach).toEqual([{ kind: 'referral', text: 'Hi' }]);
+    expect(out.jobLeads).toEqual([{ source: 'linkedin', title: 'SRE' }]);
+    expect(out.outreach).toEqual([{ kind: 'referral', text: 'Hi' }]);
+    expect(out.jobLeads).toEqual([{ source: 'linkedin', title: 'SRE' }]);
     expect(out.follows).toHaveLength(1);
     expect(out.qaBank).toHaveLength(1);
     expect(out.autopilot).toMatchObject({ mode: 'review' });
@@ -102,7 +113,7 @@ describe('AccountService.delete', () => {
     expect(billing.cancelForUser).toHaveBeenCalledWith('u1');
     expect(prisma.llmUsage.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'account.delete', ip: '9.9.9.9' }));
-    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 1 });
+    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 2 });
   });
 
   it('refuses to delete the last admin', async () => {

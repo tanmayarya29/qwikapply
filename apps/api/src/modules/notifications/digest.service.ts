@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationInput } from './notification.types';
 import { NotificationsService } from './notifications.service';
@@ -31,18 +32,8 @@ export class NotificationDigestService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  private async runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
-    const got = await this.ephemeral.acquireLock(`cron:${name}`, ttlSeconds);
-    if (!got) {
-      this.logger.debug(`Cron "${name}" is held by another instance; skipping`);
-      return;
-    }
-    try {
-      await fn();
-    } catch (err: any) {
-      this.logger.error(`Cron "${name}" failed: ${err.message}`);
-    }
-    // Not released on purpose: TTL < interval stops a slower instance re-running this tick.
+  private runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, name, ttlSeconds, fn);
   }
 
   @Cron(CronExpression.EVERY_HOUR)

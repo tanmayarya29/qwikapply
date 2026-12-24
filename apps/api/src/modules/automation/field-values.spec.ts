@@ -17,8 +17,8 @@ describe('fileRole', () => {
 
 describe('resolveFields', () => {
   it('multiselect answers are wrapped in an array and asked as a single choice', () => {
-    const field = f({ key: 'langs', label: 'Do you require sponsorship', fieldType: 'multiselect', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
-    const r = resolveFields([field], { requiresSponsorship: false }, [], null);
+    const field = f({ key: 'langs', label: 'Are you willing to relocate?', fieldType: 'multiselect', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
+    const r = resolveFields([field], { willingToRelocate: false }, [], null);
     expect(r.values).toEqual([{ key: 'langs', value: ['No'] }]);
     expect(toInboxQuestion(field).fieldType).toBe('select');
   });
@@ -33,8 +33,11 @@ describe('resolveFields', () => {
     const r = resolveFields(
       [
         f({ key: 'a', label: 'Describe a hard project' }),
-        f({ key: 'b', label: 'Do you agree to the terms?', fieldType: 'checkbox' }),
+        f({ key: 'b', label: 'Salary expectations' }),
         f({ key: 'c', label: 'Anything else?', required: false }),
+        f({ key: 'd', label: 'I agree to the terms and conditions', fieldType: 'checkbox' }),
+        f({ key: 'e', label: 'Gender', required: false }),
+        f({ key: 'g', label: 'Read this and type your name', meta: { signature: true } }),
       ],
       {},
       [],
@@ -42,6 +45,7 @@ describe('resolveFields', () => {
     );
     expect(r.needsLlm.map((x) => x.key)).toEqual(['a']);
     expect(r.mustAsk.map((x) => x.key)).toEqual(['b']);
+    expect(r.userOnly.map((x) => x.key)).toEqual(['d', 'g']);
     expect(r.values).toEqual([]);
   });
 
@@ -144,15 +148,16 @@ describe('acceptLlmAnswers: multiselect', () => {
   });
 });
 
-describe('signature fields', () => {
-  const nda = f({ key: 'q1', label: 'Please Review the NDA and indicate your agreement by typing your full name below' });
-  it('are never filled from the Q&A bank but are from this application one-time answers', () => {
-    const bank = [{ question: nda.label, answer: 'Someone Else' }];
-    expect(resolveFields([nda], {}, bank, null).mustAsk.map((x) => x.key)).toEqual(['q1']);
-    expect(resolveFields([nda], {}, bank, null, undefined, { q1: 'Jane Example' }).values).toEqual([{ key: 'q1', value: 'Jane Example' }]);
+describe('questions only the user may answer', () => {
+  const visa = f({ key: 'q1', label: 'Will you require visa sponsorship?', fieldType: 'radio', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
+  it('are reported separately, never filled from a saved answer', () => {
+    const r = resolveFields([visa], {}, [{ question: visa.label, answer: 'No' }], null);
+    expect(r).toMatchObject({ values: [], needsLlm: [], mustAsk: [] });
+    expect(r.userOnly.map((x) => x.key)).toEqual(['q1']);
   });
-  it('pending (generic path) questions are flagged', () => {
-    expect(pendingToInboxQuestion({ question: nda.label, fieldType: 'text', required: true, selector: '#q1' }).signature).toBe(true);
+  it('never reach the model, not even as a previous answer', () => {
+    expect(isLlmEligible(visa)).toBe(false);
+    expect(formatQa([{ question: visa.label, answer: 'No' }, { question: 'Why us?', answer: 'The product' }])).toBe('Q: Why us?\nA: The product');
   });
 });
 

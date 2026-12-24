@@ -11,7 +11,7 @@ function setup() {
     },
   };
   const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
-  return { svc: new JobsService({} as any, prisma, applications), prisma, applications };
+  return { svc: new JobsService(prisma, applications), prisma, applications };
 }
 
 describe('JobsService.feed', () => {
@@ -70,5 +70,40 @@ describe('JobsService.apply', () => {
     const { svc, applications } = setup();
     await svc.apply('u1', 'a1');
     expect(applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: true });
+  });
+});
+
+describe('JobsService: newly posted jobs', () => {
+  it('keeps only open jobs with a company date inside the window, newest first when asked', async () => {
+    const { svc, prisma } = setup();
+    await svc.feed('u1', { postedWithin: 'day', sort: 'newest' });
+    const a = prisma.application.findMany.mock.calls[0][0];
+    expect(a.where.job.isActive).toBe(true);
+    expect(Math.abs(Date.now() - 86_400_000 - a.where.job.postedAt.gte.getTime())).toBeLessThan(5000);
+    expect(a.orderBy[0]).toEqual({ job: { postedAt: { sort: 'desc', nulls: 'last' } } });
+  });
+  it('freshness reports the last finished check, never a failed or stuck one', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.count = vi.fn(async () => 3);
+    const now = new Date();
+    prisma.scheduledJob = { findUnique: vi.fn(async () => ({ startedAt: now, finishedAt: now, ok: true })) };
+    expect(await svc.freshness('u1')).toEqual({ lastCheckedAt: now, checking: false, newToday: 3 });
+    prisma.scheduledJob.findUnique.mockResolvedValue({ startedAt: now, finishedAt: now, ok: false });
+    expect(await svc.freshness('u1')).toMatchObject({ lastCheckedAt: null, checking: false });
+    prisma.scheduledJob.findUnique.mockResolvedValue({ startedAt: new Date(now.getTime() - 2 * 3600_000), finishedAt: null, ok: null });
+    expect(await svc.freshness('u1')).toMatchObject({ lastCheckedAt: null, checking: false });
+  });
+});
+
+describe('JobsService.searchJobs', () => {
+  it('needs every word to match the title, company or place, and only looks at open jobs', async () => {
+    const { prisma, svc } = setup();
+    prisma.jobListing = { findMany: vi.fn(async () => [{ id: 'j1', title: 'Go Engineer', company: { name: 'Acme' } }]) };
+    expect(await svc.searchJobs(' go  acme ')).toMatchObject([{ id: 'j1', companyName: 'Acme' }]);
+    const { where } = prisma.jobListing.findMany.mock.calls[0][0];
+    expect(where.isActive).toBe(true);
+    expect(where.AND.map((x: any) => x.OR[0].title.contains)).toEqual(['go', 'acme']);
+    expect(await svc.searchJobs('  ')).toEqual([]);
+    expect(await svc.searchJobs(undefined)).toEqual([]);
   });
 });

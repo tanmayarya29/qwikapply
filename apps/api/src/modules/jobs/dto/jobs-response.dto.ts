@@ -23,6 +23,8 @@ export class FeedItemDto {
   status: string;
   matchScore: number | null;
   matchReason: string | null;
+  /** How the score was made: ai, similarity or rules. */
+  matchSource: string;
   createdAt: Date;
   job: FeedJobDto;
 }
@@ -41,4 +43,12 @@ export class SkipResultDto {
 export class ApplyQueuedDto {
   jobId: string;
   platform: string;
+}
+
+export class JobFreshnessDto {
+  /** When we last finished reading company job boards; null if that has not finished yet. */
+  lastCheckedAt: Date | null;
+  checking: boolean;
+  /** Matches the company posted in the last 24 hours. */
+  newToday: number;
 }

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { cleanQuestionText } from '../../common/form-rules/question-text';
 import { InboxService } from '../inbox/inbox.service';
 import type { InboxQuestion } from '../inbox/inbox.types';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -8,6 +9,7 @@ import { RunAbort, RunOutcome } from './run-outcome';
 export interface ParkApp {
   id: string;
   matchScore?: number | null;
+  matchSource?: string | null;
   matchReason?: string | null;
   job: { title: string; url: string; platform: string; company: { name: string } };
 }
@@ -159,6 +161,47 @@ export class ParkingService {
       kind: 'needs_input',
       title: 'Apply in your browser',
       body: `${this.label(app)} needs you to be signed in.`,
+      link: '/inbox',
+    });
+    return this.abort('requires_extension');
+  }
+
+  /** We have no record that this site's terms allow automatic submitting, so the user presses Submit. */
+  async parkSiteNotAllowed(userId: string, app: ParkApp): Promise<RunAbort> {
+    await this.inbox.createItem(userId, {
+      kind: 'login',
+      title: `Finish in your browser: ${this.label(app)}`,
+      applicationId: app.id,
+      payload: {
+        url: app.job.url,
+        platform: app.job.platform,
+        reason: 'site_not_allowed',
+        message: 'We don’t press Submit on this site for you. Open it to fill the form, then send it yourself. Nothing was submitted.',
+      },
+    });
+    await this.notifications.notify(userId, { kind: 'needs_input', title: 'Finish this one in your browser', body: this.label(app), link: '/inbox' });
+    return this.abort('requires_extension');
+  }
+
+  /** The form asks something only the user may answer (visa, legal, personal, terms): they finish it in their own browser. */
+  async parkForUserOnly(userId: string, app: ParkApp, labels: string[]): Promise<RunAbort> {
+    const questions = [...new Set(labels.map(cleanQuestionText).filter(Boolean))].slice(0, 20);
+    await this.inbox.createItem(userId, {
+      kind: 'login',
+      title: `Finish in your browser: ${this.label(app)}`,
+      applicationId: app.id,
+      payload: {
+        url: app.job.url,
+        platform: app.job.platform,
+        reason: 'user_only_questions',
+        message: `This form has ${questions.length === 1 ? 'a question' : `${questions.length} questions`} only you should answer. We never store or fill visa, legal, personal or terms answers. Nothing was submitted.`,
+        onlyYou: questions,
+      },
+    });
+    await this.notifications.notify(userId, {
+      kind: 'needs_input',
+      title: 'Finish this one in your browser',
+      body: this.label(app),
       link: '/inbox',
     });
     return this.abort('requires_extension');

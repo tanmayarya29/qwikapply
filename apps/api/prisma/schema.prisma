@@ -15,6 +15,8 @@ model User {
   name                   String
   phone                  String?
   password               String?
+  /// Sign-ins from before this moment no longer count.
+  passwordChangedAt      DateTime?
   avatarUrl              String?
   role                   String                  @default("user") // "user" | "admin"
   createdAt              DateTime                @default(now())
@@ -44,6 +46,15 @@ model User {
   referralCode           String?                 @unique
   referredById           String?
   insightDocs            InsightDoc[]
+  outreach               OutreachMessage[]
+  jobLeads               JobLead[]
+  recruiterEmails        RecruiterEmail[]
+  recruiterEmailBlocks   RecruiterEmailBlock[]
+  recruiterEmailSettings RecruiterEmailSettings?
+  govJobs                GovJob[]
+  govJobSaves            GovJobSave[]
+  govDocuments           GovDocument[]
+  govDetails             GovDetails?
   termsAcceptedAt        DateTime?
   termsVersion           String?
   /// Non-null = account suspended by an admin (login and API access blocked)
@@ -63,6 +74,8 @@ model GmailConfig {
   status           String    @default("pending")
   lastTokenRefresh DateTime?
   imapPassword     String?
+  /// What the user allowed with Google sign-in (space separated)
+  scopes           String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -153,6 +166,8 @@ model JobListing {
   postedAt       DateTime?
   scrapedAt      DateTime               @default(now())
   isActive       Boolean                @default(true)
+  /// Complete syncs in a row that no longer listed this job; it closes at the second one.
+  missedSyncs    Int                    @default(0)
   /// Id of the posting on its ATS (stable across re-discovery)
   externalId     String?
   /// Embedding of title + description for matching; written via raw SQL (pgvector)
@@ -177,6 +192,8 @@ model Application {
   matchScore        Int?
   /// One-line, user-facing reason for the match score
   matchReason       String?
+  /// How the score was made: ai | similarity | rules. Only 'ai' may lead to an unattended application.
+  matchSource       String                @default("ai")
   stateMachineState String                @default("idle")
   notes             String?
   appliedAt         DateTime?
@@ -186,8 +203,10 @@ model Application {
   lastError         String?
   /// Set right before the final submit click; a non-null value means the submit may have gone through.
   submitAttemptedAt DateTime?
-  /// Per-application, one-time answers (signatures / NDA agreements). Never banked or reused for other applications.
-  oneTimeAnswers    Json?
+  /// When the extension last started filling this job's LinkedIn Easy Apply form; the daily limit counts these.
+  easyApplyStartedAt DateTime?
+  /// When autopilot read the form, found questions only the user may answer, and left the job in the matches.
+  needsYouCheckedAt DateTime?
   /// Set when the user removes (hides) the application; it stays so the job is not re-matched. Undo clears it.
   archivedAt        DateTime?
   createdAt         DateTime              @default(now())
@@ -195,6 +214,8 @@ model Application {
   timeline          ApplicationTimeline[]
   inboxItems        InboxItem[]
   insightDocs       InsightDoc[]
+  outreach          OutreachMessage[]
+  recruiterEmails   RecruiterEmail[]
   platformAccount   PlatformAccount?      @relation(fields: [platformAccountId], references: [id])
   resume            Resume?               @relation(fields: [resumeId], references: [id])
   job               JobListing            @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -205,6 +226,7 @@ model Application {
   @@index([status])
   @@index([jobId])
   @@index([userId, archivedAt])
+  @@index([userId, easyApplyStartedAt])
   @@map("applications")
 }
 
@@ -524,21 +546,17 @@ model AutopilotSettings {
   excludeKeywords       Json          @default("[]")
   tailorResume          Boolean       @default(true)
   /// Per-user automation controls (ranges are enforced in autopilot/automation-controls.ts)
-  scanMaxPerDay         Int           @default(3)
-  scanMinGapMinutes     Int           @default(120)
-  scanMaxPages          Int           @default(3)
-  /// Searches per scan run (the rotation walks through all role x location combinations)
-  scanSearches          Int           @default(5)
-  /// Server-side rotation pointer into the combination list (not user-editable)
-  scanCursor            Int           @default(0)
-  linkedinApplyEnabled  Boolean       @default(true)
-  linkedinDailyCap      Int           @default(15)
+  /// LinkedIn Easy Apply (the user opens the job and presses Submit). Off until the user accepts the warning.
+  linkedinApplyEnabled  Boolean       @default(false)
+  linkedinConsentAt     DateTime?
+  /// Set for a day when LinkedIn shows a human check or a warning
+  linkedinHoldUntil     DateTime?
+  linkedinDailyCap      Int           @default(10)
   linkedinMinGapSeconds Int           @default(240)
+  /// Only fill jobs that pass the user's job preferences and keyword and company lists
+  linkedinOnlyMatching  Boolean       @default(true)
   serverApplyEnabled    Boolean       @default(true)
   serverParallel        Int           @default(2)
-  extensionTabs         Int           @default(1)
-  /// LinkedIn search tabs the extension scan runs at once
-  scanParallel          Int           @default(3)
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -559,9 +577,6 @@ model ApplicationProfile {
   linkedinUrl         String?
   githubUrl           String?
   portfolioUrl        String?
-  /// { [countryCode]: "citizen" | "permanent_resident" | "work_visa" | "needs_sponsorship" }
-  workAuthorization   Json      @default("{}")
-  requiresSponsorship Boolean?
   willingToRelocate   Boolean?
   /// remote | hybrid | onsite | any
   remotePreference    String?
@@ -572,9 +587,6 @@ model ApplicationProfile {
   noticePeriodDays    Int?
   earliestStartDate   DateTime?
   yearsExperience     Int?
-  /// Only used when eeoOptIn is true; otherwise EEO questions get "Decline to self-identify"
-  eeoOptIn            Boolean   @default(false)
-  eeo                 Json      @default("{}")
   /// Free-form extra answers { [key]: string }
   extra               Json      @default("{}")
   createdAt           DateTime  @default(now())
@@ -660,34 +672,21 @@ model ExtensionDevice {
   revokedAt            DateTime?
   /// When the user consented to the extension acting on their behalf (set at link time)
   consentedAt          DateTime?
-  /// When the user opted this browser in to hands-off auto-apply (null = off; the API refuses auto-submit)
-  autoApplyConsentedAt DateTime?
   createdAt            DateTime        @default(now())
   user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scans                ExtensionScan[]
 
   @@index([userId])
   @@map("extension_devices")
 }
 
-/// One batch of LinkedIn search results the user's own browser reported (one row per search). Rows sharing a
-/// runId belong to one scan run; the daily cap and the gap between runs are counted from these rows.
-model ExtensionScan {
-  id         String          @id @default(uuid())
-  userId     String
-  deviceId   String
-  runId      String
-  searchId   String
-  received   Int             @default(0)
-  created    Int             @default(0)
-  duplicates Int             @default(0)
-  skipped    Int             @default(0)
-  createdAt  DateTime        @default(now())
-  device     ExtensionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+/// Switches an admin can flip for everyone at once. No row means on.
+model FeatureSwitch {
+  key       String   @id
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 
-  @@index([deviceId, createdAt])
-  @@index([userId])
-  @@map("extension_scans")
+  @@map("feature_switches")
 }
 
 /// Bring-your-own AI key (encrypted with EncryptionService). One per provider per user.
@@ -811,4 +810,236 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// A referral or connection request drafted for the user, who sends it personally.
+model OutreachMessage {
+  id            String      @id @default(uuid())
+  userId        String
+  applicationId String
+  /// connection | referral
+  kind          String
+  text          String
+  /// draft | sent | replied | dismissed
+  status        String      @default("draft")
+  sentAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, kind])
+  @@index([userId, status])
+  @@map("outreach_messages")
+}
+
+/// One row per scheduled job: when it last ran and how it went.
+model ScheduledJob {
+  name       String    @id
+  startedAt  DateTime
+  /// Null while it runs
+  finishedAt DateTime?
+  ok         Boolean?
+  error      String?
+  runs       Int       @default(0)
+
+  @@map("scheduled_jobs")
+}
+
+/// A job found in the user's own alert emails. Private to the user, and never applied to automatically.
+model JobLead {
+  id          String    @id @default(uuid())
+  userId      String
+  /// linkedin | indeed
+  source      String
+  title       String
+  company     String?
+  location    String?
+  url         String
+  emailedAt   DateTime
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, url])
+  @@index([userId, emailedAt])
+  @@map("job_leads")
+}
+
+/// Emails to recruiters are off until the user turns them on.
+model RecruiterEmailSettings {
+  userId    String   @id
+  enabled   Boolean  @default(false)
+  dailyCap  Int      @default(5)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("recruiter_email_settings")
+}
+
+/// An email the user approves, with up to two follow-ups that stop on a reply.
+model RecruiterEmail {
+  id            String               @id @default(uuid())
+  userId        String
+  applicationId String
+  /// interest | referral
+  purpose       String
+  toEmail       String
+  /// posting (published in the job posting) | user (added by the user)
+  addressSource String
+  subject       String
+  body          String
+  /// string[]: the follow-ups exactly as approved
+  followUps     Json                 @default("[]")
+  attachResume  Boolean              @default(true)
+  /// draft | approved | active | replied | stopped | failed
+  status        String               @default("draft")
+  /// by_you | opted_out | bounced | auto_reply | no_reply | job_closed | application_over | blocked
+  stopReason    String?
+  /// refused (never sent) | unsure (may have been sent)
+  error         String?
+  approvedAt    DateTime?
+  sentCount     Int                  @default(0)
+  lastSentAt    DateTime?
+  nextSendAt    DateTime?
+  lastCheckedAt DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  sends         RecruiterEmailSend[]
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, toEmail])
+  @@index([userId, status])
+  @@index([status, nextSendAt])
+  @@map("recruiter_emails")
+}
+
+/// Written before each message is sent, so that a crash can never send the same message twice.
+model RecruiterEmailSend {
+  id               String         @id @default(uuid())
+  recruiterEmailId String
+  /// 0 = first email, 1 and 2 = follow-ups
+  step             Int
+  messageId        String
+  /// sending | sent
+  state            String         @default("sending")
+  createdAt        DateTime       @default(now())
+  recruiterEmail   RecruiterEmail @relation(fields: [recruiterEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([recruiterEmailId, step])
+  @@map("recruiter_email_sends")
+}
+
+/// An address this user must not write to again.
+model RecruiterEmailBlock {
+  userId    String
+  email     String
+  /// opted_out | bounced
+  reason    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, email])
+  @@map("recruiter_email_blocks")
+}
+
+/// Keys the owner of an install enters in Settings instead of an env file, such as the Telegram bot token.
+model AppSecret {
+  key       String   @id
+  /// AES-256-GCM encrypted
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("app_secrets")
+}
+
+/// A government job in India: facts from an official notice, with a link to it.
+model GovJob {
+  id             String       @id @default(uuid())
+  /// upsc | user (added by its owner)
+  source         String
+  sourceRef      String       @unique
+  /// Set when a user added it; only they see it.
+  ownerId        String?
+  /// exam | post
+  kind           String
+  title          String
+  organisation   String?
+  /// Who runs the recruitment, such as UPSC
+  recruiter      String
+  noticeNo       String?
+  vacancies      Int?
+  payLevel       String?
+  /// { limits: { UR: 30, ... }, extraForDisability: 10 | null }; null = not read from the notice
+  ageLimits      Json?
+  qualifications String[]     @default([])
+  feeRupees      Int?
+  feeExempt      String?
+  /// Only for people already in government service
+  departmental   Boolean      @default(false)
+  opensAt        DateTime?
+  closesAt       DateTime?
+  examDate       DateTime?
+  noticeUrl      String
+  applyUrl       String
+  checkedAt      DateTime
+  createdAt      DateTime     @default(now())
+  owner          User?        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  saves          GovJobSave[]
+
+  @@index([closesAt])
+  @@index([ownerId])
+  @@map("gov_jobs")
+}
+
+model GovJobSave {
+  userId       String
+  govJobId     String
+  /// saved | applying | applied
+  status       String   @default("saved")
+  /// The last "closes in N days" reminder sent
+  remindedDays Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  govJob       GovJob   @relation(fields: [govJobId], references: [id], onDelete: Cascade)
+
+  @@id([userId, govJobId])
+  @@index([govJobId])
+  @@map("gov_job_saves")
+}
+
+/// A document for government forms. The file is encrypted with its own key before it reaches storage.
+model GovDocument {
+  id         String   @id @default(uuid())
+  userId     String
+  kind       String
+  name       String
+  /// The photo or signature rule it was prepared for, such as upsc-photo
+  preset     String?
+  mimeType   String
+  size       Int
+  width      Int?
+  height     Int?
+  objectKey  String   @unique
+  /// The file's own key, AES-256-GCM encrypted with the app's key
+  wrappedKey String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("gov_documents")
+}
+
+/// Details government forms ask for, such as parents' names. One AES-256-GCM encrypted JSON value.
+model GovDetails {
+  userId            String    @id
+  data              String?
+  personal          String?
+  personalConsentAt DateTime?
+  updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gov_details")
 }

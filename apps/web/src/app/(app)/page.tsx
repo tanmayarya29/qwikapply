@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertCircle, BarChart3, Bell, CheckCircle2, Clock, Hourglass, Inbox, MessagesSquare, Percent, Sparkles, Trophy, XCircle } from 'lucide-react';
+import { shortLocation } from '@/lib/application-view';
 import { api, type AppNotification } from '@/lib/api';
 import { errorMessage, keys, useAutopilot, useAutopilotToggle, useInboxCounts, useStats } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Switch } from '@/components/ui/form';
 import { offerRate } from '@/lib/stats';
+import { AiWaiting } from '@/components/app/ai-waiting';
 import { ScoreBadge } from '@/components/app/score-badge';
 
 function Counter({ label, value, href, icon: Icon, loading, highlight }: {
@@ -76,6 +78,7 @@ export default function HomePage() {
           {autopilot.data && stats.data && (
             <p className="mt-1 text-sm font-medium tabular-nums">{stats.data.todayApplied} of {autopilot.data.dailyCap} sent today</p>
           )}
+          {on && <AiWaiting />}
         </div>
         {autopilot.isLoading ? (
           <Skeleton className="h-7 w-12" />
@@ -113,7 +116,7 @@ export default function HomePage() {
                     <ScoreBadge score={m.matchScore} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{m.job.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location].filter(Boolean).join(' · ')}</p>
+                      <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location && shortLocation(m.job.location)].filter(Boolean).join(' · ')}</p>
                     </div>
                   </Card>
                 </Link>

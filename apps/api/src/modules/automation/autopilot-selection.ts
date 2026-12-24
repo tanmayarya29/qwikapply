@@ -4,13 +4,18 @@ import { PolicyCounters, PolicySettings, evaluateCandidate } from '../autopilot/
 export interface ScheduleCandidate {
   applicationId: string;
   matchScore: number;
+  matchSource: string;
   companyId: string;
   companyName: string;
   title: string;
   description: string;
   platform: string;
-  /** An approval item is open, or the user dismissed one: never ask again. */
+  /** The user said no to an approval request: leave it alone. */
+  dismissed: boolean;
+  /** An approval request is waiting for an answer: never ask twice. */
   approvalPending: boolean;
+  /** AI is about to replace this rules-only score: wait for it rather than asking the user. */
+  awaitingAi: boolean;
   /** The user already approved this application (it only needs to be enqueued). */
   approved: boolean;
 }
@@ -55,12 +60,13 @@ export function selectActions(
   const ordered = [...candidates].sort((a, b) => b.matchScore - a.matchScore);
   for (const c of ordered) {
     if (applies >= limits.maxApply) break;
-    if (c.approvalPending) continue;
+    if (c.dismissed || c.awaitingAi) continue;
 
     const result = evaluateCandidate(
       settings,
       {
         matchScore: c.matchScore,
+        matchSource: c.matchSource,
         companyName: c.companyName,
         companyId: c.companyId,
         title: c.title,
@@ -81,6 +87,8 @@ export function selectActions(
       local.appliedToday++;
       local.appliedTodayByPlatform[c.platform] = (local.appliedTodayByPlatform[c.platform] ?? 0) + 1;
       lastApplied[c.companyId] = now;
+    } else if (c.approvalPending) {
+      continue; // the user has this one in front of them
     } else if (decision === 'ask_approval') {
       if (approvals >= limits.maxApproval) continue;
       approvals++;

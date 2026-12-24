@@ -5,9 +5,10 @@ import { ResumeRenderService } from './resume-render.service';
 import { ResumeRenderProcessor } from './resume-render.processor';
 import { BrowserModule } from '../browser/browser.module';
 import { QueueModule } from '../queue/queue.module';
+import { MatchingModule } from '../matching/matching.module';
 
 @Module({
-  imports: [BrowserModule, QueueModule],
+  imports: [BrowserModule, QueueModule, MatchingModule],
   providers: [ResumesService, ResumeRenderService, ResumeRenderProcessor],
   controllers: [ResumesController],
   exports: [ResumesService, ResumeRenderService],

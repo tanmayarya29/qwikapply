@@ -10,6 +10,7 @@ function setup(user: any | null) {
       create: vi.fn(async ({ data }: any) => ({ id: 'new-user', role: 'user', ...data })),
     },
   };
+  Object.assign(prisma, { auditLog: { count: vi.fn(async () => 0) } });
   const jwt = { sign: vi.fn(() => 'jwt') };
   const audit = { record: vi.fn(async () => {}) };
   return { svc: new AuthService(prisma as any, jwt as any, audit as any), audit, prisma };

@@ -16,6 +16,7 @@ import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-out
 import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
 import { SubmitGateService } from './submit-gate.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
+import { resumeFacts, type ResumeFacts } from '../profile/resume-facts';
 import {
   FIELD_DECISION_SCHEMA,
   FIELD_DECISION_SYSTEM,
@@ -26,6 +27,7 @@ import {
   formatQa,
   resolveFields,
   toInboxQuestion,
+  isUserOnlyField,
 } from './field-values';
 
 export interface AtsApplication extends ParkApp {
@@ -106,6 +108,25 @@ export class AtsRunnerService {
     return null;
   }
 
+  /**
+   * Required questions only the user may answer, read before anything is spent on the job (AI, a browser page). Ashby
+   * shows its questions only on the page itself. Any problem here means "none known": the run finds out for itself.
+   */
+  async onlyYouQuestions(adapter: AtsAdapter, ref: AtsJobRef, newPage: () => Promise<Page>): Promise<string[]> {
+    try {
+      let plan = await adapter.plan(ref);
+      if (adapter.id === 'ashby' && adapter.discoverFields) {
+        const page = await newPage();
+        await page.goto(plan.applyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+        plan = await adapter.discoverFields(page, plan);
+      }
+      return plan.fields.filter((f) => f.required && f.fieldType !== 'file' && isUserOnlyField(f)).map((f) => f.label || f.key);
+    } catch (err: any) {
+      this.logger.warn(`Could not read the ${adapter.id} form ahead of the run: ${err?.message ?? err}`);
+      return [];
+    }
+  }
+
   async run(input: AtsRunInput): Promise<RunOutcome> {
     const { application: app, adapter, ref } = input;
     const userId = app.userId;
@@ -174,7 +195,7 @@ export class AtsRunnerService {
       checkBudget();
       // d. dry run / approval gate: never click submit unless allowed (parks, never waits)
       const preview = buildSubmissionPreview(plan, values, report.filled);
-      await this.gate.assertMaySubmit(app, { userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
+      await this.gate.assertMaySubmit(app, { site: plan.applyUrl, userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
 
       // e. submit. A captcha is never solved; a visible challenge parks the run.
       checkBudget(); // last chance: after the marker is set the click and confirm always run to completion
@@ -330,10 +351,9 @@ export class AtsRunnerService {
     const { application: app } = input;
     const userId = app.userId;
 
-    const [profile, qaRows, oneTime] = await Promise.all([
+    const [profile, qaRows] = await Promise.all([
       this.profiles.get(userId),
-      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' } }, select: { question: true, answer: true } }),
-      this.prisma.application.findUnique({ where: { id: app.id }, select: { oneTimeAnswers: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
     ]);
 
     // The resume file is only fetched when the form actually has a resume upload.
@@ -348,7 +368,7 @@ export class AtsRunnerService {
         resumePath = tmp.path;
         resumeCleanup = tmp.cleanup;
         await input
-          .timeline('RESUME', resume.source === 'tailored' ? `Resume sent: tailored version "${resume.resumeName ?? 'Tailored resume'}" (PDF)` : `Resume sent: your original file${resume.resumeName ? ` "${resume.resumeName}"` : ''}`)
+          .timeline('RESUME', resume.source === 'tailored' ? `Resume attached: tailored version "${resume.resumeName ?? 'Tailored resume'}" (PDF)` : `Resume attached: your original file${resume.resumeName ? ` "${resume.resumeName}"` : ''}`)
           .catch(() => undefined);
       } catch (err: any) {
         this.logger.warn(`Could not download resume ${resume.fileKey}: ${err?.message ?? err}`);
@@ -360,9 +380,15 @@ export class AtsRunnerService {
         companyName: app.job.company?.name ?? null,
         resumeText: resume.text,
         resumeCompanies: resume.companies,
+        facts: resume.facts,
+        fromCareersPage: true,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
-      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, oneTime?.oneTimeAnswers);
+      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx);
+
+      if (resolved.userOnly.length > 0) {
+        throw await this.parking.parkForUserOnly(userId, app, resolved.userOnly.map((f) => f.label || f.key));
+      }
 
       if (resolved.missingFiles.length > 0) {
         const missingResume = resolved.missingFiles.some((f) => fileRole(f) === 'resume');
@@ -442,7 +468,7 @@ export class AtsRunnerService {
   private async loadResume(
     userId: string,
     resumeId?: string | null,
-  ): Promise<{ fileKey: string | null; text: string; companies: string[]; source: ResumeSource; resumeName: string | null }> {
+  ): Promise<{ fileKey: string | null; text: string; companies: string[]; facts: ResumeFacts; source: ResumeSource; resumeName: string | null }> {
     const applicationResume = resumeId
       ? await this.prisma.resume.findFirst({ where: { id: resumeId, userId } })
       : null;
@@ -456,6 +482,7 @@ export class AtsRunnerService {
     const companies = [...new Set([master, applicationResume].flatMap((r) => (r ? resumeCompanies(r.contentJson) : [])))];
     return {
       companies,
+      facts: resumeFacts(master?.contentJson),
       fileKey: picked.fileKey,
       source: picked.source,
       resumeName: picked.name,

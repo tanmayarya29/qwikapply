@@ -13,9 +13,7 @@ export class InboxQuestionDto {
   fieldType: string;
   options?: string[];
   required: boolean;
-  /** Signs / agrees to something (NDA, e-signature): answered per application only, never reused. */
-  signature?: boolean;
-  /** The field's help text (e.g. the NDA text), as plain text. */
+  /** The field's help text, as plain text. */
   description?: string;
   links?: InboxQuestionLinkDto[];
 }
@@ -37,6 +35,8 @@ export class InboxPayloadDto {
   message?: string;
   reason?: string;
   url?: string;
+  /** Questions on the form that only the user may answer. */
+  onlyYou?: string[];
 }
 
 export class InboxJobDto {

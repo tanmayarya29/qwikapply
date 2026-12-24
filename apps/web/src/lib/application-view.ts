@@ -37,6 +37,10 @@ const TERMINAL_FAILURE = /closed|no longer|not found|404|expired|removed|unavail
 
 type ActionFields = Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt' | 'openInboxItems'>;
 
+/** Submit was pressed but nothing confirmed it. */
+export const maybeSent = (app: Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt'>): boolean =>
+  app.status === 'needs_input' && !!app.submitAttemptedAt && app.lastError === 'submit_unconfirmed';
+
 /** "Retry" is only for failed runs that never clicked the final submit and failed for a reason that can change. */
 export function canRetry(app: ActionFields): boolean {
   return app.status === 'failed' && !app.submitAttemptedAt && !TERMINAL_FAILURE.test(app.lastError ?? '');
@@ -113,6 +117,9 @@ const PLATFORM_NAMES: Record<string, string> = {
   smartrecruiters: 'SmartRecruiters', workable: 'Workable', icims: 'iCIMS', indeed: 'Indeed',
 };
 
+/** Job feeds whose terms say people must apply through the feed's own link. */
+export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy'].includes(platform ?? '');
+
 /** Friendly ATS name, e.g. "greenhouse" -> "Greenhouse". Unknown values are title-cased. */
 export function platformLabel(platform: string | null | undefined): string {
   const p = (platform ?? '').trim().toLowerCase();
@@ -123,4 +130,19 @@ export function platformLabel(platform: string | null | undefined): string {
 /** "Applying now: Company, step" for the header pill. */
 export function applyingNowText(company: string, step: string | undefined): string {
   return step ? `Applying now: ${company} — ${step}` : `Applying now: ${company}`;
+}
+
+/** Some feeds list most of the world as the location (up to 2,500 characters): keep the first few places. */
+export function shortLocation(location: string, max = 60): string {
+  if (location.length <= max) return location;
+  const places = location.split(/\s*[,;|]\s*/).filter(Boolean);
+  const kept: string[] = [];
+  for (const p of places) {
+    if (kept.length && [...kept, p].join(', ').length > max) break;
+    kept.push(p);
+  }
+  const text = kept.join(', ');
+  const first = text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  const rest = places.length - kept.length;
+  return rest ? `${first} and ${rest} more` : first;
 }

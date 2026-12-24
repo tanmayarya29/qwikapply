@@ -4,6 +4,7 @@
  */
 
 import { checkEligibility } from '../../common/eligibility';
+import { countriesIn, namesCountryOrRegion } from './places';
 
 export interface CandidateJob {
   id: string;
@@ -77,19 +78,37 @@ export function looksRemote(job: Pick<CandidateJob, 'title' | 'location' | 'desc
   );
 }
 
-/** Lenient location check: unknown location or remote roles pass; otherwise any preference token must overlap. */
+/** Whole words only: "india" is not in "indianapolis". */
+const hasWords = (text: string, words: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text);
+
+const ANYWHERE_RE = /^(?:remote|anywhere|worldwide|global|work from home|wfh)$/i;
+
+/**
+ * Does the job's location fit where the user wants to work? An unknown location passes. A remote job passes unless it
+ * names countries and none is one the user chose: "Remote, Canada" is no use to someone looking in India.
+ */
 export function locationMatches(job: Pick<CandidateJob, 'title' | 'location' | 'description'>, preferred: string[]): boolean {
-  if (!preferred.length) return true;
+  const places = preferred.filter((p) => p.trim() && !ANYWHERE_RE.test(p.trim()));
   const loc = (job.location ?? '').trim().toLowerCase();
-  if (!loc) return true;
-  if (looksRemote(job)) return true;
-  for (const pref of preferred) {
-    const p = pref.toLowerCase();
-    if (loc.includes(p) || p.includes(loc)) return true;
+  if (!preferred.length || !loc) return true;
+
+  const jobCountries = countriesIn(job.location ?? '');
+  const wanted = new Set<string>();
+  for (const pref of places) {
+    const p = pref.trim().toLowerCase();
+    if (hasWords(loc, p) || hasWords(p, loc)) return true;
     const tokens = p.split(/[,/;|-]+/).map((t) => t.trim()).filter((t) => t.length >= 3);
-    if (tokens.some((t) => loc.includes(t))) return true;
+    if (tokens.some((t) => hasWords(loc, t))) return true;
+    // A city on its own means that city, so only a named country or region widens to all of its cities.
+    if (namesCountryOrRegion(p)) countriesIn(pref).forEach((c) => wanted.add(c));
   }
-  return false;
+  if ([...jobCountries].some((c) => wanted.has(c))) return true;
+
+  if (!REMOTE_RE.test(`${job.title}\n${job.location}`)) return false;
+  if (!places.length || !jobCountries.size) return true;
+  const home = new Set(places.flatMap((p) => [...countriesIn(p)]));
+  return [...jobCountries].some((c) => home.has(c));
 }
 
 export function titleMatchesKeywords(title: string, keywords: string[]): boolean {

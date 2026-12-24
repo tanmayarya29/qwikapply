@@ -19,20 +19,6 @@ import {
 
 export const REMOTE_PREFERENCES = ['remote', 'hybrid', 'onsite', 'any'] as const;
 export const SALARY_PERIODS = ['year', 'month', 'hour'] as const;
-export const WORK_AUTHORIZATIONS = ['citizen', 'permanent_resident', 'work_visa', 'needs_sponsorship'] as const;
-
-@ValidatorConstraint({ name: 'workAuthorizationMap', async: false })
-export class WorkAuthorizationConstraint implements ValidatorConstraintInterface {
-  validate(value: unknown) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    return Object.entries(value).every(
-      ([k, v]) => /^[A-Z]{2}$/.test(k) && (WORK_AUTHORIZATIONS as readonly string[]).includes(v as string),
-    );
-  }
-  defaultMessage() {
-    return `workAuthorization must map ISO country codes (e.g. "US") to one of ${WORK_AUTHORIZATIONS.join(', ')}`;
-  }
-}
 
 @ValidatorConstraint({ name: 'stringMap', async: false })
 export class StringMapConstraint implements ValidatorConstraintInterface {
@@ -56,8 +42,6 @@ export class UpdateApplicationProfileDto {
   @IsOptional() @IsUrl() @MaxLength(500) linkedinUrl?: string;
   @IsOptional() @IsUrl() @MaxLength(500) githubUrl?: string;
   @IsOptional() @IsUrl() @MaxLength(500) portfolioUrl?: string;
-  @IsOptional() @IsObject() @Validate(WorkAuthorizationConstraint) workAuthorization?: Record<string, string>;
-  @IsOptional() @IsBoolean() requiresSponsorship?: boolean;
   @IsOptional() @IsBoolean() willingToRelocate?: boolean;
   @IsOptional() @IsIn(REMOTE_PREFERENCES as unknown as string[]) remotePreference?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100_000_000) salaryExpectation?: number;
@@ -66,9 +50,31 @@ export class UpdateApplicationProfileDto {
   @IsOptional() @IsInt() @Min(0) @Max(365) noticePeriodDays?: number;
   @IsOptional() @IsDateString() earliestStartDate?: string;
   @IsOptional() @IsInt() @Min(0) @Max(60) yearsExperience?: number;
-  @IsOptional() @IsBoolean() eeoOptIn?: boolean;
-  @IsOptional() @IsObject() @Validate(StringMapConstraint) eeo?: Record<string, string>;
   @IsOptional() @IsObject() @Validate(StringMapConstraint) extra?: Record<string, string>;
-  /** Standing consent: let QwikApply tick "I acknowledge the privacy notice" items. Stored in `extra`. Never assumed. */
-  @IsOptional() @IsBoolean() acknowledgePrivacyNotices?: boolean;
+}
+
+export class SetupDto {
+  /** The browser's time zone, such as Asia/Kolkata. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+}
+
+/** What the user copied from their own LinkedIn profile. Every part is optional. */
+export class LinkedInTextDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  headline?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  about?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  skills?: string;
 }

@@ -11,6 +11,10 @@ export default function PrivacyPage() {
       <ul>
         <li>Your account details, such as your name and email address.</li>
         <li>Your resumes and the profile details and answers you give us for application forms.</li>
+        <li>
+          If you use Government jobs: the documents and form details you save there, encrypted and never sent to AI services. Your birth date, category and disability are
+          saved only if you turn that on, and wiped when you turn it off.
+        </li>
         <li>A record of the jobs we found and the applications we sent for you.</li>
       </ul>
       <h2>How we use it</h2>
@@ -19,8 +23,8 @@ export default function PrivacyPage() {
           To find jobs and submit applications on your behalf, only within the autopilot settings you choose.
         </li>
         <li>
-          To fill in forms in your own browser when you use the extension. It acts in your own browser session and you
-          submit each application yourself.
+          To fill in forms in your own browser when you use the extension. It acts in your own browser session, on the
+          page you ask it to fill. Nothing is sent until you press Submit or tell us to submit that application.
         </li>
         <li>
           Parts of your resume and the job description may be sent to AI services so we can match jobs and write answers.

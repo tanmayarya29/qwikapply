@@ -1,11 +1,11 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseJsonArray } from '../matching/matching.logic';
 import { LlmService } from '../llm/llm.service';
 import { TelegramService } from '../telegram/telegram.service';
 import * as cheerio from 'cheerio';
-import { SearchService } from '../search/search.service';
 import yahooFinance from 'yahoo-finance2';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { ApplicationsService } from '../applications/applications.service';
@@ -28,14 +28,8 @@ export interface ScrapedJob {
 }
 
 /**
- * Company Scraper — background engine for job discovery and company intelligence.
- *
- * Features:
- * - Career page scraping with configurable frequency
- * - New job detection and alert notifications
- * - Company profile enrichment (size, ratings, funding)
- * - Compensation data aggregation
- * - Automatic job matching for new listings
+ * Reads one careers page when someone asks for it, and retries failed applications every hour. Nothing here reads career
+ * sites on a schedule: a site goes on a schedule only through DiscoveryService, whose sources have recorded terms.
  */
 import { BrowserService } from '../browser/browser.service';
 
@@ -47,55 +41,14 @@ export class ScraperService {
     private readonly prisma: PrismaService,
     private readonly llm: LlmService,
     private readonly telegram: TelegramService,
-    private readonly searchService: SearchService,
     private readonly browser: BrowserService,
     private readonly ephemeral: EphemeralStoreService,
     private readonly applications: ApplicationsService,
     private readonly matching: MatchingService,
   ) {}
 
-  /** Runs `fn` only if this instance wins the lock, so a cron fires once across instances. */
-  private async runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
-    const got = await this.ephemeral.acquireLock(`cron:${name}`, ttlSeconds);
-    if (!got) {
-      this.logger.debug(`Cron "${name}" is held by another instance; skipping`);
-      return;
-    }
-    try {
-      await fn();
-    } catch (err: any) {
-      this.logger.error(`Cron "${name}" failed: ${err.message}`);
-    }
-    // Intentionally NOT released: the TTL (shorter than the cron interval) prevents a
-    // slower second instance from re-running the same tick after we finish.
-  }
-
-  /**
-   * Cron: legacy browser scrape for NON-ATS monitors only (ATS-backed companies are synced
-   * through the public board APIs by DiscoveryService). Runs every 6 hours.
-   * Only stores shared listings; it never creates applications or enqueues anything.
-   */
-  @Cron(CronExpression.EVERY_6_HOURS)
-  async runScheduledScrapes() {
-    await this.runLocked('scheduled-scrapes', 5 * 60 * 60, async () => {
-      const monitors = await this.prisma.careerMonitor.findMany({
-        where: { isActive: true, company: { atsProvider: null } },
-        include: { company: true },
-      });
-
-      this.logger.log(`Running scheduled scrape for ${monitors.length} non-ATS monitors`);
-
-      const affected = new Set<string>();
-      for (const monitor of monitors) {
-        try {
-          await this.scrapeCareerPage(monitor.id);
-          affected.add(monitor.userId);
-        } catch (err: any) {
-          this.logger.error(`Scrape failed for ${monitor.company.name}: ${err.message}`);
-        }
-      }
-      if (affected.size) await this.matching.matchForUsers([...affected]);
-    });
+  private runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, name, ttlSeconds, fn);
   }
 
   /**
@@ -218,8 +171,6 @@ export class ScraperService {
           },
         });
 
-        // Index for search
-        await this.searchService.indexJob({ ...listing, company: monitor.company });
       } catch (err: any) {
         this.logger.error(`Failed to persist scraped job "${job.title}" (${job.url}): ${err.message}`);
       }
@@ -358,96 +309,21 @@ export class ScraperService {
   }
 
   /**
-   * Enrich a company profile with publicly available data.
+   * Refresh the share price of a company whose ticker is already on record. Company facts are only saved from a named
+   * source, so nothing here guesses a ticker, size, founding year or stability.
    */
-  async enrichCompany(companyId: string): Promise<void> {
+  async enrichCompany(companyId: string): Promise<boolean> {
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
-    if (!company) return;
-
-    let stockTicker = company.stockTicker;
-    let stockPrice = company.stockPrice;
-    let stockChange30d = company.stockChange30d;
-    let stabilityScoreBase = 50; // Default
-
-    // Try to guess ticker if missing and it's a big company
-    if (!stockTicker && company.size !== 'startup') {
-      try {
-        const searchResult: any = await (yahooFinance as any).search(company.name);
-        if (searchResult.quotes.length > 0 && searchResult.quotes[0].isYahooFinance) {
-          stockTicker = searchResult.quotes[0].symbol;
-        }
-      } catch (err) {
-        this.logger.debug(`Yahoo finance search failed for ${company.name}`);
-      }
+    if (!company?.stockTicker) return false;
+    try {
+      const quote: any = await (yahooFinance as any).quote(company.stockTicker);
+      if (typeof quote?.regularMarketPrice !== 'number') return false;
+      await this.prisma.company.update({ where: { id: companyId }, data: { stockPrice: quote.regularMarketPrice } });
+      return true;
+    } catch (err: any) {
+      this.logger.warn(`No share price for ${company.stockTicker}: ${err.message}`);
+      return false;
     }
-
-    if (stockTicker) {
-      try {
-        const quote: any = await (yahooFinance as any).quote(stockTicker);
-        stockPrice = quote.regularMarketPrice || null;
-        const previousClose = quote.regularMarketPreviousClose || stockPrice;
-        
-        if (stockPrice && previousClose) {
-           stockChange30d = ((stockPrice - previousClose) / previousClose) * 100; // Actually 1d change, but proxy for 30d for MVP
-        }
-
-        // Adjust stability based on market cap (larger = more stable)
-        if (quote.marketCap && quote.marketCap > 10_000_000_000) {
-          stabilityScoreBase += 30; // Large cap
-        } else if (quote.marketCap && quote.marketCap > 1_000_000_000) {
-          stabilityScoreBase += 15; // Mid cap
-        }
-      } catch (err) {
-        this.logger.debug(`Failed to get quote for ${stockTicker}`);
-      }
-    }
-
-    // Extract company intel from public info
-    const intel = await this.llm.generateJSON<{
-      industry: string;
-      size: string;
-      employeeCount: number;
-      foundedYear: number;
-      hiringTrend: string;
-      stabilityScoreBoost: number;
-    }>(
-      'company_intel',
-      `You are a company intelligence analyst. Based on the company name and any known data, provide your best estimates for the requested fields. Provide a stabilityScoreBoost between -20 and +20 based on public perception of the company.
-Return JSON: { "industry": string, "size": "startup|mid|large|enterprise", "employeeCount": number, "foundedYear": number, "hiringTrend": "growing|stable|shrinking", "stabilityScoreBoost": number }`,
-      `Company: ${company.name}\nDomain: ${company.domain || 'unknown'}\nExisting data: ${JSON.stringify({ industry: company.industry, size: company.size })}`,
-      {
-        type: 'object',
-        properties: {
-          industry: { type: 'string' },
-          size: { type: 'string', enum: ['startup', 'mid', 'large', 'enterprise'] },
-          employeeCount: { type: 'number' },
-          foundedYear: { type: 'number' },
-          hiringTrend: { type: 'string', enum: ['growing', 'stable', 'shrinking'] },
-          stabilityScoreBoost: { type: 'number' },
-        },
-        required: ['industry', 'size', 'employeeCount', 'foundedYear', 'hiringTrend', 'stabilityScoreBoost'],
-      },
-    );
-
-    const finalStabilityScore = Math.min(100, Math.max(0, stabilityScoreBase + (intel?.stabilityScoreBoost || 0)));
-
-    await this.prisma.company.update({
-      where: { id: companyId },
-      data: {
-        industry: intel?.industry || company.industry,
-        size: intel?.size || company.size,
-        employeeCount: intel?.employeeCount || company.employeeCount,
-        foundedYear: intel?.foundedYear || company.foundedYear,
-        hiringTrend: intel?.hiringTrend || company.hiringTrend,
-        stabilityScore: finalStabilityScore,
-        stockTicker,
-        stockPrice,
-        stockChange30d,
-        lastScrapedAt: new Date(),
-      },
-    });
-
-    this.logger.log(`Enriched: ${company.name} (stability: ${finalStabilityScore}, ticker: ${stockTicker})`);
   }
 
   // =========================================================================
@@ -815,8 +691,6 @@ Only return a valid index if you are confident it's a "Next page" or "Load more"
             description: job.description || `Discovered from ${careerUrl}`,
           },
         });
-        
-        await this.searchService.indexJob({ ...listing, company });
         created++;
       } catch (err: any) {
         this.logger.warn(`[Scrape Any URL] Failed to persist job "${job.title}": ${err.message}`);

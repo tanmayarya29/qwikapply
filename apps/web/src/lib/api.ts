@@ -72,26 +72,31 @@ export type AiProviderModels = Schemas['AiProviderModelsDto'];
 export type AiRouting = Schemas['AiRoutingDto'];
 export type AiTestResult = Schemas['AiTestOkDto'] | Schemas['AiTestFailedDto'];
 export type AuditEntry = Schemas['AuditEntryDto'];
+export type EasyApplySwitch = Schemas['EasyApplySwitchDto'];
 
 // autopilot
 export type AutopilotSettings = Schemas['AutopilotSettingsWithLimitsDto'];
 /** The per-field {min,max} ranges (the response also carries `workerConcurrency`, a plain number). */
 export type AutomationLimits = Omit<Schemas['AutomationLimitsDto'], 'workerConcurrency'>;
-export type AutomationFields = Pick<
-  AutopilotSettings,
-  | 'scanMaxPerDay' | 'scanMinGapMinutes' | 'scanMaxPages' | 'scanSearches'
-  | 'serverApplyEnabled' | 'linkedinApplyEnabled' | 'linkedinDailyCap' | 'linkedinMinGapSeconds'
-  | 'serverParallel' | 'extensionTabs' | 'scanParallel'
->;
 export interface AutomationRange { min: number; max: number }
 export type AutopilotMode = AutopilotSettings['mode'];
-export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits'>>;
+export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits' | 'linkedinApplyEnabled'>>;
+
+export type EasyApplyStatus = Schemas['EasyApplyStatusDto'];
 
 // profile
 export type ApplicationProfile = Schemas['ApplicationProfileDto'];
 export type ProfileUpdate = Partial<
-  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string; acknowledgePrivacyNotices: boolean }
+  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string }
 >;
+
+// government jobs
+export type GovJob = Schemas['GovJobDto'];
+export type GovJobs = Schemas['GovJobsDto'];
+export type GovLinkCheck = Schemas['LinkCheckDto'];
+export type GovDocument = Schemas['GovDocumentDto'];
+export type GovPersonal = Schemas['GovPersonalDto'];
+export type GovStatus = Schemas['GovStatusDto']['status'];
 
 // resumes
 export type Resume = Schemas['ResumeDto'];
@@ -102,6 +107,7 @@ export type QAEntry = Schemas['QAEntryDto'];
 export type ExperienceLevelId = 'internship' | 'entry' | 'associate' | 'mid_senior' | 'director' | 'executive';
 export type PostedWithin = 'day' | 'week' | 'month' | 'any';
 export type JobPreferences = Schemas['JobPreferencesDto'];
+export type SetupResult = Schemas['SetupResultDto'];
 export type TelegramStatus = Schemas['TelegramStatusDto'];
 export type FollowDetail = Schemas['FollowDetailDto'];
 export type OpenRole = Schemas['OpenRoleDto'];
@@ -132,6 +138,16 @@ export type PreviewRow = Schemas['InboxPreviewRowDto'];
 export type InboxPayload = Schemas['InboxPayloadDto'];
 export type InboxCounts = Schemas['InboxCountsDto'];
 
+// outreach
+export type Outreach = Schemas['OutreachDto'];
+export type OutreachUpdate = { text?: string; status?: Outreach['status'] };
+export type RecruiterEmail = Schemas['RecruiterEmailDto'];
+export type RecruiterEmailSettings = Schemas['RecruiterEmailSettingsDto'];
+export type RecruiterEmailUpdate = Partial<Pick<RecruiterEmail, 'subject' | 'body' | 'followUps' | 'attachResume'>>;
+export type PublishedAddress = Schemas['PublishedAddressDto'];
+export type JobLead = Schemas['JobLeadDto'];
+export type JobFreshness = Schemas['JobFreshnessDto'];
+
 // notifications
 export type AppNotification = Schemas['AppNotificationDto'];
 export type NotificationKind = AppNotification['kind'];
@@ -146,13 +162,13 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 /** Statuses a user may set by hand (a subset of the free-form status string). */
-export type ManualStatus = 'interviewing' | 'offered' | 'rejected' | 'withdrawn';
+export type ManualStatus = 'submitted' | 'interviewing' | 'offered' | 'rejected' | 'withdrawn';
 
 /** Typed view of Resume.contentJson (the API leaves it a free-form object). */
 export interface ParsedResume {
   personalInfo: { name?: string; email?: string; phone?: string; location?: string; linkedin?: string; github?: string; website?: string };
   summary?: string;
-  experience?: { title?: string; company?: string }[];
+  experience?: { role?: string; company?: string }[];
   skills?: string[];
   parseStatus?: string;
 }
@@ -173,6 +189,11 @@ export const api = {
   me: () => request<User>('auth/me'),
   acceptTerms: () => request<unknown>('auth/accept-terms', { method: 'POST', json: {} }),
 
+  password: {
+    forgot: (email: string) => request<{ emailAvailable: boolean }>('auth/forgot-password', { method: 'POST', json: { email } }),
+    reset: (token: string, password: string) => request<{ ok: boolean }>('auth/reset-password', { method: 'POST', json: { token, password } }),
+  },
+
   admin: {
     overview: () => request<AdminOverview>('admin/overview'),
     users: (p: { search?: string; page?: number; pageSize?: number }) => request<AdminUsersPage>(`admin/users${qs(p)}`),
@@ -182,7 +203,38 @@ export const api = {
     routing: () => request<AiRouting>('ai/routing'),
     saveRouting: (data: AiRouting) => request<AiRouting>('ai/routing', { method: 'PUT', json: data }),
     testModel: (provider: string, model: string) => request<AiTestResult>('ai/test', { method: 'POST', json: { provider, model } }),
+    easyApply: () => request<EasyApplySwitch>('admin/easy-apply'),
+    setEasyApply: (enabled: boolean) => request<EasyApplySwitch>('admin/easy-apply', { method: 'PUT', json: { enabled } }),
     audit: (p: { limit?: number; before?: string }) => request<AuditEntry[]>(`audit${qs(p)}`),
+  },
+
+  gov: {
+    jobs: () => request<GovJobs>('gov-jobs'),
+    checkLink: (url: string) => request<GovLinkCheck>('gov-jobs/check-link', { method: 'POST', json: { url } }),
+    add: (data: Schemas['AddGovJobDto']) => request<GovJob>('gov-jobs', { method: 'POST', json: data }),
+    addNotice: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return request<GovJob[]>('gov-jobs/notice', { method: 'POST', body: form });
+    },
+    setStatus: (id: string, status: GovStatus) => request<unknown>(`gov-jobs/${id}/status`, { method: 'PUT', json: { status } }),
+    documents: () => request<GovDocument[]>('gov-documents'),
+    upload: (file: File, kind: GovDocument['kind'], name: string, preset?: string) => {
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('name', name);
+      if (preset) form.append('preset', preset);
+      form.append('file', file);
+      return request<GovDocument>('gov-documents', { method: 'POST', body: form });
+    },
+    fileUrl: (id: string) => `/backend/gov-documents/${encodeURIComponent(id)}/file`,
+    removeDocument: (id: string) => request<unknown>(`gov-documents/${id}`, { method: 'DELETE' }),
+    details: () => request<{ details: Record<string, string> }>('gov-documents/details'),
+    saveDetails: (details: Record<string, string>) => request<{ details: Record<string, string> }>('gov-documents/details', { method: 'PUT', json: { details } }),
+    /** Birth date, category and disability: kept only while the user has opted in. */
+    personal: () => request<GovPersonal>('gov-documents/personal'),
+    savePersonal: (data: Schemas['SaveGovPersonalDto']) => request<GovPersonal>('gov-documents/personal', { method: 'PUT', json: data }),
+    forgetPersonal: () => request<unknown>('gov-documents/personal', { method: 'DELETE' }),
   },
 
   resumes: {
@@ -192,6 +244,8 @@ export const api = {
       form.append('file', file);
       return request<Resume>('resumes/upload', { method: 'POST', body: form });
     },
+    /** Reads the uploaded file again; the user's own edits stay. */
+    reread: (id: string) => request<Resume>(`resumes/${id}/reread`, { method: 'POST' }),
     remove: (id: string) => request<unknown>(`resumes/${id}`, { method: 'DELETE' }),
     rename: (id: string, name: string) => request<Resume>(`resumes/${id}`, { method: 'PATCH', json: { name } }),
     structured: (id: string) => request<StructuredResumeResponse>(`resumes/${id}/structured`),
@@ -204,6 +258,9 @@ export const api = {
     get: () => request<ApplicationProfile>('profile'),
     update: (data: ProfileUpdate) => request<ApplicationProfile>('profile', { method: 'PUT', json: data }),
     prefill: () => request<ApplicationProfile>('profile/prefill', { method: 'POST' }),
+    linkedIn: (text: Schemas['LinkedInTextDto']) => request<Schemas['LinkedInSuggestionsDto']>('profile/linkedin-suggestions', { method: 'POST', json: text }),
+    /** Fills blank settings from the resume. The server does it once per account. */
+    setup: () => request<SetupResult>('profile/setup', { method: 'POST', json: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   },
 
   preferences: {
@@ -228,13 +285,21 @@ export const api = {
     /** Status only; never issues a new link token. */
     poll: () => request<TelegramStatus>('telegram/status?poll=1'),
     unlink: () => request<{ success: boolean }>('telegram/unlink', { method: 'POST' }),
+    setBot: (token: string) => request<Schemas['TelegramBotDto']>('telegram/bot', { method: 'POST', json: { token } }),
   },
 
   autopilot: {
     get: () => request<AutopilotSettings>('autopilot'),
+    aiStatus: () => request<Schemas['AiStatusDto']>('autopilot/ai-status'),
     update: (data: AutopilotUpdate) => request<AutopilotSettings>('autopilot', { method: 'PUT', json: data }),
     pause: () => request<AutopilotSettings>('autopilot/pause', { method: 'POST' }),
     resume: () => request<AutopilotSettings>('autopilot/resume', { method: 'POST' }),
+  },
+
+  easyApply: {
+    get: () => request<EasyApplyStatus>('easy-apply'),
+    /** Turning it on is only offered after the user has accepted the LinkedIn warning. */
+    set: (enabled: boolean) => request<EasyApplyStatus>('easy-apply', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
   },
 
   discovery: {
@@ -251,10 +316,35 @@ export const api = {
   },
 
   jobs: {
-    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; cursor?: string; limit?: number } = {}) =>
+    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
+    freshness: () => request<JobFreshness>('jobs/freshness'),
     apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
     skip: (applicationId: string) => request<unknown>(`jobs/${applicationId}/skip`, { method: 'POST' }),
+  },
+
+  jobLeads: {
+    list: () => request<JobLead[]>('job-leads'),
+    dismiss: (id: string) => request<void>(`job-leads/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  outreach: {
+    list: (applicationId?: string) => request<Outreach[]>(`outreach${qs({ applicationId })}`),
+    create: (applicationId: string, kind: Outreach['kind']) => request<Outreach>(`applications/${applicationId}/outreach`, { method: 'POST', json: { kind } }),
+    update: (id: string, data: OutreachUpdate) => request<Outreach>(`outreach/${id}`, { method: 'PATCH', json: data }),
+  },
+
+  recruiterEmails: {
+    settings: () => request<RecruiterEmailSettings>('recruiter-emails/settings'),
+    updateSettings: (data: { enabled?: boolean; dailyCap?: number }) => request<RecruiterEmailSettings>('recruiter-emails/settings', { method: 'PATCH', json: data }),
+    list: (applicationId?: string) => request<RecruiterEmail[]>(`recruiter-emails${qs({ applicationId })}`),
+    addresses: (applicationId: string) => request<PublishedAddress[]>(`applications/${applicationId}/recruiter-addresses`),
+    create: (applicationId: string, toEmail: string, purpose: RecruiterEmail['purpose']) =>
+      request<RecruiterEmail>(`applications/${applicationId}/recruiter-emails`, { method: 'POST', json: { toEmail, purpose } }),
+    update: (id: string, data: RecruiterEmailUpdate) => request<RecruiterEmail>(`recruiter-emails/${id}`, { method: 'PATCH', json: data }),
+    approve: (id: string) => request<RecruiterEmail>(`recruiter-emails/${id}/approve`, { method: 'POST' }),
+    stop: (id: string) => request<RecruiterEmail>(`recruiter-emails/${id}/stop`, { method: 'POST' }),
+    discard: (id: string) => request<void>(`recruiter-emails/${id}`, { method: 'DELETE' }),
   },
 
   applications: {
@@ -309,7 +399,10 @@ export const api = {
 
   gmail: {
     status: () => request<GmailStatus>('gmail/status'),
-    auth: () => request<{ url: string }>('gmail/auth'),
+    appPassword: (email: string, appPassword: string) => request<{ configured: boolean }>('gmail/imap', { method: 'POST', json: { email, appPassword } }),
+    disconnect: () => request<{ configured: boolean }>('gmail/disconnect', { method: 'POST' }),
+    /** send: also ask Google for permission to send. */
+    auth: (send = false) => request<{ url: string }>(`gmail/auth${send ? '?send=true' : ''}`),
   },
 
   // Optional sections: another service may not be deployed. Callers treat a 404 as "hide this".
@@ -324,11 +417,7 @@ export const api = {
 
 export type BillingOverview = Schemas['BillingOverviewDto'];
 export type AiKey = Schemas['AiKeyDto'];
-export type ExtensionDevice = Schemas['ExtensionDeviceDto'] & {
-  /** Present once the generated API types include the LinkedIn scan fields. */
-  lastScanAt?: string | null;
-  lastScanCounts?: { received: number; created: number; duplicates: number; skipped: number } | null;
-};
+export type ExtensionDevice = Schemas['ExtensionDeviceDto'];
 export const BYOK_PROVIDERS = ['gemini', 'anthropic', 'openai'] as const;
 export const optionalApi = {
   billing: {

@@ -9,7 +9,7 @@ function setup(app: any, existingJob: any = null) {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({ ...app, job: { company: {} } }),
     },
-    applicationTimeline: { create: vi.fn() },
+    applicationTimeline: { create: vi.fn(async () => ({})) },
     automationLog: { create: vi.fn() },
   };
   const queue: any = {
@@ -53,6 +53,13 @@ describe('ApplicationsService.enqueueApply', () => {
     const { svc, prisma } = setup(baseApp());
     await svc.enqueueApply('app-1', 'u1');
     expect(prisma.application.findFirst.mock.calls[0][0].where).toEqual({ id: 'app-1', userId: 'u1' });
+  });
+
+  it.each([['himalayas', 'Himalayas'], ['jobicy', 'Jobicy']])('refuses a %s job, whose terms want the user to apply there', async (platform, name) => {
+    const { svc, queue, prisma } = setup(baseApp({ job: { platform, title: 'Eng' } }));
+    await expect(svc.enqueueApply('app-1', 'u1')).rejects.toThrow(`This job came from ${name}`);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(prisma.application.updateMany).not.toHaveBeenCalled();
   });
 
   it('404s for an application the user does not own', async () => {
@@ -164,7 +171,13 @@ describe('ApplicationsService.enqueueApply', () => {
 });
 
 describe('ApplicationsService.updateStatus', () => {
-  it.each(['queued', 'applying', 'submitted', 'failed', 'needs_input', 'matched', 'bogus'])('rejects %s', async (status) => {
+  it('"submitted" records when the user applied by hand', async () => {
+    const { svc, prisma } = setup(baseApp({ status: 'needs_input' }));
+    await svc.updateStatus('u1', 'app-1', 'submitted');
+    expect(prisma.application.update.mock.calls[0][0].data).toMatchObject({ status: 'submitted', appliedAt: expect.any(Date) });
+  });
+
+  it.each(['queued', 'applying', 'failed', 'needs_input', 'matched', 'bogus'])('rejects %s', async (status) => {
     const { svc, prisma } = setup(baseApp());
     await expect(svc.updateStatus('u1', 'app-1', status)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.application.update).not.toHaveBeenCalled();

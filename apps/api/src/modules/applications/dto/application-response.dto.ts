@@ -49,6 +49,8 @@ export class ApplicationDto {
   matchScore: number | null;
   /** One-line, user-facing reason for the match score. */
   matchReason: string | null;
+  /** How the score was made: ai, similarity or rules. */
+  matchSource: string;
   stateMachineState: string;
   notes: string | null;
   appliedAt: Date | null;
@@ -57,6 +59,8 @@ export class ApplicationDto {
   lastError: string | null;
   /** Set when the final submit click was recorded: the application may already have gone through. */
   submitAttemptedAt: Date | null;
+  /** Set when the extension started a LinkedIn Easy Apply form for it. */
+  easyApplyStartedAt: Date | null;
   /** Set when the user removed the application. */
   archivedAt: Date | null;
   /** Inbox questions/approvals still waiting on the user for this application. */

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { eeoCategory, isSigningQuestion, normalizeQuestion, oneTimeEntries, questionIdentity } from '../profile/answer-resolver';
+import { saveAnswers } from '../profile/saved-answers';
+import { isUserOnly } from '../../common/form-rules/user-only';
+import { questionIdentity } from '../profile/answer-resolver';
 import { mergePatches, profilePatchFromAnswer } from './profile-writeback';
 import { AnswerInboxItemDto, INBOX_KINDS, INBOX_STATUSES, InboxKind } from './dto/inbox.dto';
 import { InboxQuestion, InboxResolvedEvent, InboxResolvedListener } from './inbox.types';
@@ -27,9 +29,11 @@ export const INBOX_ITEM_INCLUDE = {
 } as const;
 
 const questionNorm = (q: InboxQuestion) => questionIdentity(q.label, q.key);
-/** Signing/agreeing questions (flagged by the adapter, or detected from the text) are one-time, per application. */
-export const isSignature = (q: InboxQuestion) => q.signature === true || isSigningQuestion(q.label);
-const withSignatureFlag = (q: InboxQuestion): InboxQuestion => (isSignature(q) ? { ...q, signature: true } : q);
+/** Visa, legal, demographic, signature and terms questions are answered on the employer's page only: we never ask for or keep them. */
+const mayAsk = (q: InboxQuestion) => !isUserOnly(q.label, q.key);
+const askable = (payload: unknown): InboxQuestion[] => ((payload as any)?.questions ?? []).filter(mayAsk);
+const traceText = (kind: string, approved?: boolean) =>
+  kind === 'question' ? 'You answered its questions' : kind === 'approval' ? (approved ? 'You approved it' : 'You decided against it') : 'You finished the step it was waiting for';
 const isChoice = (q: InboxQuestion) => (q.fieldType === 'select' || q.fieldType === 'radio') && !!q.options?.length;
 
 @Injectable()
@@ -73,7 +77,8 @@ export class InboxService {
   }
 
   /** One open question item per application: new questions are merged into it by key. */
-  async createQuestionItem(userId: string, applicationId: string, questions: InboxQuestion[]) {
+  async createQuestionItem(userId: string, applicationId: string, asked: InboxQuestion[]) {
+    const questions = asked.filter(mayAsk);
     if (!questions.length) throw new BadRequestException('At least one question is required');
     const app = await this.loadApplication(userId, applicationId);
 
@@ -82,7 +87,7 @@ export class InboxService {
     });
 
     if (existing) {
-      const current: InboxQuestion[] = (existing.payload as any)?.questions ?? [];
+      const current = askable(existing.payload);
       const byKey = new Map(current.map((q) => [q.key, q]));
       for (const q of questions) byKey.set(q.key, q);
       const merged = [...byKey.values()];
@@ -163,7 +168,7 @@ export class InboxService {
     const hasMore = rows.length > limit;
     const items = (hasMore ? rows.slice(0, limit) : rows).map((it: any) =>
       it.kind === 'question' && Array.isArray(it.payload?.questions)
-        ? { ...it, payload: { ...it.payload, questions: it.payload.questions.map(withSignatureFlag) } }
+        ? { ...it, payload: { ...it.payload, questions: askable(it.payload) } }
         : it,
     );
     return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
@@ -213,17 +218,14 @@ export class InboxService {
     let approved: boolean | undefined;
 
     if (item.kind === 'question') {
-      const questions: InboxQuestion[] = (item.payload as any)?.questions ?? [];
+      const questions = askable(item.payload);
       const answers = this.validateAnswers(questions, dto.answers);
       response = { answers };
       await this.markResolved(userId, id, response);
-      // Signatures are per application: kept on the application only, never banked, profiled or reused.
-      const reusable = questions.filter((q) => !isSignature(q));
-      await this.saveOneTimeAnswers(userId, item.applicationId, questions.filter(isSignature), answers);
-      await this.saveToQABank(userId, reusable, answers);
-      await this.saveToProfile(userId, reusable, answers);
+      await this.saveToQABank(userId, questions, answers);
+      await this.saveToProfile(userId, questions, answers);
       if (item.applicationId) resolvedApplicationIds.add(item.applicationId);
-      for (const appId of await this.batchResolve(userId, id, reusable, answers)) resolvedApplicationIds.add(appId);
+      for (const appId of await this.batchResolve(userId, id, questions, answers)) resolvedApplicationIds.add(appId);
     } else if (item.kind === 'approval') {
       if (typeof dto.approved !== 'boolean') throw new BadRequestException('"approved" (boolean) is required');
       approved = dto.approved;
@@ -237,12 +239,25 @@ export class InboxService {
     }
 
     const ids = [...resolvedApplicationIds];
+    await this.trace(item.kind === 'approval' && item.applicationId ? [item.applicationId] : ids, traceText(item.kind, approved));
     const updated = { ...item, status: 'answered', response, resolvedAt: new Date() };
     const eventIds = item.kind === 'approval' && !approved && item.applicationId ? [item.applicationId] : ids;
     if (eventIds.length) {
       await this.emit({ userId, applicationIds: eventIds, kind: item.kind, ...(approved !== undefined ? { approved } : {}) });
     }
     return { item: updated, resolvedApplicationIds: ids };
+  }
+
+  /** Adds the user's own step to each application's history. It never blocks the answer. */
+  private async trace(applicationIds: string[], details: string) {
+    if (!applicationIds.length) return;
+    try {
+      await this.prisma.applicationTimeline.createMany({
+        data: applicationIds.map((applicationId) => ({ applicationId, status: 'USER', details, automated: false })),
+      });
+    } catch (err: any) {
+      this.logger.warn(`Could not record an inbox answer: ${err.message}`);
+    }
   }
 
   private validateAnswers(questions: InboxQuestion[], raw: Record<string, string> | undefined) {
@@ -274,47 +289,17 @@ export class InboxService {
     if (res.count === 0) throw new ConflictException('Inbox item is already resolved');
   }
 
-  private async saveOneTimeAnswers(
-    userId: string,
-    applicationId: string | null,
-    questions: InboxQuestion[],
-    answers: Record<string, string>,
-  ) {
-    if (!applicationId) return;
-    const mine = questions.filter((q) => answers[q.key]);
-    if (!mine.length) return;
-    const app = await this.prisma.application.findFirst({ where: { id: applicationId, userId }, select: { oneTimeAnswers: true } });
-    if (!app) return;
-    const current = app.oneTimeAnswers && typeof app.oneTimeAnswers === 'object' && !Array.isArray(app.oneTimeAnswers) ? app.oneTimeAnswers : {};
-    const next: Record<string, unknown> = { ...(current as object) };
-    for (const q of mine) Object.assign(next, oneTimeEntries(q.key, q.label, answers[q.key]));
-    await this.prisma.application.update({ where: { id: applicationId }, data: { oneTimeAnswers: next as any } });
-  }
-
   private async saveToQABank(userId: string, questions: InboxQuestion[], answers: Record<string, string>) {
-    const existing = await this.prisma.qAEntry.findMany({ where: { userId }, select: { id: true, question: true } });
-    const byNorm = new Map(existing.map((e) => [normalizeQuestion(e.question), e.id]));
-    for (const q of questions) {
-      const answer = answers[q.key];
-      if (!answer || q.fieldType === 'file') continue;
-      const norm = questionNorm(q);
-      if (!norm || eeoCategory(norm)) continue; // demographic answers are never banked
-
-      const id = byNorm.get(norm);
-      if (id) {
-        await this.prisma.qAEntry.update({ where: { id }, data: { answer, source: 'user' } });
-      } else {
-        const created = await this.prisma.qAEntry.create({
-          data: { userId, question: q.label || norm, answer, source: 'user', category: 'custom' },
-        });
-        byNorm.set(norm, created?.id ?? norm);
-      }
-    }
+    await saveAnswers(
+      this.prisma,
+      userId,
+      questions.filter((q) => q.fieldType !== 'file').map((q) => ({ question: q.label, key: q.key, answer: answers[q.key] ?? '' })),
+    );
   }
 
   /**
-   * Canonical answers (sponsorship, relocation, work authorization, start date, notice period, late hours,
-   * privacy consent) also go to the profile, so other companies' wording of the same question resolves.
+   * Canonical answers (relocation, start date, notice period, late hours) also go to the
+   * profile, so other companies' wording of the same question resolves.
    * Best effort: a failure here never blocks the answer itself.
    */
   private async saveToProfile(userId: string, questions: InboxQuestion[], answers: Record<string, string>) {
@@ -324,7 +309,7 @@ export class InboxService {
       const current: any = (await repo.findUnique({ where: { userId } })) ?? {};
       const patches = questions
         .filter((q) => answers[q.key])
-        .map((q) => profilePatchFromAnswer(q, answers[q.key], current));
+        .map((q) => profilePatchFromAnswer(q, answers[q.key]));
       const { extra, ...patch } = mergePatches(patches);
       if (!Object.keys(patch).length && !extra) return;
       const data: Record<string, unknown> = { ...patch };
@@ -354,7 +339,7 @@ export class InboxService {
       const mapped: Record<string, string> = {};
       let covered = true;
       for (const q of oq) {
-        if (isSignature(q)) {
+        if (!mayAsk(q)) {
           covered = false;
           break;
         }
