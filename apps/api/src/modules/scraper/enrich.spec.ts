@@ -7,7 +7,7 @@ vi.mock('yahoo-finance2', () => ({ default: { quote } }));
 function build(company: any) {
   const prisma: any = { company: { findUnique: vi.fn(async () => company), update: vi.fn(async () => ({})) } };
   const llm: any = { generateJSON: vi.fn() };
-  return { svc: new ScraperService(prisma, llm, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any), prisma, llm };
+  return { svc: new ScraperService(prisma, llm, {} as any, {} as any, {} as any, {} as any, {} as any), prisma, llm };
 }
 
 describe('enrichCompany saves only facts that have a source', () => {
