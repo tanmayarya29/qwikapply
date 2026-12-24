@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { MANUAL_APPLY_SOURCES } from '../../common/manual-apply';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { ResumeTailorAgent } from '../agents/specialized/resume-tailor.agent';
@@ -94,6 +95,8 @@ export class ApplicationsService {
     });
     if (!app) throw new NotFoundException('Application not found');
     if (app.archivedAt) throw new ConflictException('Application was removed; restore it first');
+    const feed = MANUAL_APPLY_SOURCES[app.job.platform];
+    if (feed) throw new ConflictException(`This job came from ${feed}. Open the posting and apply there.`);
 
     // An explicit user "apply now" on a row parked as submit_rejected / submit_unconfirmed is a deliberate
     // override of the double-submit marker (the user has seen the Inbox item and may have verified on the site).
