@@ -35,6 +35,7 @@ const job = { title: 'Backend Engineer', url: 'https://example.com/job', descrip
 function setup(o: { row?: any; app?: any; apps?: any[] } = {}) {
   const withJob = (r: any) => ({ ...r, application: { job } });
   const prisma: any = {
+    autopilotSettings: { findMany: vi.fn(async (): Promise<any[]> => []) },
     application: { findFirst: vi.fn(async () => o.app ?? null), findMany: vi.fn(async () => o.apps ?? []) },
     applicationTimeline: { create: vi.fn(async () => ({})) },
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Go'] } })), findMany: vi.fn(async () => [{ userId: 'u1' }]) },
@@ -79,5 +80,7 @@ describe('OutreachService', () => {
     expect(await svc.runDaily(new Date())).toBe(4);
     expect(prisma.application.findMany.mock.calls[0][0].where).toMatchObject({ userId: 'u1', outreach: { none: {} } });
     expect(prisma.outreachMessage.createMany.mock.calls[0][0].data.every((d: any) => d.userId === 'u1')).toBe(true);
+    prisma.autopilotSettings.findMany.mockResolvedValue([{ userId: 'u1' }]); // paused the LinkedIn agent
+    expect(await svc.runDaily(new Date())).toBe(0);
   });
 });

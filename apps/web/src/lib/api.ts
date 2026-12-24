@@ -135,6 +135,7 @@ export type FeedItem = Schemas['FeedItemDto'];
 export type InboxItem = Schemas['InboxItemDto'];
 export type InboxKind = InboxItem['kind'];
 export type InboxStatus = InboxItem['status'];
+export type AgentStatus = Schemas['AgentStatusDto'];
 export type InboxQuestionGroup = Schemas['InboxQuestionGroupDto'];
 export type PersonalAnswers = Schemas['PersonalAnswersDto'];
 export type InboxQuestion = Schemas['InboxQuestionDto'];
@@ -413,6 +414,11 @@ export const api = {
     answer: (id: string, body: { answers?: Record<string, string>; approved?: boolean }) =>
       request<{ item: InboxItem; resolvedApplicationIds: string[] }>(`inbox/${id}/answer`, { method: 'POST', json: body }),
     dismiss: (id: string) => request<unknown>(`inbox/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  team: {
+    list: () => request<AgentStatus[]>('team'),
+    setPaused: (key: string, paused: boolean) => request<AgentStatus>(`team/${key}`, { method: 'PUT', json: { paused } }),
   },
 
   personalAnswers: {

@@ -4,6 +4,7 @@ import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.se
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { GmailService } from '../gmail/gmail.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { publishedAddresses } from './addresses';
 import { RecruiterEmailsService } from './recruiter-emails.service';
@@ -39,8 +40,10 @@ export class RecruiterEmailAutopilot {
 
   async runOnce(now: Date): Promise<number> {
     const on = await this.prisma.recruiterEmailSettings.findMany({ where: { enabled: true, autoSend: true }, select: { userId: true, dailyCap: true } });
+    const paused = await usersWhoPaused(this.prisma, 'referrals');
     let queued = 0;
     for (const { userId, dailyCap } of on) {
+      if (paused.has(userId)) continue;
       try {
         queued += await this.queueFor(userId, dailyCap, now);
       } catch (err: any) {

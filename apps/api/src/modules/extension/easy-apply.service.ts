@@ -118,6 +118,7 @@ export class EasyApplyService {
 
     if (!available) return no('stopped_for_everyone', 'Easy Apply is switched off for everyone right now.');
     if (!enabled) return no('off', 'Easy Apply is off. Turn it on in Settings.');
+    if (settings.pausedAgents?.includes('linkedin')) return no('paused', 'You paused the LinkedIn agent. Turn it back on under Agents.');
     if (settings.linkedinHoldUntil && settings.linkedinHoldUntil > now) {
       return no('held', 'LinkedIn showed a human check or a warning, so Easy Apply is resting for a day.', settings.linkedinHoldUntil);
     }

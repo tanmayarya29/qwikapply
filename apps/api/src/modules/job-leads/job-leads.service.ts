@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { GmailService } from '../gmail/gmail.service';
+import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { ALERT_SENDERS, parseAlertEmail } from './alert-email';
 
@@ -49,8 +50,10 @@ export class JobLeadsService {
   async runOnce(now: Date): Promise<number> {
     await this.prisma.jobLead.deleteMany({ where: { emailedAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY) } } });
     const mailboxes = await this.prisma.gmailConfig.findMany({ where: { status: 'active' }, select: { userId: true } });
+    const paused = await usersWhoPaused(this.prisma, 'mail');
     let added = 0;
     for (const { userId } of mailboxes) {
+      if (paused.has(userId)) continue;
       try {
         added += await this.readFor(userId, now);
       } catch (err: any) {

@@ -4,6 +4,7 @@ import { JobLeadsService } from './job-leads.service';
 
 function setup() {
   const prisma: any = {
+    autopilotSettings: { findMany: vi.fn(async (): Promise<any[]> => []) },
     jobLead: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn(), createMany: vi.fn(async ({ data }: any) => ({ count: data.length })) },
     gmailConfig: { findMany: vi.fn(async () => [{ userId: 'u1' }, { userId: 'u2' }]) },
   };
@@ -27,6 +28,12 @@ describe('JobLeadsService', () => {
     const { svc, gmail } = setup();
     gmail.htmlEmailsFrom.mockRejectedValueOnce(new Error('expired')).mockResolvedValueOnce([{ html, date: now }]);
     expect(await svc.runOnce(now)).toBe(1);
+  });
+  it('reads no mail for a user who paused the mail reader', async () => {
+    const { svc, prisma, gmail } = setup();
+    prisma.autopilotSettings.findMany.mockResolvedValue([{ userId: 'u1' }]);
+    await svc.runOnce(now);
+    expect(gmail.htmlEmailsFrom.mock.calls.map((c: any[]) => c[0])).toEqual(['u2']);
   });
   it('cannot dismiss another user’s job', async () => {
     const { svc, prisma } = setup();

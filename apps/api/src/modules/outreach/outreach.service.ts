@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateOutreachDto } from './dto/outreach.dto';
 import { draftFor, limitFor, OUTREACH_KINDS, type OutreachFacts, type OutreachKind, sharedSkills } from './outreach-text';
@@ -104,8 +105,10 @@ export class OutreachService {
 
   async runDaily(now: Date): Promise<number> {
     const users = await this.prisma.resume.findMany({ where: { type: 'master' }, distinct: ['userId'], select: { userId: true } });
+    const paused = await usersWhoPaused(this.prisma, 'linkedin');
     let drafted = 0;
     for (const { userId } of users) {
+      if (paused.has(userId)) continue;
       try {
         drafted += await this.draftForUser(userId, now);
       } catch (err: any) {
