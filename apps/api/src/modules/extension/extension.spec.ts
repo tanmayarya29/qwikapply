@@ -118,6 +118,7 @@ describe('ExtensionTasksService', () => {
     prisma = {
       application: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
       applicationProfile: { findUnique: vi.fn(async () => ({ firstName: 'Ada', lastName: 'L', email: 'ada@x.io', phone: '123' })) },
+      resume: { findFirst: vi.fn(async () => null) },
       qAEntry: { findMany: vi.fn(async () => [{ question: 'Favorite language?', answer: 'TypeScript' }]) },
       inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })) },
       applicationTimeline: { create: vi.fn(async () => ({})) },

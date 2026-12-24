@@ -52,3 +52,11 @@ export class UpdateApplicationProfileDto {
   @IsOptional() @IsInt() @Min(0) @Max(60) yearsExperience?: number;
   @IsOptional() @IsObject() @Validate(StringMapConstraint) extra?: Record<string, string>;
 }
+
+export class SetupDto {
+  /** The browser's time zone, such as Asia/Kolkata. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+}

@@ -1,3 +1,4 @@
+import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { linkedInJobUrl } from '../shared/linkedin';
 import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
 
@@ -26,6 +27,7 @@ const guard = (fn: () => Promise<void>) => async () => {
 };
 
 let current: Task | null = null;
+let waiting: Task[] = [];
 
 const samePage = (a: string, b: string) => {
   try {
@@ -77,6 +79,13 @@ async function render() {
     $('curCompany').textContent = current.company;
   }
 
+  waiting = tasks;
+  const wanted = (await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] === true;
+  // A job on a site that was not there before needs the user's yes again.
+  const on = wanted && (await chrome.permissions.contains({ origins: originsFor(tasks) }));
+  show('auto', tasks.length > 0 && !on);
+  show('autoState', on);
+
   const list = $('tasks');
   list.textContent = '';
   if (!tasks.length) list.textContent = 'Nothing waiting. Jobs that need your login show up here.';
@@ -127,6 +136,21 @@ $('autofill').onclick = guard(async () => {
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
   await chrome.tabs.sendMessage(tab.id, { type: 'qwik:fill' });
   window.close(); // the review panel shows on the page
+});
+
+$('autoOn').onclick = guard(async () => {
+  // Chrome asks the user which sites this may read; it has to be the first thing after the click.
+  const ok = await chrome.permissions.request({ origins: originsFor(waiting) });
+  if (!ok) throw new Error('Chrome needs your permission for those sites. Nothing was turned on.');
+  await chrome.storage.local.set({ [AUTO_FILL_KEY]: true });
+  msg('On. Open a job and it starts filling.');
+  await render();
+});
+
+$('autoOff').onclick = guard(async () => {
+  await chrome.storage.local.set({ [AUTO_FILL_KEY]: false });
+  msg('Off.');
+  await render();
 });
 
 $('save').onclick = guard(async () => {

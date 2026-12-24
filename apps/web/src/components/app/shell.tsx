@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/card';
 import { ThemeToggle } from './theme-toggle';
 import { TermsGate } from './terms-gate';
+import { useAutoSetup } from './auto-setup';
 
 const NAV = [
   { href: '/', label: 'Home', icon: Home },
@@ -110,6 +111,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     }
     if (setup.data && !skipped) router.replace('/onboarding');
   }, [setup.data, router]);
+
+  // Settings the resume already answers are filled for the user, once per account.
+  useAutoSetup();
 
   const me = useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: 60_000 });
 

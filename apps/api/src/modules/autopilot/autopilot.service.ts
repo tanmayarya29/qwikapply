@@ -14,7 +14,8 @@ export class AutopilotService {
   ) {}
 
   private async limitsFor(userId: string) {
-    return controlLimits(this.plans ? await this.plans.isAdmin(userId) : false);
+    const max = this.plans ? (await this.plans.limits(userId)).maxDailyApplications : 1000;
+    return { ...controlLimits(this.plans ? await this.plans.isAdmin(userId) : false), dailyCap: { min: 0, max } };
   }
 
   /** Returns the user's settings, creating defaults on first read. */
@@ -35,10 +36,11 @@ export class AutopilotService {
   }
 
   async update(userId: string, dto: UpdateAutopilotDto) {
-    const errors = controlRangeErrors(dto as Partial<Record<ControlKey, unknown>>, await this.limitsFor(userId));
+    const limits = await this.limitsFor(userId);
+    const errors = controlRangeErrors(dto as Partial<Record<ControlKey, unknown>>, limits);
+    if (dto.dailyCap != null && dto.dailyCap > limits.dailyCap.max) errors.push(`Your limit is ${limits.dailyCap.max} applications a day. Enter ${limits.dailyCap.max} or less.`);
     if (errors.length) throw new BadRequestException(errors);
 
-    if (this.plans && dto.dailyCap != null) dto = { ...dto, dailyCap: await this.plans.clampDailyCap(userId, dto.dailyCap) };
     const touchesControls = CONTROL_KEYS.some((k) => (dto as Record<string, unknown>)[k] !== undefined);
     const before = touchesControls ? await this.prisma.autopilotSettings.findUnique({ where: { userId } }) : null;
     const saved = await this.prisma.autopilotSettings.upsert({
@@ -54,7 +56,7 @@ export class AutopilotService {
           .catch(() => undefined);
       }
     }
-    return { ...saved, limits: await this.limitsFor(userId) };
+    return { ...saved, dailyCap: Math.min(saved.dailyCap, limits.dailyCap.max), limits };
   }
 
   async pause(userId: string) {

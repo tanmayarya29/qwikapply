@@ -9,7 +9,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppStatus } from '../applications/statuses';
+import { type NewAnswer, saveAnswers } from '../profile/saved-answers';
 import { isUserOnly } from '../../common/form-rules/user-only';
+import { resumeFacts } from '../profile/resume-facts';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
@@ -90,17 +92,22 @@ export class ExtensionTasksService {
     }
   }
 
+  async saveAnswers(userId: string, answers: NewAnswer[]) {
+    return { saved: await saveAnswers(this.prisma, userId, answers) };
+  }
+
   async answers(userId: string, url: string, fields: AnswerFieldDto[]) {
-    const [profile, qa, app] = await Promise.all([
+    const [profile, qa, app, resume] = await Promise.all([
       this.prisma.applicationProfile.findUnique({ where: { userId } }),
       this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
         select: { job: { select: { company: { select: { name: true } } } } },
       }),
+      this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
     ]);
     const rp: ResolverProfile = (profile ?? {}) as ResolverProfile;
-    const ctx = { companyName: app?.job?.company?.name ?? null };
+    const ctx = { companyName: app?.job?.company?.name ?? null, facts: resumeFacts(resume?.contentJson) };
 
     const answers = fields.map((f) => {
       const field: ResolverField = {

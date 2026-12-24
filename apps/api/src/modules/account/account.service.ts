@@ -28,7 +28,7 @@ export class AccountService {
     const [
       resumes, applications, qaBank, inboxItems, notifications, notificationSettings, autopilot, profile,
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
-      usageByTask, usageTotals, audit, jobLeads, outreach,
+      usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },
@@ -65,6 +65,11 @@ export class AccountService {
       p.auditLog.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 1000, select: { actor: true, action: true, target: true, meta: true, ip: true, createdAt: true } }),
       p.jobLead.findMany({ where: { userId }, select: { source: true, title: true, company: true, location: true, url: true, emailedAt: true, dismissedAt: true } }),
       p.outreachMessage.findMany({ where: { userId }, select: { applicationId: true, kind: true, text: true, status: true, sentAt: true, createdAt: true } }),
+      p.recruiterEmail.findMany({
+        where: { userId },
+        select: { applicationId: true, purpose: true, toEmail: true, addressSource: true, subject: true, body: true, followUps: true, status: true, stopReason: true, sentCount: true, lastSentAt: true, createdAt: true },
+      }),
+      p.recruiterEmailBlock.findMany({ where: { userId }, select: { email: true, reason: true, createdAt: true } }),
     ]);
 
     await this.audit.record({ userId, actor: userId, action: AuditAction.AccountExport, ip });
@@ -78,6 +83,8 @@ export class AccountService {
       inbox: inboxItems,
       outreach,
       jobLeads,
+      recruiterEmails,
+      recruiterEmailBlocks,
       notifications,
       notificationSettings,
       autopilot,

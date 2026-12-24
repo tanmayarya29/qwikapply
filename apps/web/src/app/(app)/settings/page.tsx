@@ -8,6 +8,7 @@ import { FollowCompanies } from '@/components/app/follow-companies';
 import { JobPreferencesForm } from '@/components/app/job-preferences-form';
 import { GmailSection, NotificationSettingsSection, TelegramSection } from '@/components/app/settings-sections';
 import { InstallSection } from '@/components/app/pwa';
+import { RecruiterEmailSettingsCard } from '@/components/app/recruiter-email-settings';
 import { ReferralsSection } from '@/components/app/referrals-section';
 import { AccountSection, AiKeysSection, BillingSection, ExtensionSection, Section } from '@/components/app/optional-sections';
 
@@ -33,6 +34,9 @@ export default function SettingsPage() {
           <p className="mt-3 text-sm"><Link href="/companies" className="text-primary underline">See open roles and check companies now</Link></p>
         </Section>
         <GmailSection />
+        <Section id="recruiter-emails" title="Emails to recruiters" description="Off until you turn it on.">
+          <RecruiterEmailSettingsCard />
+        </Section>
         <TelegramSection />
         <NotificationSettingsSection />
         <BillingSection />

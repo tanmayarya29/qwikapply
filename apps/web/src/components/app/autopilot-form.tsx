@@ -117,6 +117,7 @@ export function AutopilotForm({ compact = false, onSaved, submitLabel = 'Save' }
   if (q.isLoading) return <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>;
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
 
+  const cap = q.data!.limits.dailyCap;
   const num = { valueAsNumber: true } as const;
 
   return (
@@ -136,9 +137,9 @@ export function AutopilotForm({ compact = false, onSaved, submitLabel = 'Save' }
         </div>
       </fieldset>
 
-      <Field label="Most applications per day" htmlFor="dailyCap" error={errors.dailyCap?.message} hint="A small number keeps things safe. You can raise it any time.">
-        <Input id="dailyCap" type="number" min={0} max={1000} className="max-w-32" aria-invalid={!!errors.dailyCap}
-          {...register('dailyCap', { ...num, min: { value: 0, message: 'Enter 0 or more' }, max: { value: 1000, message: 'Up to 1000 (your plan may allow fewer)' } })} />
+      <Field label="Most applications per day" htmlFor="dailyCap" error={errors.dailyCap?.message} hint={`You can set up to ${cap.max}. LinkedIn Easy Apply has its own, lower limit.`}>
+        <Input id="dailyCap" type="number" min={cap.min} max={cap.max} className="max-w-32" aria-invalid={!!errors.dailyCap}
+          {...register('dailyCap', { ...num, min: { value: 0, message: 'Enter 0 or more' }, max: { value: cap.max, message: `Your limit is ${cap.max} a day. Enter ${cap.max} or less.` } })} />
       </Field>
 
       {!compact && (

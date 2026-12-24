@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AtsRegistry } from '../ats/ats.registry';
-import { maySubmitOn } from './apply-sites';
+import { maySubmitOn } from '../ats/apply-sites';
 import { PageApplyService } from './page-apply.service';
 
 const LEVER = 'https://jobs.lever.co/acme/11111111-2222-3333-4444-555555555555/apply?utm_source=x&lever-source=y';

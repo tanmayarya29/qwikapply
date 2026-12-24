@@ -59,6 +59,12 @@ export interface AutofillSummary {
   filled: number;
 }
 
+export interface SavedAnswer {
+  key: string;
+  question: string;
+  answer: string;
+}
+
 /** From POST /extension/page/start. */
 export interface PageStarted {
   applicationId: string;
@@ -78,6 +84,7 @@ export type BgRequest =
   | { type: 'unlink' }
   | { type: 'tasks' }
   | { type: 'answers'; url: string; fields: FieldDescriptor[] }
+  | { type: 'saveAnswers'; answers: SavedAnswer[] }
   | { type: 'saveJob'; url: string; title?: string; company?: string }
   | { type: 'result'; applicationId: string; outcome: 'submitted' | 'abandoned'; pageUrl?: string }
   | { type: 'pageStart'; url: string; title?: string; company?: string }

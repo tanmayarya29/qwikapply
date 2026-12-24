@@ -16,6 +16,7 @@ import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-out
 import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
 import { SubmitGateService } from './submit-gate.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
+import { resumeFacts, type ResumeFacts } from '../profile/resume-facts';
 import {
   FIELD_DECISION_SCHEMA,
   FIELD_DECISION_SYSTEM,
@@ -174,7 +175,7 @@ export class AtsRunnerService {
       checkBudget();
       // d. dry run / approval gate: never click submit unless allowed (parks, never waits)
       const preview = buildSubmissionPreview(plan, values, report.filled);
-      await this.gate.assertMaySubmit(app, { userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
+      await this.gate.assertMaySubmit(app, { site: plan.applyUrl, userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
 
       // e. submit. A captcha is never solved; a visible challenge parks the run.
       checkBudget(); // last chance: after the marker is set the click and confirm always run to completion
@@ -359,6 +360,7 @@ export class AtsRunnerService {
         companyName: app.job.company?.name ?? null,
         resumeText: resume.text,
         resumeCompanies: resume.companies,
+        facts: resume.facts,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
       const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx);
@@ -445,7 +447,7 @@ export class AtsRunnerService {
   private async loadResume(
     userId: string,
     resumeId?: string | null,
-  ): Promise<{ fileKey: string | null; text: string; companies: string[]; source: ResumeSource; resumeName: string | null }> {
+  ): Promise<{ fileKey: string | null; text: string; companies: string[]; facts: ResumeFacts; source: ResumeSource; resumeName: string | null }> {
     const applicationResume = resumeId
       ? await this.prisma.resume.findFirst({ where: { id: resumeId, userId } })
       : null;
@@ -459,6 +461,7 @@ export class AtsRunnerService {
     const companies = [...new Set([master, applicationResume].flatMap((r) => (r ? resumeCompanies(r.contentJson) : [])))];
     return {
       companies,
+      facts: resumeFacts(master?.contentJson),
       fileKey: picked.fileKey,
       source: picked.source,
       resumeName: picked.name,

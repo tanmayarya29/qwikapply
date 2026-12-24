@@ -438,6 +438,8 @@ export class OrchestratorService {
         // ignore
       }
     };
+    /** Where the run is now: the newest tab that is still open. */
+    const trackedUrl = (): string => [...openPages].filter((p) => !p.isClosed?.()).at(-1)?.url?.() ?? jobUrl;
     let contextKey: string | null = null;
 
     let sm = new ApplicationStateMachine(AppState.IDLE);
@@ -472,7 +474,7 @@ export class OrchestratorService {
      */
     const gatedMarkSubmitAttempt = async () => {
       if (submitAttempted) return;
-      await this.gate.assertMaySubmit(application, { userInitiated: opts.userInitiated === true });
+      await this.gate.assertMaySubmit(application, { site: trackedUrl(), userInitiated: opts.userInitiated === true });
       await markSubmitAttempt();
     };
 
@@ -740,7 +742,7 @@ export class OrchestratorService {
           // it is refused up front: park awaiting_approval / dry_run BEFORE any browsing. User-initiated and
           // approved runs pass.
           step("start_filling"); // FORM_FILLING is a parkable state
-          await this.gate.assertMaySubmit(application, { userInitiated: opts.userInitiated === true });
+          await this.gate.assertMaySubmit(application, { site: application.job.url, userInitiated: opts.userInitiated === true });
         let page = await this.browser.getPage(contextKey, platform);
         trackPage(page);
           // 6. Navigate to the job URL

@@ -39,6 +39,16 @@ export class AnswersRequestDto {
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AnswerFieldDto) fields!: AnswerFieldDto[];
 }
 
+export class NewAnswerDto {
+  @IsString() @MaxLength(300) key!: string;
+  @IsString() @MaxLength(1000) question!: string;
+  @IsString() @MaxLength(2000) answer!: string;
+}
+
+export class SaveAnswersDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => NewAnswerDto) answers!: NewAnswerDto[];
+}
+
 export class TaskResultDto {
   @IsIn(TASK_OUTCOMES as unknown as string[]) outcome!: (typeof TASK_OUTCOMES)[number];
   @IsOptional() @IsString() @MaxLength(2048) pageUrl?: string;

@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
 import { countryOf, isCountry, isRegion } from '../resumes/places';
 import { statedYears } from '../resumes/resume-text-parser';
+import { currencyFor, isTimeZone, rolesFromResume } from './auto-setup';
+import type { SetupResultDto } from './dto/profile-response.dto';
 import { UpdateApplicationProfileDto } from './dto/profile.dto';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -91,6 +94,10 @@ const url = (v: unknown): string | undefined => {
   return /^https?:\/\//i.test(s) ? s : `https://${s}`;
 };
 
+/** Kept in `extra` as a flag, so clearing a setting later does not bring the resume's value back. */
+const SETUP_DONE = 'autoSetupDone';
+type SetupField = SetupResultDto['filled'][number];
+
 @Injectable()
 export class ApplicationProfileService {
   constructor(private readonly prisma: PrismaService) {}
@@ -150,5 +157,47 @@ export class ApplicationProfileService {
     }
     if (!Object.keys(data).length) return profile;
     return this.prisma.applicationProfile.update({ where: { userId }, data });
+  }
+  /**
+   * Fills the settings a resume and the browser already answer, so the user has less to type: contact details, roles,
+   * places, the years-of-experience limit, time zone and currency. It runs once per user, touches blank settings only,
+   * and leaves out what a resume can't say: pay, notice period and moving. Returns what it filled, to show the user.
+   */
+  async setUpFromResume(userId: string, timezone?: string): Promise<{ filled: SetupField[] }> {
+    const before = await this.get(userId);
+    if (isRecord(before.extra) && before.extra[SETUP_DONE] === true) return { filled: [] };
+    const resume = await this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } });
+    if (!resume) return { filled: [] };
+
+    const profile = await this.prefillFromResume(userId);
+    const filled: SetupField[] = [];
+    if (profile.updatedAt.getTime() !== before.updatedAt.getTime()) filled.push('details');
+
+    const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
+    const blank = (v: unknown) => !Array.isArray(v) || v.length === 0;
+    const patch: Prisma.JobPreferenceUncheckedUpdateInput = {};
+    const roles = rolesFromResume(resume.contentJson);
+    if (blank(prefs?.keywords) && roles.length) { patch.keywords = roles; filled.push('roles'); }
+    if (blank(prefs?.locations) && profile.country) { patch.locations = [profile.country, 'Remote']; filled.push('locations'); }
+    const noLevel = blank(prefs?.experienceLevels) && !prefs?.experienceLevel && prefs?.maxYearsRequired == null;
+    if (noLevel && profile.yearsExperience != null) { patch.maxYearsRequired = Math.min(15, profile.yearsExperience + 2); filled.push('experience'); }
+    if (Object.keys(patch).length) {
+      await this.prisma.jobPreference.upsert({
+        where: { userId },
+        update: patch,
+        create: { keywords: [], locations: [], synonymMap: {}, platforms: [], experienceLevel: '', ...patch, userId } as Prisma.JobPreferenceUncheckedCreateInput,
+      });
+    }
+
+    if (timezone && timezone !== 'UTC' && isTimeZone(timezone)) {
+      await this.prisma.autopilotSettings.upsert({ where: { userId }, create: { userId }, update: {} });
+      const { count } = await this.prisma.autopilotSettings.updateMany({ where: { userId, timezone: 'UTC' }, data: { timezone } });
+      if (count) filled.push('timezone');
+    }
+
+    const currency = profile.salaryExpectation == null && profile.salaryCurrency === 'USD' ? currencyFor(profile.country) : null;
+    const extra = { ...(isRecord(profile.extra) ? profile.extra : {}), [SETUP_DONE]: true } as Prisma.InputJsonObject;
+    await this.prisma.applicationProfile.update({ where: { userId }, data: { extra, ...(currency ? { salaryCurrency: currency } : {}) } });
+    return { filled };
   }
 }

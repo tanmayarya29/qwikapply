@@ -1508,7 +1508,14 @@
     "/api/v1/gmail/auth": {
       "get": {
         "operationId": "GmailController_startAuth",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "send",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -1579,6 +1586,20 @@
           }
         },
         "summary": "Configure via IMAP app password (no GCP needed).",
+        "tags": [
+          "Gmail"
+        ]
+      }
+    },
+    "/api/v1/gmail/disconnect": {
+      "post": {
+        "operationId": "GmailController_disconnect",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
         "tags": [
           "Gmail"
         ]
@@ -2152,6 +2173,38 @@
         ]
       }
     },
+    "/api/v1/telegram/bot": {
+      "post": {
+        "operationId": "TelegramController_setBot",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTelegramBotDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramBotDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The owner of this install pastes the token that BotFather gave them.",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
     "/api/v1/telegram/unlink": {
       "post": {
         "operationId": "TelegramController_unlink",
@@ -2630,6 +2683,38 @@
             }
           }
         },
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/setup": {
+      "post": {
+        "operationId": "ProfileController_setup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fills blank settings from the resume, once.",
         "tags": [
           "Profile"
         ]
@@ -3236,6 +3321,38 @@
             "description": ""
           }
         },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/answers/save": {
+      "post": {
+        "operationId": "ExtensionController_saveAnswers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAnswersDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The user asked to keep what they typed. Visa, legal and personal answers are dropped here too.",
         "tags": [
           "Extension"
         ]
@@ -4290,6 +4407,286 @@
         },
         "tags": [
           "JobLeads"
+        ]
+      }
+    },
+    "/api/v1/recruiter-emails/settings": {
+      "get": {
+        "operationId": "RecruiterEmailsController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
+        ]
+      },
+      "patch": {
+        "operationId": "RecruiterEmailsController_updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecruiterEmailSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/recruiter-emails": {
+      "get": {
+        "operationId": "RecruiterEmailsController_list",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecruiterEmailDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/recruiter-addresses": {
+      "get": {
+        "operationId": "RecruiterEmailsController_addresses",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublishedAddressDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Hiring addresses the job posting gives out.",
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/recruiter-emails": {
+      "post": {
+        "operationId": "RecruiterEmailsController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecruiterEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/recruiter-emails/{id}": {
+      "patch": {
+        "operationId": "RecruiterEmailsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecruiterEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
+        ]
+      },
+      "delete": {
+        "operationId": "RecruiterEmailsController_discard",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Deletes a draft that was never sent.",
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/recruiter-emails/{id}/approve": {
+      "post": {
+        "operationId": "RecruiterEmailsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sends the first email within minutes, and the follow-ups later if there is no reply.",
+        "tags": [
+          "RecruiterEmails"
+        ]
+      }
+    },
+    "/api/v1/recruiter-emails/{id}/stop": {
+      "post": {
+        "operationId": "RecruiterEmailsController_stop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterEmailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterEmails"
         ]
       }
     },
@@ -6093,13 +6490,18 @@
           },
           "status": {
             "type": "string"
+          },
+          "googleSignIn": {
+            "type": "boolean",
+            "description": "Whether this server can sign in with Google. An app password always works."
           }
         },
         "required": [
           "configured",
           "mode",
           "email",
-          "status"
+          "status",
+          "googleSignIn"
         ]
       },
       "GmailAuthUrlDto": {
@@ -6564,12 +6966,45 @@
             "type": "string",
             "nullable": true,
             "description": "The bot's username, or null when Telegram is not set up on this server."
+          },
+          "canSetUp": {
+            "type": "boolean",
+            "description": "This user may enter the bot token for this server."
+          },
+          "usedElsewhere": {
+            "type": "boolean",
+            "description": "Another program is using the same bot, so it can't answer here."
           }
         },
         "required": [
           "linked",
           "chatId",
           "linkToken",
+          "botUsername",
+          "canSetUp",
+          "usedElsewhere"
+        ]
+      },
+      "SetTelegramBotDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "TelegramBotDto": {
+        "type": "object",
+        "properties": {
+          "botUsername": {
+            "type": "string"
+          }
+        },
+        "required": [
           "botUsername"
         ]
       },
@@ -7443,6 +7878,38 @@
           }
         }
       },
+      "SetupDto": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "description": "The browser's time zone, such as Asia/Kolkata.",
+            "maxLength": 64
+          }
+        }
+      },
+      "SetupResultDto": {
+        "type": "object",
+        "properties": {
+          "filled": {
+            "type": "array",
+            "description": "The settings that were blank and are now filled from the resume and the browser.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "details",
+                "roles",
+                "locations",
+                "experience",
+                "timezone"
+              ]
+            }
+          }
+        },
+        "required": [
+          "filled"
+        ]
+      },
       "CreateMonitorDto": {
         "type": "object",
         "properties": {
@@ -7539,6 +8006,14 @@
       "AutomationLimitsDto": {
         "type": "object",
         "properties": {
+          "dailyCap": {
+            "description": "The plan sets the most applications a day.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RangeDto"
+              }
+            ]
+          },
           "linkedinDailyCap": {
             "$ref": "#/components/schemas/RangeDto"
           },
@@ -7554,6 +8029,7 @@
           }
         },
         "required": [
+          "dailyCap",
           "linkedinDailyCap",
           "linkedinMinGapSeconds",
           "serverParallel",
@@ -8400,6 +8876,54 @@
         "required": [
           "url",
           "fields"
+        ]
+      },
+      "NewAnswerDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "key",
+          "question",
+          "answer"
+        ]
+      },
+      "SaveAnswersDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "SavedAnswersDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "saved"
         ]
       },
       "TaskResultDto": {
@@ -9347,6 +9871,252 @@
           "url",
           "emailedAt"
         ]
+      },
+      "RecruiterEmailSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyCap": {
+            "type": "number"
+          },
+          "mailbox": {
+            "type": "string",
+            "nullable": true,
+            "description": "The mailbox the emails go out from."
+          },
+          "canSend": {
+            "type": "boolean",
+            "description": "False when no mailbox is connected, or it was connected for reading only."
+          },
+          "testOnly": {
+            "type": "boolean",
+            "description": "True while only the app's test addresses can receive anything."
+          }
+        },
+        "required": [
+          "enabled",
+          "dailyCap",
+          "mailbox",
+          "canSend",
+          "testOnly"
+        ]
+      },
+      "UpdateRecruiterEmailSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyCap": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "RecruiterEmailJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "company",
+          "url"
+        ]
+      },
+      "RecruiterEmailDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "interest",
+              "referral"
+            ]
+          },
+          "addressSource": {
+            "type": "string",
+            "enum": [
+              "posting",
+              "user"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "active",
+              "replied",
+              "stopped",
+              "failed"
+            ]
+          },
+          "stopReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "by_you",
+              "opted_out",
+              "bounced",
+              "auto_reply",
+              "no_reply",
+              "job_closed",
+              "application_over",
+              "blocked"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "refused: certainly not sent. unsure: it may have gone out.",
+            "enum": [
+              "refused",
+              "unsure"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "toEmail": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attachResume": {
+            "type": "boolean"
+          },
+          "sentCount": {
+            "type": "number"
+          },
+          "lastSentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "nextSendAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "optOut": {
+            "type": "string",
+            "description": "Added to the end of every message."
+          },
+          "job": {
+            "$ref": "#/components/schemas/RecruiterEmailJobDto"
+          }
+        },
+        "required": [
+          "purpose",
+          "addressSource",
+          "status",
+          "stopReason",
+          "error",
+          "id",
+          "applicationId",
+          "toEmail",
+          "subject",
+          "body",
+          "followUps",
+          "attachResume",
+          "sentCount",
+          "lastSentAt",
+          "nextSendAt",
+          "createdAt",
+          "optOut",
+          "job"
+        ]
+      },
+      "PublishedAddressDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string",
+            "description": "The sentence in the posting that gives this address."
+          }
+        },
+        "required": [
+          "email",
+          "context"
+        ]
+      },
+      "CreateRecruiterEmailDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "enum": [
+              "interest",
+              "referral"
+            ],
+            "type": "string"
+          },
+          "toEmail": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email"
+          }
+        },
+        "required": [
+          "purpose",
+          "toEmail"
+        ]
+      },
+      "UpdateRecruiterEmailDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 150,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "followUps": {
+            "description": "The follow-ups to send if there is no reply. An empty list means none.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 3000
+            }
+          },
+          "attachResume": {
+            "type": "boolean"
+          }
+        }
       },
       "ReferralsDto": {
         "type": "object",

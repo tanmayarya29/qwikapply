@@ -48,6 +48,9 @@ model User {
   insightDocs            InsightDoc[]
   outreach               OutreachMessage[]
   jobLeads               JobLead[]
+  recruiterEmails        RecruiterEmail[]
+  recruiterEmailBlocks   RecruiterEmailBlock[]
+  recruiterEmailSettings RecruiterEmailSettings?
   termsAcceptedAt        DateTime?
   termsVersion           String?
   /// Non-null = account suspended by an admin (login and API access blocked)
@@ -67,6 +70,8 @@ model GmailConfig {
   status           String    @default("pending")
   lastTokenRefresh DateTime?
   imapPassword     String?
+  /// What the user allowed with Google sign-in (space separated)
+  scopes           String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -204,6 +209,7 @@ model Application {
   inboxItems        InboxItem[]
   insightDocs       InsightDoc[]
   outreach          OutreachMessage[]
+  recruiterEmails   RecruiterEmail[]
   platformAccount   PlatformAccount?      @relation(fields: [platformAccountId], references: [id])
   resume            Resume?               @relation(fields: [resumeId], references: [id])
   job               JobListing            @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -852,4 +858,92 @@ model JobLead {
   @@unique([userId, url])
   @@index([userId, emailedAt])
   @@map("job_leads")
+}
+
+/// Emails to recruiters are off until the user turns them on.
+model RecruiterEmailSettings {
+  userId    String   @id
+  enabled   Boolean  @default(false)
+  dailyCap  Int      @default(5)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("recruiter_email_settings")
+}
+
+/// An email the user approves, with up to two follow-ups that stop on a reply.
+model RecruiterEmail {
+  id            String               @id @default(uuid())
+  userId        String
+  applicationId String
+  /// interest | referral
+  purpose       String
+  toEmail       String
+  /// posting (published in the job posting) | user (added by the user)
+  addressSource String
+  subject       String
+  body          String
+  /// string[]: the follow-ups exactly as approved
+  followUps     Json                 @default("[]")
+  attachResume  Boolean              @default(true)
+  /// draft | approved | active | replied | stopped | failed
+  status        String               @default("draft")
+  /// by_you | opted_out | bounced | auto_reply | no_reply | job_closed | application_over | blocked
+  stopReason    String?
+  /// refused (never sent) | unsure (may have been sent)
+  error         String?
+  approvedAt    DateTime?
+  sentCount     Int                  @default(0)
+  lastSentAt    DateTime?
+  nextSendAt    DateTime?
+  lastCheckedAt DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  sends         RecruiterEmailSend[]
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, toEmail])
+  @@index([userId, status])
+  @@index([status, nextSendAt])
+  @@map("recruiter_emails")
+}
+
+/// Written before each message is sent, so that a crash can never send the same message twice.
+model RecruiterEmailSend {
+  id               String         @id @default(uuid())
+  recruiterEmailId String
+  /// 0 = first email, 1 and 2 = follow-ups
+  step             Int
+  messageId        String
+  /// sending | sent
+  state            String         @default("sending")
+  createdAt        DateTime       @default(now())
+  recruiterEmail   RecruiterEmail @relation(fields: [recruiterEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([recruiterEmailId, step])
+  @@map("recruiter_email_sends")
+}
+
+/// An address this user must not write to again.
+model RecruiterEmailBlock {
+  userId    String
+  email     String
+  /// opted_out | bounced
+  reason    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, email])
+  @@map("recruiter_email_blocks")
+}
+
+/// Keys the owner of an install enters in Settings instead of an env file, such as the Telegram bot token.
+model AppSecret {
+  key       String   @id
+  /// AES-256-GCM encrypted
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("app_secrets")
 }

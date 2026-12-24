@@ -99,6 +99,7 @@ export type QAEntry = Schemas['QAEntryDto'];
 export type ExperienceLevelId = 'internship' | 'entry' | 'associate' | 'mid_senior' | 'director' | 'executive';
 export type PostedWithin = 'day' | 'week' | 'month' | 'any';
 export type JobPreferences = Schemas['JobPreferencesDto'];
+export type SetupResult = Schemas['SetupResultDto'];
 export type TelegramStatus = Schemas['TelegramStatusDto'];
 export type FollowDetail = Schemas['FollowDetailDto'];
 export type OpenRole = Schemas['OpenRoleDto'];
@@ -132,6 +133,10 @@ export type InboxCounts = Schemas['InboxCountsDto'];
 // outreach
 export type Outreach = Schemas['OutreachDto'];
 export type OutreachUpdate = { text?: string; status?: Outreach['status'] };
+export type RecruiterEmail = Schemas['RecruiterEmailDto'];
+export type RecruiterEmailSettings = Schemas['RecruiterEmailSettingsDto'];
+export type RecruiterEmailUpdate = Partial<Pick<RecruiterEmail, 'subject' | 'body' | 'followUps' | 'attachResume'>>;
+export type PublishedAddress = Schemas['PublishedAddressDto'];
 export type JobLead = Schemas['JobLeadDto'];
 export type JobFreshness = Schemas['JobFreshnessDto'];
 
@@ -216,6 +221,8 @@ export const api = {
     get: () => request<ApplicationProfile>('profile'),
     update: (data: ProfileUpdate) => request<ApplicationProfile>('profile', { method: 'PUT', json: data }),
     prefill: () => request<ApplicationProfile>('profile/prefill', { method: 'POST' }),
+    /** Fills blank settings from the resume. The server does it once per account. */
+    setup: () => request<SetupResult>('profile/setup', { method: 'POST', json: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   },
 
   preferences: {
@@ -240,6 +247,7 @@ export const api = {
     /** Status only; never issues a new link token. */
     poll: () => request<TelegramStatus>('telegram/status?poll=1'),
     unlink: () => request<{ success: boolean }>('telegram/unlink', { method: 'POST' }),
+    setBot: (token: string) => request<Schemas['TelegramBotDto']>('telegram/bot', { method: 'POST', json: { token } }),
   },
 
   autopilot: {
@@ -285,6 +293,19 @@ export const api = {
     list: (applicationId?: string) => request<Outreach[]>(`outreach${qs({ applicationId })}`),
     create: (applicationId: string, kind: Outreach['kind']) => request<Outreach>(`applications/${applicationId}/outreach`, { method: 'POST', json: { kind } }),
     update: (id: string, data: OutreachUpdate) => request<Outreach>(`outreach/${id}`, { method: 'PATCH', json: data }),
+  },
+
+  recruiterEmails: {
+    settings: () => request<RecruiterEmailSettings>('recruiter-emails/settings'),
+    updateSettings: (data: { enabled?: boolean; dailyCap?: number }) => request<RecruiterEmailSettings>('recruiter-emails/settings', { method: 'PATCH', json: data }),
+    list: (applicationId?: string) => request<RecruiterEmail[]>(`recruiter-emails${qs({ applicationId })}`),
+    addresses: (applicationId: string) => request<PublishedAddress[]>(`applications/${applicationId}/recruiter-addresses`),
+    create: (applicationId: string, toEmail: string, purpose: RecruiterEmail['purpose']) =>
+      request<RecruiterEmail>(`applications/${applicationId}/recruiter-emails`, { method: 'POST', json: { toEmail, purpose } }),
+    update: (id: string, data: RecruiterEmailUpdate) => request<RecruiterEmail>(`recruiter-emails/${id}`, { method: 'PATCH', json: data }),
+    approve: (id: string) => request<RecruiterEmail>(`recruiter-emails/${id}/approve`, { method: 'POST' }),
+    stop: (id: string) => request<RecruiterEmail>(`recruiter-emails/${id}/stop`, { method: 'POST' }),
+    discard: (id: string) => request<void>(`recruiter-emails/${id}`, { method: 'DELETE' }),
   },
 
   applications: {
@@ -339,7 +360,10 @@ export const api = {
 
   gmail: {
     status: () => request<GmailStatus>('gmail/status'),
-    auth: () => request<{ url: string }>('gmail/auth'),
+    appPassword: (email: string, appPassword: string) => request<{ configured: boolean }>('gmail/imap', { method: 'POST', json: { email, appPassword } }),
+    disconnect: () => request<{ configured: boolean }>('gmail/disconnect', { method: 'POST' }),
+    /** send: also ask Google for permission to send. */
+    auth: (send = false) => request<{ url: string }>(`gmail/auth${send ? '?send=true' : ''}`),
   },
 
   // Optional sections: another service may not be deployed. Callers treat a 404 as "hide this".

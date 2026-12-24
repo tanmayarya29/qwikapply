@@ -179,6 +179,7 @@ export class GeminiProvider implements LlmProvider {
         if (m.providerState?.provider === 'gemini' && Array.isArray(m.providerState.data) && m.providerState.data.length) {
           return { role: 'model', parts: m.providerState.data as Part[] };
         }
+        // A call another model made has no signature. Gemini refuses those unless told to skip the check, on the first call.
         const parts: Part[] = [];
         for (const p of m.parts) {
           if (p.type === 'text' && p.text) parts.push({ text: p.text });
@@ -189,6 +190,7 @@ export class GeminiProvider implements LlmProvider {
                 args: p.args,
                 ...(p.id.startsWith(SYNTHETIC_ID_PREFIX) ? {} : { id: p.id }),
               },
+              ...(parts.some((x) => x.functionCall) ? {} : { thoughtSignature: 'skip_thought_signature_validator' }),
             });
           }
         }

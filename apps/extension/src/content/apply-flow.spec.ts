@@ -43,6 +43,7 @@ function flow(maySubmit = true, html = FORM) {
     resume: vi.fn(async () => null),
     claimSubmit: vi.fn(async () => ({ ok: true })),
     report: vi.fn(async () => ({ ok: true })),
+    saveAnswers: vi.fn(async (a: unknown[]) => ({ saved: a.length })),
   };
   const openTab = vi.fn();
   const f = createFlow({ doc: document, api, render: (v) => views.push(v), openTab, replySeconds: 5, sleep: () => new Promise<void>((r) => wake.push(r)) });
@@ -64,6 +65,22 @@ describe('filling a page', () => {
     expect(last().groups.find((g) => g.title === 'Filled')!.items.map((i) => [i.label, i.value])).toEqual([['First name', 'Asha'], ['Email', 'asha@example.com']]);
     expect(act('Submit for me')!.disabled).toBe(true);
     expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ title: 'Backend Engineer' }));
+  });
+
+  it('offers to keep what the user typed, but not answers that are theirs alone or about this company', async () => {
+    const f = flow(true, FORM.replace('<label for="why">', '<label for="np">Notice period? *</label><input id="np" name="np" required><label for="why">'));
+    await f.fill();
+    await settle();
+    expect(last().actions.some((a) => /next time/.test(a.label))).toBe(false);
+    $<HTMLInputElement>('#np').value = '30 days';
+    $<HTMLTextAreaElement>('#why').value = 'I like it';
+    $<HTMLSelectElement>('#visa').value = 'No';
+    await tick();
+    expect(api.saveAnswers).not.toHaveBeenCalled(); // only when asked
+    act('Save my answer for next time')!.run();
+    await settle();
+    expect(api.saveAnswers).toHaveBeenCalledWith([{ key: 'np', question: 'Notice period?', answer: '30 days' }]);
+    expect(act('Save my answer for next time')).toBeUndefined();
   });
 
   it('never offers to submit where the site is fill only', async () => {

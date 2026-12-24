@@ -4,7 +4,7 @@ import { AtsRegistry } from '../ats/ats.registry';
 import { SUBMITTED_FAMILY_STATUSES, SUBMIT_UNCONFIRMED } from '../automation/run-outcome';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { maySubmitOn } from './apply-sites';
+import { maySubmitOn } from '../ats/apply-sites';
 import { detectPlatform } from './device-token';
 import type { PageResultDto, PageStartDto } from './dto/extension.dto';
 import type { PageStartedDto } from './dto/extension-response.dto';

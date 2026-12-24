@@ -5,7 +5,7 @@
  * Sign-ins, human checks, terms, signatures, and visa, legal or demographic questions are always the user's.
  * No chrome.* usage: the messages to the server come in as `api`, so it runs under jsdom.
  */
-import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile } from '../shared/types';
+import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
 import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofill';
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
 import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
@@ -19,6 +19,8 @@ export interface FlowApi {
   /** Takes the one allowed attempt; rejects when it may not be sent. */
   claimSubmit: (applicationId: string, url: string) => Promise<unknown>;
   report: (applicationId: string, outcome: PageOutcome, pageUrl: string) => Promise<unknown>;
+  /** Keeps answers the user typed, when they ask for it. */
+  saveAnswers: (answers: SavedAnswer[]) => Promise<{ saved: number }>;
 }
 
 export interface FlowOptions {
@@ -37,6 +39,8 @@ const show = (t: FieldTarget) => () => {
   (el.offsetParent ? el : (el.closest('label') ?? el.parentElement ?? el)).scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.focus({ preventScroll: true });
 };
+/** Answers written for one company would be wrong on the next form. */
+const FOR_THIS_JOB = /\bwhy\b|cover letter|interested in|interests? you|about (us|our)\b/i;
 const labelOf = (t: FieldTarget) => t.descriptor.label || 'Unnamed field';
 
 export function createFlow(o: FlowOptions) {
@@ -50,6 +54,7 @@ export function createFlow(o: FlowOptions) {
   let problem = '';
   let phase: 'idle' | 'filling' | 'review' | 'sending' | 'over' = 'idle';
   let stopWatch: (() => void) | null = null;
+  const kept = new WeakMap<Element, string>();
 
   const say = (status: string, extra: Partial<PanelView> = {}) => o.render({ status, groups: [], actions: [], ...extra });
   const root = (): Root => findApplicationForm(doc) ?? doc;
@@ -82,6 +87,28 @@ export function createFlow(o: FlowOptions) {
     }
   }
 
+  /** What the user answered here that we could not, and that would fit another form. */
+  function newAnswers() {
+    const company = (readJob(doc).company ?? '').toLowerCase();
+    return items
+      .filter((i) => i.state === 'needs' && i.target.descriptor.label && !['checkbox', 'file'].includes(i.target.descriptor.fieldType))
+      .filter((i) => !FOR_THIS_JOB.test(i.target.descriptor.label) && !(company && i.target.descriptor.label.toLowerCase().includes(company)))
+      .map((i) => ({ el: i.target.elements[0], key: i.target.descriptor.key, question: i.target.descriptor.label, answer: currentValue(i.target) }))
+      .filter((a) => a.answer && a.answer.length <= 2000 && kept.get(a.el) !== a.answer);
+  }
+
+  async function keep() {
+    const fresh = newAnswers();
+    try {
+      await api.saveAnswers(fresh.map(({ key, question, answer }) => ({ key, question, answer })));
+      fresh.forEach((a) => kept.set(a.el, a.answer));
+      problem = '';
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+    if (phase === 'review') o.render(view());
+  }
+
   /** Everything the user needs to see before sending, read from the page as it is now. */
   function view(): PanelView {
     const form = root();
@@ -107,6 +134,7 @@ export function createFlow(o: FlowOptions) {
         : next
           ? 'This step is filled. Check it and press the site’s button for the next step. I’ll fill that one too.'
           : 'The form is filled. Check every answer before it goes out.';
+    const fresh = newAnswers().length;
     const canSend = !!started?.maySubmit && !!send && !next;
     return {
       status: problem ? `${problem} ${open.length ? status : ''}`.trim() : status,
@@ -118,7 +146,7 @@ export function createFlow(o: FlowOptions) {
       note: canSend
         ? 'QwikApply presses the site’s Submit button once, for this application only.'
         : (started?.fillOnlyReason ?? (next ? undefined : 'Press the site’s own Submit button to send it.')),
-      actions: [...(canSend ? [{ label: 'Submit for me', run: () => void submit(), primary: true, disabled: !ready }] : []), again],
+      actions: [...(canSend ? [{ label: 'Submit for me', run: () => void submit(), primary: true, disabled: !ready }] : []), ...(fresh ? [{ label: fresh === 1 ? 'Save my answer for next time' : `Save my ${fresh} answers for next time`, run: () => void keep() }] : []), again],
     };
   }
 

@@ -26,3 +26,11 @@ export class ApplicationProfileDto {
   @ApiProperty({ type: 'object', additionalProperties: true })
   extra: Record<string, unknown>;
 }
+
+export const SETUP_FIELDS = ['details', 'roles', 'locations', 'experience', 'timezone'] as const;
+
+export class SetupResultDto {
+  /** The settings that were blank and are now filled from the resume and the browser. */
+  @ApiProperty({ enum: SETUP_FIELDS, isArray: true })
+  filled: (typeof SETUP_FIELDS)[number][];
+}

@@ -1,8 +1,8 @@
-import type { AtsId } from '../ats/ats.types';
+import type { AtsId } from './ats.types';
 
 /**
- * Application pages where the extension may press the site's own Submit button after the user has checked the form and
- * asked for it. Anywhere else it fills only. A site goes on this list only after its terms were read.
+ * Application pages where QwikApply may press the site's own Submit button: the extension after the user has checked the form and
+ * asked for it, and autopilot within the user's own settings. Anywhere else we fill only. A site goes on this list only after its terms were read.
  *
  * Read 2026-12-24: the published terms of Lever, Ashby and Workable bind employers and say nothing about how a candidate
  * fills or sends a form; for Greenhouse no terms for people applying without an account were found (accounts on

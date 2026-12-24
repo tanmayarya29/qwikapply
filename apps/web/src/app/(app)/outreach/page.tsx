@@ -8,9 +8,10 @@ import { errorMessage, keys } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
+import { RecruiterEmailList } from '@/components/app/recruiter-email';
 import { byKind, OutreachCard } from '@/components/app/outreach-card';
 
-type View = 'draft' | 'sent';
+type View = 'draft' | 'sent' | 'emails';
 
 /** Messages for the same application belong together. */
 function byApplication(messages: Outreach[]): Outreach[][] {
@@ -32,9 +33,12 @@ export default function OutreachPage() {
         <Select id="outreach-view" className="w-auto" value={view} onChange={(e) => setView(e.target.value as View)}>
           <option value="draft">To send</option>
           <option value="sent">Sent</option>
+          <option value="emails">Emails to recruiters</option>
         </Select>
       </div>
-      {q.isLoading ? (
+      {view === 'emails' ? (
+        <RecruiterEmailList />
+      ) : q.isLoading ? (
         <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-56" />)}</div>
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />

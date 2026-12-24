@@ -50,6 +50,7 @@ export function SavedAnswers() {
   const shown = useMemo(() => filterAnswers(entries, { search, category, source }), [entries, search, category, source]);
   const dirty = entries.filter((e) => drafts[e.id] !== undefined && drafts[e.id] !== e.answer);
   const needsReview = entries.filter((e) => sourceKind(e.source) === 'review').length;
+  const toConfirm = source === 'review' ? shown.filter((e) => (drafts[e.id] ?? e.answer).trim()) : [];
 
   const patch = (u: QAEntry) => qc.setQueryData<QAEntry[]>(keys.qa, (old) => old?.map((e) => (e.id === u.id ? { ...e, ...u } : e)));
   const clearDraft = (id: string) => setDrafts((d) => { const n = { ...d }; delete n[id]; return n; });
@@ -61,7 +62,7 @@ export function SavedAnswers() {
   });
   const saveAll = useMutation({
     mutationFn: async (list: QAEntry[]) => {
-      const results = await Promise.allSettled(list.map((e) => api.qa.update(e.id, { answer: drafts[e.id] })));
+      const results = await Promise.allSettled(list.map((e) => api.qa.update(e.id, { answer: drafts[e.id] ?? e.answer })));
       results.forEach((r, i) => { if (r.status === 'fulfilled') { patch(r.value); clearDraft(list[i].id); } });
       return results.filter((r) => r.status === 'rejected').length;
     },
@@ -116,13 +117,26 @@ export function SavedAnswers() {
         </Field>
       </Card>
 
+      {needsReview > 0 && source !== 'review' && (
+        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warning-bg p-3 text-sm">
+          <p>{needsReview === 1 ? '1 answer is' : `${needsReview} answers are`} waiting for you to check. No form uses them until you do.</p>
+          <Button variant="outline" size="sm" onClick={() => setSource('review')}>Check them</Button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-sm text-muted-foreground">
           Showing {shown.length} of {entries.length} answer{entries.length === 1 ? '' : 's'}
         </p>
-        <Button disabled={dirty.length === 0} loading={saveAll.isPending} onClick={() => saveAll.mutate(dirty)}>
-          Save all changes{dirty.length ? ` (${dirty.length})` : ''}
-        </Button>
+        {source === 'review' ? (
+          <Button disabled={toConfirm.length === 0} loading={saveAll.isPending} onClick={() => saveAll.mutate(toConfirm)}>
+            Use {toConfirm.length === 1 ? 'this answer' : `these ${toConfirm.length} answers`}
+          </Button>
+        ) : (
+          <Button disabled={dirty.length === 0} loading={saveAll.isPending} onClick={() => saveAll.mutate(dirty)}>
+            Save all changes{dirty.length ? ` (${dirty.length})` : ''}
+          </Button>
+        )}
       </div>
 
       {shown.length === 0 ? (
@@ -143,7 +157,7 @@ export function SavedAnswers() {
                       <Badge tone={SOURCE_TONE[kind]}>{SOURCE_LABEL[kind]}</Badge>
                     </div>
                   </div>
-                  <Field label="Answer" htmlFor={`qa-${e.id}`} hint={kind === 'review' ? 'We weren’t sure about this one. Check it, then save.' : undefined}>
+                  <Field label="Answer" htmlFor={`qa-${e.id}`} hint={kind === 'review' ? 'Check this one. No form uses it until you do.' : undefined}>
                     <Textarea id={`qa-${e.id}`} className="min-h-16" value={value} onChange={(ev) => setDrafts((d) => ({ ...d, [e.id]: ev.target.value }))} />
                   </Field>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -151,8 +165,8 @@ export function SavedAnswers() {
                       Used {e.usageCount} time{e.usageCount === 1 ? '' : 's'}
                     </p>
                     <div className="flex gap-2">
-                      <Button size="sm" disabled={!changed} loading={save.isPending && save.variables?.id === e.id} onClick={() => save.mutate(e)}>
-                        Save<span className="sr-only"> answer to {e.question}</span>
+                      <Button size="sm" aria-label={`${kind === 'review' ? 'Use this' : 'Save'} answer to ${e.question}`} disabled={kind === 'review' ? !value.trim() : !changed} loading={save.isPending && save.variables?.id === e.id} onClick={() => save.mutate(e)}>
+                        {kind === 'review' ? 'Use this' : 'Save'}
                       </Button>
                       <Button size="sm" variant="ghost" aria-label={`Delete answer to ${e.question}`} onClick={() => setRemoving(e)}>
                         <Trash2 className="size-4" aria-hidden />Delete

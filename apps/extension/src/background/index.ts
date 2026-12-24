@@ -1,5 +1,6 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
+import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { Pending, afterLoad } from './after-submit';
 
 const TOKEN_KEY = 'deviceToken';
@@ -116,6 +117,8 @@ async function handle(req: BgRequest, tabId?: number): Promise<unknown> {
       return fetchResume(req.applicationId);
     case 'answers':
       return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields } });
+    case 'saveAnswers':
+      return api('/extension/answers/save', { method: 'POST', body: { answers: req.answers } });
     case 'saveJob':
       return api('/extension/save-job', { method: 'POST', body: { url: req.url, title: req.title, company: req.company } });
     case 'result':
@@ -155,4 +158,23 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
     await chrome.tabs.sendMessage(tabId, { type: 'qwik:notice', text }).catch(() => undefined);
   })().catch(() => undefined);
 });
+/** Each tab starts by itself once for a job; after that the panel's own button fills again. */
+const startedKey = (tabId: number) => `started:${tabId}`;
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, tab: { url?: string }) => {
+  if (change.status !== 'complete' || !tab.url) return;
+  const url = tab.url;
+  void (async () => {
+    if ((await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] !== true || !(await store()).token) return;
+    // Asked before our server is: only sites the user allowed.
+    if (!/^https:/.test(url) || !(await chrome.permissions.contains({ origins: [`${new URL(url).origin}/*`] }))) return;
+    const task = taskFor((await api('/extension/tasks')).tasks as Task[], url);
+    if (!task) return;
+    const key = startedKey(tabId);
+    if ((await chrome.storage.session.get(key))[key] === url) return;
+    await chrome.storage.session.set({ [key]: url });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.tabs.sendMessage(tabId, { type: 'qwik:fill' });
+  })().catch(() => undefined);
+});
+chrome.tabs.onRemoved.addListener((tabId: number) => void chrome.storage.session.remove(startedKey(tabId)));
 chrome.tabs.onRemoved.addListener((tabId: number) => void clearPending(tabId));

@@ -47,6 +47,19 @@ beforeAll(async () => {
       res.end('<html><body><h1>Careers</h1><iframe id="grnhse_iframe" src="/gh-embed" width="900" height="1400"></iframe></body></html>');
       return;
     }
+    if (url === '/gh-edu') {
+      const box = (id: string, label: string, options: string[]) =>
+        `<div class="select" data-options='${JSON.stringify(options).replace(/'/g, '&#39;')}'><label for="${id}">${label}*</label><div class="select__value-container"><input id="${id}" type="text" role="combobox" aria-required="true" autocomplete="off"></div></div>`;
+      const more = [
+        box('school--0', 'School', ['Other', 'Sample Institute of Technology and Design', 'Sample Institute of Technology']),
+        box('degree--0', 'Degree', ["Bachelor's Degree", "Master's Degree"]),
+        '<label for="end-year--0">End date year</label><input id="end-year--0" type="number">',
+        '<label for="desk_size">Desk size*</label><input id="desk_size" type="text" aria-required="true">',
+      ].join('');
+      res.setHeader('content-type', 'text/html');
+      res.end(read('greenhouse-form.html').replace('  <button type="submit"', `${more}<button type="submit"`));
+      return;
+    }
     const file = route[url];
     if (!file) {
       res.statusCode = 404;
@@ -128,6 +141,44 @@ const ghValues = () => [
   { key: 'question_103', value: 'yes' }, // by label (case-insensitive)
   { key: 'question_104[]', value: ['I acknowledge the Privacy Notice'] },
 ];
+
+describe('Greenhouse education section', () => {
+  const gh = new GreenhouseAdapter(opts);
+  const education = async () => {
+    (gh as any).educationOptions = async (_b: string, list: string) =>
+      list === 'degrees' ? [{ label: "Bachelor's Degree", value: '1' }, { label: "Master's Degree", value: '2' }] : undefined;
+    await page.goto(`${base}/gh-edu`);
+    return gh.discoverFields(page, ghPlan());
+  };
+  const chosen = (id: string) => page.locator(`[id="${id}"]`).getAttribute('data-chosen');
+
+  it('adds the education fields and other required fields that the API leaves out', async () => {
+    const added = (await education()).fields.slice(ghPlan().fields.length);
+    expect(added.map((f) => [f.key, f.label, f.fieldType, f.required])).toEqual([
+      ['school--0', 'School', 'text', true],
+      ['degree--0', 'Degree', 'select', true],
+      ['end-year--0', 'End date year', 'number', false],
+      ['desk_size', 'Desk size', 'text', true],
+    ]);
+  });
+
+  it('picks the school by its whole name, and the degree', async () => {
+    const r = await gh.fill(page, await education(), [
+      { key: 'school--0', value: 'Sample Institute of Technology' },
+      { key: 'degree--0', value: "Bachelor's Degree" },
+      { key: 'end-year--0', value: '2021' },
+    ]);
+    expect(r.failed).toEqual([]);
+    expect(await chosen('school--0')).toBe('Sample Institute of Technology');
+    expect(await chosen('degree--0')).toBe("Bachelor's Degree");
+    expect(await page.locator('[id="end-year--0"]').inputValue()).toBe('2021');
+  });
+
+  it('uses the site’s own "Other" for a school that is not on its list', async () => {
+    await gh.fill(page, await education(), [{ key: 'school--0', value: 'Tiny Village College' }]);
+    expect(await chosen('school--0')).toBe('Other');
+  }, 20_000);
+});
 
 describe('GreenhouseAdapter DOM', () => {
   const gh = new GreenhouseAdapter(opts);

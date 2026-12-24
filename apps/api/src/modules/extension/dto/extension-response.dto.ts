@@ -10,6 +10,10 @@ export class ExtensionDeviceDto {
   createdAt: Date;
 }
 
+export class SavedAnswersDto {
+  saved!: number;
+}
+
 export class OkDto {
   ok: boolean;
 }

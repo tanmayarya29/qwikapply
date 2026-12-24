@@ -1,9 +1,9 @@
 import { ApiOkResponse } from '@nestjs/swagger';
-import { ApplicationProfileDto } from './dto/profile-response.dto';
+import { ApplicationProfileDto, SetupResultDto } from './dto/profile-response.dto';
 import { Body, Controller, Get, HttpCode, Post, Put } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApplicationProfileService } from './application-profile.service';
-import { UpdateApplicationProfileDto } from './dto/profile.dto';
+import { SetupDto, UpdateApplicationProfileDto } from './dto/profile.dto';
 
 @Controller('profile')
 export class ProfileController {
@@ -26,5 +26,13 @@ export class ProfileController {
   @ApiOkResponse({ type: ApplicationProfileDto })
   prefill(@CurrentUser('sub') userId: string) {
     return this.profile.prefillFromResume(userId);
+  }
+
+  /** Fills blank settings from the resume, once. */
+  @Post('setup')
+  @HttpCode(200)
+  @ApiOkResponse({ type: SetupResultDto })
+  setup(@CurrentUser('sub') userId: string, @Body() dto: SetupDto) {
+    return this.profile.setUpFromResume(userId, dto.timezone);
   }
 }

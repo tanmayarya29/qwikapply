@@ -76,9 +76,16 @@ describe('GeminiProvider', () => {
   it('rebuilds functionCall parts from neutral parts after provider switch', () => {
     const p = make(vi.fn());
     const contents = p.toContents([
-      { role: 'assistant', parts: [{ type: 'tool_call', id: 'toolu_1', name: 'a', args: { x: 1 } }], providerState: { provider: 'anthropic', data: [] } },
+      { role: 'assistant', parts: [{ type: 'tool_call', id: 'toolu_1', name: 'a', args: { x: 1 } }, { type: 'tool_call', id: 'toolu_2', name: 'b', args: {} }], providerState: { provider: 'anthropic', data: [] } },
     ]);
-    expect(contents[0]).toEqual({ role: 'model', parts: [{ functionCall: { name: 'a', args: { x: 1 }, id: 'toolu_1' } }] });
+    expect(contents[0]).toEqual({
+      role: 'model',
+      parts: [
+        // Without a signature on the first call, Gemini refuses the whole request.
+        { functionCall: { name: 'a', args: { x: 1 }, id: 'toolu_1' }, thoughtSignature: 'skip_thought_signature_validator' },
+        { functionCall: { name: 'b', args: {}, id: 'toolu_2' } },
+      ],
+    });
   });
 
   it('maps errors', async () => {

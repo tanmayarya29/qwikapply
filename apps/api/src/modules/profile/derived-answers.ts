@@ -12,6 +12,7 @@
  *   3. "present in <city>, what best describes your situation" (current / relocate / remote-only options)
  *   4. "able to work from our <city> office" -> Yes with city / preferred-location / relocation evidence
  *   5. "currently based in <places>" Yes/No
+ *   6. school, degree, field of study and their years; current employer and job title, as the resume has them
  */
 import {
   YES_RE,
@@ -21,6 +22,9 @@ import {
   yesNo,
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
+import { matchOption } from '../../common/form-rules/option-match';
+import { degreeLevel, yearOf } from './resume-facts';
+import type { ResumeFacts } from './resume-facts';
 
 export interface DerivedContext {
   profile: ResolverProfile;
@@ -32,6 +36,8 @@ export interface DerivedContext {
   resumeCompanies?: string[];
   /** JobPreference.locations, parsed. */
   preferredLocations?: string[];
+  /** Education and latest job from the master resume. */
+  facts?: ResumeFacts;
 }
 
 export interface DerivedAnswer {
@@ -289,11 +295,52 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return ans ? { answer: ans, basis } : { answer: null };
 }
 
+// ------------------------------------------------------------------ 6. education and latest job
+
+const FROM_RESUME = 'From your resume';
+
+/** The option that is the fact, or that is wholly contained in it ("Computer Science" for "Computer Science and Engineering"). */
+function pickOption(fact: string, options: string[]): string | null {
+  const exact = matchOption(fact, options);
+  if (exact) return exact;
+  const inside = options.filter((o) => hasWord(normalizeQuestion(fact), normalizeQuestion(o)));
+  return inside.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+function fromResume(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const { education: e, latestJob: job } = ctx.facts ?? {};
+  const say = (fact: string | null | undefined): DerivedAnswer => {
+    if (!fact) return { answer: null };
+    const answer = isChoice(f) ? pickOption(fact, f.options!) : fact;
+    return answer ? { answer, basis: FROM_RESUME } : { answer: null };
+  };
+  if (/^(?:(?:name of )?(?:your )?(?:most recent |highest )?(?:school|university|college|institution)(?: or | )?)+(?: ?name| attended)?$/.test(n)) return e ? say(e.school) : undefined;
+  if (/^(?:your )?(?:highest )?(?:degree|qualification)(?: (?:earned|obtained|level|type))?$|\bhighest (?:level of |completed )?(?:education|degree|qualification)\b|^(?:level of education|education level)$/.test(n)) {
+    if (!e?.degree) return undefined;
+    const level = degreeLevel(e.degree);
+    if (!isChoice(f)) return say(e.degree);
+    const exact = say(e.degree);
+    if (exact.answer || !level) return exact;
+    const word = level.split(/['\s(]/)[0]; // Bachelor, Master, Doctor...
+    const same = f.options!.filter((o) => (level.includes('M.B.A.') ? /\bM\.?B\.?A\b|business admin/i.test(o) : new RegExp(`\\b${word}`, 'i').test(o) && !/business admin|M\.?B\.?A\b|medicine|some\b/i.test(o)));
+    return say(same.find((o) => o === level) ?? (same.length === 1 ? same[0] : null));
+  }
+  if (/^(?:your )?(?:discipline|major|field of study|area of study|specialization|specialisation|course of study)$/.test(n)) return e ? say(e.field) : undefined;
+  if (/^(?:year of graduation|graduation year|expected graduation year)$|^end (?:date )?year$/.test(n)) return e && isEducationKey(f, n) ? say(yearOf(e.end)) : undefined;
+  if (/^start (?:date )?year$/.test(n)) return e && isEducationKey(f, n) ? say(yearOf(e.start)) : undefined;
+  if (/^(?:who is )?(?:your )?(?:current|present|most recent|latest)(?: or (?:previous|most recent|last|past))?(?: | (?:place|company) of )(?:employer|company|employment|organi[sz]ation)(?: name)?$/.test(n)) return job ? say(job.company) : undefined;
+  if (/^(?:what is )?(?:your )?(?:current|present|most recent|latest)(?: or (?:previous|most recent|last|past))? (?:job )?(?:title|role|position|designation)$/.test(n)) return job ? say(job.title) : undefined;
+  return undefined;
+}
+
+/** "Start year" alone could be a job's; it counts as education only by its key or when graduation is named. */
+const isEducationKey = (f: ResolverField, n: string) => /graduation/.test(n) || /^(?:start|end)-year--\d+$/.test(f.key);
+
 // ------------------------------------------------------------------ entry point
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased];
+  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased, fromResume];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

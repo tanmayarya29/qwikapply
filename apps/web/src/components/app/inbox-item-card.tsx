@@ -81,7 +81,7 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
 
   const p = item.payload ?? {};
   // The form has questions only the user may answer, so there is nothing for us to retry.
-  const finishYourself = item.kind === 'login' && p.reason === 'user_only_questions';
+  const finishYourself = item.kind === 'login' && ['user_only_questions', 'site_not_allowed'].includes(String(p.reason));
   const job = item.application?.job;
   const url = (typeof p.url === 'string' && p.url) || job?.url;
   const preview = Array.isArray(p.preview) ? p.preview : undefined;

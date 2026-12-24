@@ -318,7 +318,7 @@ describe('orchestrator: login-required platforms and the generic-path gate', () 
     expect(order).toEqual(['gate']); // never marked, never clicked
     expect(run.status).toBe('needs_human');
     expect(t.terminal()[0]).toMatchObject({ status: 'needs_input', lastError: 'awaiting_approval' });
-    expect((gate.assertMaySubmit as any).mock.calls[0][1]).toEqual({ userInitiated: false });
+    expect((gate.assertMaySubmit as any).mock.calls[0][1]).toEqual({ site: 'https://x/y', userInitiated: false });
   });
 });
 
@@ -384,7 +384,7 @@ describe('orchestrator: generic page loop approval gate (finding 4)', () => {
     const t = build();
     const run = await t.svc.applyToJob('a1', { userInitiated: true });
     expect(run.status).toBe('success');
-    expect(t.gate.assertMaySubmit).toHaveBeenCalledWith(expect.anything(), { userInitiated: true });
+    expect(t.gate.assertMaySubmit).toHaveBeenCalledWith(expect.anything(), { site: 'https://x/y', userInitiated: true });
   });
 
   it('a click_element whose target reads like a final submit is gated and marked even without analysis.submitButton', async () => {

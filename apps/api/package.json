@@ -21,7 +21,8 @@
     "migrate:encrypt-credentials": "ts-node scripts/migrate-encrypt-credentials.ts",
     "openapi": "nest build && node dist/openapi.js",
     "user:set-password": "ts-node scripts/set-password.ts",
-    "user:set-gemini-key": "ts-node scripts/set-gemini-key.ts"
+    "user:set-gemini-key": "ts-node scripts/set-gemini-key.ts",
+    "user:import-answers": "ts-node scripts/import-answers.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.1.2",

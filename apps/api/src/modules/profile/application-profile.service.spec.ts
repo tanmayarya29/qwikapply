@@ -133,3 +133,41 @@ describe('helpers', () => {
     expect(estimateYearsExperience(undefined, NOW)).toBeNull();
   });
 });
+
+describe('setUpFromResume', () => {
+  const build = (over: { extra?: any; prefs?: any; resume?: any } = {}) => {
+    let profile: any = { userId: 'u1', extra: over.extra ?? {}, country: null, salaryCurrency: 'USD', salaryExpectation: null, yearsExperience: null, updatedAt: new Date(1) };
+    const prisma: any = {
+      applicationProfile: {
+        upsert: vi.fn(async () => profile),
+        update: vi.fn(async (a: any) => (profile = { ...profile, ...a.data, updatedAt: new Date(2) })),
+      },
+      resume: { findFirst: vi.fn(async () => (over.resume === null ? null : { contentJson: { ...resume, experience: [{ role: 'Backend Engineer', startDate: '2020', endDate: 'Present' }] } })) },
+      jobPreference: { findUnique: vi.fn(async () => over.prefs ?? null), upsert: vi.fn(async () => ({})) },
+      autopilotSettings: { upsert: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    return { svc: new ApplicationProfileService(prisma), prisma, profile: () => profile };
+  };
+
+  it('fills blank settings, says which, and marks it done', async () => {
+    const t = build();
+    expect(await t.svc.setUpFromResume('u1', 'Asia/Kolkata')).toEqual({ filled: ['details', 'roles', 'locations', 'experience', 'timezone'] });
+    expect(t.prisma.jobPreference.upsert.mock.calls[0][0].update).toMatchObject({ keywords: ['Backend Engineer'], locations: ['India', 'Remote'] });
+    expect(t.prisma.autopilotSettings.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1', timezone: 'UTC' }, data: { timezone: 'Asia/Kolkata' } });
+    expect(t.profile()).toMatchObject({ salaryCurrency: 'INR', salaryExpectation: null, extra: { autoSetupDone: true } });
+  });
+  it('never replaces what the user chose', async () => {
+    const t = build({ prefs: { keywords: ['Designer'], locations: ['Berlin'], experienceLevels: ['entry'], experienceLevel: 'Entry', maxYearsRequired: null } });
+    await t.svc.setUpFromResume('u1');
+    expect(t.prisma.jobPreference.upsert).not.toHaveBeenCalled();
+    expect(t.prisma.autopilotSettings.updateMany).not.toHaveBeenCalled();
+  });
+  it('runs once, and waits for a resume', async () => {
+    const done = build({ extra: { autoSetupDone: true } });
+    expect(await done.svc.setUpFromResume('u1', 'Asia/Kolkata')).toEqual({ filled: [] });
+    expect(done.prisma.applicationProfile.update).not.toHaveBeenCalled();
+    const none = build({ resume: null });
+    expect(await none.svc.setUpFromResume('u1')).toEqual({ filled: [] });
+    expect(none.prisma.applicationProfile.update).not.toHaveBeenCalled();
+  });
+});

@@ -13,6 +13,8 @@ export const keys = {
   jobs: ['jobs'] as const,
   jobLeads: ['job-leads'] as const,
   outreach: ['outreach'] as const,
+  recruiterEmails: ['recruiter-emails'] as const,
+  recruiterEmailSettings: ['recruiter-email-settings'] as const,
   applications: ['applications'] as const,
   stats: ['stats'] as const,
   inbox: ['inbox'] as const,

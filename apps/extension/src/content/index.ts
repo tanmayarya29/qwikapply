@@ -33,6 +33,7 @@ if (!window.__qwikapplyLoaded) {
         answers: async (url, fields) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url, fields })).answers,
         resume: (applicationId) => send<ResumeFile | null>({ type: 'resumeFile', applicationId }),
         claimSubmit: (applicationId, url) => send({ type: 'pageSubmit', applicationId, url }),
+        saveAnswers: (answers) => send<{ saved: number }>({ type: 'saveAnswers', answers }),
         report: (applicationId, outcome, pageUrl) => send({ type: 'pageResult', applicationId, outcome, pageUrl }),
       },
     });

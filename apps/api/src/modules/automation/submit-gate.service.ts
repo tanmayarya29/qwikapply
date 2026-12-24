@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { maySubmitOn } from '../ats/apply-sites';
 import { PrismaService } from '../prisma/prisma.service';
 import { ParkApp, ParkingService } from './parking.service';
 
@@ -37,6 +38,8 @@ export function requiresApproval(
  * The one place that decides whether a run may click the final submit button (used by the ServerRunner
  * and by the generic page loop). It never waits: when the answer is "not yet" it parks the run.
  *
+ *  - site: always parks (the user finishes in their own browser) unless the page is on the list of sites whose terms were
+ *    read and allow it. A site that is not on the list is not allowed, whoever started the run.
  *  - dryRun: always parks (info item, reason `dry_run`), even for user-initiated runs. Nothing is submitted.
  *  - approval: parks with an approval item (reason `awaiting_approval`) unless the run was started by the
  *    user explicitly, or an APPROVED approval item already exists for this application.
@@ -50,7 +53,7 @@ export class SubmitGateService {
 
   async assertMaySubmit(
     app: ParkApp & { userId: string },
-    opts: { userInitiated: boolean; filledCount?: number; preview?: { label: string; value: string; required: boolean }[] },
+    opts: { site: string; userInitiated: boolean; filledCount?: number; preview?: { label: string; value: string; required: boolean }[] },
   ): Promise<void> {
     const userId = app.userId;
     const settings = await this.prisma.autopilotSettings.findUnique({ where: { userId } });
@@ -63,6 +66,7 @@ export class SubmitGateService {
         ...(opts.preview ? { payload: { preview: opts.preview } } : {}),
       });
     }
+    if (!maySubmitOn(opts.site)) throw await this.parking.parkSiteNotAllowed(userId, app);
     if (!opts.userInitiated && requiresApproval(settings, app.matchScore, app.matchSource)) {
       if (!(await this.hasApprovedApproval(userId, app.id))) throw await this.parking.parkApproval(userId, app, opts.preview);
     }

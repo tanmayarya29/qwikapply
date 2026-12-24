@@ -47,6 +47,11 @@ export DATABASE_URL="postgresql://qwikapply:$LOCAL_DB_PASSWORD@localhost:55432/q
   MINIO_ENDPOINT=localhost MINIO_PORT=59000 MINIO_ACCESS_KEY=qwikapply MINIO_SECRET_KEY="$LOCAL_FILES_PASSWORD" \
   API_HOST=127.0.0.1 API_PORT WEB_PORT API_URL="http://127.0.0.1:$API_PORT" WEB_URL="http://localhost:$WEB_PORT"
 
+# Keys exported in your shell for other tools are not for this app: with one of them, resumes would go to that company.
+# To use a key here, put it in .env.
+unset OPENAI_API_KEY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS \
+  AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_BEARER_TOKEN_BEDROCK 2>/dev/null || true
+
 echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
 echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
 (cd apps/api && npx patchright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"

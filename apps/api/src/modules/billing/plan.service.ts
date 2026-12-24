@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Plan = 'free' | 'pro' | 'team';
@@ -36,7 +37,15 @@ export function isPlan(value: unknown): value is Plan {
  */
 @Injectable()
 export class PlanService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly config?: ConfigService,
+  ) {}
+
+  /** Where nothing can be bought, such as a copy someone runs for themselves, the free limits would be a dead end. */
+  private get sellsPlans(): boolean {
+    return !this.config || !!this.config.get<string>('STRIPE_SECRET_KEY');
+  }
 
   async getPlan(userId: string): Promise<Plan> {
     const sub = await this.prisma.subscription.findUnique({
@@ -56,7 +65,7 @@ export class PlanService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (user?.role === 'admin') return { plan: 'team', ...ADMIN_LIMITS };
     const plan = await this.getPlan(userId);
-    return { plan, ...PLAN_LIMITS[plan] };
+    return { plan, ...PLAN_LIMITS[plan === 'free' && !this.sellsPlans ? 'pro' : plan] };
   }
 
   /** Clamp a requested daily cap to the plan. Use on read and on update of AutopilotSettings.dailyCap. */

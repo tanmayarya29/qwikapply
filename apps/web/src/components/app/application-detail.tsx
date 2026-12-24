@@ -16,6 +16,7 @@ import { onTabListKeyDown } from '@/components/ui/tablist';
 import { ScoreBadge } from '@/components/app/score-badge';
 import { ApplicationScreenshots } from '@/components/app/application-screenshots';
 import { FollowUpPanel, InterviewPrepPanel, StatusControl } from '@/components/app/application-extras';
+import { RecruiterEmailPanel } from '@/components/app/recruiter-email';
 import { OutreachPanel } from '@/components/app/outreach-card';
 import { SubmittedAnswers } from '@/components/app/application-answers';
 import { JobDetails } from '@/components/app/job-detail';
@@ -164,7 +165,12 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
         ))}
       </div>
       <div id="dtab-panel" role="tabpanel" aria-labelledby={`dtab-${tab}`}>
-        {tab === 'referral' && <OutreachPanel applicationId={id} />}
+        {tab === 'referral' && (
+          <div className="space-y-8">
+            <OutreachPanel applicationId={id} />
+            <RecruiterEmailPanel applicationId={id} />
+          </div>
+        )}
         {tab === 'prep' && <InterviewPrepPanel id={id} />}
         {tab === 'follow' && <FollowUpPanel id={id} applied={!!app.appliedAt || stage === 'applied' || stage === 'interviewing' || stage === 'offer'} />}
         {tab === 'timeline' && (
