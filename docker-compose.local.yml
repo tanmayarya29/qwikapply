@@ -16,13 +16,15 @@ services:
     command: redis-server --appendonly yes --maxmemory-policy noeviction
     volumes: ['redis:/data']
     healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, timeout: 3s, retries: 20 }
-  minio:
-    image: minio/minio:latest
+  # S3-compatible file storage for resumes and screenshots.
+  files:
+    image: chrislusf/seaweedfs:4.59
     restart: unless-stopped
-    ports: ['127.0.0.1:59000:9000']
-    environment: { MINIO_ROOT_USER: qwikapply, MINIO_ROOT_PASSWORD: '${LOCAL_FILES_PASSWORD:?}' }
-    command: server /data
+    ports: ['127.0.0.1:59000:8333']
+    environment: { AWS_ACCESS_KEY_ID: qwikapply, AWS_SECRET_ACCESS_KEY: '${LOCAL_FILES_PASSWORD:?}' }
+    command: server -dir=/data -s3 -ip.bind=0.0.0.0
     volumes: ['files:/data']
+    healthcheck: { test: ['CMD-SHELL', 'nc -z 127.0.0.1 8333'], interval: 3s, timeout: 3s, retries: 30 }
 volumes:
   pg:
   redis:
