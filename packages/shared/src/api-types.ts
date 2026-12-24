@@ -2505,6 +2505,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TeamController_setPaused"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gov-documents": {
         parameters: {
             query?: never;
@@ -3832,6 +3864,8 @@ export interface components {
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
+            /** @description Agents the user paused. */
+            pausedAgents: string[];
         };
         AiStatusDto: {
             /** @description false: neither the user nor the server has an AI key. */
@@ -3912,6 +3946,8 @@ export interface components {
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
+            /** @description Agents the user paused. */
+            pausedAgents: string[];
         };
         FollowCompanyDto: {
             careersUrl?: string;
@@ -4447,6 +4483,30 @@ export interface components {
         GovStatusDto: {
             /** @enum {string} */
             status: "saved" | "applying" | "applied" | "none";
+        };
+        AgentNeedDto: {
+            text: string;
+            /** @description Page of the app where the user can do it. */
+            link: string;
+        };
+        AgentStatusDto: {
+            /** @description finder | applier | referrals | linkedin | mail */
+            key: string;
+            paused: boolean;
+            /** @description True while its work runs right now. */
+            working: boolean;
+            /** @description What it is doing, or what it waits for. One sentence. */
+            doing: string;
+            /** @description What it did in the last 24 hours, newest work first. */
+            did: string[];
+            needs: components["schemas"]["AgentNeedDto"][];
+            /** Format: date-time */
+            lastRunAt: string | null;
+            /** @description The last run failed. */
+            failed: boolean;
+        };
+        SetAgentPausedDto: {
+            paused: boolean;
         };
         GovDocumentDto: {
             /** @enum {string} */
@@ -8566,6 +8626,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    TeamController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusDto"][];
+                };
+            };
+        };
+    };
+    TeamController_setPaused: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: "finder" | "applier" | "referrals" | "linkedin" | "mail";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentPausedDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusDto"];
+                };
             };
         };
     };

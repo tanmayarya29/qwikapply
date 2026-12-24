@@ -43,6 +43,8 @@ export class AutopilotSettingsDto {
   serverApplyEnabled: boolean;
   /** How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
   serverParallel: number;
+  /** Agents the user paused. */
+  pausedAgents: string[];
 }
 
 export class RangeDto {

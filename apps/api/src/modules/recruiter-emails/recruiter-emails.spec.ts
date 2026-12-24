@@ -77,7 +77,7 @@ function world(email: any = {}, env: Record<string, string> = { OUTREACH_EMAIL_T
     },
     recruiterEmailBlock: { findUnique: vi.fn(async () => blocks[0] ?? null), upsert: vi.fn(async ({ create }: any) => blocks.push(create)) },
     applicationTimeline: { create: vi.fn() },
-    autopilotSettings: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
+    autopilotSettings: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })), findMany: vi.fn(async (): Promise<any[]> => []) },
     $transaction: vi.fn(async (x: any) => (typeof x === 'function' ? x(prisma) : Promise.all(x))),
   };
   const gmail: any = {
@@ -249,11 +249,17 @@ describe('automatic emails', () => {
     expect(await live({})).toBe(1);
   });
 
+  it('sends nothing at all while the referrals agent is paused, even an email the user approved', async () => {
+    const w = world({}, {});
+    w.prisma.autopilotSettings.findMany.mockImplementation(async ({ where }: any) => (where.pausedAgents.has === 'referrals' ? [{ userId: 'u1' }] : []));
+    expect(await w.sender.runOnce(NOW)).toBe(0);
+  });
+
   const job = (id: string, text: string, o: any = {}) => ({ id, job: { description: text, location: 'Bengaluru, India', company: { name: `Co ${id}` }, ...o } });
-  function auto(apps: any[], o: { cap?: number; sent?: number; waiting?: number; autopilot?: any; blocked?: string } = {}) {
+  function auto(apps: any[], o: { cap?: number; sent?: number; waiting?: number; autopilot?: any; blocked?: string; agentPaused?: boolean } = {}) {
     const prisma: any = {
       recruiterEmailSettings: { findMany: vi.fn(async () => [{ userId: 'u1', dailyCap: o.cap ?? 5 }]) },
-      autopilotSettings: { findUnique: vi.fn(async () => ({ timezone: 'UTC', paused: false, excludeCompanies: [], ...o.autopilot })) },
+      autopilotSettings: { findUnique: vi.fn(async () => ({ timezone: 'UTC', paused: false, excludeCompanies: [], ...o.autopilot })), findMany: vi.fn(async () => (o.agentPaused ? [{ userId: 'u1' }] : [])) },
       recruiterEmailSend: { count: vi.fn(async () => o.sent ?? 0) },
       recruiterEmail: { count: vi.fn(async () => o.waiting ?? 0) },
       application: { findMany: vi.fn(async () => apps) },

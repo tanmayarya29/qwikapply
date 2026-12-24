@@ -76,7 +76,7 @@ export default function HomePage() {
                 : 'Nothing will be sent until you turn it back on.'}
           </p>
           {autopilot.data && stats.data && (
-            <p className="mt-1 text-sm font-medium tabular-nums">{stats.data.todayApplied} of {autopilot.data.dailyCap} sent today</p>
+            <p className="mt-1 text-sm tabular-nums"><span className="font-medium">{stats.data.todayApplied} of {autopilot.data.dailyCap} sent today</span> <Link href="/agents" className="ml-2 text-primary underline">See what each agent is doing</Link></p>
           )}
           {on && <AiWaiting />}
         </div>

@@ -576,6 +576,8 @@ model AutopilotSettings {
   linkedinOnlyMatching  Boolean       @default(true)
   serverApplyEnabled    Boolean       @default(true)
   serverParallel        Int           @default(2)
+  /// Agents the user paused: finder | referrals | linkedin | mail. The applier's own switch is `paused`.
+  pausedAgents          String[]      @default([])
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash } from 'crypto';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { homeOf } from '../jobs/only-sponsored';
 import { AppStatus } from '../applications/statuses';
@@ -69,13 +70,14 @@ export class MatchingService {
   @Cron(CronExpression.EVERY_HOUR)
   async runScheduledMatching() {
     await this.runLocked('matching-hourly', 50 * 60, async () => {
+      const paused = await usersWhoPaused(this.prisma, 'finder');
       const rows = await this.prisma.resume.findMany({
         where: { type: 'master' },
         distinct: ['userId'],
         select: { userId: true },
       });
       this.logger.log(`Scheduled matching for ${rows.length} user(s)`);
-      const results = await this.matchForUsers(rows.map((r) => r.userId));
+      const results = await this.matchForUsers(rows.map((r) => r.userId).filter((id) => !paused.has(id)));
       const without = results.filter((r) => r.llmUnavailable).length;
       if (without) this.logger.warn(`AI scoring was unavailable for ${without} of ${rows.length} user(s); their jobs wait for the next run`);
     });

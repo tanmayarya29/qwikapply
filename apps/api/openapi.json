@@ -5122,6 +5122,77 @@
         ]
       }
     },
+    "/api/v1/team": {
+      "get": {
+        "operationId": "TeamController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/team/{key}": {
+      "put": {
+        "operationId": "TeamController_setPaused",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "finder",
+                "applier",
+                "referrals",
+                "linkedin",
+                "mail"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentPausedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
     "/api/v1/gov-documents": {
       "get": {
         "operationId": "GovDocumentsController_list",
@@ -9650,6 +9721,13 @@
           "serverParallel": {
             "type": "number",
             "description": "How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker)."
+          },
+          "pausedAgents": {
+            "description": "Agents the user paused.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -9677,7 +9755,8 @@
           "linkedinMinGapSeconds",
           "linkedinOnlyMatching",
           "serverApplyEnabled",
-          "serverParallel"
+          "serverParallel",
+          "pausedAgents"
         ]
       },
       "AiStatusDto": {
@@ -9936,6 +10015,13 @@
           "serverParallel": {
             "type": "number",
             "description": "How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker)."
+          },
+          "pausedAgents": {
+            "description": "Agents the user paused.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -9962,7 +10048,8 @@
           "linkedinMinGapSeconds",
           "linkedinOnlyMatching",
           "serverApplyEnabled",
-          "serverParallel"
+          "serverParallel",
+          "pausedAgents"
         ]
       },
       "FollowCompanyDto": {
@@ -11931,6 +12018,85 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "AgentNeedDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "Page of the app where the user can do it."
+          }
+        },
+        "required": [
+          "text",
+          "link"
+        ]
+      },
+      "AgentStatusDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "finder | applier | referrals | linkedin | mail"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "working": {
+            "type": "boolean",
+            "description": "True while its work runs right now."
+          },
+          "doing": {
+            "type": "string",
+            "description": "What it is doing, or what it waits for. One sentence."
+          },
+          "did": {
+            "description": "What it did in the last 24 hours, newest work first.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentNeedDto"
+            }
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "The last run failed."
+          }
+        },
+        "required": [
+          "key",
+          "paused",
+          "working",
+          "doing",
+          "did",
+          "needs",
+          "lastRunAt",
+          "failed"
+        ]
+      },
+      "SetAgentPausedDto": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused"
         ]
       },
       "GovDocumentDto": {
