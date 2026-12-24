@@ -56,6 +56,23 @@ describe('ProviderCredentialResolver (BYOK)', () => {
     expect(await resolver.resolveForUser('anthropic', 'u1')).toBe('platform-anthropic');
   });
 
+  it('keeps the user key for a whole call, longer than the cache holds it', async () => {
+    const { resolver } = setup(rows);
+    vi.useFakeTimers();
+    try {
+      await resolver.runWithUser('u1', async () => {
+        vi.advanceTimersByTime(10 * 60_000);
+        resolver.invalidate('u1');
+        expect(resolver.resolve('anthropic')).toBe('user-anthropic');
+        expect(resolver.resolve('anthropic', 'u1')).toBe('user-anthropic');
+        expect(resolver.ownKeyUser('anthropic')).toBe('u1');
+        expect(resolver.resolve('anthropic', 'u2')).toBe('platform-anthropic');
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('runWithUser exposes the key to userId-less resolve() calls (embed path, isConfigured)', async () => {
     const { resolver } = setup(rows);
     expect(resolver.resolve('anthropic')).toBe('platform-anthropic');

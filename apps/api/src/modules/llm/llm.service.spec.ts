@@ -197,6 +197,17 @@ describe('LlmService routing', () => {
   });
 });
 
+describe('LlmService timeouts', () => {
+  it('moves to the next model at once instead of trying the slow one again', async () => {
+    const a = fakeProvider('a', (_r, _m, signal) => new Promise((_res, rej) => {
+      signal.addEventListener('abort', () => rej(new Error('aborted')));
+    }));
+    const b = fakeProvider('b', async (_r, m) => resp('b', m));
+    expect((await setup([a, b], [A, B], 20).svc.generate(base())).provider).toBe('b');
+    expect(a.generate).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('LlmService.generateJSON', () => {
   const schema = { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] };
   let usage: any[];

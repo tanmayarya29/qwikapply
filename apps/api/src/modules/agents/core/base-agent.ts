@@ -100,6 +100,8 @@ export abstract class BaseAgent {
           messages,
           tools: declarations.length > 0 ? declarations : undefined,
           userId: ctx.userId,
+          // Agents write long answers in the background, such as a whole tailored resume.
+          minTimeoutMs: 180_000,
         });
 
         let response;
