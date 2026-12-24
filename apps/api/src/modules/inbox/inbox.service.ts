@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { saveAnswers } from '../profile/saved-answers';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { questionIdentity } from '../profile/answer-resolver';
 import { mergePatches, profilePatchFromAnswer } from './profile-writeback';
@@ -289,24 +290,11 @@ export class InboxService {
   }
 
   private async saveToQABank(userId: string, questions: InboxQuestion[], answers: Record<string, string>) {
-    const existing = await this.prisma.qAEntry.findMany({ where: { userId }, select: { id: true, question: true } });
-    const byNorm = new Map(existing.map((e) => [questionIdentity(e.question, null), e.id]));
-    for (const q of questions) {
-      const answer = answers[q.key];
-      if (!answer || q.fieldType === 'file') continue;
-      const norm = questionNorm(q);
-      if (!norm) continue;
-
-      const id = byNorm.get(norm);
-      if (id) {
-        await this.prisma.qAEntry.update({ where: { id }, data: { answer, source: 'user' } });
-      } else {
-        const created = await this.prisma.qAEntry.create({
-          data: { userId, question: q.label || norm, answer, source: 'user', category: 'custom' },
-        });
-        byNorm.set(norm, created?.id ?? norm);
-      }
-    }
+    await saveAnswers(
+      this.prisma,
+      userId,
+      questions.filter((q) => q.fieldType !== 'file').map((q) => ({ question: q.label, key: q.key, answer: answers[q.key] ?? '' })),
+    );
   }
 
   /**

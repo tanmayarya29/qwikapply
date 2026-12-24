@@ -52,6 +52,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answer is the same for unknown addresses. */
+        post: operations["AuthController_forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/accept-terms": {
         parameters: {
             query?: never;
@@ -239,6 +272,23 @@ export interface paths {
         get: operations["ResumesController_file"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resumes/{id}/reread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the uploaded file again, keeping the user's own edits. */
+        post: operations["ResumesController_reread"];
         delete?: never;
         options?: never;
         head?: never;
@@ -763,6 +813,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gmail/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GmailController_disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gmail/otp": {
         parameters: {
             query?: never;
@@ -1041,6 +1107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telegram/bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner of this install pastes the token that BotFather gave them. */
+        post: operations["TelegramController_setBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/telegram/unlink": {
         parameters: {
             query?: never;
@@ -1269,6 +1352,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fills blank settings from the resume, once. */
+        post: operations["ProfileController_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/linkedin-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProfileController_linkedIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scraper/career-page/{monitorId}": {
         parameters: {
             query?: never;
@@ -1384,6 +1500,23 @@ export interface paths {
         };
         get: operations["AutopilotController_get"];
         put: operations["AutopilotController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/autopilot/ai-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether AI can score jobs now. Autopilot applies by itself only to jobs AI has scored. */
+        get: operations["AutopilotController_aiStatus"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1584,6 +1717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/answers/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user asked to keep what they typed. Visa, legal and personal answers are dropped here too. */
+        post: operations["ExtensionController_saveAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/tasks/{applicationId}/result": {
         parameters: {
             query?: never;
@@ -1627,6 +1777,56 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ExtensionController_saveJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user asked for the form on the page they have open to be filled. */
+        post: operations["ExtensionController_pageStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user checked the form and pressed "Submit for me". Allowed once, and only on listed sites. */
+        post: operations["ExtensionController_pageSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_pageResult"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2027,6 +2227,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recruiter-emails/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecruiterEmailsController_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["RecruiterEmailsController_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecruiterEmailsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/recruiter-addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hiring addresses the job posting gives out. */
+        get: operations["RecruiterEmailsController_addresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/recruiter-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecruiterEmailsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a draft that was never sent. */
+        delete: operations["RecruiterEmailsController_discard"];
+        options?: never;
+        head?: never;
+        patch: operations["RecruiterEmailsController_update"];
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the first email within minutes, and the follow-ups later if there is no reply. */
+        post: operations["RecruiterEmailsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recruiter-emails/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecruiterEmailsController_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/referrals": {
         parameters: {
             query?: never;
@@ -2097,6 +2412,12 @@ export interface components {
     schemas: {
         RegisterDto: Record<string, never>;
         LoginDto: Record<string, never>;
+        ForgotPasswordDto: Record<string, never>;
+        ForgotPasswordResultDto: {
+            /** @description False when this server has no email set up, so no link can be sent. */
+            emailAvailable: boolean;
+        };
+        ResetPasswordDto: Record<string, never>;
         AcceptTermsDto: Record<string, never>;
         AcceptTermsResultDto: {
             termsVersion: string;
@@ -2421,6 +2742,11 @@ export interface components {
             submitAttemptedAt: string | null;
             /**
              * Format: date-time
+             * @description Set when the extension started a LinkedIn Easy Apply form for it.
+             */
+            easyApplyStartedAt: string | null;
+            /**
+             * Format: date-time
              * @description Set when the user removed the application.
              */
             archivedAt: string | null;
@@ -2519,6 +2845,8 @@ export interface components {
             mode: "none" | "oauth" | "imap";
             email: string | null;
             status: string;
+            /** @description Whether this server can sign in with Google. An app password always works. */
+            googleSignIn: boolean;
         };
         GmailAuthUrlDto: {
             /** @description Google consent URL for the client to navigate to. */
@@ -2650,6 +2978,16 @@ export interface components {
             linkToken: string | null;
             /** @description The bot's username, or null when Telegram is not set up on this server. */
             botUsername: string | null;
+            /** @description This user may enter the bot token for this server. */
+            canSetUp: boolean;
+            /** @description Another program is using the same bot, so it can't answer here. */
+            usedElsewhere: boolean;
+        };
+        SetTelegramBotDto: {
+            token: string;
+        };
+        TelegramBotDto: {
+            botUsername: string;
         };
         TelegramUnlinkDto: {
             success: boolean;
@@ -2887,6 +3225,37 @@ export interface components {
                 [key: string]: string;
             };
         };
+        SetupDto: {
+            /** @description The browser's time zone, such as Asia/Kolkata. */
+            timezone?: string;
+        };
+        SetupResultDto: {
+            /** @description The settings that were blank and are now filled from the resume and the browser. */
+            filled: ("details" | "roles" | "locations" | "experience" | "timezone")[];
+        };
+        LinkedInTextDto: {
+            headline?: string;
+            about?: string;
+            skills?: string;
+        };
+        SkillDemandDto: {
+            skill: string;
+            /** @description How many of the user's matched jobs mention it. */
+            jobs: number;
+        };
+        LinkedInTipDto: {
+            /** @enum {string} */
+            area: "headline" | "about" | "skills" | "experience";
+            text: string;
+        };
+        LinkedInSuggestionsDto: {
+            hasResume: boolean;
+            jobsCompared: number;
+            headline: string;
+            about: string;
+            skills: components["schemas"]["SkillDemandDto"][];
+            tips: components["schemas"]["LinkedInTipDto"][];
+        };
         CreateMonitorDto: {
             companyId: string;
             /** Format: uri */
@@ -2912,6 +3281,8 @@ export interface components {
             max: number;
         };
         AutomationLimitsDto: {
+            /** @description The plan sets the most applications a day. */
+            dailyCap: components["schemas"]["RangeDto"];
             linkedinDailyCap: components["schemas"]["RangeDto"];
             linkedinMinGapSeconds: components["schemas"]["RangeDto"];
             serverParallel: components["schemas"]["RangeDto"];
@@ -2959,6 +3330,17 @@ export interface components {
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
+        };
+        AiStatusDto: {
+            /** @description false: neither the user nor the server has an AI key. */
+            configured: boolean;
+            /**
+             * Format: date-time
+             * @description Set when every model is used up: when the first one is back.
+             */
+            availableAt: string | null;
+            /** @description Matched jobs that AI has not scored yet. */
+            waiting: number;
         };
         UpdateAutopilotDto: {
             /** @enum {string} */
@@ -3140,6 +3522,17 @@ export interface components {
             url: string;
             fields: components["schemas"]["AnswerFieldDto"][];
         };
+        NewAnswerDto: {
+            key: string;
+            question: string;
+            answer: string;
+        };
+        SaveAnswersDto: {
+            answers: components["schemas"]["NewAnswerDto"][];
+        };
+        SavedAnswersDto: {
+            saved: number;
+        };
         TaskResultDto: {
             /** @enum {string} */
             outcome: "submitted" | "abandoned";
@@ -3150,6 +3543,34 @@ export interface components {
             url: string;
             title?: string;
             company?: string;
+        };
+        PageStartDto: {
+            /**
+             * Format: uri
+             * @description The application page the user has open.
+             */
+            url: string;
+            title?: string;
+            company?: string;
+        };
+        PageStartedDto: {
+            applicationId: string;
+            /** @description Whether the extension may press the site's Submit button when the user asks for it. */
+            maySubmit: boolean;
+            /** @description Plain words on why it only fills here; null when it may submit. */
+            fillOnlyReason: string | null;
+        };
+        PageSubmitDto: {
+            /** Format: uri */
+            url: string;
+        };
+        PageResultDto: {
+            /**
+             * @description not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed.
+             * @enum {string}
+             */
+            outcome: "submitted" | "not_sent" | "unconfirmed";
+            pageUrl?: string;
         };
         EasyApplyRulesDto: {
             excludeKeywords: string[];
@@ -3377,6 +3798,75 @@ export interface components {
             /** Format: date-time */
             emailedAt: string;
         };
+        RecruiterEmailSettingsDto: {
+            enabled: boolean;
+            dailyCap: number;
+            /** @description The mailbox the emails go out from. */
+            mailbox: string | null;
+            /** @description False when no mailbox is connected, or it was connected for reading only. */
+            canSend: boolean;
+            /** @description True while only the app's test addresses can receive anything. */
+            testOnly: boolean;
+        };
+        UpdateRecruiterEmailSettingsDto: {
+            enabled?: boolean;
+            dailyCap?: number;
+        };
+        RecruiterEmailJobDto: {
+            title: string;
+            company: string;
+            url: string;
+        };
+        RecruiterEmailDto: {
+            /** @enum {string} */
+            purpose: "interest" | "referral";
+            /** @enum {string} */
+            addressSource: "posting" | "user";
+            /** @enum {string} */
+            status: "draft" | "approved" | "active" | "replied" | "stopped" | "failed";
+            /** @enum {string|null} */
+            stopReason: "by_you" | "opted_out" | "bounced" | "auto_reply" | "no_reply" | "job_closed" | "application_over" | "blocked" | null;
+            /**
+             * @description refused: certainly not sent. unsure: it may have gone out.
+             * @enum {string|null}
+             */
+            error: "refused" | "unsure" | null;
+            id: string;
+            applicationId: string;
+            toEmail: string;
+            subject: string;
+            body: string;
+            followUps: string[];
+            attachResume: boolean;
+            sentCount: number;
+            /** Format: date-time */
+            lastSentAt: string | null;
+            /** Format: date-time */
+            nextSendAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Added to the end of every message. */
+            optOut: string;
+            job: components["schemas"]["RecruiterEmailJobDto"];
+        };
+        PublishedAddressDto: {
+            email: string;
+            /** @description The sentence in the posting that gives this address. */
+            context: string;
+        };
+        CreateRecruiterEmailDto: {
+            /** @enum {string} */
+            purpose: "interest" | "referral";
+            /** Format: email */
+            toEmail: string;
+        };
+        UpdateRecruiterEmailDto: {
+            subject?: string;
+            body?: string;
+            /** @description The follow-ups to send if there is no reply. An empty list means none. */
+            followUps?: string[];
+            attachResume?: boolean;
+        };
         ReferralsDto: {
             code: string;
             link: string;
@@ -3527,6 +4017,50 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgotPasswordResultDto"];
+                };
+            };
+        };
+    };
+    AuthController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3900,6 +4434,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumeFileLinkDto"];
+                };
+            };
+        };
+    };
+    ResumesController_reread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeDto"];
                 };
             };
         };
@@ -4540,7 +5095,9 @@ export interface operations {
     };
     GmailController_startAuth: {
         parameters: {
-            query?: never;
+            query?: {
+                send?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4589,6 +5146,23 @@ export interface operations {
                 "application/json": components["schemas"]["ConfigureImapDto"];
             };
         };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GmailController_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {
@@ -5051,6 +5625,29 @@ export interface operations {
             };
         };
     };
+    TelegramController_setBot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTelegramBotDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramBotDto"];
+                };
+            };
+        };
+    };
     TelegramController_unlink: {
         parameters: {
             query?: never;
@@ -5405,6 +6002,52 @@ export interface operations {
             };
         };
     };
+    ProfileController_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupResultDto"];
+                };
+            };
+        };
+    };
+    ProfileController_linkedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInTextDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInSuggestionsDto"];
+                };
+            };
+        };
+    };
     ScraperController_scrapeCareerPage: {
         parameters: {
             query?: never;
@@ -5605,6 +6248,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutopilotSettingsWithLimitsDto"];
+                };
+            };
+        };
+    };
+    AutopilotController_aiStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
                 };
             };
         };
@@ -5887,6 +6549,29 @@ export interface operations {
             };
         };
     };
+    ExtensionController_saveAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAnswersDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAnswersDto"];
+                };
+            };
+        };
+    };
     ExtensionController_result: {
         parameters: {
             query?: never;
@@ -5949,6 +6634,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ExtensionController_pageStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageStartDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageSubmitDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
             };
         };
     };
@@ -6563,6 +7321,201 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RecruiterEmailsController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailSettingsDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRecruiterEmailSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailSettingsDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_list: {
+        parameters: {
+            query?: {
+                applicationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"][];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_addresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedAddressDto"][];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRecruiterEmailDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_discard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RecruiterEmailsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRecruiterEmailDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
+            };
+        };
+    };
+    RecruiterEmailsController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterEmailDto"];
+                };
             };
         };
     };

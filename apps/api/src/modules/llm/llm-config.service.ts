@@ -21,17 +21,24 @@ const CACHE_TTL_MS = 30_000;
 const PROVIDER_PREFERENCE = ['anthropic', 'gemini', 'openai', 'bedrock'];
 const DEFAULT_MODELS: Record<string, string> = {
   anthropic: 'claude-opus-5-5',
-  gemini: 'gemini-3.5-flash',
+  gemini: 'gemini-3.6-flash',
   openai: 'gpt-5-mini',
   bedrock: 'anthropic.claude-opus-5-5',
 };
+/**
+ * Google counts its limits per model, so work moves to the next one when a model is used up for the day. Scoring jobs has
+ * a first model of its own: autopilot cannot apply without scores, and tailoring resumes must not use that quota up.
+ */
+const GEMINI_SCORING = ['gemini-helium', 'gemini-3.5-flash-lite'];
+const GEMINI_GENERAL = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const DEFAULT_EMBED_ROUTE = 'gemini:gemini-embedding-001,openai:text-embedding-3-small';
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 @Injectable()
 export class LlmConfigService {
   private readonly logger = new Logger(LlmConfigService.name);
-  private cache: { value: AiRoutingSettings; at: number } | null = null;
+  /** Only what is stored: the default route also depends on whose keys are in use, so it is worked out on every call. */
+  private cache: { value: Partial<AiRoutingSettings>; at: number } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -49,7 +56,7 @@ export class LlmConfigService {
   }
 
   async get(): Promise<AiRoutingSettings> {
-    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache.value;
+    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.withDefaults(this.cache.value);
     let stored: Partial<AiRoutingSettings> = {};
     try {
       const row = await this.prisma.aiRoutingConfig.findUnique({ where: { id: 'default' } });
@@ -57,15 +64,15 @@ export class LlmConfigService {
     } catch (err: any) {
       this.logger.warn(`Could not load AiRoutingConfig, using defaults: ${err?.message}`);
     }
-    const value = this.withDefaults(stored);
-    this.cache = { value, at: Date.now() };
-    return value;
+    this.cache = { value: stored, at: Date.now() };
+    return this.withDefaults(stored);
   }
 
   async getRoute(task: LlmTask): Promise<RouteEntry[]> {
     const cfg = await this.get();
     const taskRoute = cfg.tasks?.[task];
-    return taskRoute?.length ? taskRoute : cfg.default;
+    if (taskRoute?.length) return taskRoute;
+    return this.cache?.value.default?.length ? cfg.default : this.envDefaultRoute(task);
   }
 
   /** Embedding route: stored `tasks.embedding`, else AI_EMBED_ROUTE, else the built-in default. */
@@ -111,7 +118,7 @@ export class LlmConfigService {
       create: { id: 'default', config: json, updatedBy: userId },
       update: { config: json, updatedBy: userId },
     });
-    this.cache = { value, at: Date.now() };
+    this.cache = { value: config, at: Date.now() };
     return value;
   }
 
@@ -132,7 +139,7 @@ export class LlmConfigService {
     };
   }
 
-  private envDefaultRoute(): RouteEntry[] {
+  private envDefaultRoute(task?: LlmTask): RouteEntry[] {
     const parsed = parseRoute(this.env.get<string>('AI_DEFAULT_ROUTE'));
     if (parsed) return parsed;
     const configured = this.providers().filter((p) => p.isConfigured()).map((p) => p.id);
@@ -140,7 +147,10 @@ export class LlmConfigService {
       .filter((id) => configured.includes(id))
       .concat(configured.filter((id) => !PROVIDER_PREFERENCE.includes(id)))
       .filter((id) => DEFAULT_MODELS[id])
-      .map((id) => ({ provider: id, model: DEFAULT_MODELS[id] }));
+      .flatMap((id) => {
+        const models = id !== 'gemini' ? [DEFAULT_MODELS[id]] : task === 'job_match' ? GEMINI_SCORING : GEMINI_GENERAL;
+        return models.map((model) => ({ provider: id, model }));
+      });
   }
 }
 

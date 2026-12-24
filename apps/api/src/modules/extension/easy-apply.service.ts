@@ -179,6 +179,10 @@ export class EasyApplyService {
           select: { appliedAt: true },
         })
       : null;
+    if (last?.appliedAt && settings.companyCooldownDays > 0) {
+      const until = last.appliedAt.getTime() + settings.companyCooldownDays * 86_400_000;
+      if (until > now.getTime()) throw new ForbiddenException(`You applied to ${company} recently. To fill it anyway, turn off "Only jobs that fit" in Settings.`);
+    }
     const verdict = evaluateCandidate(
       {
         ...settings,
@@ -188,7 +192,7 @@ export class EasyApplyService {
         includeKeywords: [],
         ...(company ? {} : { includeCompanies: [] }),
       },
-      { matchScore: 100, matchSource: 'user', companyName: company ?? '', title: dto.title ?? '', description: '', platform: 'linkedin', lastAppliedToCompanyAt: last?.appliedAt },
+      { matchScore: 100, matchSource: 'user', companyName: company ?? '', title: dto.title ?? '', description: '', platform: 'linkedin' },
       { appliedToday: 0, appliedTodayByPlatform: {} },
       now,
     );

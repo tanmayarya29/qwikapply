@@ -12,6 +12,8 @@ export interface LlmCallOpts {
   userId?: string;
   maxTokens?: number;
   route?: RouteEntry[];
+  /** For background work that may take longer than the configured time limit. */
+  minTimeoutMs?: number;
 }
 
 export interface GenerateOptions {
@@ -170,6 +172,23 @@ export class LlmService {
     throw new LlmError(last.kind, `All embedding routes failed: ${labels.join(' | ')}`, last.retryAfterMs, last);
   }
 
+  /** Whether this user's work can reach any AI at all, with their own key or the platform's. */
+  isAvailableFor(userId: string): Promise<boolean> {
+    return this.withUserKeys(userId, async () => this.providers.some((p) => p.isConfigured()));
+  }
+
+  /** When this user's work of one kind can use AI: null is now, a date is when the first used-up model is back. */
+  async availability(userId: string, task: LlmTask): Promise<{ configured: boolean; availableAt: Date | null }> {
+    return this.withUserKeys(userId, async () => {
+      const waits: number[] = [];
+      for (const e of await this.config.getRoute(task)) {
+        if (this.provider(e.provider)?.isConfigured()) waits.push(await this.cooldownRemainingMs(e.provider, e.model));
+      }
+      const soonest = waits.length ? Math.min(...waits) : 0;
+      return { configured: waits.length > 0, availableAt: soonest > 0 ? new Date(Date.now() + soonest) : null };
+    });
+  }
+
   async isInCooldown(provider: string, model: string): Promise<boolean> {
     return (await this.cooldownRemainingMs(provider, model)) > 0;
   }
@@ -186,8 +205,10 @@ export class LlmService {
 
   // ---- routing -------------------------------------------------------
 
+  /** Limits belong to a key, so a user's own key resting does not stop anyone else. */
   private cooldownKey(provider: string, model: string) {
-    return `llm-cooldown:${provider}:${model}`;
+    const owner = this.creds?.ownKeyUser(provider);
+    return `llm-cooldown:${provider}:${model}${owner ? `:${owner}` : ''}`;
   }
 
   private provider(id: string): LlmProvider | undefined {
@@ -259,10 +280,11 @@ export class LlmService {
     const failures: LlmError[] = [];
     const labels: string[] = [];
 
-    for (const entry of entries) {
+    for (const [i, entry] of entries.entries()) {
       const label = `${entry.provider}:${entry.model}`;
+      const hasNext = i < entries.length - 1;
       try {
-        let resp = await this.callWithRetries(entry, req, cfg.timeoutMs, !!pin);
+        let resp = await this.callWithRetries(entry, req, cfg.timeoutMs, !!pin, hasNext);
         if (!post) return { resp };
 
         let result = post(resp);
@@ -282,7 +304,7 @@ export class LlmService {
               },
             ],
           };
-          resp = await this.callWithRetries(entry, repairReq, cfg.timeoutMs, !!pin);
+          resp = await this.callWithRetries(entry, repairReq, cfg.timeoutMs, !!pin, hasNext);
           result = post(resp);
           if ('errors' in result) throw new LlmError('invalid_output', `Invalid output after repair: ${result.errors}`);
         }
@@ -305,13 +327,14 @@ export class LlmService {
     req: LlmRequest,
     timeoutMs: number,
     pinned: boolean,
+    hasNext = false,
   ): Promise<LlmResponse> {
     const provider = this.provider(entry.provider)!;
-    return this.withRetries(entry, () => this.callOnce(provider, entry, req, timeoutMs), req.task, pinned);
+    return this.withRetries(entry, () => this.callOnce(provider, entry, req, Math.max(timeoutMs, req.minTimeoutMs ?? 0)), req.task, pinned, hasNext);
   }
 
   /** Retry/backoff/cooldown policy shared by generation and embedding. */
-  private async withRetries<R>(entry: RouteEntry, fn: () => Promise<R>, task = 'embedding', pinned = false): Promise<R> {
+  private async withRetries<R>(entry: RouteEntry, fn: () => Promise<R>, task = 'embedding', pinned = false, hasNext = false): Promise<R> {
     let attempt = 0;
     for (;;) {
       try {
@@ -322,6 +345,8 @@ export class LlmService {
           await this.setCooldown(entry, err.retryAfterMs);
         }
         if (!err.retryable || attempt >= MAX_RETRIES) throw err;
+        // A model that just used up the whole time limit is likely to do it again: try the next one instead.
+        if (err.kind === 'timeout' && hasNext) throw err;
         if (err.kind === 'rate_limit' && (err.retryAfterMs ?? Infinity) > MAX_INLINE_RATE_LIMIT_WAIT_MS) throw err;
 
         const wait = err.kind === 'rate_limit' && err.retryAfterMs != null

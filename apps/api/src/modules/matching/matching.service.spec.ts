@@ -191,21 +191,28 @@ describe('MatchingService.requestRun', () => {
     expect(await svc.requestRun('u1')).toBe(false);
     expect(ephemeral.acquireLock).toHaveBeenCalledWith('matching-run:u1', 600);
   });
-  it('also lets AI replace provisional scores, but not while only rules are available', async () => {
+  it('also lets AI replace provisional scores, after a rules-only match too, but not while AI is down', async () => {
     const { svc } = setup();
     const rescore = vi.spyOn(svc, 'scoreUnscoredApplications').mockResolvedValue({ scored: 0 });
-    const match = vi.spyOn(svc, 'matchForUser').mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0, byRules: true });
+    const match = vi.spyOn(svc, 'matchForUser').mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0, llmUnavailable: true });
     await svc.requestRun('u1');
     await vi.waitFor(() => expect(match).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(rescore).not.toHaveBeenCalled();
-    match.mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0 });
+    match.mockResolvedValueOnce({ userId: 'u1', candidates: 1, scored: 1, created: 0, byRules: true });
     await svc.requestRun('u1');
     await vi.waitFor(() => expect(rescore).toHaveBeenCalledWith('u1'));
   });
 });
 
 describe('MatchingService.ensureJobEmbeddings pacing', () => {
+  it("uses the user's own AI key", async () => {
+    const t = setup();
+    t.llm.generateJSON.mockResolvedValue({ matches: [] });
+    await t.svc.matchForUser('u1');
+    expect(t.llm.embed.mock.calls.every((c: any[]) => c[1]?.userId === 'u1')).toBe(true);
+  });
+
   const many = (n: number) => Array.from({ length: n }, (_, i) => jobRow(`j${i}`));
 
   it('waits out a per-minute rate limit and retries the chunk', async () => {
@@ -287,6 +294,13 @@ describe('MatchingService.scoreUnscoredApplications', () => {
     const locked = scoreSetup({ lock: false });
     expect((await locked.svc.scoreUnscoredApplications('u1')).scored).toBe(0);
     expect(locked.prisma.application.findMany).not.toHaveBeenCalled();
+  });
+
+  it('needs no embeddings, and takes unscored jobs first, then the best rules scores', async () => {
+    const { svc, prisma, llm } = scoreSetup();
+    llm.embed.mockRejectedValue(new LlmError('auth', 'no embeddings'));
+    expect((await svc.scoreUnscoredApplications('u1')).scored).toBe(2);
+    expect(prisma.application.findMany.mock.calls[0][0].orderBy[0]).toEqual({ matchScore: { sort: 'desc', nulls: 'first' } });
   });
 
   it('ignores scores returned for jobs that are not in the batch', async () => {

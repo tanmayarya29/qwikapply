@@ -59,6 +59,8 @@ export class ApplicationDto {
   lastError: string | null;
   /** Set when the final submit click was recorded: the application may already have gone through. */
   submitAttemptedAt: Date | null;
+  /** Set when the extension started a LinkedIn Easy Apply form for it. */
+  easyApplyStartedAt: Date | null;
   /** Set when the user removed the application. */
   archivedAt: Date | null;
   /** Inbox questions/approvals still waiting on the user for this application. */

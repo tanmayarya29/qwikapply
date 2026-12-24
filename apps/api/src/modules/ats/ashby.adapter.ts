@@ -168,7 +168,8 @@ export class AshbyAdapter implements AtsAdapter {
           const id = r.getAttribute('id') ?? '';
           return id ? (document.querySelector(`label[for="${id}"]`)?.textContent ?? '').trim() : '';
         });
-        const input = e.querySelector('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select') as
+        // A phone field has a country list in front of the number: the number box is the one to fill.
+        const input = (e.querySelector('input[type="tel"]') ?? e.querySelector('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select')) as
           | HTMLInputElement
           | null;
         return {
@@ -231,6 +232,10 @@ export class AshbyAdapter implements AtsAdapter {
           return this.fillChoice(scope, entry, asList(value), 'checkbox', field);
         case 'select':
           return this.fillSelect(scope, entry, field, asString(value));
+        case 'tel': {
+          const tel = entry.locator('input[type="tel"]');
+          return fillText((await tel.count()) ? tel : entry.locator('input'), asString(value), this.pacer);
+        }
         default:
           return fillText(entry.locator('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea'), asString(value), this.pacer);
       }

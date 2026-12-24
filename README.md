@@ -71,11 +71,13 @@ Chrome → `chrome://extensions` → Developer mode → Load unpacked → `apps/
 
 ## Making yourself an admin
 
-The admin console (`/admin`) is for users with the `admin` role. Promote an account directly in the database:
+The admin console (`/admin`) is for users with the `admin` role. Make the first admin from the terminal; the account must already exist:
 
-```sql
-update users set role = 'admin' where email = 'you@example.com';
+```bash
+npm run user:set-admin --workspace=apps/api -- you@example.com
 ```
+
+Add `--remove` to take it away. After that, admins give and remove admin access under Admin > Users. Every change is in the audit log and applies at once. Sign-up addresses are not verified yet, so check that the account really is that person's. Admins cannot see resumes.
 
 ## Setting someone's password
 
@@ -87,4 +89,4 @@ npm run user:set-password --workspace=apps/api -- someone@example.com
 
 ## Optional services
 
-All off unless configured in `.env`: Stripe billing (`STRIPE_*`), browser push (`VAPID_*`), Telegram (`TELEGRAM_BOT_TOKEN`), Gmail (`GOOGLE_*`), Sentry (`SENTRY_DSN`), OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`), Bedrock (`AWS_*`).
+All off unless configured in `.env`: Stripe billing (`STRIPE_*`), browser push (`VAPID_*`), Google sign-in for Gmail (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`), Sentry (`SENTRY_DSN`), OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`), Bedrock (`AWS_*`). Gmail also connects with an app password, and the Telegram bot token can be entered, both in Settings. `scripts/run-local.sh` ignores AI and AWS keys exported in your shell; put them in `.env` to use them. Recruiter emails go only to `OUTREACH_EMAIL_TEST_TO` until `OUTREACH_EMAIL_LIVE=true`.

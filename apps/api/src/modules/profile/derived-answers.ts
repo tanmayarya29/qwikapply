@@ -12,6 +12,7 @@
  *   3. "present in <city>, what best describes your situation" (current / relocate / remote-only options)
  *   4. "able to work from our <city> office" -> Yes with city / preferred-location / relocation evidence
  *   5. "currently based in <places>" Yes/No
+ *   6. school, degree, field of study and their years; current employer and job title, as the resume has them
  */
 import {
   YES_RE,
@@ -21,6 +22,9 @@ import {
   yesNo,
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
+import { matchOption } from '../../common/form-rules/option-match';
+import { degreeLevel, yearOf } from './resume-facts';
+import type { ResumeFacts } from './resume-facts';
 
 export interface DerivedContext {
   profile: ResolverProfile;
@@ -32,6 +36,10 @@ export interface DerivedContext {
   resumeCompanies?: string[];
   /** JobPreference.locations, parsed. */
   preferredLocations?: string[];
+  /** Education and latest job from the master resume. */
+  facts?: ResumeFacts;
+  /** The job came from the company's own job board, which is what "How did you hear about us?" asks. */
+  fromCareersPage?: boolean;
 }
 
 export interface DerivedAnswer {
@@ -148,7 +156,7 @@ function employment(f: ResolverField, n: string, ctx: DerivedContext): DerivedAn
   if (!inWorkHistory(display, ctx)) {
     const basis = `${display} not in your work history`;
     const never = isChoice(f)
-      ? f.options!.filter((o) => /\bnever\b/i.test(o) && /\b(employ\w*|work\w*|contract\w*|consult\w*)\b/i.test(o))
+      ? f.options!.filter((o) => /\bnever\b|\bhave not (?:previously )?been\b/i.test(o) && /\b(employ\w*|work\w*|contract\w*|consult\w*)\b/i.test(o))
       : [];
     if (never.length === 1) return { answer: never[0], basis };
     if (isChoice(f) && never.length > 1) return { answer: null };
@@ -289,11 +297,94 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return ans ? { answer: ans, basis } : { answer: null };
 }
 
+// ------------------------------------------------------------------ 6. education and latest job
+
+const FROM_RESUME = 'From your resume';
+
+/** The option that is the fact, or that is wholly contained in it ("Computer Science" for "Computer Science and Engineering"). */
+function pickOption(fact: string, options: string[]): string | null {
+  const exact = matchOption(fact, options);
+  if (exact) return exact;
+  const inside = options.filter((o) => hasWord(normalizeQuestion(fact), normalizeQuestion(o)));
+  return inside.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/** "What is the name of your current or most recent employer?" -> "current or most recent employer" */
+function askedFor(n: string): string {
+  return n
+    .replace(/^please /, '')
+    .replace(/^(?:provide|enter|share|list|state|tell us) /, '')
+    .replace(/^(?:what|who|which) (?:is|was|are) /, '')
+    .replace(/^(?:the )?(?:full )?name of /, '')
+    .replace(/^(?:the |your )+/, '');
+}
+
+const RECENT = '(?:current|present|most recent|latest|last|previous)(?: (?:or|and) (?:your )?(?:current|present|most recent|latest|last|previous|past))?';
+const EMPLOYER_RE = new RegExp(`^${RECENT}(?: | (?:place|company) of )(?:employer|company|employment|organi[sz]ation)(?: name)?$|^where (?:are you|do you) currently (?:employed|work)(?: or (?:where )?(?:were you|did you) (?:last|previously|most recently) (?:employed|work))?$`);
+const TITLE_RE = new RegExp(`^${RECENT} (?:job )?(?:title|role|position|designation)$`);
+const SCHOOL_RE = /^(?:what|which) (?:university|college|school)(?: or (?:university|college|school))? (?:did you (?:last )?attend|are you (?:currently )?attending or did you last attend)\b/;
+
+function fromResume(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const asked = askedFor(n);
+  const { education: e, latestJob: job } = ctx.facts ?? {};
+  const say = (fact: string | null | undefined): DerivedAnswer => {
+    if (!fact) return { answer: null };
+    const answer = isChoice(f) ? pickOption(fact, f.options!) : fact;
+    return answer ? { answer, basis: FROM_RESUME } : { answer: null };
+  };
+  if (/^(?:(?:name of )?(?:your )?(?:most recent |highest )?(?:school|university|college|institution)(?: or | )?)+(?: ?name| attended)?$/.test(n) || SCHOOL_RE.test(n)) return e ? say(e.school) : undefined;
+  if (/^(?:your )?(?:highest )?(?:degree|qualification)(?: (?:earned|obtained|level|type))?$|\bhighest (?:level of |completed )?(?:education|degree|qualification)\b|^(?:level of education|education level|highest academic level)$/.test(asked) || /\bhighest (?:level of |completed )?(?:education|degree|qualification)\b/.test(n)) {
+    if (!e?.degree) return undefined;
+    const level = degreeLevel(e.degree);
+    if (!isChoice(f)) return say(e.degree);
+    const exact = say(e.degree);
+    if (exact.answer || !level) return exact;
+    const word = level.split(/['\s(]/)[0]; // Bachelor, Master, Doctor...
+    const same = f.options!.filter((o) => (level.includes('M.B.A.') ? /\bM\.?B\.?A\b|business admin/i.test(o) : new RegExp(`\\b${word}`, 'i').test(o) && !/business admin|M\.?B\.?A\b|medicine|some\b/i.test(o)));
+    return say(same.find((o) => o === level) ?? (same.length === 1 ? same[0] : null));
+  }
+  if (/^(?:discipline|major(?: field of study)?|field of study|area of study|specialization|specialisation|course of study)$/.test(asked)) return e ? say(e.field) : undefined;
+  if (/^(?:year of graduation|graduation year|expected graduation year)$|^end (?:date )?year$/.test(n)) return e && isEducationKey(f, n) ? say(yearOf(e.end)) : undefined;
+  if (/^start (?:date )?year$/.test(n)) return e && isEducationKey(f, n) ? say(yearOf(e.start)) : undefined;
+  if (EMPLOYER_RE.test(asked)) return job ? say(job.company) : undefined;
+  if (TITLE_RE.test(asked)) return job ? say(job.title) : undefined;
+  return undefined;
+}
+
+/** "Start year" alone could be a job's; it counts as education only by its key or when graduation is named. */
+const isEducationKey = (f: ResolverField, n: string) => /graduation/.test(n) || /^(?:start|end)-year--\d+$/.test(f.key);
+
+// ------------------------------------------------------------------ 7. where the job was found, and mailing lists
+
+const HEARD_RE = /\bhow did you (?:first )?(?:hear|find|learn|come across)\b|\bhow you heard\b|\bwhere (?:did|have) you (?:first )?(?:hear|heard|find|found|learn\w*)\b/;
+const CAREERS_OPTION = /\bcareers?\b.*\b(?:site|page|website|portal)\b|\b(?:site|page|website)\b.*\bcareers?\b|\bcompany (?:web ?site|page)\b|^(?:our )?(?:web ?site|careers)$|\bcareers at\b/i;
+
+const MAILING_RE = /\bnewsletters?\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles)\b|\btalent (?:community|network|pool)\b|\bwhatsapp\b|\bmarketing\b/;
+const JOINS_RE = /\b(?:opt in|email me|contact me|notify me|sign up|subscribe|join|receive|keep me)\b/;
+
+/**
+ * What the app itself knows, used only when the user has not answered the question before: an application found on the
+ * company's own board was found there, and nobody is signed up to a mailing list without asking.
+ */
+export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedContext, 'profile'>): DerivedAnswer | null {
+  if (HEARD_RE.test(n) && ctx.fromCareersPage) {
+    const basis = 'Found on the company’s careers page';
+    if (!isChoice(f)) return f.fieldType === 'text' || f.fieldType === 'textarea' ? { answer: 'Your careers page', basis } : null;
+    const hits = f.options!.filter((o) => CAREERS_OPTION.test(o) && !/\b(?:event|fair|referral|linkedin)\b/i.test(o));
+    return hits.length === 1 ? { answer: hits[0], basis } : null;
+  }
+  if (MAILING_RE.test(n) && JOINS_RE.test(n) && isChoice(f)) {
+    const no = yesNo(false, f);
+    return no ? { answer: no, basis: 'You are not signed up to mailing lists' } : null;
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ entry point
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased];
+  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased, fromResume];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

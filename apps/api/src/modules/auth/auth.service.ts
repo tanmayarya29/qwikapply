@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ConflictException, ForbiddenException, BadRequestException, HttpException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,6 +6,9 @@ import { AuditAction, AuditService } from '../audit/audit.service';
 import { currentTermsVersion } from './terms';
 
 export const SUSPENDED_MESSAGE = 'This account has been suspended. Contact support if you think this is a mistake.';
+
+const MAX_WRONG_PASSWORDS = 10;
+const WRONG_PASSWORD_WINDOW_MS = 15 * 60_000;
 
 @Injectable()
 export class AuthService {
@@ -80,6 +83,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    if (await this.tooManyWrongPasswords(user)) {
+      throw new HttpException('Too many wrong passwords. Wait 15 minutes, or choose a new password with “Forgot your password?”.', 429);
+    }
+
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
       await this.audit.record({
@@ -105,6 +112,13 @@ export class AuthService {
 
     await this.audit.record({ userId: user.id, actor: user.id, action: AuditAction.LoginSuccess, ip });
     return this.generateTokenResponse(user);
+  }
+
+  /** Counted from the audit log. A new password starts the count again. */
+  private async tooManyWrongPasswords(user: { id: string; passwordChangedAt: Date | null }): Promise<boolean> {
+    const since = Math.max(Date.now() - WRONG_PASSWORD_WINDOW_MS, user.passwordChangedAt?.getTime() ?? 0);
+    const wrong = await this.prisma.auditLog.count({ where: { userId: user.id, action: AuditAction.LoginFailure, createdAt: { gte: new Date(since) } } });
+    return wrong >= MAX_WRONG_PASSWORDS;
   }
 
   async validateGoogleUser(profile: { email: string; name: string; avatarUrl?: string }) {

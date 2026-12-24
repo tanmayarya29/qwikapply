@@ -64,6 +64,8 @@ import {
 
 const SECURITY_INPUT = 'input[id^="security-input"]';
 const SECURITY_ANY = '[id^="security-input"]';
+/** #school--0, #degree--0...: rendered by the form but not in the API's question list. */
+const EDUCATION_FIELD = /^(school|degree|discipline|start-month|start-year|end-month|end-year)--0$/;
 const API = 'https://boards-api.greenhouse.io/v1/boards';
 const FORM_SELECTOR = 'form#application-form, form.application--form, #application_form';
 
@@ -333,6 +335,7 @@ export class GreenhouseAdapter implements AtsAdapter {
         case 'radio':
           return this.fillMultiselect(scope, field, asList(value));
         default: {
+          if (field.meta?.school) return this.fillSchool(scope, field, asString(value));
           if (field.meta?.combobox) {
             return this.comboboxText(scope, scope.locator(field.selector ?? attr('id', field.key)), asString(value));
           }
@@ -399,7 +402,7 @@ export class GreenhouseAdapter implements AtsAdapter {
     const currentText = (await wrapper.locator('.select__single-value').first().textContent({ timeout: 500 }).catch(() => '')) ?? '';
     if (currentText && norm(currentText) === norm(wanted)) return; // idempotent
     const options = scope.locator(`[id^="react-select-${field.key}-option"]`);
-    await pickFromCombobox(el, options, wanted, this.pacer, { allowFirst: field.meta?.domOnly === true });
+    await pickFromCombobox(el, options, wanted, this.pacer, { allowFirst: field.key === 'country' });
   }
 
   private async fillMultiselect(scope: Scope, field: ApplyField, wanted: string[]): Promise<void> {
@@ -526,15 +529,81 @@ export class GreenhouseAdapter implements AtsAdapter {
     return [...new Set(out.filter(Boolean))];
   }
 
-  /** Reads the live DOM and returns plan.fields with required flags confirmed from the page (optional refinement). */
+  /**
+   * Confirms the required flags from the page, and adds what the API leaves out: the education section, and any other
+   * required field, so that the run answers or asks for it before Submit instead of being rejected after.
+   */
   async discoverFields(page: Page, plan: ApplyPlan): Promise<ApplyPlan> {
     const scope = await findScope(page, FORM_SELECTOR, this.pacer.stepTimeout);
     if (!scope) return plan;
-    const required = await scope
-      .locator('input[aria-required="true"], textarea[aria-required="true"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute('id') ?? ''))
-      .catch(() => [] as string[]);
-    const req = new Set(required.filter(Boolean));
-    return { ...plan, fields: plan.fields.map((f) => (req.has(f.key) ? { ...f, required: true } : f)) };
+    const inputs = await scope
+      .locator('input[id], textarea[id]')
+      .evaluateAll((els) =>
+        els.map((e) => ({
+          id: e.id,
+          required: e.getAttribute('aria-required') === 'true',
+          combobox: e.getAttribute('role') === 'combobox',
+          type: e.getAttribute('type') ?? '',
+          label: (document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.textContent ?? e.getAttribute('aria-label') ?? '').replace(/\*/g, '').replace(/\s+/g, ' ').trim(),
+        })),
+      )
+      .catch(() => [] as { id: string; required: boolean; combobox: boolean; type: string; label: string }[]);
+    const known = new Set(plan.fields.map((f) => (f.selector === '#candidate-location' ? 'candidate-location' : f.key)));
+    const required = new Set(inputs.filter((i) => i.required).map((i) => i.id));
+    const extra: ApplyField[] = [];
+    for (const i of inputs) {
+      const education = EDUCATION_FIELD.exec(i.id)?.[1];
+      if (known.has(i.id) || !i.label || (!education && (!i.required || !['', 'text', 'number', 'email', 'tel', 'url'].includes(i.type)))) continue;
+      extra.push({
+        key: i.id,
+        label: i.label,
+        fieldType: i.combobox && education !== 'school' ? 'select' : i.type === 'number' ? 'number' : 'text',
+        required: i.required,
+        selector: attr('id', i.id),
+        meta: { domOnly: true, combobox: i.combobox, ...(education === 'school' ? { school: true } : {}) },
+      });
+    }
+    for (const f of extra) {
+      const list = f.key.startsWith('degree--') ? 'degrees' : f.key.startsWith('discipline--') ? 'disciplines' : null;
+      if (list) f.options = await this.educationOptions(plan.ref.boardToken, list);
+    }
+    return { ...plan, fields: [...plan.fields.map((f) => (required.has(f.key) ? { ...f, required: true } : f)), ...extra] };
+  }
+
+  /** The degrees or fields of study this board offers. Without them the user is asked. */
+  private async educationOptions(boardToken: string, list: 'degrees' | 'disciplines'): Promise<ApplyField['options']> {
+    try {
+      const t = assertSafeToken(boardToken, 'Greenhouse board token');
+      const data = await atsFetchJson<{ items?: { id: number; text: string }[] }>(`${API}/${t}/education/${list}`);
+      return (data.items ?? []).map((i) => ({ label: i.text, value: String(i.id) }));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Schools come from a search as you type. A school that is not in Greenhouse's list goes in as "Other", its own entry for that. */
+  private async fillSchool(scope: Scope, field: ApplyField, school: string): Promise<void> {
+    const el = scope.locator(attr('id', field.key)).first();
+    const options = scope.locator(`[id^="react-select-${field.key}-option"]`);
+    const plain = (s: string) => norm(s.replace(/\([^)]*\)/g, ' ')).replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^the /, '').trim();
+    const wanted = [school, school.split(',')[0]].map(plain).filter(Boolean);
+    await el.waitFor({ state: 'attached', timeout: this.pacer.stepTimeout });
+    for (const query of [...new Set([school.split(/[,(]/)[0].trim(), 'Other'])]) {
+      await el.click({ timeout: this.pacer.stepTimeout });
+      await el.fill('');
+      await el.pressSequentially(query.slice(0, 60), { delay: this.pacer.typeDelay });
+      const found = () => options.allTextContents().then((t) => t.findIndex((x) => (query === 'Other' ? norm(x) === 'other' : wanted.includes(plain(x)))));
+      let index = -1;
+      for (const until = Date.now() + Math.max(this.pacer.stepTimeout, 5000); index < 0 && Date.now() < until; ) {
+        index = await found().catch(() => -1);
+        if (index < 0) await el.page().waitForTimeout(250);
+      }
+      if (index < 0) continue;
+      await options.nth(index).click({ timeout: this.pacer.stepTimeout });
+      await this.pacer.pause();
+      return;
+    }
+    await el.press('Escape').catch(() => undefined);
+    throw new Error(`"${school}" is not in the list of schools`);
   }
 }

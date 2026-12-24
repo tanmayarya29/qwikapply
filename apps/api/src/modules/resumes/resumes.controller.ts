@@ -69,6 +69,13 @@ export class ResumesController {
     return this.resumesService.update(userId, id, data);
   }
 
+  /** Reads the uploaded file again, keeping the user's own edits. */
+  @Post(':id/reread')
+  @ApiCreatedResponse({ type: ResumeDto })
+  async reread(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return this.resumesService.reread(userId, id);
+  }
+
   @Post(':id/enrich')
   async enrich(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.resumesService.enrich(userId, id);

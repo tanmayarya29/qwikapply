@@ -3,8 +3,9 @@
 Chrome MV3 extension that lets you apply to login-walled jobs (LinkedIn Easy Apply, Workday, Indeed, ...)
 in your OWN logged-in browser, with autofill from your QwikApply profile and Q&A bank.
 
-**The extension fills, you submit.** It never presses a site's Submit button. It works on the page you have open, when you
-ask it to; nothing runs in the background, and it never searches or reads other pages.
+**The extension fills, you decide.** Nothing is sent unless you press Submit on the site, or read through what was filled
+and tell the extension to submit that one application. It works on the page you have open, when you ask it to; it never
+searches or reads other pages.
 
 ## Build and load
 
@@ -21,7 +22,7 @@ Default API URL is `http://localhost:3001/api/v1` (the dev API; the Docker image
 ## Link your browser
 
 1. In the web app (or `POST /api/v1/extension/link-code` with your JWT) generate a link code (8 chars, valid 10 minutes, single use).
-2. Open the extension popup, paste the code, tick the consent box ("Allow QwikApply to fill application forms in this browser using my profile. I check and submit every application myself."), click Link. Linking is refused without consent (`consent: true` is sent to the API). A per-device token is stored in `chrome.storage.local`
+2. Open the extension popup, paste the code, tick the consent box ("Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one."), click Link. Linking is refused without consent (`consent: true` is sent to the API). A per-device token is stored in `chrome.storage.local`
    (the server keeps only its hash). Revoke it any time with `DELETE /api/v1/extension/devices/:id`.
 
 ## Use
@@ -29,8 +30,25 @@ Default API URL is `http://localhost:3001/api/v1` (the dev API; the Docker image
 - Jobs the server could not apply to (needs your login) are listed in the popup. Click Open, sign in if needed.
 - Click **Autofill this page**: green = filled, amber = required but unknown (answer it yourself; add it in your Inbox/Q&A so it is remembered), blue = file upload (attach your resume yourself).
   Multi-step modals (LinkedIn Easy Apply): after you click Next, new fields are filled automatically.
+- **Fill this application** works on any page with an application form. See the next section.
 - Click **Mark as submitted** after you submit, or **Skip** to leave it in your Inbox.
 - **Save this job** adds the current page to QwikApply as a matched application.
+
+## Any application page
+
+1. The user opens an application page and clicks **Fill this application**. The script finds the form (including Greenhouse,
+   Lever and Ashby forms embedded in a company's own page), fills it from the profile and saved answers and attaches the resume.
+   Page text is only ever matched against field names. It is never treated as instructions.
+2. A panel lists what was filled and what is still open. Work permit, visa, legal, demographic, consent, terms and signature
+   questions are always left to the user, and so is any human check.
+3. **Submit for me** is offered only on the sites in `apps/api/src/modules/extension/apply-sites.ts`, once nothing
+   is open. The API checks the site and the dry-run setting again (`POST /extension/page/:id/submit`) and allows one press for each
+   application. On every other site, LinkedIn included, the user presses the site's own Submit button.
+4. The application counts as submitted only when the site shows its confirmation. Otherwise it goes to **Needs you** with a
+   note to check for a confirmation email, and it is not sent again.
+
+The panel is a closed shadow root and reacts to real clicks only, so the page cannot press it. The list of sites reflects
+their public terms as read on 2026-12-24. That is not legal advice: read them again before launch. Tested on made-up pages only.
 
 ## LinkedIn Easy Apply
 

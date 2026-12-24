@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Eye, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, type Application } from '@/lib/api';
-import { canRemove, canResume, canRetry, submittedAnswers } from '@/lib/application-view';
+import { canRemove, canResume, canRetry, maybeSent, submittedAnswers } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { useLiveSteps } from '@/lib/realtime';
 import { applicationSkipReason, hasScreenshots, plainFailureReason, plainTimeline, resumeSentLine, stageOf } from '@/lib/status';
@@ -16,6 +16,7 @@ import { onTabListKeyDown } from '@/components/ui/tablist';
 import { ScoreBadge } from '@/components/app/score-badge';
 import { ApplicationScreenshots } from '@/components/app/application-screenshots';
 import { FollowUpPanel, InterviewPrepPanel, StatusControl } from '@/components/app/application-extras';
+import { RecruiterEmailPanel } from '@/components/app/recruiter-email';
 import { OutreachPanel } from '@/components/app/outreach-card';
 import { SubmittedAnswers } from '@/components/app/application-answers';
 import { JobDetails } from '@/components/app/job-detail';
@@ -39,9 +40,9 @@ function ResumeSection({ app }: { app: Application }) {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  // The runner logs "Resume sent: …" when it uploads the file, even if the run then stops before submitting.
+  // The runner logs "Resume attached: …" when it uploads the file, even if the run then stops before submitting.
   const raw = resumeSentLine(app);
-  const line = raw && !sent ? raw.replace(/^Resume sent:\s*/i, 'Last attempt used: ') : raw;
+  const line = raw && !sent ? raw.replace(/^Resume (?:sent|attached):\s*/i, 'Last attempt used: ') : raw;
   if (!app.resume && !line && !canTailor) return null;
   return (
     <section aria-labelledby="resume-heading" className="space-y-2">
@@ -69,6 +70,22 @@ function ResumeSection({ app }: { app: Application }) {
       )}
       {app.resume && <ResumeViewer resumeId={app.resume.id} name={app.resume.name} open={viewing} onOpenChange={setViewing} />}
     </section>
+  );
+}
+
+/** Submit was pressed and the site never confirmed it. Only the user can find out, so ask rather than guess. */
+function MaybeSent({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const mark = useMutation({
+    mutationFn: () => api.applications.setStatus(id, 'submitted'),
+    onSuccess: () => { toast.success('Marked as sent.'); qc.invalidateQueries({ queryKey: keys.applications }); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div role="note" className="space-y-3 rounded-lg bg-warning-bg p-3 text-sm">
+      <p>Submit was pressed, but the site didn’t confirm it. Look for a confirmation email, or check the company’s site before you apply again.</p>
+      <Button variant="outline" size="sm" onClick={() => mark.mutate()} loading={mark.isPending}>It was sent</Button>
+    </div>
   );
 }
 
@@ -100,6 +117,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
       {stage === 'failed' && app.submitAttemptedAt && (
         <p role="note" className="rounded-lg bg-warning-bg p-3 text-sm">We may already have sent this one. Check the company’s site before applying again.</p>
       )}
+      {maybeSent(app) && <MaybeSent id={id} />}
       <div className="flex flex-wrap gap-2">
         {stage === 'needs_you' && (app.openInboxItems ?? 0) > 0 && <Link href="/inbox"><Button>Open your Inbox</Button></Link>}
         {canRetry(app) && (
@@ -147,7 +165,12 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
         ))}
       </div>
       <div id="dtab-panel" role="tabpanel" aria-labelledby={`dtab-${tab}`}>
-        {tab === 'referral' && <OutreachPanel applicationId={id} />}
+        {tab === 'referral' && (
+          <div className="space-y-8">
+            <OutreachPanel applicationId={id} />
+            <RecruiterEmailPanel applicationId={id} />
+          </div>
+        )}
         {tab === 'prep' && <InterviewPrepPanel id={id} />}
         {tab === 'follow' && <FollowUpPanel id={id} applied={!!app.appliedAt || stage === 'applied' || stage === 'interviewing' || stage === 'offer'} />}
         {tab === 'timeline' && (

@@ -39,6 +39,16 @@ export class AnswersRequestDto {
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AnswerFieldDto) fields!: AnswerFieldDto[];
 }
 
+export class NewAnswerDto {
+  @IsString() @MaxLength(300) key!: string;
+  @IsString() @MaxLength(1000) question!: string;
+  @IsString() @MaxLength(2000) answer!: string;
+}
+
+export class SaveAnswersDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => NewAnswerDto) answers!: NewAnswerDto[];
+}
+
 export class TaskResultDto {
   @IsIn(TASK_OUTCOMES as unknown as string[]) outcome!: (typeof TASK_OUTCOMES)[number];
   @IsOptional() @IsString() @MaxLength(2048) pageUrl?: string;
@@ -76,4 +86,23 @@ export class EasyApplySettingDto {
 
 export class FeatureSwitchDto {
   @IsBoolean() enabled!: boolean;
+}
+
+export class PageStartDto {
+  /** The application page the user has open. */
+  @IsUrl({ require_tld: false }) @MaxLength(2048) url!: string;
+  @IsOptional() @IsString() @MaxLength(300) title?: string;
+  @IsOptional() @IsString() @MaxLength(200) company?: string;
+}
+
+export class PageSubmitDto {
+  @IsUrl({ require_tld: false }) @MaxLength(2048) url!: string;
+}
+
+export const PAGE_OUTCOMES = ['submitted', 'not_sent', 'unconfirmed'] as const;
+
+export class PageResultDto {
+  /** not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed. */
+  @IsIn(PAGE_OUTCOMES as unknown as string[]) outcome!: (typeof PAGE_OUTCOMES)[number];
+  @IsOptional() @IsString() @MaxLength(2048) pageUrl?: string;
 }

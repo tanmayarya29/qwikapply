@@ -52,6 +52,8 @@ export class RangeDto {
 
 /** The ceilings that apply to the calling user; out-of-range values are rejected with 400. */
 export class AutomationLimitsDto {
+  /** The plan sets the most applications a day. */
+  dailyCap: RangeDto;
   linkedinDailyCap: RangeDto;
   linkedinMinGapSeconds: RangeDto;
   serverParallel: RangeDto;
@@ -61,4 +63,13 @@ export class AutomationLimitsDto {
 
 export class AutopilotSettingsWithLimitsDto extends AutopilotSettingsDto {
   limits: AutomationLimitsDto;
+}
+
+export class AiStatusDto {
+  /** false: neither the user nor the server has an AI key. */
+  configured: boolean;
+  /** Set when every model is used up: when the first one is back. */
+  availableAt: Date | null;
+  /** Matched jobs that AI has not scored yet. */
+  waiting: number;
 }

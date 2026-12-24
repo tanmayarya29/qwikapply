@@ -37,6 +37,10 @@ const TERMINAL_FAILURE = /closed|no longer|not found|404|expired|removed|unavail
 
 type ActionFields = Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt' | 'openInboxItems'>;
 
+/** Submit was pressed but nothing confirmed it. */
+export const maybeSent = (app: Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt'>): boolean =>
+  app.status === 'needs_input' && !!app.submitAttemptedAt && app.lastError === 'submit_unconfirmed';
+
 /** "Retry" is only for failed runs that never clicked the final submit and failed for a reason that can change. */
 export function canRetry(app: ActionFields): boolean {
   return app.status === 'failed' && !app.submitAttemptedAt && !TERMINAL_FAILURE.test(app.lastError ?? '');

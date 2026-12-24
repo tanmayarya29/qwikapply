@@ -1,13 +1,14 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, OkDto } from './dto/extension-response.dto';
+import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { PageApplyService } from './page-apply.service';
 
 @Controller('extension')
 export class ExtensionController {
@@ -15,6 +16,7 @@ export class ExtensionController {
     private readonly devices: ExtensionDevicesService,
     private readonly tasks: ExtensionTasksService,
     private readonly easyApply: EasyApplyService,
+    private readonly page: PageApplyService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -58,6 +60,15 @@ export class ExtensionController {
     return this.tasks.answers(userId, dto.url, dto.fields);
   }
 
+  /** The user asked to keep what they typed. Visa, legal and personal answers are dropped here too. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('answers/save')
+  @ApiCreatedResponse({ type: SavedAnswersDto })
+  saveAnswers(@CurrentUser('sub') userId: string, @Body() dto: SaveAnswersDto) {
+    return this.tasks.saveAnswers(userId, dto.answers);
+  }
+
   @Public()
   @UseGuards(ExtensionDeviceGuard)
   @Post('tasks/:applicationId/result')
@@ -80,6 +91,32 @@ export class ExtensionController {
   @Post('save-job')
   saveJob(@CurrentUser('sub') userId: string, @Body() dto: SaveJobDto) {
     return this.tasks.saveJob(userId, dto);
+  }
+
+  /** The user asked for the form on the page they have open to be filled. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('page/start')
+  @ApiCreatedResponse({ type: PageStartedDto })
+  pageStart(@CurrentUser('sub') userId: string, @Body() dto: PageStartDto) {
+    return this.page.start(userId, dto);
+  }
+
+  /** The user checked the form and pressed "Submit for me". Allowed once, and only on listed sites. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('page/:applicationId/submit')
+  @ApiCreatedResponse({ type: OkDto })
+  pageSubmit(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: PageSubmitDto) {
+    return this.page.claimSubmit(userId, applicationId, dto.url);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('page/:applicationId/result')
+  @ApiCreatedResponse({ type: OkDto })
+  pageResult(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: PageResultDto) {
+    return this.page.report(userId, applicationId, dto);
   }
 
   /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */

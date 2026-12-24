@@ -15,6 +15,8 @@ export interface AnswerResult {
   key: string;
   value: string | null;
   source: string | null;
+  /** Visa, legal, demographic, signature and terms questions: never filled, always the user's. */
+  userOnly?: boolean;
 }
 
 export interface Task {
@@ -52,15 +54,26 @@ export interface ResumeFile {
 }
 
 export interface AutofillSummary {
-  /** Required fields no answer was found for (descriptors, so the server can raise Inbox questions). */
-  unanswered?: FieldDescriptor[];
+  /** Required fields no answer was found for (descriptors, so the caller can name them). */
+  unanswered: FieldDescriptor[];
   filled: number;
-  /** Required fields we had no answer for (highlighted amber). */
-  needsYou: number;
-  /** File inputs the user must attach themselves. */
-  files: number;
-  total: number;
 }
+
+export interface SavedAnswer {
+  key: string;
+  question: string;
+  answer: string;
+}
+
+/** From POST /extension/page/start. */
+export interface PageStarted {
+  applicationId: string;
+  maySubmit: boolean;
+  fillOnlyReason: string | null;
+}
+
+/** not_sent: the site rejected the form. unconfirmed: Submit was pressed but no confirmation showed. */
+export type PageOutcome = 'submitted' | 'not_sent' | 'unconfirmed';
 
 export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
@@ -71,8 +84,13 @@ export type BgRequest =
   | { type: 'unlink' }
   | { type: 'tasks' }
   | { type: 'answers'; url: string; fields: FieldDescriptor[] }
+  | { type: 'saveAnswers'; answers: SavedAnswer[] }
   | { type: 'saveJob'; url: string; title?: string; company?: string }
   | { type: 'result'; applicationId: string; outcome: 'submitted' | 'abandoned'; pageUrl?: string }
+  | { type: 'pageStart'; url: string; title?: string; company?: string }
+  /** The user pressed "Submit for me": takes the one allowed attempt. */
+  | { type: 'pageSubmit'; applicationId: string; url: string }
+  | { type: 'pageResult'; applicationId: string; outcome: PageOutcome; pageUrl?: string }
   | { type: 'easyStatus' }
   /** From the Easy Apply script, on the job page the user has open. */
   | { type: 'easyStart'; url: string; title?: string; company?: string }
@@ -83,4 +101,4 @@ export type BgRequest =
 export type BgResponse<T = any> = { ok: true; data: T } | { ok: false; error: string };
 
 export const CONSENT_TEXT =
-  'Allow QwikApply to fill application forms in this browser using my profile. I check and submit every application myself.';
+  'Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one.';

@@ -1,5 +1,6 @@
+import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { linkedInJobUrl } from '../shared/linkedin';
-import type { AutofillSummary, BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
+import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -26,6 +27,7 @@ const guard = (fn: () => Promise<void>) => async () => {
 };
 
 let current: Task | null = null;
+let waiting: Task[] = [];
 
 const samePage = (a: string, b: string) => {
   try {
@@ -47,6 +49,7 @@ async function activeTab(): Promise<{ id: number; url: string; title: string }> 
 async function renderEasy(tabUrl: string | undefined) {
   const onJob = !!tabUrl && !!linkedInJobUrl(tabUrl);
   show('easy', onJob);
+  show('page', !onJob);
   if (!onJob) return;
   const s = await bg<EasyApplyStatus>({ type: 'easyStatus' });
   const at = s.nextAllowedAt && new Date(s.nextAllowedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -75,6 +78,13 @@ async function render() {
     $('curTitle').textContent = current.jobTitle;
     $('curCompany').textContent = current.company;
   }
+
+  waiting = tasks;
+  const wanted = (await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] === true;
+  // A job on a site that was not there before needs the user's yes again.
+  const on = wanted && (await chrome.permissions.contains({ origins: originsFor(tasks) }));
+  show('auto', tasks.length > 0 && !on);
+  show('autoState', on);
 
   const list = $('tasks');
   list.textContent = '';
@@ -123,12 +133,24 @@ $('link').onclick = guard(async () => {
 $('autofill').onclick = guard(async () => {
   const tab = await activeTab();
   if (!/^https?:/.test(tab.url)) throw new Error('Open a job application page first.');
-  msg('Autofilling...');
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-  const res: BgResponse<AutofillSummary> = await chrome.tabs.sendMessage(tab.id, { type: 'qwik:autofill' });
-  if (!res?.ok) throw new Error(res && 'error' in res ? res.error : 'Autofill failed');
-  const s = res.data;
-  msg(`Filled ${s.filled}. ${s.needsYou} need you.${s.files ? ' Attach your resume yourself.' : ''} Review, then submit on the site.`);
+  await chrome.tabs.sendMessage(tab.id, { type: 'qwik:fill' });
+  window.close(); // the review panel shows on the page
+});
+
+$('autoOn').onclick = guard(async () => {
+  // Chrome asks the user which sites this may read; it has to be the first thing after the click.
+  const ok = await chrome.permissions.request({ origins: originsFor(waiting) });
+  if (!ok) throw new Error('Chrome needs your permission for those sites. Nothing was turned on.');
+  await chrome.storage.local.set({ [AUTO_FILL_KEY]: true });
+  msg('On. Open a job and it starts filling.');
+  await render();
+});
+
+$('autoOff').onclick = guard(async () => {
+  await chrome.storage.local.set({ [AUTO_FILL_KEY]: false });
+  msg('Off.');
+  await render();
 });
 
 $('save').onclick = guard(async () => {

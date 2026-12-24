@@ -188,12 +188,12 @@ function sameCompany(list: string[], name: string): boolean {
 /**
  * Rule order (first match wins):
  *  1. paused                         -> defer (no deferUntil)
- *  2. matchScore < minMatchScore     -> skip
+ *  2. matchScore < minMatchScore     -> skip when AI scored it, defer when only rules did (AI may see more)
  *  3. excludeCompanies               -> skip
  *  4. excludeKeywords (title/desc)   -> skip
  *  5. includeCompanies set, no match -> skip
  *  6. includeKeywords set, no match  -> skip
- *  7. company cooldown not elapsed   -> skip
+ *  7. company cooldown not elapsed   -> defer until it ends
  *  8. outside activeDays/Hours       -> defer until next window start
  *  9. dailyCap / per-platform cap    -> defer until next local midnight
  * 10. score not made by AI           -> ask_approval, whatever the mode
@@ -210,7 +210,7 @@ export function evaluateCandidate(
 
   if (candidate.matchScore < settings.minMatchScore) {
     return {
-      decision: 'skip',
+      decision: candidate.matchSource === 'ai' ? 'skip' : 'defer',
       reason: `Match score ${candidate.matchScore} is below your minimum of ${settings.minMatchScore}`,
     };
   }
@@ -238,7 +238,8 @@ export function evaluateCandidate(
     if (elapsedMs < settings.companyCooldownDays * DAY_MS) {
       const daysLeft = Math.ceil((settings.companyCooldownDays * DAY_MS - elapsedMs) / DAY_MS);
       return {
-        decision: 'skip',
+        decision: 'defer',
+        deferUntil: new Date(candidate.lastAppliedToCompanyAt.getTime() + settings.companyCooldownDays * DAY_MS),
         reason: `Applied to ${candidate.companyName} recently; cooldown has ${daysLeft} day(s) left`,
       };
     }

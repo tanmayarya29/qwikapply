@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Query } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
-import { TelegramStatusDto, TelegramUnlinkDto } from './dto/telegram-response.dto';
+import { Body, Controller, ForbiddenException, Get, Post, Query } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { TelegramBotDto, TelegramStatusDto, TelegramUnlinkDto } from './dto/telegram-response.dto';
+import { SetTelegramBotDto } from './dto/telegram.dto';
 import { TelegramService } from './telegram.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -23,14 +24,24 @@ export class TelegramController {
 
     const linked = !!user?.telegramChatId;
     // Random single-use token (15 min TTL); only issued while not linked
-    const linkToken = linked || poll ? null : await this.telegram.createLinkToken(userId);
+    const linkToken = linked || poll || !this.telegram.isEnabled() ? null : await this.telegram.createLinkToken(userId);
 
     return {
       linked,
       chatId: user?.telegramChatId ?? null,
       linkToken,
       botUsername: this.telegram.getBotUsername(),
+      canSetUp: await this.telegram.canSetUp(userId),
+      usedElsewhere: this.telegram.isUsedElsewhere(),
     };
+  }
+
+  /** The owner of this install pastes the token that BotFather gave them. */
+  @Post('bot')
+  @ApiCreatedResponse({ type: TelegramBotDto })
+  async setBot(@CurrentUser('sub') userId: string, @Body() dto: SetTelegramBotDto) {
+    if (!(await this.telegram.canSetUp(userId))) throw new ForbiddenException('Only the owner of this server can set up its Telegram bot.');
+    return this.telegram.setToken(dto.token);
   }
 
   @Post('unlink')

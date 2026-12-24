@@ -81,4 +81,10 @@ describe('parseResumeText', () => {
       walk(parseResumeText(src));
     }
   });
+
+  it.each(['Relevant Courses & Certifications', 'CERTIFICATIONS', 'Achievements and Certifications', 'Courses & Certifications:'])('reads certifications under "%s"', (heading) => {
+    const r = parseResumeText(`Kiran Deshmukh\nSkills\nGo\n${heading}\n• Example Cloud Associate – Example Academy, 2023\n• Sample Security Course`);
+    expect(r.certifications).toEqual([{ name: 'Example Cloud Associate', issuer: 'Example Academy', date: '2023' }, { name: 'Sample Security Course', issuer: '', date: '' }]);
+    expect(r.skills).toEqual(['Go']);
+  });
 });

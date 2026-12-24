@@ -1,50 +1,72 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
+import { countryOf, isCountry, isRegion } from '../resumes/places';
+import { statedYears } from '../resumes/resume-text-parser';
+import { linkedInSuggestions, type LinkedInText } from './linkedin-suggestions';
+import { currencyFor, isTimeZone, rolesFromResume } from './auto-setup';
+import type { SetupResultDto } from './dto/profile-response.dto';
 import { UpdateApplicationProfileDto } from './dto/profile.dto';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+const OPEN_END = /^(present|current|currently working|now|ongoing|today|till date|till now|to date)$/;
 
 /** Parse "Jan 2020", "January 2020", "2020-03", "03/2020", "2020". "Present"/"Current" -> now. */
 export function parseResumeDate(raw: unknown, now: Date): Date | null {
   if (typeof raw !== 'string') return null;
   const s = raw.trim().toLowerCase();
   if (!s) return null;
-  if (/^(present|current|now|ongoing|today)$/.test(s)) return now;
-  let m = s.match(/^(\d{4})-(\d{1,2})/);
+  if (OPEN_END.test(s)) return now;
+  let m = s.match(/^(\d{4})[-/](\d{1,2})/);
   if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, 1));
-  m = s.match(/^(\d{1,2})\/(\d{4})$/);
+  m = s.match(/^(\d{1,2})[/.](\d{4})$/);
   if (m) return new Date(Date.UTC(+m[2], +m[1] - 1, 1));
-  m = s.match(/^([a-z]{3})[a-z]*\.?,?\s+(\d{4})$/);
-  if (m && MONTHS.includes(m[1])) return new Date(Date.UTC(+m[2], MONTHS.indexOf(m[1]), 1));
+  // "Jan 2020", "15 June 2021", "Sept. '21", "Jan-2020"
+  m = s.match(/^(?:\d{1,2}(?:st|nd|rd|th)?\s+)?([a-z]{3})[a-z]*\.?[,\s-]*['’]?(\d{4}|\d{2})$/);
+  if (m && MONTHS.includes(m[1])) return new Date(Date.UTC(m[2].length === 2 ? 2000 + +m[2] : +m[2], MONTHS.indexOf(m[1]), 1));
   m = s.match(/^(\d{4})$/);
   if (m) return new Date(Date.UTC(+m[1], 0, 1));
   return null;
 }
 
-/** Whole years from the earliest start to the latest end (or now). Null when nothing is parseable. */
+/** Whole years worked, counting overlapping jobs once and gaps not at all. Null when nothing is parseable. */
 export function estimateYearsExperience(experience: unknown, now: Date): number | null {
   if (!Array.isArray(experience)) return null;
-  let min: Date | null = null;
-  let max: Date | null = null;
+  const spans: [number, number][] = [];
   for (const e of experience) {
     const start = parseResumeDate(e?.startDate, now);
     if (!start) continue;
-    const end = parseResumeDate(e?.endDate, now) ?? now;
-    if (!min || start < min) min = start;
-    if (!max || end > max) max = end;
+    // An empty end is a job still held; an end we cannot read adds nothing.
+    const written = typeof e?.endDate === 'string' && e.endDate.trim();
+    let end = parseResumeDate(e?.endDate, now) ?? (written ? start : now);
+    // "to Dec 2020" includes December.
+    if (written && end < now && /[a-z]{3}|[-/.]/i.test(e.endDate)) end = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 1));
+    if (end > now) end = now;
+    if (end > start) spans.push([start.getTime(), end.getTime()]);
   }
-  if (!min || !max || max <= min) return null;
-  const years = Math.floor((max.getTime() - min.getTime()) / (365.25 * 86400000));
-  return years >= 0 && years <= 60 ? years : null;
+  if (!spans.length) return null;
+  let total = 0;
+  let until = 0;
+  for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+    total += Math.max(0, to - Math.max(from, until));
+    until = Math.max(until, to);
+  }
+  const years = Math.floor(total / (365.25 * 86400000) + 0.01);
+  return years <= 60 ? years : null;
 }
 
 export function splitName(name: unknown): { firstName?: string; lastName?: string } {
   if (typeof name !== 'string') return {};
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // "KIRAN DESHMUKH" is how it was set in type, not how the person writes it on a form.
+  const plain = name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_, a, c) => a + c.toUpperCase()) : name;
+  const parts = plain.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return {};
   if (parts.length === 1) return { firstName: parts[0] };
+  // A middle initial ("Kiran R. Rao") is not part of the last name.
+  for (let i = parts.length - 2; i > 0; i--) if (/^\p{L}\.$/u.test(parts[i])) parts.splice(i, 1);
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
 }
 
@@ -52,12 +74,16 @@ export function splitLocation(location: unknown): { city?: string; country?: str
   if (typeof location !== 'string') return {};
   const parts = location.split(',').map((p) => p.trim()).filter(Boolean);
   if (!parts.length || /^remote$/i.test(parts[0])) return {};
-  const out: { city?: string; country?: string } = { city: parts[0] };
-  if (parts.length >= 2) {
-    const last = parts[parts.length - 1];
-    // A trailing 2-letter token is almost certainly a US state, not a country.
-    if (!/^[A-Za-z]{2}$/.test(last) || /^(us|uk|uae)$/i.test(last)) out.country = last;
-  }
+  const last = parts[parts.length - 1];
+  const out: { city?: string; country?: string } = {};
+  if (!isCountry(parts[0]) && !isRegion(parts[0])) out.city = parts[0];
+  else if (/^singapore$/i.test(parts[0])) out.city = parts[0];
+  // The country as written, else the one a well-known city or state is in.
+  const inferred = [...parts].reverse().map(countryOf).find(Boolean);
+  if (isCountry(last)) out.country = last;
+  else if (inferred) out.country = inferred;
+  // A trailing 2-letter token is almost certainly a US state, not a country.
+  else if (parts.length >= 2 && !/^[A-Za-z]{2}$/.test(last)) out.country = last;
   return out;
 }
 
@@ -68,6 +94,10 @@ const url = (v: unknown): string | undefined => {
   if (!s) return undefined;
   return /^https?:\/\//i.test(s) ? s : `https://${s}`;
 };
+
+/** Kept in `extra` as a flag, so clearing a setting later does not bring the resume's value back. */
+const SETUP_DONE = 'autoSetupDone';
+type SetupField = SetupResultDto['filled'][number];
 
 @Injectable()
 export class ApplicationProfileService {
@@ -118,7 +148,7 @@ export class ApplicationProfileService {
       linkedinUrl: url(info.linkedin),
       githubUrl: url(info.github),
       portfolioUrl: url(info.website),
-      yearsExperience: estimateYearsExperience(content?.experience, now) ?? undefined,
+      yearsExperience: statedYears(str(content?.summary) ?? '') ?? estimateYearsExperience(content?.experience, now) ?? statedYears(resume.rawText ?? '') ?? undefined,
     };
 
     const data: Record<string, unknown> = {};
@@ -128,5 +158,62 @@ export class ApplicationProfileService {
     }
     if (!Object.keys(data).length) return profile;
     return this.prisma.applicationProfile.update({ where: { userId }, data });
+  }
+  /**
+   * Fills the settings a resume and the browser already answer, so the user has less to type: contact details, roles,
+   * places, the years-of-experience limit, time zone and currency. It runs once per user, touches blank settings only,
+   * and leaves out what a resume can't say: pay, notice period and moving. Returns what it filled, to show the user.
+   */
+  async setUpFromResume(userId: string, timezone?: string): Promise<{ filled: SetupField[] }> {
+    const before = await this.get(userId);
+    if (isRecord(before.extra) && before.extra[SETUP_DONE] === true) return { filled: [] };
+    const resume = await this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } });
+    if (!resume) return { filled: [] };
+
+    const profile = await this.prefillFromResume(userId);
+    const filled: SetupField[] = [];
+    if (profile.updatedAt.getTime() !== before.updatedAt.getTime()) filled.push('details');
+
+    const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
+    const blank = (v: unknown) => !Array.isArray(v) || v.length === 0;
+    const patch: Prisma.JobPreferenceUncheckedUpdateInput = {};
+    const roles = rolesFromResume(resume.contentJson);
+    if (blank(prefs?.keywords) && roles.length) { patch.keywords = roles; filled.push('roles'); }
+    if (blank(prefs?.locations) && profile.country) { patch.locations = [profile.country, 'Remote']; filled.push('locations'); }
+    const noLevel = blank(prefs?.experienceLevels) && !prefs?.experienceLevel && prefs?.maxYearsRequired == null;
+    if (noLevel && profile.yearsExperience != null) { patch.maxYearsRequired = Math.min(15, profile.yearsExperience + 2); filled.push('experience'); }
+    if (Object.keys(patch).length) {
+      await this.prisma.jobPreference.upsert({
+        where: { userId },
+        update: patch,
+        create: { keywords: [], locations: [], synonymMap: {}, platforms: [], experienceLevel: '', ...patch, userId } as Prisma.JobPreferenceUncheckedCreateInput,
+      });
+    }
+
+    if (timezone && timezone !== 'UTC' && isTimeZone(timezone)) {
+      await this.prisma.autopilotSettings.upsert({ where: { userId }, create: { userId }, update: {} });
+      const { count } = await this.prisma.autopilotSettings.updateMany({ where: { userId, timezone: 'UTC' }, data: { timezone } });
+      if (count) filled.push('timezone');
+    }
+
+    const currency = profile.salaryExpectation == null && profile.salaryCurrency === 'USD' ? currencyFor(profile.country) : null;
+    const extra = { ...(isRecord(profile.extra) ? profile.extra : {}), [SETUP_DONE]: true } as Prisma.InputJsonObject;
+    await this.prisma.applicationProfile.update({ where: { userId }, data: { extra, ...(currency ? { salaryCurrency: currency } : {}) } });
+    return { filled };
+  }
+
+  /** Suggestions for the user's LinkedIn profile. What they paste is compared and not kept. */
+  async linkedInSuggestions(userId: string, current: LinkedInText) {
+    const [resume, profile, apps] = await Promise.all([
+      this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
+      this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } }),
+      this.prisma.application.findMany({
+        where: { userId, status: { not: 'skipped' } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { job: { select: { title: true, description: true } } },
+      }),
+    ]);
+    return linkedInSuggestions(resume?.contentJson ?? null, apps.map((a) => `${a.job.title}\n${a.job.description}`), current, profile?.yearsExperience ?? null);
   }
 }

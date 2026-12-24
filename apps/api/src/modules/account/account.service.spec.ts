@@ -40,6 +40,8 @@ function setup(userRole = 'user') {
     },
     jobLead: { findMany: findMany([{ source: 'linkedin', title: 'SRE' }]) },
     outreachMessage: { findMany: findMany([{ kind: 'referral', text: 'Hi' }]) },
+    recruiterEmail: { findMany: findMany([]) },
+    recruiterEmailBlock: { findMany: findMany([]) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),

@@ -4,7 +4,7 @@ import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.se
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateOutreachDto } from './dto/outreach.dto';
-import { draftFor, limitFor, OUTREACH_KINDS, type OutreachKind, sharedSkills } from './outreach-text';
+import { draftFor, limitFor, OUTREACH_KINDS, type OutreachFacts, type OutreachKind, sharedSkills } from './outreach-text';
 
 const DAY = 86_400_000;
 /** Enough to act on in a day, few enough to be personal. */
@@ -46,13 +46,7 @@ export class OutreachService {
 
   /** Returns the draft for this application, writing it the first time. */
   async create(userId: string, applicationId: string, kind: OutreachKind) {
-    const app = await this.prisma.application.findFirst({
-      where: { id: applicationId, userId },
-      select: { id: true, status: true, job: { select: { title: true, url: true, description: true, company: { select: { name: true } } } } },
-    });
-    if (!app) throw new NotFoundException('Application not found');
-    const [skills, name] = await this.aboutUser(userId);
-    const text = draftFor(kind, facts(app, skills, name));
+    const text = draftFor(kind, await this.factsFor(userId, applicationId));
     const row = await this.prisma.outreachMessage.upsert({
       where: { applicationId_kind: { applicationId, kind } },
       create: { userId, applicationId, kind, text },
@@ -60,6 +54,17 @@ export class OutreachService {
       include: WITH_JOB,
     });
     return shape(row);
+  }
+
+  /** What a message about this application may say. */
+  async factsFor(userId: string, applicationId: string): Promise<OutreachFacts> {
+    const app = await this.prisma.application.findFirst({
+      where: { id: applicationId, userId },
+      select: { status: true, job: { select: { title: true, url: true, description: true, company: { select: { name: true } } } } },
+    });
+    if (!app) throw new NotFoundException('Application not found');
+    const [skills, name] = await this.aboutUser(userId);
+    return facts(app, skills, name);
   }
 
   async update(userId: string, id: string, dto: UpdateOutreachDto) {
@@ -154,7 +159,7 @@ export function flattenSkills(skills: unknown): string[] {
 }
 
 type AppForDraft = { status: string; job: { title: string; url: string; description: string; company: { name: string } } };
-const facts = (app: AppForDraft, skills: string[], name: string | null) => ({
+const facts = (app: AppForDraft, skills: string[], name: string | null): OutreachFacts => ({
   name,
   jobTitle: app.job.title,
   company: app.job.company.name,

@@ -13,7 +13,7 @@ describe('buildLinkBody', () => {
   });
 });
 
-it('the consent text says the user submits', async () => {
+it('the consent text says nothing is sent without the user', async () => {
   const { CONSENT_TEXT } = await import('./types');
-  expect(CONSENT_TEXT).toMatch(/I check and submit every application myself/);
+  expect(CONSENT_TEXT).toMatch(/nothing is sent unless I press Submit on the site or tell QwikApply to submit that one/);
 });

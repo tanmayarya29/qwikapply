@@ -118,6 +118,7 @@ describe('ExtensionTasksService', () => {
     prisma = {
       application: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
       applicationProfile: { findUnique: vi.fn(async () => ({ firstName: 'Ada', lastName: 'L', email: 'ada@x.io', phone: '123' })) },
+      resume: { findFirst: vi.fn(async () => null) },
       qAEntry: { findMany: vi.fn(async () => [{ question: 'Favorite language?', answer: 'TypeScript' }]) },
       inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })) },
       applicationTimeline: { create: vi.fn(async () => ({})) },
@@ -144,10 +145,10 @@ describe('ExtensionTasksService', () => {
       { key: 's', label: 'Electronic signature', fieldType: 'text', required: true },
     ]);
     expect(r.answers).toEqual([
-      { key: 'fn', value: 'Ada', source: 'profile' },
-      { key: 'q', value: 'TypeScript', source: 'qa' },
-      { key: 'z', value: null, source: null },
-      { key: 's', value: null, source: null },
+      { key: 'fn', value: 'Ada', source: 'profile', userOnly: false },
+      { key: 'q', value: 'TypeScript', source: 'qa', userOnly: false },
+      { key: 'z', value: null, source: null, userOnly: false },
+      { key: 's', value: null, source: null, userOnly: true },
     ]);
     expect(r.profile.email).toBe('ada@x.io');
   });

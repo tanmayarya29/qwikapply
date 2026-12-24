@@ -37,7 +37,7 @@ function svc(opts: { admin?: boolean; before?: any } = {}) {
       findUnique: vi.fn(async () => opts.before ?? null),
     },
   };
-  const plans: any = { isAdmin: vi.fn(async () => !!opts.admin), clampDailyCap: vi.fn(async (_u: string, n: number) => n) };
+  const plans: any = { isAdmin: vi.fn(async () => !!opts.admin), limits: vi.fn(async () => ({ maxDailyApplications: 50 })), clampDailyCap: vi.fn(async (_u: string, n: number) => Math.min(n, 50)) };
   const audit: any = { record: vi.fn(async () => undefined) };
   return { s: new AutopilotService(prisma, plans, audit), prisma, audit };
 }
@@ -51,6 +51,14 @@ describe('AutopilotService controls', () => {
     expect(msg).toContain('between 1 and 5');
     expect(msg).toContain('between 1 and 25');
     expect(prisma.autopilotSettings.upsert).not.toHaveBeenCalled();
+  });
+  it('says what the daily limit is instead of saving a smaller number', async () => {
+    const { s, prisma } = svc();
+    const err = await s.update('u1', { dailyCap: 80 }).catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(JSON.stringify(err.getResponse())).toContain('Your limit is 50 applications a day');
+    expect(prisma.autopilotSettings.upsert).not.toHaveBeenCalled();
+    expect(await s.update('u1', { dailyCap: 20 })).toMatchObject({ dailyCap: 20, limits: { dailyCap: { min: 0, max: 50 } } });
   });
   it('admins get more parallel server runs, but the same Easy Apply limit as everyone', async () => {
     const { s } = svc({ admin: true });

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AtsModule } from '../ats/ats.module';
 import { AutopilotModule } from '../autopilot/autopilot.module';
 import { MatchingModule } from '../matching/matching.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -8,11 +9,12 @@ import { ExtensionController } from './extension.controller';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { PageApplyService } from './page-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
 @Module({
-  imports: [NotificationsModule, AutopilotModule, MatchingModule],
+  imports: [AtsModule, NotificationsModule, AutopilotModule, MatchingModule],
   controllers: [ExtensionController, EasyApplyController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, ExtensionDeviceGuard],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, PageApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

@@ -1,6 +1,6 @@
 import type { ApplyField, FilledValue } from '../ats/ats.types';
 import { notAQuestion } from '../../common/form-rules/question-text';
-import { isUserOnly } from '../../common/form-rules/user-only';
+import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { normalizeQuestion, resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
@@ -25,10 +25,11 @@ export function fileRole(f: Pick<ApplyField, 'key' | 'label'>): FileRole {
 }
 
 /** Beyond the user-only questions, the model never decides these either: they are the user's own choices. */
-const PERSONAL_CHOICE_RE = /salary|compensation|relocat|notice period/i;
+const PERSONAL_CHOICE_RE = /salary|compensation|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer/i;
 
 /** Only the user may answer this, on the employer's page. */
-export const isUserOnlyField = (f: Pick<ApplyField, 'key' | 'label' | 'meta'>): boolean => f.meta?.signature === true || isUserOnly(f.label, f.key);
+export const isUserOnlyField = (f: Pick<ApplyField, 'key' | 'label' | 'meta' | 'options'>): boolean =>
+  f.meta?.signature === true || isUserOnly(f.label, f.key) || onlyPromises(f.options?.map((o) => o.label), f.label);
 
 const LLM_TYPES: ApplyField['fieldType'][] = ['text', 'textarea', 'select', 'radio', 'multiselect'];
 

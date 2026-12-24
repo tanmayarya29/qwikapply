@@ -36,7 +36,9 @@ const cand = (over: Partial<ScheduleCandidate> = {}): ScheduleCandidate => {
     title: 'Engineer',
     description: 'desc',
     platform: 'greenhouse',
+    dismissed: false,
     approvalPending: false,
+    awaitingAi: false,
     approved: false,
     ...over,
   };
@@ -87,6 +89,16 @@ describe('selectActions', () => {
 
   it('never asks again when an approval is open or was dismissed', () => {
     expect(selectActions(settings({ mode: 'review' }), [cand({ approvalPending: true })], none, {}, WED_NOON)).toEqual([]);
+    expect(selectActions(settings({ mode: 'full_auto' }), [cand({ dismissed: true })], none, {}, WED_NOON)).toEqual([]);
+  });
+
+  it('applies without the answer once the settings no longer need one', () => {
+    expect(selectActions(settings({ mode: 'full_auto' }), [cand({ approvalPending: true })], none, {}, WED_NOON)).toMatchObject([{ decision: 'apply' }]);
+  });
+
+  it('waits for AI instead of asking about a rules-only score', () => {
+    expect(selectActions(settings({ mode: 'full_auto' }), [cand({ matchSource: 'rules', awaitingAi: true })], none, {}, WED_NOON)).toEqual([]);
+    expect(selectActions(settings({ mode: 'full_auto' }), [cand({ matchSource: 'rules' })], none, {}, WED_NOON)).toMatchObject([{ decision: 'ask_approval' }]);
   });
 
   it('an already-approved application is applied (caps still enforced)', () => {
@@ -99,13 +111,13 @@ describe('selectActions', () => {
     const a = cand({ companyId: 'same', companyName: 'Same Co', matchScore: 95 });
     const b = cand({ companyId: 'same', companyName: 'Same Co', matchScore: 90 });
     const acts = selectActions(settings(), [a, b], none, {}, WED_NOON);
-    expect(acts.map((x) => x.decision)).toEqual(['apply', 'skip']);
+    expect(acts.map((x) => x.decision)).toEqual(['apply']); // the other one waits, it is not thrown away
   });
 
   it('honors lastApplied cooldown from history and paused settings', () => {
     const c = cand();
     const recent = { [c.companyId]: new Date('2026-11-10T00:00:00Z') };
-    expect(selectActions(settings(), [c], none, recent, WED_NOON)[0].decision).toBe('skip');
+    expect(selectActions(settings(), [c], none, recent, WED_NOON)).toEqual([]);
     expect(selectActions(settings({ paused: true }), [cand()], none, {}, WED_NOON)).toEqual([]);
   });
 
