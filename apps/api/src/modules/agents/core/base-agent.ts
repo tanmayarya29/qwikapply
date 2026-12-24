@@ -145,7 +145,7 @@ export abstract class BaseAgent {
           }
 
           toolsUsed.push(call.name);
-          this.logger.debug(`Calling tool: ${call.name}(${JSON.stringify(call.args).substring(0, 100)})`);
+          this.logger.debug(`Calling tool: ${call.name}`); // never the arguments: they hold resume text
 
           try {
             const result = await tool.execute(call.args);

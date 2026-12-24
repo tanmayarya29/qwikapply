@@ -14,8 +14,9 @@ const row = (id: string, score: number, over: any = {}) => ({
   updatedAt: over.updatedAt ?? new Date('2026-11-18T08:00:00Z'),
 });
 
-function build(rows: any[], settings: any = baseSettings, parked: any[] = [], prefs: any = null) {
+function build(rows: any[], settings: any = baseSettings, parked: any[] = [], prefs: any = null, waiting = 0) {
   const prisma: any = {
+    inboxItem: { count: vi.fn(async (a: any) => (a.where.status === 'open' ? waiting : 0)) },
     jobPreference: { findUnique: vi.fn(async () => prefs) },
     autopilotSettings: { findMany: vi.fn(async (a: any) => (a.where.paused === false && !settings.paused ? [settings] : [])) },
     application: {
@@ -37,6 +38,16 @@ function build(rows: any[], settings: any = baseSettings, parked: any[] = [], pr
 const WED = new Date('2026-11-18T12:00:00Z');
 
 describe('AutopilotSchedulerService', () => {
+  it('leaves out forms that need the user while enough of those are waiting', async () => {
+    const where = async (waiting: number) => {
+      const t = build([], baseSettings, [], null, waiting);
+      await t.svc.runOnce(WED);
+      return t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
+    };
+    expect(await where(0)).not.toHaveProperty('needsYouCheckedAt');
+    expect(await where(20)).toMatchObject({ needsYouCheckedAt: null });
+  });
+
   it('only reads unpaused users and enqueues system-initiated runs best-first', async () => {
     const t = build([row('a', 95), row('b', 90)]);
     const s = await t.svc.runOnce(WED);
@@ -115,7 +126,7 @@ describe('AutopilotSchedulerService', () => {
 
   it('closes an open approval request when autopilot applies without needing it', async () => {
     const t = build([row('a', 95, { inboxItems: [{ status: 'open', response: null }] })]);
-    t.prisma.inboxItem = { updateMany: vi.fn() };
+    t.prisma.inboxItem.updateMany = vi.fn();
     expect((await t.svc.runOnce(WED)).applied).toBe(1);
     expect(t.prisma.inboxItem.updateMany.mock.calls[0][0].where).toMatchObject({ applicationId: 'a', kind: 'approval', status: 'open' });
   });

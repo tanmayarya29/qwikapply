@@ -131,6 +131,7 @@ const TIMELINE_COPY: Record<string, string> = {
   NEEDS_INPUT: 'Needs your answer. Sent to your Inbox',
   FAILED: "Couldn't finish this application",
   RATE_LIMITED: 'Busy right now. We will try again later',
+  SET_ASIDE: 'Left in your matches: the form needs you',
   SKIPPED: 'Skipped',
   INTERVIEWING: 'Moved to interviews',
   OFFERED: 'You received an offer',

@@ -6,7 +6,7 @@ import { Prisma } from '@prisma/client';
 import { BaseAgent, AgentTool, AgentRunContext } from '../core/base-agent';
 import { StorageService } from '../../storage/storage.service';
 import { ResumeRenderService } from '../../resumes/resume-render.service';
-import { checkGrounding } from '../../resumes/resume-structured';
+import { checkGrounding, restoreFacts } from '../../resumes/resume-structured';
 import { repairBulletGrounding, describeRepair, GroundingRepairReport } from '../../resumes/resume-grounding';
 
 export interface TailorResult {
@@ -23,6 +23,8 @@ export interface TailorResult {
   /** Plain-English sentence for the timeline; empty when nothing was repaired. */
   repairNote?: string;
 }
+
+const MAX_DRAFTS = 3;
 
 /**
  * Resume Tailoring Agent
@@ -116,6 +118,9 @@ Use the provided tools to fetch data and save results.`;
           },
         },
         execute: async (args) => {
+          // Each draft costs quota: after a few rejected ones the original resume is used.
+          const drafts = (ctx.drafts = (typeof ctx.drafts === 'number' ? ctx.drafts : 0) + 1);
+          if (ctx.savedResumeId || drafts > MAX_DRAFTS) return { error: 'No more drafts are accepted. Do not call any tool again; reply with a short summary.' };
           const jobId = typeof ctx.jobId === 'string' ? ctx.jobId : undefined;
           const res = await this.saveTailoredResume({ ...args, userId: ctx.userId, jobId });
           if (res.savedId) {
@@ -202,6 +207,7 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
     });
     let groundingRepair: GroundingRepairReport | undefined;
     if (master) {
+      tailoredContent = restoreFacts(master.contentJson, tailoredContent);
       const grounding = checkGrounding(master.contentJson, tailoredContent);
       if (!grounding.ok) {
         this.logger.warn(`Discarded tailored resume (not grounded in the master): ${grounding.violations.join('; ')}`);

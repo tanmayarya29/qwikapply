@@ -9,7 +9,7 @@ const confirmation = {
 };
 const formWithSubmit = { ...confirmation, pageType: 'form', scenario: 'form', submitButton: '#go' };
 
-function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any } = {}) {
+function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any; onlyYou?: string[]; waiting?: number } = {}) {
   const writes: any[] = [];
   const prisma: any = {
     application: {
@@ -34,6 +34,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
       findUnique: vi.fn(async () => (opts.tailorResume === undefined ? null : { tailorResume: opts.tailorResume })),
     },
     resume: { findUnique: vi.fn(async () => opts.currentResume ?? null) },
+    inboxItem: { count: vi.fn(async (a: any) => (a.where.status === 'open' ? opts.waiting ?? 0 : 0)) },
   };
   const page: any = {
     goto: vi.fn(), url: () => 'https://x/y', close: vi.fn(), isClosed: () => false, on: vi.fn(),
@@ -59,6 +60,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
   const parking: any = {
     parkCaptcha: vi.fn(async () => new RunAbort({ kind: 'needs_input', reason: 'captcha', inboxCreated: true })),
     parkRequiresExtension: vi.fn(async () => new RunAbort({ kind: 'needs_input', reason: 'requires_extension', inboxCreated: true })),
+    parkForUserOnly: vi.fn(async () => new RunAbort({ kind: 'needs_input', reason: 'requires_extension', inboxCreated: true })),
     parkQuestions: vi.fn(async () => new RunAbort({ kind: 'needs_input', reason: 'question_unanswered', inboxCreated: true })),
     ensureItem: vi.fn(async (_u: string, _a: any, o: any) => ({ ...o, inboxCreated: true })),
   };
@@ -66,6 +68,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
   const atsRunner: any = {
     resolveTarget: vi.fn(() => (opts.ats ? { adapter: { id: 'greenhouse' }, ref: { ats: 'greenhouse', boardToken: 'b', jobId: '1' } } : null)),
     run: vi.fn(async (input: any) => opts.ats!(input)),
+    onlyYouQuestions: vi.fn(async () => opts.onlyYou ?? []),
   };
   const notifications: any = { notify: vi.fn(async () => {}) };
   const pattern: any = { recordPattern: vi.fn(async () => { throw new Error('p down'); }) };
@@ -77,6 +80,38 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
   const terminal = () => writes.map((w) => w.data).filter((d) => d.stateMachineState !== undefined);
   return { svc, prisma, pageAnalyzer, parking, gate, atsRunner, notifications, terminal, writes, rateLimiter, knowledge, resumeTailor };
 }
+
+describe('orchestrator reads the form before spending anything on it', () => {
+  const ats = async () => ({ kind: 'submitted' });
+  const spent = (t: ReturnType<typeof build>) => t.resumeTailor.tailorForJob.mock.calls.length + t.atsRunner.run.mock.calls.length + t.rateLimiter.checkRate.mock.calls.length;
+
+  it('hands a form with only-you questions to the user, with no AI and no run', async () => {
+    const t = build({ ats, onlyYou: ['Visa?'] });
+    const r = await t.svc.applyToJob('a1');
+    expect(r.status).toBe('needs_human');
+    expect(t.parking.parkForUserOnly).toHaveBeenCalledWith('u1', expect.anything(), ['Visa?']);
+    expect(spent(t)).toBe(0);
+  });
+
+  it('leaves the job in the matches when enough are waiting already', async () => {
+    const t = build({ ats, onlyYou: ['Visa?'], waiting: 42 });
+    const r = await t.svc.applyToJob('a1');
+    expect(r.status).toBe('skipped');
+    expect(t.parking.parkForUserOnly).not.toHaveBeenCalled();
+    expect(t.terminal().at(-1)).toMatchObject({ status: 'matched', stateMachineState: 'idle', needsYouCheckedAt: expect.any(Date) });
+    expect(spent(t)).toBe(0);
+  });
+
+  it('runs a form it can finish, and any the user started', async () => {
+    const free = build({ ats });
+    await free.svc.applyToJob('a1');
+    expect(free.atsRunner.run).toHaveBeenCalled();
+    const asked = build({ ats, onlyYou: ['Visa?'] });
+    await asked.svc.applyToJob('a1', { userInitiated: true });
+    expect(asked.atsRunner.onlyYouQuestions).not.toHaveBeenCalled();
+    expect(asked.atsRunner.run).toHaveBeenCalled();
+  });
+});
 
 describe('orchestrator persist-first', () => {
   beforeEach(() => vi.clearAllMocks());
