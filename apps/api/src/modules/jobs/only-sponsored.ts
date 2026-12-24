@@ -21,3 +21,18 @@ export async function onlySponsoredAbroad(prisma: PrismaService, userId: string)
   const home = await homeOf(prisma, userId);
   return home.length ? { OR: [{ countries: { isEmpty: true } }, { countries: { hasSome: [...home, WORLDWIDE] } }, ...sponsored()] } : null;
 }
+
+/**
+ * What may be applied to without the user pressing Apply. Stricter than the list they see: a job whose country is not
+ * known yet waits, since it could be abroad with no visa. It goes ahead once a job sync fills the country in.
+ */
+export async function sponsoredForAutopilot(prisma: PrismaService, userId: string): Promise<Prisma.JobListingWhereInput | null> {
+  const allowed = await onlySponsoredAbroad(prisma, userId);
+  return allowed && { AND: [{ countries: { isEmpty: false } }, allowed] };
+}
+
+/** This application waits for its job's country. False when the user did not ask for sponsored jobs only. */
+export async function awaitsCountry(prisma: PrismaService, userId: string, applicationId: string): Promise<boolean> {
+  if (!(await onlySponsoredAbroad(prisma, userId))) return false;
+  return (await prisma.application.count({ where: { id: applicationId, userId, job: { countries: { isEmpty: true } } } })) > 0;
+}

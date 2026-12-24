@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InboxService } from '../inbox/inbox.service';
 import type { InboxResolvedEvent } from '../inbox/inbox.types';
 import { ApplicationsService } from '../applications/applications.service';
+import { awaitsCountry } from '../jobs/only-sponsored';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 
 /**
@@ -16,7 +17,7 @@ import { AppStatus, skippedUpdate } from '../applications/statuses';
  *  - approved approval on a parked (needs_input) row, or an answered question: enqueued as a system-initiated
  *    run, but ONLY while autopilot is not paused. When paused the row stays parked; the scheduler's resume step
  *    (AutopilotSchedulerService.resumeParked) picks it up once autopilot is unpaused, and the user can always
- *    use "apply now".
+ *    use "apply now". The same goes for a job whose country is still unknown when they want sponsored jobs only.
  */
 @Injectable()
 export class InboxResumeService implements OnModuleInit, OnModuleDestroy {
@@ -63,6 +64,10 @@ export class InboxResumeService implements OnModuleInit, OnModuleDestroy {
           }
           if (await this.isPaused(e.userId)) {
             this.logger.log(`Autopilot is paused: leaving ${applicationId} parked after ${e.kind} item`);
+            continue;
+          }
+          if (await awaitsCountry(this.prisma, e.userId, applicationId)) {
+            this.logger.log(`The job's country is not known yet: leaving ${applicationId} parked for the scheduler`);
             continue;
           }
           await this.applications.enqueueApply(applicationId, e.userId, { userInitiated: false });

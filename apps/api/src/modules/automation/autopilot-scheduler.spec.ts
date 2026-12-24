@@ -151,6 +151,18 @@ describe('AutopilotSchedulerService', () => {
     });
   });
 
+  it('holds jobs whose country is unknown when the user wants sponsored jobs only, new and parked alike', async () => {
+    const t = build([], baseSettings, [], { abroadIfSponsored: true });
+    t.prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    await t.svc.runOnce(WED);
+    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status).job;
+    expect(asked('matched').AND[0]).toEqual({ countries: { isEmpty: false } });
+    expect(asked('needs_input').countries).toEqual({ isEmpty: false });
+    const off = build([]);
+    await off.svc.runOnce(WED);
+    expect(JSON.stringify(off.prisma.application.findMany.mock.calls)).not.toContain('countries');
+  });
+
   describe('resume step for parked runs whose item was resolved', () => {
     const answered = (at: string, kind = 'question', response: any = { answers: {} }) => ({ kind, status: 'answered', response, resolvedAt: new Date(at) });
 

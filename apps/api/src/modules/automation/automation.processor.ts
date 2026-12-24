@@ -3,7 +3,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { DelayedError, Job } from 'bullmq';
 import { withLogContext } from '../../common/logging/log-context';
 import { runBudgetMs } from '../agents/core/hitl';
-import { onlySponsoredAbroad } from '../jobs/only-sponsored';
+import { awaitsCountry, onlySponsoredAbroad } from '../jobs/only-sponsored';
 import { AppStatus } from '../applications/statuses';
 import { applyConcurrency, resolveControls } from '../autopilot/automation-controls';
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
@@ -77,6 +77,13 @@ export class AutomationProcessor extends WorkerHost implements OnApplicationBoot
       await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.QUEUED }, data: { status: AppStatus.MATCHED } });
       this.logger.log(`Job ${job.id}: server applying is off for this user; not run`);
       return { status: 'skipped', reason: 'server_apply_disabled' };
+    }
+
+    // It could be abroad with no visa. The scheduler queues it again once the country is known.
+    if (!job.data.userInitiated && (await awaitsCountry(this.prisma, userId, applicationId))) {
+      await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.QUEUED }, data: { status: AppStatus.MATCHED } });
+      this.logger.log(`Job ${job.id}: the job's country is not known yet; not run`);
+      return { status: 'skipped', reason: 'country_unknown' };
     }
 
     // Queued before the user asked for sponsored jobs only. One they already answered questions for is theirs to finish.

@@ -204,7 +204,7 @@ export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValu
             Jobs abroad, only with visa sponsorship
           </label>
           <p id="pref-abroad-hint" className="text-xs text-muted-foreground">
-            Shows jobs in any other country when the post offers a visa or the employer is on an official sponsor list, and hides all other jobs abroad, even in the places above. Set your country in Profile first. Automatic applying can include these jobs.
+            Shows jobs in any other country when the post offers a visa or the employer is on an official sponsor list, and hides all other jobs abroad, even in the places above. Set your country in Profile first. Automatic applying can include these jobs, and waits when a job’s country isn’t known yet.
           </p>
         </div>
         <Checks legend="Where you’ll work" options={WORK_MODES} value={v.workModes} onChange={(x) => set('workModes', x)} />
