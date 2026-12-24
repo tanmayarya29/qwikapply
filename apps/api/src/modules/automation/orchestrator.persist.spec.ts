@@ -9,7 +9,7 @@ const confirmation = {
 };
 const formWithSubmit = { ...confirmation, pageType: 'form', scenario: 'form', submitButton: '#go' };
 
-function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any; onlyYou?: string[]; waiting?: number } = {}) {
+function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any; onlyYou?: string[]; ask?: any[]; waiting?: number } = {}) {
   const writes: any[] = [];
   const prisma: any = {
     application: {
@@ -68,7 +68,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
   const atsRunner: any = {
     resolveTarget: vi.fn(() => (opts.ats ? { adapter: { id: 'greenhouse' }, ref: { ats: 'greenhouse', boardToken: 'b', jobId: '1' } } : null)),
     run: vi.fn(async (input: any) => opts.ats!(input)),
-    onlyYouQuestions: vi.fn(async () => opts.onlyYou ?? []),
+    onlyYouQuestions: vi.fn(async () => ({ onPage: opts.onlyYou ?? [], ask: opts.ask ?? [] })),
   };
   const notifications: any = { notify: vi.fn(async () => {}) };
   const pattern: any = { recordPattern: vi.fn(async () => { throw new Error('p down'); }) };

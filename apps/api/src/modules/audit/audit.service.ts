@@ -36,6 +36,8 @@ export const AuditAction = {
   GovDocumentAdded: 'gov_document.added',
   GovDocumentUsed: 'gov_document.used',
   GovDocumentDeleted: 'gov_document.deleted',
+  PersonalAnswersSaved: 'personal_answers.saved',
+  PersonalAnswersForgotten: 'personal_answers.forgotten',
   GovPersonalAllowed: 'gov_personal.allowed',
   GovPersonalForgotten: 'gov_personal.forgotten',
 } as const;

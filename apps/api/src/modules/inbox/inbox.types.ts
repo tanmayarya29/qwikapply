@@ -8,6 +8,10 @@ export interface InboxQuestion {
   description?: string;
   /** Links found in the question or its description. */
   links?: { text: string; url: string }[];
+  /** Work permit, legal or personal: asked only with the user's permission, and the answer is kept encrypted. */
+  personal?: boolean;
+  /** For a work permit question: the country it is about. */
+  country?: string | null;
 }
 
 export interface InboxResolvedEvent {

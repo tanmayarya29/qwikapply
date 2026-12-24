@@ -13,6 +13,11 @@ export class ListInboxQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;
 }
 
+export class AnswerQuestionsDto {
+  /** Question group id -> answer */
+  @IsObject() answers: Record<string, string>;
+}
+
 export class AnswerInboxItemDto {
   /** question items: map of question key -> answer */
   @IsOptional() @IsObject() answers?: Record<string, string>;

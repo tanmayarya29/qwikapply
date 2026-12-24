@@ -1,9 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { saveAnswers } from '../profile/saved-answers';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { questionIdentity } from '../profile/answer-resolver';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { mergePatches, profilePatchFromAnswer } from './profile-writeback';
+import type { InboxQuestionGroupDto } from './dto/inbox-response.dto';
 import { AnswerInboxItemDto, INBOX_KINDS, INBOX_STATUSES, InboxKind } from './dto/inbox.dto';
 import { InboxQuestion, InboxResolvedEvent, InboxResolvedListener } from './inbox.types';
 
@@ -28,9 +31,15 @@ export const INBOX_ITEM_INCLUDE = {
   },
 } as const;
 
-const questionNorm = (q: InboxQuestion) => questionIdentity(q.label, q.key);
-/** Visa, legal, demographic, signature and terms questions are answered on the employer's page only: we never ask for or keep them. */
-const mayAsk = (q: InboxQuestion) => !isUserOnly(q.label, q.key);
+/** The same question on two forms. A work permit question is the same one only when it is about the same country. */
+const questionNorm = (q: InboxQuestion) => (q.personal ? `${questionIdentity(q.label, q.key)}|${q.country ?? ''}` : questionIdentity(q.label, q.key));
+/** Visa, legal and personal questions are asked only when marked as allowed by the user. Signatures and terms never are. */
+const mayAsk = (q: InboxQuestion) => q.personal === true || !isUserOnly(q.label, q.key);
+const questionId = (q: InboxQuestion) =>
+  createHash('sha256').update([questionNorm(q), ...(q.options ?? [])].join('|')).digest('hex').slice(0, 16);
+/** What stays on the inbox row: ordinary answers as given, personal ones only as a mark, since those are kept encrypted. */
+const forRecord = (questions: InboxQuestion[], answers: Record<string, string>) =>
+  Object.fromEntries(questions.filter((q) => answers[q.key]).map((q) => [q.key, q.personal ? 'Saved privately' : answers[q.key]]));
 const askable = (payload: unknown): InboxQuestion[] => ((payload as any)?.questions ?? []).filter(mayAsk);
 const traceText = (kind: string, approved?: boolean) =>
   kind === 'question' ? 'You answered its questions' : kind === 'approval' ? (approved ? 'You approved it' : 'You decided against it') : 'You finished the step it was waiting for';
@@ -41,7 +50,10 @@ export class InboxService {
   private readonly logger = new Logger(InboxService.name);
   private readonly listeners: InboxResolvedListener[] = [];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly personal?: PersonalAnswersService,
+  ) {}
 
   /** Subscribe to resolved events (the pipeline uses this to re-enqueue). Returns an unsubscribe fn. */
   onResolved(cb: InboxResolvedListener): () => void {
@@ -220,12 +232,11 @@ export class InboxService {
     if (item.kind === 'question') {
       const questions = askable(item.payload);
       const answers = this.validateAnswers(questions, dto.answers);
-      response = { answers };
+      response = { answers: forRecord(questions, answers) };
+      await this.keep(userId, questions, answers); // first: a failed save must not lose the answer or unblock a run without it
       await this.markResolved(userId, id, response);
-      await this.saveToQABank(userId, questions, answers);
-      await this.saveToProfile(userId, questions, answers);
       if (item.applicationId) resolvedApplicationIds.add(item.applicationId);
-      for (const appId of await this.batchResolve(userId, id, questions, answers)) resolvedApplicationIds.add(appId);
+      for (const appId of await this.settleOthers(userId, questions, answers, id)) resolvedApplicationIds.add(appId);
     } else if (item.kind === 'approval') {
       if (typeof dto.approved !== 'boolean') throw new BadRequestException('"approved" (boolean) is required');
       approved = dto.approved;
@@ -323,40 +334,102 @@ export class InboxService {
     }
   }
 
-  /** Close other open question items whose every question is now answered. */
-  private async batchResolve(userId: string, answeredId: string, questions: InboxQuestion[], answers: Record<string, string>) {
+  /**
+   * Fills the same question on every other waiting application. One with nothing required left goes on; the others keep
+   * only what is still missing.
+   */
+  private async settleOthers(userId: string, questions: InboxQuestion[], answers: Record<string, string>, answeredId?: string) {
     const known = new Map<string, string>();
     for (const q of questions) if (answers[q.key]) known.set(questionNorm(q), answers[q.key]);
     if (!known.size) return [];
 
     const others = await this.prisma.inboxItem.findMany({
-      where: { userId, kind: 'question', status: 'open', id: { not: answeredId } },
+      where: { userId, kind: 'question', status: 'open', ...(answeredId ? { id: { not: answeredId } } : {}) },
+      include: { application: { select: { job: { select: { title: true, company: { select: { name: true } } } } } } },
     });
     const resolved: string[] = [];
     for (const other of others) {
-      const oq: InboxQuestion[] = (other.payload as any)?.questions ?? [];
-      if (!oq.length) continue;
+      const oq = askable(other.payload);
+      // It also waits on a question we may not ask, so an answer here cannot let it go on.
+      if (oq.length !== ((other.payload as any)?.questions ?? []).length) continue;
       const mapped: Record<string, string> = {};
-      let covered = true;
-      for (const q of oq) {
-        if (!mayAsk(q)) {
-          covered = false;
-          break;
-        }
+      const left = oq.filter((q) => {
         const a = known.get(questionNorm(q));
-        if (!a || (isChoice(q) && !q.options!.includes(a))) {
-          covered = false;
-          break;
-        }
+        if (!a || (isChoice(q) && !q.options!.includes(a))) return true;
         mapped[q.key] = a;
-      }
-      if (!covered) continue;
+        return false;
+      });
+      if (!oq.length || left.length === oq.length) continue;
+      const before = (other.response as { answers?: Record<string, string> } | null)?.answers ?? {};
+      const response = { answers: { ...before, ...forRecord(oq, mapped) }, ...(answeredId ? { autoResolvedFrom: answeredId } : {}) };
+      const done = !left.some((q) => q.required);
+      const job = other.application?.job;
       const res = await this.prisma.inboxItem.updateMany({
         where: { id: other.id, userId, status: 'open' },
-        data: { status: 'answered', response: { answers: mapped, autoResolvedFrom: answeredId } as any, resolvedAt: new Date() },
+        data: done
+          ? { status: 'answered', response, resolvedAt: new Date() }
+          : {
+              response,
+              payload: { ...(other.payload as object), questions: left } as any,
+              title: this.questionTitle(left.length, job?.title, job?.company?.name),
+              questionKey: questionNorm(left[0]) || null,
+            },
       });
-      if (res.count > 0 && other.applicationId) resolved.push(other.applicationId);
+      if (done && res.count > 0 && other.applicationId) resolved.push(other.applicationId);
     }
     return resolved;
+  }
+
+  /** Every question waiting for the user, once each, most-asked first. */
+  async questions(userId: string): Promise<InboxQuestionGroupDto[]> {
+    const items = await this.openQuestionItems(userId);
+    const groups = new Map<string, InboxQuestionGroupDto>();
+    for (const item of items) {
+      for (const q of askable(item.payload)) {
+        const id = questionId(q);
+        const group = groups.get(id) ?? { id, question: { ...q, key: id }, jobs: [] };
+        if (q.required) group.question.required = true;
+        const job = item.application?.job;
+        if (job && item.applicationId && !group.jobs.some((j) => j.applicationId === item.applicationId)) {
+          group.jobs.push({ applicationId: item.applicationId, title: job.title, company: job.company.name });
+        }
+        groups.set(id, group);
+      }
+    }
+    return [...groups.values()].sort((a, b) => b.jobs.length - a.jobs.length);
+  }
+
+  /** Answers any number of those questions at once and lets every application that is now complete go on. */
+  async answerQuestions(userId: string, given: Record<string, string>) {
+    const groups = (await this.questions(userId)).filter((g) => given[g.id] !== undefined);
+    const questions = groups.map((g) => ({ ...g.question, required: false }));
+    const answers = this.validateAnswers(questions, given);
+    if (!Object.keys(answers).length) throw new BadRequestException('Answer at least one question');
+    await this.keep(userId, questions, answers);
+    const ids = await this.settleOthers(userId, questions, answers);
+    await this.trace(ids, traceText('question'));
+    if (ids.length) await this.emit({ userId, applicationIds: ids, kind: 'question' });
+    return { saved: Object.keys(answers).length, resolvedApplicationIds: ids };
+  }
+
+  private openQuestionItems(userId: string) {
+    return this.prisma.inboxItem.findMany({
+      where: { userId, kind: 'question', status: 'open' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { application: { select: { job: { select: { title: true, company: { select: { name: true } } } } } } },
+    });
+  }
+
+  /** Keeps the answers for next time: ordinary ones with the saved answers, personal ones encrypted and apart. */
+  private async keep(userId: string, questions: InboxQuestion[], answers: Record<string, string>) {
+    const personal = questions.filter((q) => q.personal && answers[q.key]);
+    const ordinary = questions.filter((q) => !q.personal);
+    if (personal.length) {
+      if (!this.personal) throw new BadRequestException('These answers cannot be saved here');
+      await this.personal.saveExact(userId, personal.map((q) => ({ question: q.label, country: q.country ?? null, answer: answers[q.key] })));
+    }
+    await this.saveToQABank(userId, ordinary, answers);
+    await this.saveToProfile(userId, ordinary, answers);
   }
 }

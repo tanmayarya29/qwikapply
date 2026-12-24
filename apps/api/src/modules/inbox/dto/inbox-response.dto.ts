@@ -16,6 +16,29 @@ export class InboxQuestionDto {
   /** The field's help text, as plain text. */
   description?: string;
   links?: InboxQuestionLinkDto[];
+  /** Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers. */
+  personal?: boolean;
+  /** For a work permit question: the country it is about. */
+  @ApiPropertyOptional({ type: String, nullable: true })
+  country?: string | null;
+}
+
+export class InboxQuestionJobDto {
+  applicationId: string;
+  title: string;
+  company: string;
+}
+
+/** One question and every waiting application that asks it. */
+export class InboxQuestionGroupDto {
+  id: string;
+  question: InboxQuestionDto;
+  jobs: InboxQuestionJobDto[];
+}
+
+export class InboxQuestionsAnsweredDto {
+  saved: number;
+  resolvedApplicationIds: string[];
 }
 
 export class InboxPreviewRowDto {

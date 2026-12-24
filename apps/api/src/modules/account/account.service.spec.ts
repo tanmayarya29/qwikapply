@@ -47,6 +47,7 @@ function setup(userRole = 'user') {
     govJobSave: { findMany: findMany([]) },
     govDocument: { findMany: findMany([{ kind: 'photo', objectKey: 'gov-documents/u1/d1' }]) },
     govDetails: { findUnique: vi.fn(async () => null) },
+    personalAnswers: { findUnique: vi.fn(async () => null) },
     auditLog: { findMany: findMany([{ action: 'auth.login.success' }]) },
     browserSession: { findMany: findMany([{ cookiesEncrypted: 'enc-cookies', fingerprintJson: 'fingerprint' }]) },
     $transaction: vi.fn(async (ops: any[]) => Promise.all(ops)),

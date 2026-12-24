@@ -547,12 +547,20 @@ export class OrchestratorService {
 
       // Autopilot reads the form first: no AI is spent on one it cannot send, and only a few a day go to the user.
       if (atsTarget && !opts.userInitiated) {
-        const onlyYou = await this.atsRunner.onlyYouQuestions(atsTarget.adapter, atsTarget.ref, async () => {
+        const { onPage: onlyYou, ask } = await this.atsRunner.onlyYouQuestions(atsTarget.adapter, atsTarget.ref, async () => {
           const p = await this.browser.getPage(`user:${application.userId}`, platform);
           trackPage(p);
           return p;
-        });
+        }, { userId, jobLocation: application.job.location });
+        // The user lets us ask these here: one answer covers every form that asks the same.
+        if (ask.length && !onlyYou.length) {
+          const abort = await this.parking.parkQuestions(userId, application, ask);
+          await this.persistOutcome(applicationId, userId, AppState.NEEDS_INPUT, abort.outcome);
+          persisted = true;
+          return { applicationId, status: "needs_human", state: AppState.NEEDS_INPUT, pagesProcessed: 0, fieldsTotal: 0, fieldsFilled: 0, needsHuman: ["question_unanswered"], durationMs: Date.now() - start };
+        }
         if (onlyYou.length) {
+          onlyYou.push(...ask.map((q) => q.label));
           const result = {
             applicationId,
             pagesProcessed: 0,

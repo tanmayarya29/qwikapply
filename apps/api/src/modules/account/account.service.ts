@@ -32,7 +32,7 @@ export class AccountService {
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
       usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
       linkedInConnections, connectionAsks,
-      govJobs, govDocuments, govDetails,
+      govJobs, govDocuments, govDetails, personalAnswers,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },
@@ -79,6 +79,7 @@ export class AccountService {
       p.govJobSave.findMany({ where: { userId }, select: { status: true, createdAt: true, govJob: { select: { title: true, noticeUrl: true, closesAt: true } } } }),
       p.govDocument.findMany({ where: { userId }, select: { kind: true, name: true, mimeType: true, size: true, createdAt: true } }),
       p.govDetails.findUnique({ where: { userId }, select: { data: true, personal: true } }),
+      p.personalAnswers.findUnique({ where: { userId } }),
     ]);
 
     await this.audit.record({ userId, actor: userId, action: AuditAction.AccountExport, ip });
@@ -99,6 +100,7 @@ export class AccountService {
       governmentJobs: govJobs,
       governmentDocuments: govDocuments,
       governmentFormDetails: this.openDetails(govDetails?.data),
+      personalAnswers: personalAnswers && { ...personalAnswers, data: this.openDetails(personalAnswers.data) },
       governmentPersonalDetails: this.openDetails(govDetails?.personal),
       notifications,
       notificationSettings,
