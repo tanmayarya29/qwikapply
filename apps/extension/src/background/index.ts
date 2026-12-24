@@ -122,10 +122,13 @@ async function reportLinkedIn(state: 'connected' | 'signed_in' | 'signed_out' | 
 async function syncLinkedIn() {
   if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return { ok: true };
   const seen = (await chrome.storage.local.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string } | undefined;
-  if (seen && seen.state !== 'off') return { ok: true };
-  await reportLinkedIn('connected');
-  const [tab] = await chrome.tabs.query({ url: LINKEDIN_ORIGINS });
-  if (tab?.id) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['linkedin.js'] });
+  if (seen && seen.state !== 'off' && seen.state !== 'connected') return { ok: true };
+  if (seen?.state !== 'connected') await reportLinkedIn('connected');
+  // Any page that is open tells us. One that Chrome put to sleep, or that failed to load, cannot be looked at.
+  for (const tab of await chrome.tabs.query({ url: LINKEDIN_ORIGINS, discarded: false })) {
+    const looked = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['linkedin.js'] }).then(() => true, () => false);
+    if (looked) break;
+  }
   return { ok: true };
 }
 chrome.runtime.onInstalled.addListener(() => void syncLinkedIn().catch(() => undefined));

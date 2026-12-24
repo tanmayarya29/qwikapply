@@ -1,0 +1,25 @@
+import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
+
+export default function PublicLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="bg-card">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <Link href="/" className="text-xl font-bold tracking-tight text-primary">QwikApply</Link>
+        <nav aria-label="Account" className="flex items-center gap-2">
+          <Link href="/login" className={buttonVariants({ variant: 'ghost' })}>Sign in</Link>
+          <Link href="/register" className={buttonVariants({ variant: 'outline' })}>Create account</Link>
+        </nav>
+      </header>
+      <main id="main" tabIndex={-1}>{children}</main>
+      <footer className="border-t border-border">
+        <nav aria-label="More pages" className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-3 px-4 py-8 text-sm text-muted-foreground sm:px-6">
+          <Link href="/autofill-job-applications" className="hover:text-foreground">Fill in job applications</Link>
+          <Link href="/jobs-with-visa-sponsorship" className="hover:text-foreground">Jobs with visa sponsorship</Link>
+          <Link href="/terms" className="hover:text-foreground">Terms</Link>
+          <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+        </nav>
+      </footer>
+    </div>
+  );
+}

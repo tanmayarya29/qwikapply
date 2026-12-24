@@ -42,7 +42,7 @@ function Limits({ enabled }: { enabled: boolean }) {
   const dirty = JSON.stringify(v) !== JSON.stringify(saved);
   return (
     <form noValidate className="space-y-4 border-t border-border pt-4" onSubmit={(e) => { e.preventDefault(); if (!bad) save.mutate(toEasyApplyUpdate(v)); }}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <NumberField id="easyDailyCap" label="Forms per day" hint={`Your limit for all applications (${q.data.dailyCap} a day) also counts.`} value={v.dailyCap} onChange={(dailyCap) => setDraft({ ...v, dailyCap })} range={cap} />
         <NumberField id="easyGap" label="Minutes between forms" value={v.gapMinutes} onChange={(gapMinutes) => setDraft({ ...v, gapMinutes })} range={gap} />
       </div>

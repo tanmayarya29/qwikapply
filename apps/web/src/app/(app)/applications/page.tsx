@@ -180,7 +180,7 @@ export default function ApplicationsPage() {
             <EmptyState icon={KanbanSquare} title={`Nothing in “${tabMeta.label}”`} description={tabMeta.hint + '.'} />
           )
         ) : (
-          <ul className="grid gap-2 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {current.map((a) => (
               <li key={a.id}><AppCard app={a} selected={selected.has(a.id)} onToggle={() => toggle(a.id)} onOpen={() => setOpen(a)} /></li>
             ))}

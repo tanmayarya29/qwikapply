@@ -156,7 +156,7 @@ export function AutopilotForm({ compact = false, onSaved, submitLabel = 'Save' }
             )} />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Lowest match to show you" htmlFor="minMatchScore" hint="Jobs below this are hidden. 0 to 100.">
               <Input id="minMatchScore" type="number" min={0} max={100} {...register('minMatchScore', num)} />
             </Field>
@@ -200,7 +200,7 @@ export function AutopilotForm({ compact = false, onSaved, submitLabel = 'Save' }
             </fieldset>
           )} />
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Only these companies" htmlFor="includeCompanies" hint="One per line. Leave empty for all.">
               <Textarea id="includeCompanies" {...register('includeCompanies')} />
             </Field>

@@ -106,7 +106,7 @@ export function ResumeEditor({ id, onSaved }: { id: string; onSaved?: () => void
     <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="space-y-8" aria-label="Resume editor">
       <section aria-labelledby="re-contact" className="space-y-3">
         <SectionTitle id="re-contact">Contact</SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Full name" htmlFor="re-name" error={errs(errors, 'contact.name')}><Input id="re-name" {...register('contact.name')} /></Field>
           <Field label="Email" htmlFor="re-email" error={errs(errors, 'contact.email')}><Input id="re-email" type="email" {...register('contact.email')} /></Field>
           <Field label="Phone" htmlFor="re-phone" error={errs(errors, 'contact.phone')}><Input id="re-phone" {...register('contact.phone')} /></Field>
@@ -127,7 +127,7 @@ export function ResumeEditor({ id, onSaved }: { id: string; onSaved?: () => void
               <p className="text-sm font-medium">Job {i + 1}</p>
               <RowControls index={i} count={exp.fields.length} label={`job ${i + 1}`} onMove={exp.move} onRemove={() => exp.remove(i)} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Job title" htmlFor={`re-exp-title-${i}`} error={errs(errors, `experience.${i}.title`)}><Input id={`re-exp-title-${i}`} {...register(`experience.${i}.title`)} /></Field>
               <Field label="Company" htmlFor={`re-exp-co-${i}`} error={errs(errors, `experience.${i}.company`)}><Input id={`re-exp-co-${i}`} {...register(`experience.${i}.company`)} /></Field>
               <Field label="Started" htmlFor={`re-exp-start-${i}`} hint="For example, Jan 2020"><Input id={`re-exp-start-${i}`} {...register(`experience.${i}.start`)} /></Field>
@@ -150,7 +150,7 @@ export function ResumeEditor({ id, onSaved }: { id: string; onSaved?: () => void
               <p className="text-sm font-medium">School {i + 1}</p>
               <RowControls index={i} count={edu.fields.length} label={`school ${i + 1}`} onMove={edu.move} onRemove={() => edu.remove(i)} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="School" htmlFor={`re-edu-s-${i}`}><Input id={`re-edu-s-${i}`} {...register(`education.${i}.school`)} /></Field>
               <Field label="Degree" htmlFor={`re-edu-d-${i}`}><Input id={`re-edu-d-${i}`} {...register(`education.${i}.degree`)} /></Field>
               <Field label="Field of study" htmlFor={`re-edu-f-${i}`}><Input id={`re-edu-f-${i}`} {...register(`education.${i}.field`)} /></Field>
@@ -178,7 +178,7 @@ export function ResumeEditor({ id, onSaved }: { id: string; onSaved?: () => void
               <p className="text-sm font-medium">Project {i + 1}</p>
               <RowControls index={i} count={proj.fields.length} label={`project ${i + 1}`} onMove={proj.move} onRemove={() => proj.remove(i)} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Name" htmlFor={`re-pr-n-${i}`}><Input id={`re-pr-n-${i}`} {...register(`projects.${i}.name`)} /></Field>
               <Field label="Link (optional)" htmlFor={`re-pr-u-${i}`} error={errs(errors, `projects.${i}.url`)}><Input id={`re-pr-u-${i}`} {...register(`projects.${i}.url`)} /></Field>
             </div>

@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { siteUrl } from '@/lib/site';
 import { Providers } from './providers';
 import { ServiceWorkerRegister } from '@/components/app/pwa';
 import { ThemeScript } from '@/components/app/theme-script';
 
+const site = siteUrl();
+
 export const metadata: Metadata = {
+  metadataBase: site ? new URL(site) : undefined,
+  robots: site ? undefined : { index: false },
+  twitter: { card: 'summary_large_image' },
   title: { default: 'QwikApply', template: '%s · QwikApply' },
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icon.svg', apple: '/icon-192.png' },

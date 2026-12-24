@@ -126,7 +126,7 @@ export function ResumeList({ resumes }: { resumes: Resume[] }) {
                     <p className="mb-4 text-sm text-muted-foreground">
                       Fix anything we read wrong. We use this text to tailor your resume and answer questions. Your uploaded file is still what gets sent, unless we made a tailored version for the job.
                     </p>
-                    <div className="grid gap-6 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                       <ResumeEditor id={r.id} onSaved={() => setTimeout(() => setPreviewKey((k) => k + 1), 2500)} />
                       <section aria-label="Preview" className="lg:sticky lg:top-4 lg:self-start">
                         <h3 className="mb-2 text-base font-semibold">Preview</h3>

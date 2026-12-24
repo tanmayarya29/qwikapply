@@ -124,7 +124,7 @@ export function InsightsView({ data }: { data: Insights }) {
   }
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Stat label="Response rate" value={pct(data.responseRate)} />
         <Stat label="Median days to a response" value={data.medianDaysToResponse == null ? '—' : String(data.medianDaysToResponse)} />
         <Stat label="Best platform" small value={bestPlatform?.platform ?? '—'} note={bestPlatform ? `${pct(bestPlatform.rate)} replied, from ${bestPlatform.applied} applications` : `Shows once a platform has ${MIN_FOR_BEST} applications`} />
@@ -134,7 +134,7 @@ export function InsightsView({ data }: { data: Insights }) {
       <Card className="space-y-3 p-4"><h2 className="font-semibold">Last weeks</h2>
         {data.weekly.length ? <WeeklyChart weekly={data.weekly} /> : <p className="text-sm text-muted-foreground">Nothing to show yet.</p>}
       </Card>
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card className="space-y-3 p-4"><h2 className="font-semibold">By resume</h2>
           <DataTable caption="Results by resume" first="Resume" rows={data.byResume.map((r) => ({ key: r.resumeId, name: r.name, applied: r.applied, responses: r.responses, rate: r.rate }))} />
         </Card>

@@ -168,7 +168,7 @@ function NewEmail({ applicationId, used, sendNow }: { applicationId: string; use
   if (found.isLoading) return <Skeleton className="h-24" />;
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
         <Field label="Work email address" htmlFor="recruiter-to" hint={context ? `From the posting: “${context}”` : 'The posting gives no hiring address. Use one the person gave you or published for this. We don’t guess addresses.'}>
           <Input id="recruiter-to" type="email" required list="recruiter-found" autoComplete="off" value={to} onChange={(e) => setAddress(e.target.value)} />
         </Field>

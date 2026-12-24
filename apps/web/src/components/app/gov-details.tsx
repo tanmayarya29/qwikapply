@@ -83,7 +83,7 @@ function PersonalForm({ saved }: { saved: GovPersonal }) {
       </label>
       {consent && (
         <form className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Date of birth" hint="As on your class 10 certificate" htmlFor="gp-dob"><Input id="gp-dob" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} /></Field>
             <Field label="Category" htmlFor="gp-cat">
               <Select id="gp-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
