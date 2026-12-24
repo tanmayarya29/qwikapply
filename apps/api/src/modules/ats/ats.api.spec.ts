@@ -90,7 +90,7 @@ describe('GreenhouseAdapter API mapping', () => {
   it('listJobs maps jobs and decodes escaped HTML', async () => {
     const { calls } = mockFetch({ 'https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs': { body: json('greenhouse-jobs.json') } });
     const jobs = await gh.listJobs('examplecorp');
-    expect(calls[0].url).toBe('https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs?content=true');
+    expect(calls[0].url).toBe('https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs?content=true&pay_transparency=true');
     expect(jobs).toHaveLength(2);
     expect(jobs[0]).toMatchObject({ ats: 'greenhouse', boardToken: 'examplecorp', externalId: String(json('greenhouse-jobs.json').jobs[0].id) });
     expect(jobs[0].url).toMatch(/^https:\/\/job-boards\.greenhouse\.io\/examplecorp\/jobs\/\d+$/);
@@ -99,6 +99,19 @@ describe('GreenhouseAdapter API mapping', () => {
     expect(jobs[0].postedAt).toBeInstanceOf(Date);
     expect(jobs[0].department).toBeTruthy();
     expect(jobs[1].url).toContain('careers.example.com');
+  });
+
+  it('listJobs keeps the published pay, without claiming a period Greenhouse does not give', async () => {
+    const data = json('greenhouse-jobs.json');
+    data.jobs[0].pay_input_ranges = [
+      { min_cents: 14860000, max_cents: 20425000, currency_type: 'USD', title: 'Zone 1 Pay Range' },
+      { min_cents: 12620000, max_cents: 17360000, currency_type: 'USD', title: 'Zone 3 Pay Range' },
+    ];
+    delete data.jobs[1].pay_input_ranges;
+    mockFetch({ 'https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs': { body: data } });
+    const jobs = await gh.listJobs('examplecorp');
+    expect(jobs[0].salary).toBe('USD 126,200 to 204,250 (varies by location or level)');
+    expect(jobs[1].salary).toBeUndefined();
   });
 
   it('plan maps the question schema', async () => {
@@ -143,6 +156,14 @@ describe('LeverAdapter API mapping', () => {
     });
     expect(jobs[0].postedAt?.getTime()).toBe(raw.createdAt);
     expect(jobs[0].descriptionText).toBe('Plain desc');
+  });
+
+  it('listJobs keeps the published pay', async () => {
+    const data = json('lever-postings.json');
+    data[0].salaryRange = { min: 170000, max: 230000, currency: 'USD', interval: 'per-year-salary' };
+    mockFetch({ 'https://api.lever.co/v0/postings/examplecorp': { body: data } });
+    const jobs = await lever.listJobs('examplecorp');
+    expect(jobs.map((j) => j.salary)).toEqual(['USD 170,000 to 230,000 a year', undefined]);
   });
 
   it('plan parses the apply page (standard fields + card schema)', async () => {
@@ -193,6 +214,18 @@ describe('AshbyAdapter API mapping', () => {
       remote: true,
     });
     expect(jobs[0].postedAt).toBeInstanceOf(Date);
+  });
+
+  it('listJobs keeps the published salary and leaves equity out', async () => {
+    const data = json('ashby-board.json');
+    data.jobs[0].compensation = {
+      summaryComponents: [
+        { compensationType: 'EquityCashValue', interval: '1 YEAR', currencyCode: 'GBP', minValue: null, maxValue: null },
+        { compensationType: 'Salary', interval: '1 YEAR', currencyCode: 'GBP', minValue: 92000, maxValue: 126000 },
+      ],
+    };
+    mockFetch({ 'https://api.ashbyhq.com/posting-api/job-board/examplecorp': { body: data } });
+    expect((await ashby.listJobs('examplecorp'))[0].salary).toBe('GBP 92,000 to 126,000 a year');
   });
 
   it('plan returns the baseline system fields and the application URL', async () => {

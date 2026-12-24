@@ -1295,7 +1295,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enrich a company profile with publicly available data. */
+        /** Refresh a company's share price. `enriched` is false when there was nothing to save. */
         post: operations["ScraperController_enrichCompany"];
         delete?: never;
         options?: never;
@@ -1336,23 +1336,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ScraperController_updateMonitor"];
-        trace?: never;
-    };
-    "/api/v1/scraper/run-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Trigger the legacy (non-ATS) scrape for all active monitors (all tenants): admin only. */
-        post: operations["ScraperController_runAll"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/scraper/monitors/{id}/results": {
@@ -5577,23 +5560,6 @@ export interface operations {
         };
         responses: {
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ScraperController_runAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };

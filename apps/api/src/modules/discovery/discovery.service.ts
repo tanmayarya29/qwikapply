@@ -208,12 +208,12 @@ export class DiscoveryService implements OnApplicationBootstrap {
               where: { url: j.url },
               create: {
                 companyId, platform, externalId: j.externalId, title: j.title, url: j.url,
-                location: j.location ?? null, description, postedAt: j.postedAt ?? null,
+                location: j.location ?? null, description, salary: j.salary ?? null, postedAt: j.postedAt ?? null,
                 isActive: true, missedSyncs: 0, scrapedAt: now,
               },
               update: {
                 platform, externalId: j.externalId, title: j.title, location: j.location ?? null,
-                description, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now,
+                description, salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now,
               },
             });
             upserted++;

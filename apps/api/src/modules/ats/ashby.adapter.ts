@@ -31,6 +31,7 @@ import type {
   FillReport,
 } from './ats.types';
 import { assertSafeToken, atsFetchJson } from './ats-http';
+import { formatPay, payPeriod } from './pay-range';
 import {
   allScopes,
   asFilePath,
@@ -71,6 +72,9 @@ interface AshbyJob {
   jobUrl: string;
   descriptionHtml?: string;
   descriptionPlain?: string;
+  compensation?: {
+    summaryComponents?: { compensationType?: string; interval?: string; currencyCode?: string | null; minValue?: number | null; maxValue?: number | null }[];
+  };
 }
 
 export class AshbyAdapter implements AtsAdapter {
@@ -123,6 +127,11 @@ export class AshbyAdapter implements AtsAdapter {
           descriptionText: j.descriptionPlain,
           postedAt: posted && !Number.isNaN(posted.getTime()) ? posted : undefined,
           remote: j.isRemote ?? (j.workplaceType ? /remote/i.test(j.workplaceType) : undefined),
+          salary: formatPay(
+            (j.compensation?.summaryComponents ?? [])
+              .filter((c) => c.compensationType === 'Salary')
+              .map((c) => ({ min: c.minValue, max: c.maxValue, currency: c.currencyCode, period: payPeriod(c.interval) })),
+          ),
         } satisfies DiscoveredJob;
       });
   }

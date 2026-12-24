@@ -38,6 +38,7 @@ import type {
   FillReport,
 } from './ats.types';
 import { assertSafeToken, atsFetchJson } from './ats-http';
+import { formatPay } from './pay-range';
 import {
   allScopes,
   asFilePath,
@@ -86,6 +87,7 @@ interface GhJob {
   updated_at?: string;
   first_published?: string;
   content?: string;
+  pay_input_ranges?: { min_cents?: number; max_cents?: number; currency_type?: string }[];
   questions?: GhQuestion[];
   location_questions?: GhQuestion[];
 }
@@ -151,7 +153,7 @@ export class GreenhouseAdapter implements AtsAdapter {
 
   async listJobs(boardToken: string, signal?: AbortSignal): Promise<DiscoveredJob[]> {
     const t = assertSafeToken(boardToken, 'Greenhouse board token');
-    const data = await atsFetchJson<{ jobs?: GhJob[] }>(`${API}/${t}/jobs?content=true`, { signal });
+    const data = await atsFetchJson<{ jobs?: GhJob[] }>(`${API}/${t}/jobs?content=true&pay_transparency=true`, { signal });
     return (data.jobs ?? []).map((j) => {
       const html = j.content ? decodeEntities(j.content) : undefined;
       const loc = j.location?.name;
@@ -168,6 +170,8 @@ export class GreenhouseAdapter implements AtsAdapter {
         postedAt: toDate(j.first_published),
         updatedAt: toDate(j.updated_at),
         remote: loc ? /remote/i.test(loc) : undefined,
+        // Greenhouse does not say whether a range is per year or per hour, so neither do we.
+        salary: formatPay((j.pay_input_ranges ?? []).map((p) => ({ min: (p.min_cents ?? 0) / 100, max: (p.max_cents ?? 0) / 100, currency: p.currency_type }))),
       } satisfies DiscoveredJob;
     });
   }
