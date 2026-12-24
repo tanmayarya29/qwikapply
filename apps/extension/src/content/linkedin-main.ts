@@ -46,7 +46,12 @@ async function offer(url: string) {
 }
 
 void (async () => {
-  const state = signInState(document, location.href);
+  // LinkedIn draws its menu after the page has loaded.
+  let state = signInState(document, location.href);
+  for (let i = 0; !state && i < 20; i++) {
+    await sleep(500);
+    state = signInState(document, location.href);
+  }
   if (state) await send({ type: 'linkedInState', state });
   const url = linkedInJobUrl(location.href);
   if (url && state !== 'signed_out') await offer(url);

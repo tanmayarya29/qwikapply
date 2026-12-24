@@ -34,8 +34,13 @@
 <body>
   <h1>QwikApply</h1>
 
+  <section id="update" class="hidden">
+    <p>QwikApply was updated. Finish the update, then open this again. You stay linked, and your logins are kept.</p>
+    <button id="reload" class="primary" style="width:100%">Finish update</button>
+  </section>
+
   <section id="unlinked" class="hidden">
-    <p>Link this browser to your account. In the QwikApply web app, open Settings, Browser extension, and generate a code.</p>
+    <p>Link this browser to your account. In the QwikApply web app, open Connections, press Link browser extension, and type the code here.</p>
     <input id="code" placeholder="Link code (8 characters)" maxlength="12" autocomplete="off" />
     <label class="consent"><input type="checkbox" id="consent" /> <span>Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one.</span></label>
     <div class="row"><button id="link" class="primary" disabled>Link</button></div>

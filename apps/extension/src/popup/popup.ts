@@ -63,7 +63,14 @@ async function renderEasy(tabUrl: string | undefined) {
 }
 
 async function render() {
-  const { linked, apiBase } = await bg<{ linked: boolean; apiBase: string }>({ type: 'state' });
+  const { linked, apiBase, build } = await bg<{ linked: boolean; apiBase: string; build?: string }>({ type: 'state' });
+  const old = build !== __QWIKAPPLY_BUILD__;
+  show('update', old);
+  if (old) {
+    show('unlinked', false);
+    show('linked', false);
+    return;
+  }
   $<HTMLInputElement>('apiBase').value = apiBase;
   show('unlinked', !linked);
   show('linked', linked);
@@ -76,6 +83,7 @@ async function render() {
   const connected = await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS });
   show('liOff', !connected);
   show('liOn', connected);
+  if (connected) void bg({ type: 'linkedInSync' }).catch((e: Error) => msg(e.message, true));
   const stored = (await chrome.storage.local.get('activeTask')).activeTask as Task | undefined;
   current = (tab && tasks.find((t) => samePage(t.url, tab.url))) || (stored && tasks.find((t) => t.applicationId === stored.applicationId)) || null;
 
@@ -115,6 +123,8 @@ async function render() {
   }
 }
 
+$('reload').onclick = () => chrome.runtime.reload();
+
 $('govFill').onclick = guard(async () => {
   const tab = await activeTab();
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['govform.js'] });
@@ -153,9 +163,13 @@ $('autofill').onclick = guard(async () => {
 
 $('autoOn').onclick = guard(async () => {
   // Chrome asks the user which sites this may read; it has to be the first thing after the click.
-  const ok = await chrome.permissions.request({ origins: originsFor(waiting) });
-  if (!ok) throw new Error('Chrome needs your permission for those sites. Nothing was turned on.');
+  // Its question can close this popup, so the choice is saved alongside. Without the permission it does nothing.
+  const asked = chrome.permissions.request({ origins: originsFor(waiting) });
   await chrome.storage.local.set({ [AUTO_FILL_KEY]: true });
+  if (!(await asked)) {
+    await chrome.storage.local.set({ [AUTO_FILL_KEY]: false });
+    throw new Error('Chrome needs your permission for those sites. Nothing was turned on.');
+  }
   msg('On. Open a job and it starts filling.');
   await render();
 });
@@ -167,11 +181,10 @@ $('autoOff').onclick = guard(async () => {
 });
 
 $('liConnect').onclick = guard(async () => {
-  // Chrome asks the user; it has to be the first thing after the click.
+  // Chrome's question can close this popup, so the background script opens LinkedIn and tells the app.
+  void bg({ type: 'linkedInConnecting' }).catch(() => undefined);
   const ok = await chrome.permissions.request({ origins: LINKEDIN_ORIGINS });
   if (!ok) throw new Error('Chrome needs your permission for LinkedIn. Nothing was connected.');
-  await bg({ type: 'linkedInState', state: 'connected' });
-  await chrome.tabs.create({ url: 'https://www.linkedin.com/jobs/' });
   window.close();
 });
 

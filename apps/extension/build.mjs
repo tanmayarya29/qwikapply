@@ -1,8 +1,9 @@
 // Builds the Chrome MV3 extension into apps/extension/dist.
 //   node apps/extension/build.mjs
 //   QWIKAPPLY_API_ORIGIN=https://api.example.com node apps/extension/build.mjs   (adds the origin to host_permissions)
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +12,13 @@ const dist = join(root, 'dist');
 
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
+
+// Chrome loads the popup from this folder each time, but keeps running the old background script until the extension is
+// reloaded. Both carry this id, so the popup can tell. The same code always gets the same id.
+const realLogins = String(process.env.QWIKAPPLY_REAL_LOGINS === 'true');
+const hash = createHash('sha256').update(realLogins);
+for (const f of (await readdir(join(root, 'src'), { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort()) hash.update(await readFile(f));
+hash.update(await readFile(join(root, 'manifest.json')));
 
 await build({
   entryPoints: {
@@ -28,7 +36,7 @@ await build({
   target: 'chrome110',
   sourcemap: false,
   // Only made-up logins on test pages until an outside security test has passed. Then: QWIKAPPLY_REAL_LOGINS=true
-  define: { __QWIKAPPLY_REAL_LOGINS__: String(process.env.QWIKAPPLY_REAL_LOGINS === 'true') },
+  define: { __QWIKAPPLY_REAL_LOGINS__: realLogins, __QWIKAPPLY_BUILD__: JSON.stringify(hash.digest('hex').slice(0, 12)) },
   logLevel: 'info',
 });
 

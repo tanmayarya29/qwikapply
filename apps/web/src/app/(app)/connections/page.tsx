@@ -12,10 +12,10 @@ export default function ConnectionsPage() {
       <div className="space-y-10">
         <LinkedInConnection />
         <GmailSection />
-        <ExtensionSection />
-        <Section id="site-accounts" title="Job site accounts" description="Off until you turn it on.">
+        <Section id="site-accounts" title="My logins" description="Save your email and password for job sites that need an account.">
           <SiteAccountsSettings />
         </Section>
+        <ExtensionSection />
         <TelegramSection />
         <AiKeysSection />
       </div>

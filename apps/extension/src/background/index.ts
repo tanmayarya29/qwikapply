@@ -107,15 +107,37 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
 chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
 
 const LINKEDIN_KEY = 'linkedInSeen';
+const CONNECTING_KEY = 'linkedInConnecting';
 const RECHECK_MS = 60 * 60_000;
-/** Tells the app when it changes, and otherwise once an hour. */
+/** Tells the app when it changes, and otherwise once an hour. Kept across restarts, and cleared when this browser is linked anew. */
 async function reportLinkedIn(state: 'connected' | 'signed_in' | 'signed_out' | 'off') {
-  const seen = (await chrome.storage.session.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string; at: number } | undefined;
+  const seen = (await chrome.storage.local.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string; at: number } | undefined;
   if (seen?.state === state && Date.now() - seen.at < RECHECK_MS) return { ok: true };
   await api('/extension/linkedin', { method: 'PUT', body: { state } });
-  await chrome.storage.session.set({ [LINKEDIN_KEY]: { state, at: Date.now() } });
+  await chrome.storage.local.set({ [LINKEDIN_KEY]: { state, at: Date.now() } });
   return { ok: true };
 }
+
+/** Chrome lets us on LinkedIn, but the app has not heard of it: look at a LinkedIn page that is open, or just say so. */
+async function syncLinkedIn() {
+  if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return { ok: true };
+  const seen = (await chrome.storage.local.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string } | undefined;
+  if (seen && seen.state !== 'off') return { ok: true };
+  await reportLinkedIn('connected');
+  const [tab] = await chrome.tabs.query({ url: LINKEDIN_ORIGINS });
+  if (tab?.id) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['linkedin.js'] });
+  return { ok: true };
+}
+chrome.runtime.onInstalled.addListener(() => void syncLinkedIn().catch(() => undefined));
+/** Chrome's question closes the popup, so what follows the user's yes happens here. */
+chrome.permissions.onAdded.addListener(() => {
+  void (async () => {
+    if (!(await chrome.storage.session.get(CONNECTING_KEY))[CONNECTING_KEY] || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
+    await chrome.storage.session.remove(CONNECTING_KEY);
+    await chrome.tabs.create({ url: 'https://www.linkedin.com/jobs/' });
+    await syncLinkedIn();
+  })().catch(() => undefined);
+});
 
 async function runEasyApply(tabId: number) {
   await chrome.scripting.executeScript({ target: { tabId }, files: ['easyapply.js'] });
@@ -139,15 +161,17 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
   switch (req.type) {
     case 'state': {
       const { token, apiBase } = await store();
-      return { linked: !!token, apiBase };
+      return { linked: !!token, apiBase, build: __QWIKAPPLY_BUILD__ };
     }
     case 'link': {
       const r = await api('/extension/devices', { method: 'POST', auth: false, body: buildLinkBody(req.code, req.consent) });
       await chrome.storage.local.set({ [TOKEN_KEY]: r.deviceToken });
+      await chrome.storage.local.remove(LINKEDIN_KEY);
+      await syncLinkedIn().catch(() => undefined);
       return { linked: true };
     }
     case 'unlink':
-      await chrome.storage.local.remove([TOKEN_KEY, 'activeTask']);
+      await chrome.storage.local.remove([TOKEN_KEY, 'activeTask', LINKEDIN_KEY]);
       return { linked: false };
     case 'setApiBase':
       await chrome.storage.local.set({ [BASE_KEY]: req.apiBase.trim() || DEFAULT_API_BASE });
@@ -170,6 +194,11 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
         else await clearPending(tabId);
       }
       return reportPage(req.applicationId, req.outcome, req.pageUrl);
+    case 'linkedInConnecting':
+      await chrome.storage.session.set({ [CONNECTING_KEY]: true });
+      return { ok: true };
+    case 'linkedInSync':
+      return syncLinkedIn();
     case 'linkedInState':
       return reportLinkedIn(req.state);
     case 'easyRun':
