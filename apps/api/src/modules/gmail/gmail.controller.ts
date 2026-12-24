@@ -35,8 +35,8 @@ export class GmailController {
    */
   @Get('auth')
   @ApiOkResponse({ type: GmailAuthUrlDto })
-  async startAuth(@CurrentUser('sub') userId: string, @Res({ passthrough: true }) res: Response) {
-    const url = await this.gmail.getAuthUrl(userId);
+  async startAuth(@CurrentUser('sub') userId: string, @Query('send') send: string | undefined, @Res({ passthrough: true }) res: Response) {
+    const url = await this.gmail.getAuthUrl(userId, send === 'true');
     if (!url) {
       res.status(400);
       return { error: 'Gmail OAuth2 not configured. Use IMAP mode.' };

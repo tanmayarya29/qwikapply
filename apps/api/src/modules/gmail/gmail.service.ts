@@ -5,6 +5,7 @@ import { auth as googleAuth, gmail as gmailApi, gmail_v1 } from '@googleapis/gma
 import * as imaps from 'imap-simple';
 import { simpleParser, ParsedMail } from 'mailparser';
 import * as nodemailer from 'nodemailer';
+import MailComposer from 'nodemailer/lib/mail-composer';
 import { randomBytes, randomInt } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { extractSecurityCode } from './security-code';
@@ -15,10 +16,49 @@ type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
 const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 const OAUTH_STATE_PREFIX = 'gmail-oauth-state:';
 
+const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const MAX_EMAILS_PER_READ = 25;
+
+/** The server said no, or was never reached: the email was certainly not sent. */
+export class MailNotSentError extends Error {}
+
+/** Everything but the bin: archived answers and ones that landed in spam count too. Folder names depend on the language. */
+async function answerBoxes(conn: imaps.ImapSimple): Promise<string[]> {
+  const found: Record<string, string> = {};
+  const walk = (boxes: any, prefix: string) => {
+    for (const [name, box] of Object.entries<any>(boxes ?? {})) {
+      const path = `${prefix}${name}`;
+      for (const flag of box.attribs ?? []) if (flag === '\\All' || flag === '\\Junk') found[flag] = path;
+      walk(box.children, `${path}${box.delimiter}`);
+    }
+  };
+  walk(await conn.getBoxes(), '');
+  return [found['\\All'] ?? 'INBOX', ...(found['\\Junk'] ? [found['\\Junk']] : [])];
+}
 
 /** `Name <a@b.c>` or `a@b.c`, as a lower-case address. */
 const addressOf = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
+
+export interface OutgoingEmail {
+  to: string;
+  subject: string;
+  text: string;
+  /** Without angle brackets. */
+  messageId: string;
+  /** Message ids of the earlier emails in this conversation, oldest first. */
+  replyingTo: string[];
+  attachment?: { filename: string; path: string };
+}
+
+/** An email that answers one of ours, or came from the address we wrote to. */
+export interface IncomingEmail {
+  from: string;
+  text: string;
+  date: Date;
+  /** Sent by a machine: an out-of-office note, a ticket system or a delivery report. */
+  automatic: boolean;
+  deliveryFailure: boolean;
+}
 
 export interface GmailMessage {
   id: string;
@@ -115,7 +155,7 @@ export class GmailService implements OnModuleInit {
   /**
    * Get the Google OAuth2 consent URL for linking a Gmail account.
    */
-  async getAuthUrl(userId: string): Promise<string | null> {
+  async getAuthUrl(userId: string, send = false): Promise<string | null> {
     if (!this.oauth2Client) return null;
     // Random nonce bound to the user server-side; verified on callback
     const nonce = randomBytes(32).toString('hex');
@@ -126,7 +166,10 @@ export class GmailService implements OnModuleInit {
       scope: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/userinfo.email',
+        // Asked for only when the user turns on emails to recruiters.
+        ...(send ? [SEND_SCOPE] : []),
       ],
+      include_granted_scopes: true,
       state: nonce,
     });
   }
@@ -161,9 +204,11 @@ export class GmailService implements OnModuleInit {
         tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
         status: 'active',
         lastTokenRefresh: new Date(),
+        scopes: tokens.scope ?? null,
       },
       update: {
         email,
+        scopes: tokens.scope ?? null,
         accessToken: this.encryptField(tokens.access_token),
         refreshToken: tokens.refresh_token ? this.encryptField(tokens.refresh_token) : undefined,
         tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
@@ -431,6 +476,148 @@ export class GmailService implements OnModuleInit {
       await conn.end();
     }
     return null;
+  }
+
+  /** Whether this app may send from the user's mailbox, and which mailbox that is. */
+  async sender(userId: string): Promise<{ email: string | null; canSend: boolean }> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return { email: null, canSend: false };
+    return { email: config.email, canSend: this.maySendByApi(config) || !!config.imapPassword };
+  }
+
+  private maySendByApi(config: { accessToken: string | null; scopes: string | null }): boolean {
+    return !!this.oauth2Client && !!config.accessToken && !!config.scopes?.split(' ').includes(SEND_SCOPE);
+  }
+
+  /** Sends one email from the user's own mailbox. Throws when Gmail does not accept it. */
+  async sendAsUser(userId: string, mail: OutgoingEmail): Promise<void> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') throw new MailNotSentError('No mailbox is connected');
+    const message = {
+      from: config.email,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+      messageId: `<${mail.messageId}>`,
+      ...(mail.replyingTo.length
+        ? { inReplyTo: `<${mail.replyingTo[mail.replyingTo.length - 1]}>`, references: mail.replyingTo.map((id) => `<${id}>`) }
+        : {}),
+      attachments: mail.attachment ? [mail.attachment] : [],
+    };
+    if (this.maySendByApi(config)) {
+      const raw = (await new MailComposer(message).compile().build()).toString('base64url');
+      try {
+        await gmailApi({ version: 'v1', auth: this.newUserClient(config) }).users.messages.send({ userId: 'me', requestBody: { raw } });
+      } catch (err: any) {
+        const status = Number(err?.status ?? err?.response?.status);
+        if (status >= 400 && status < 500) throw new MailNotSentError(`Gmail refused the email (${status})`);
+        throw err;
+      }
+      return;
+    }
+    if (!config.imapPassword) throw new MailNotSentError('This mailbox can only be read');
+    const transporter = nodemailer.createTransport({
+      host: this.config.get<string>('GMAIL_SMTP_HOST') ?? 'smtp.gmail.com',
+      port: Number(this.config.get('GMAIL_SMTP_PORT') ?? 465),
+      secure: true,
+      auth: { user: config.email, pass: config.imapPassword },
+    });
+    try {
+      await transporter.sendMail(message);
+    } catch (err: any) {
+      // A numbered answer, or no connection or sign-in at all, means the server never took it. Anything else is unknown.
+      if (err?.responseCode || ['EAUTH', 'EDNS', 'ECONNREFUSED', 'EENVELOPE'].includes(err?.code)) throw new MailNotSentError(`Gmail refused the email (${err.responseCode ?? err.code})`);
+      throw err;
+    } finally {
+      transporter.close();
+    }
+  }
+
+  /** Emails since a date that answer one of ours, by address or by conversation. Throws when the mailbox can't be read. */
+  async answersTo(userId: string, q: { address: string; messageIds: string[]; since: Date }): Promise<IncomingEmail[]> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') throw new Error('No mailbox is connected');
+    const sources =
+      config.accessToken && this.oauth2Client ? await this.answersFromApi(config, q) : config.imapPassword ? await this.answersFromImap(config, q) : null;
+    if (!sources) throw new Error('This mailbox can’t be read');
+    const own = config.email.toLowerCase();
+    const seen = new Set<string>();
+    const out: IncomingEmail[] = [];
+    for (const source of sources) {
+      const mail = await simpleParser(source);
+      const from = addressOf(mail.from?.text ?? '');
+      const id = mail.messageId ?? `${from} ${mail.date?.getTime()}`;
+      if (seen.has(id) || (mail.date && mail.date < q.since)) continue;
+      seen.add(id);
+      if (from === own && own !== q.address) continue;
+      if (q.messageIds.some((m) => mail.messageId === `<${m}>`)) continue; // our own copy
+      const references = [mail.inReplyTo, ...(Array.isArray(mail.references) ? mail.references : [mail.references])].filter(Boolean).join(' ');
+      const text = mail.text ?? '';
+      const daemon = /^(mailer-daemon|postmaster)@/.test(from);
+      const about = q.messageIds.some((m) => references.includes(m) || text.includes(m)) || (daemon && text.toLowerCase().includes(q.address));
+      if (!about && from !== q.address) continue;
+      const header = (name: string) => String(mail.headers.get(name) ?? '').toLowerCase();
+      const autoSubmitted = header('auto-submitted');
+      out.push({
+        from,
+        text,
+        date: mail.date ?? new Date(),
+        automatic: daemon || (!!autoSubmitted && autoSubmitted !== 'no') || !!header('x-autoreply') || /^(bulk|auto_reply|junk)$/.test(header('precedence')),
+        deliveryFailure: daemon && !/delay/i.test(mail.subject ?? ''),
+      });
+    }
+    return out;
+  }
+
+  private async answersFromApi(
+    config: { accessToken: string | null; refreshToken: string | null },
+    q: { address: string; messageIds: string[]; since: Date },
+  ): Promise<Buffer[]> {
+    const messages = gmailApi({ version: 'v1', auth: this.newUserClient(config) }).users.messages;
+    const after = Math.floor(q.since.getTime() / 1000);
+    const found = await messages.list({ userId: 'me', q: `from:(${q.address} OR mailer-daemon OR postmaster) after:${after}`, includeSpamTrash: true, maxResults: MAX_EMAILS_PER_READ });
+    const ids = new Set((found.data.messages ?? []).map((m) => m.id!));
+    const threads = gmailApi({ version: 'v1', auth: this.newUserClient(config) }).users.threads;
+    for (const messageId of q.messageIds) {
+      const ours = await messages.list({ userId: 'me', q: `rfc822msgid:${messageId}`, maxResults: 1 });
+      const threadId = ours.data.messages?.[0]?.threadId;
+      if (!threadId) continue;
+      const thread = await threads.get({ userId: 'me', id: threadId, format: 'minimal' });
+      for (const m of thread.data.messages ?? []) if (m.id) ids.add(m.id);
+    }
+    const out: Buffer[] = [];
+    for (const id of ids) {
+      const { data } = await messages.get({ userId: 'me', id, format: 'raw' });
+      if (data.raw) out.push(Buffer.from(data.raw, 'base64url'));
+    }
+    return out;
+  }
+
+  private async answersFromImap(
+    config: { email: string; imapPassword: string | null },
+    q: { address: string; messageIds: string[]; since: Date },
+  ): Promise<string[]> {
+    const conn = await imaps.connect({
+      imap: { user: config.email, password: config.imapPassword!, host: 'imap.gmail.com', port: 993, tls: true, authTimeout: 10000 },
+    });
+    try {
+      const out: string[] = [];
+      for (const box of await answerBoxes(conn)) {
+        await conn.openBox(box);
+        const day = new Date(q.since.getTime() - 86_400_000); // IMAP dates have no time
+        const searches = [['FROM', q.address], ['FROM', 'mailer-daemon'], ['FROM', 'postmaster'], ...q.messageIds.map((id) => ['HEADER', 'REFERENCES', id])];
+        for (const criterion of searches) {
+          const messages = await conn.search([['SINCE', day], criterion], { bodies: [''], markSeen: false });
+          for (const msg of messages.slice(-MAX_EMAILS_PER_READ)) {
+            const all = msg.parts.find((p: any) => p.which === '');
+            if (all) out.push(all.body);
+          }
+        }
+      }
+      return out;
+    } finally {
+      await conn.end();
+    }
   }
 
   /** HTML of emails from these exact senders since a date, newest first. Read only: nothing is marked as seen. */
