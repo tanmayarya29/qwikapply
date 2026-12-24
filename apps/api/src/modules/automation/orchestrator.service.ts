@@ -1008,7 +1008,8 @@ export class OrchestratorService {
                   {
                     onPage: trackPage,
                     resumeId: application.resumeId,
-                    oneTimeAnswers: (application as any).oneTimeAnswers,
+                    jobTitle: application.job.title,
+                    jobDescription: application.job.description,
                     beforeSubmit: gatedMarkSubmitAttempt,
                   },
                 );
@@ -1070,6 +1071,9 @@ export class OrchestratorService {
                   }
                   if (fillResult.reason === "login_required" || fillResult.reason === "requires_extension") {
                     throw await this.parking.parkRequiresExtension(userId, application);
+                  }
+                  if (fillResult.reason === "user_only") {
+                    throw await this.parking.parkForUserOnly(userId, application, (fillResult.questions ?? []).map((q) => q.question));
                   }
                   const inboxQuestions = (fillResult.questions ?? []).map(pendingToInboxQuestion);
                   if (inboxQuestions.length > 0) {

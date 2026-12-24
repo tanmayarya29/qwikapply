@@ -27,9 +27,6 @@ export const profileSchema = z.object({
   githubUrl: optUrl,
   portfolioUrl: optUrl,
   yearsExperience: optInt(60),
-  authCountry: z.string().trim().refine((v) => v === '' || /^[A-Za-z]{2}$/.test(v), 'Use a 2-letter code, like US'),
-  authStatus: z.enum(['', 'citizen', 'permanent_resident', 'work_visa', 'needs_sponsorship']),
-  requiresSponsorship: tri,
   willingToRelocate: tri,
   remotePreference: z.enum(['', 'remote', 'hybrid', 'onsite', 'any']),
   salaryExpectation: optInt(100_000_000),
@@ -37,8 +34,6 @@ export const profileSchema = z.object({
   salaryPeriod: z.enum(['year', 'month', 'hour']),
   noticePeriodDays: optInt(365),
   earliestStartDate: z.string(),
-  acknowledgePrivacyNotices: z.boolean(),
-  eeoOptIn: z.boolean(),
 });
 export type ProfileFormValues = z.infer<typeof profileSchema>;
 
@@ -48,7 +43,6 @@ const num = (v: string) => (v.trim() === '' ? null : Number(v));
 const str = (v: string) => (v.trim() === '' ? null : v.trim());
 
 export function profileToForm(p: ApplicationProfile | undefined): ProfileFormValues {
-  const auth = Object.entries(p?.workAuthorization ?? {})[0];
   return {
     firstName: p?.firstName ?? '',
     lastName: p?.lastName ?? '',
@@ -60,9 +54,6 @@ export function profileToForm(p: ApplicationProfile | undefined): ProfileFormVal
     githubUrl: p?.githubUrl ?? '',
     portfolioUrl: p?.portfolioUrl ?? '',
     yearsExperience: p?.yearsExperience?.toString() ?? '',
-    authCountry: auth?.[0] ?? '',
-    authStatus: (auth?.[1] as ProfileFormValues['authStatus']) ?? '',
-    requiresSponsorship: fromTri(p?.requiresSponsorship),
     willingToRelocate: fromTri(p?.willingToRelocate),
     remotePreference: p?.remotePreference ?? '',
     salaryExpectation: p?.salaryExpectation?.toString() ?? '',
@@ -70,14 +61,10 @@ export function profileToForm(p: ApplicationProfile | undefined): ProfileFormVal
     salaryPeriod: p?.salaryPeriod ?? 'year',
     noticePeriodDays: p?.noticePeriodDays?.toString() ?? '',
     earliestStartDate: p?.earliestStartDate ? p.earliestStartDate.slice(0, 10) : '',
-    acknowledgePrivacyNotices: p?.extra?.acknowledgePrivacyNotices === true,
-    eeoOptIn: p?.eeoOptIn ?? false,
   };
 }
 
-export function formToUpdate(v: ProfileFormValues, existing?: ApplicationProfile): ProfileUpdate {
-  const workAuthorization = { ...(existing?.workAuthorization ?? {}) };
-  if (v.authCountry && v.authStatus) workAuthorization[v.authCountry.toUpperCase()] = v.authStatus;
+export function formToUpdate(v: ProfileFormValues): ProfileUpdate {
   const update: ProfileUpdate = {
     firstName: v.firstName.trim() || undefined,
     lastName: v.lastName.trim() || undefined,
@@ -89,8 +76,6 @@ export function formToUpdate(v: ProfileFormValues, existing?: ApplicationProfile
     githubUrl: str(v.githubUrl) as string | undefined,
     portfolioUrl: str(v.portfolioUrl) as string | undefined,
     yearsExperience: num(v.yearsExperience) as number | undefined,
-    workAuthorization,
-    requiresSponsorship: toTri(v.requiresSponsorship) as boolean | undefined,
     willingToRelocate: toTri(v.willingToRelocate) as boolean | undefined,
     remotePreference: (v.remotePreference || undefined) as ProfileUpdate['remotePreference'],
     salaryExpectation: num(v.salaryExpectation) as number | undefined,
@@ -98,8 +83,6 @@ export function formToUpdate(v: ProfileFormValues, existing?: ApplicationProfile
     salaryPeriod: v.salaryPeriod,
     noticePeriodDays: num(v.noticePeriodDays) as number | undefined,
     earliestStartDate: v.earliestStartDate || undefined,
-    eeoOptIn: v.eeoOptIn,
-    acknowledgePrivacyNotices: v.acknowledgePrivacyNotices,
   };
   return update;
 }
@@ -144,7 +127,7 @@ export function ProfileForm({
   }, [profile.data, reset]);
 
   const save = useMutation({
-    mutationFn: (v: ProfileFormValues) => api.profile.update(formToUpdate(v, profile.data)),
+    mutationFn: (v: ProfileFormValues) => api.profile.update(formToUpdate(v)),
     onSuccess: (data) => {
       qc.setQueryData(keys.profile, data);
       toast.success('Saved. We’ll use these answers on every application.');
@@ -179,20 +162,7 @@ export function ProfileForm({
         </>
       )}
 
-      <Section title="Work eligibility" description="The questions almost every application asks.">
-        <Field label="Country you can work in" htmlFor="authCountry" error={e('authCountry')} hint="2-letter code, like US or GB">
-          <Input id="authCountry" maxLength={2} placeholder="US" aria-invalid={!!errors.authCountry} {...register('authCountry')} />
-        </Field>
-        <Field label="Your status there" htmlFor="authStatus">
-          <Select id="authStatus" {...register('authStatus')}>
-            <option value="">Choose one</option>
-            <option value="citizen">Citizen</option>
-            <option value="permanent_resident">Permanent resident</option>
-            <option value="work_visa">Work visa</option>
-            <option value="needs_sponsorship">Need sponsorship</option>
-          </Select>
-        </Field>
-        <Field label="Will you need visa sponsorship?" htmlFor="requiresSponsorship"><YesNo id="requiresSponsorship" {...register('requiresSponsorship')} /></Field>
+      <Section title="Where and when you can work">
         <Field label="Willing to relocate?" htmlFor="willingToRelocate"><YesNo id="willingToRelocate" {...register('willingToRelocate')} /></Field>
         <Field label="Where do you want to work?" htmlFor="remotePreference">
           <Select id="remotePreference" {...register('remotePreference')}>
@@ -223,22 +193,9 @@ export function ProfileForm({
         </div>
       </Section>
 
-      <Section title="Consent">
-        <label className="flex items-start gap-3 sm:col-span-2">
-          <input type="checkbox" className="mt-1 size-5 accent-[var(--primary)]" {...register('acknowledgePrivacyNotices')} />
-          <span className="text-sm">
-            <span className="font-medium">Tick “I’ve read the privacy notice” for me.</span>
-            <span className="block text-muted-foreground">Many forms require this box. We only tick it if you turn this on, and only for the notice on that form.</span>
-          </span>
-        </label>
-        <label className="flex items-start gap-3 sm:col-span-2">
-          <input type="checkbox" className="mt-1 size-5 accent-[var(--primary)]" {...register('eeoOptIn')} />
-          <span className="text-sm">
-            <span className="font-medium">Answer voluntary diversity questions.</span>
-            <span className="block text-muted-foreground">Off by default. We choose “prefer not to say” unless you turn this on.</span>
-          </span>
-        </label>
-      </Section>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        We never save or fill visa, legal or personal questions, such as work permits, gender or terms. When a form asks one, you answer it yourself on the company’s page.
+      </p>
 
       <Button type="submit" loading={save.isPending}>{submitLabel}</Button>
     </form>

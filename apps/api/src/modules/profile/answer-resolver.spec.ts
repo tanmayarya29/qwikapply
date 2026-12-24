@@ -18,8 +18,6 @@ const profile: ResolverProfile = {
   linkedinUrl: 'https://linkedin.com/in/asha',
   githubUrl: 'https://github.com/asha',
   portfolioUrl: 'https://asha.dev',
-  workAuthorization: { IN: 'citizen', US: 'needs_sponsorship', CA: 'work_visa' },
-  requiresSponsorship: true,
   willingToRelocate: false,
   salaryExpectation: 120000,
   salaryCurrency: 'USD',
@@ -27,8 +25,6 @@ const profile: ResolverProfile = {
   noticePeriodDays: 30,
   earliestStartDate: new Date('2026-01-15T00:00:00Z'),
   yearsExperience: 6,
-  eeoOptIn: false,
-  eeo: {},
 };
 const r = (label: string, o: Partial<ResolverField> = {}, p: ResolverProfile = profile, qa: any[] = []) =>
   resolveAnswer(f(label, o), p, qa);
@@ -99,32 +95,8 @@ describe('resolveAnswer identity fields', () => {
   });
 });
 
-describe('work authorization & sponsorship', () => {
-  it('uses country named in the label', () => {
-    expect(r('Are you legally authorized to work in the United States?', { fieldType: 'radio', options: YN }).answer).toBe('No');
-    expect(r('Are you authorized to work in Canada?', { fieldType: 'radio', options: YN }).answer).toBe('Yes');
-    expect(r('Are you authorized to work in India?', { fieldType: 'radio', options: YN }).answer).toBe('Yes');
-  });
-  it('falls back to profile country when label names none', () => {
-    expect(r('Are you authorized to work in this country?', { fieldType: 'radio', options: YN }).answer).toBe('Yes');
-  });
-  it('null for a country with no recorded status', () => {
-    expect(r('Are you authorized to work in Germany?', { fieldType: 'radio', options: YN }).answer).toBeNull();
-  });
-  it('sponsorship maps boolean', () => {
-    expect(r('Will you now or in the future require sponsorship?', { fieldType: 'radio', options: YN }).answer).toBe('Yes');
-    expect(r('Do you require visa sponsorship?', { fieldType: 'radio', options: YN }, { ...profile, requiresSponsorship: false }).answer).toBe('No');
-  });
-  it('sponsorship null when unknown', () => {
-    expect(r('Do you require sponsorship?', {}, { ...profile, requiresSponsorship: null }).answer).toBeNull();
-  });
-  it('"authorized without sponsorship" combines both', () => {
-    const label = 'Are you authorized to work in Canada without sponsorship?';
-    expect(r(label, { fieldType: 'radio', options: YN }, { ...profile, requiresSponsorship: false }).answer).toBe('Yes');
-    expect(r(label, { fieldType: 'radio', options: YN }).answer).toBe('No');
-    expect(r('Are you authorized to work in the United States without sponsorship?', { fieldType: 'radio', options: YN }, { ...profile, requiresSponsorship: false }).answer).toBeNull();
-  });
-  it('relocation', () => {
+describe('relocation', () => {
+  it('answers from the profile', () => {
     expect(r('Are you willing to relocate?', { fieldType: 'select', options: YN }).answer).toBe('No');
     expect(r('Willing to relocate?', {}, { ...profile, willingToRelocate: true }).answer).toBe('Yes');
   });
@@ -136,7 +108,6 @@ describe('work authorization & sponsorship', () => {
 describe('option validation', () => {
   it('maps booleans to yes/no-like options', () => {
     expect(r('Are you willing to relocate?', { fieldType: 'radio', options: ['Yes, I am', 'No, I am not'] }).answer).toBe('No, I am not');
-    expect(r('Do you require sponsorship?', { fieldType: 'select', options: ['Yes, I will require sponsorship', 'No, I will not'] }).answer).toBe('Yes, I will require sponsorship');
   });
   it('returns null when no yes/no option fits', () => {
     expect(r('Are you willing to relocate?', { fieldType: 'select', options: ['Maybe', 'Possibly'] }).answer).toBeNull();
@@ -190,50 +161,8 @@ describe('numbers, dates', () => {
     expect(r('When can you start?').answer).toBe('2026-01-15');
     expect(r('Start date', {}, { ...profile, earliestStartDate: null }).answer).toBeNull();
   });
-  it('pronouns and "how did you hear" are never answered', () => {
-    expect(r('Pronouns').answer).toBeNull();
+  it('"how did you hear" is never answered', () => {
     expect(r('How did you hear about us?').answer).toBeNull();
-  });
-});
-
-describe('EEO', () => {
-  const gender = ['Male', 'Female', 'Non-binary', 'Decline to self-identify'];
-  it('declines when not opted in', () => {
-    const res = r('Gender', { fieldType: 'select', options: gender });
-    expect(res).toMatchObject({ answer: 'Decline to self-identify', source: 'eeo_decline' });
-  });
-  it.each([
-    ['What is your race/ethnicity?', ["I don't wish to answer", 'Asian', 'White']],
-    ['Veteran status', ['I am a veteran', 'Prefer not to say']],
-    ['Disability status', ['Yes', 'No', 'I do not want to answer', 'Prefer not to disclose']],
-    ['Are you Hispanic/Latino?', ['Yes', 'No', 'Decline to answer']],
-  ])('%s -> decline option', (label, options) => {
-    const res = r(label, { fieldType: 'radio', options });
-    expect(res.source).toBe('eeo_decline');
-    expect(options).toContain(res.answer);
-    expect(res.answer).toMatch(/decline|prefer not|don't wish|do not want|disclose/i);
-  });
-  it('null when no decline option exists', () => {
-    expect(r('Gender', { fieldType: 'select', options: ['Male', 'Female'] }).answer).toBeNull();
-  });
-  it('free text EEO gets a decline string', () => {
-    expect(r('Gender').answer).toBe('Decline to self-identify');
-  });
-  it('uses profile.eeo when opted in', () => {
-    const p = { ...profile, eeoOptIn: true, eeo: { gender: 'Female' } };
-    expect(r('Gender', { fieldType: 'select', options: gender }, p)).toMatchObject({ answer: 'Female', source: 'profile' });
-  });
-  it('opted in but value not among options falls to decline', () => {
-    const p = { ...profile, eeoOptIn: true, eeo: { gender: 'Agender' } };
-    expect(r('Gender', { fieldType: 'select', options: gender }, p).source).toBe('eeo_decline');
-  });
-  it('opted in but category missing -> decline', () => {
-    const p = { ...profile, eeoOptIn: true, eeo: {} };
-    expect(r('Veteran status', { fieldType: 'select', options: ['Yes', 'No', 'Prefer not to say'] }, p).answer).toBe('Prefer not to say');
-  });
-  it('never uses profile.eeo when not opted in', () => {
-    const p = { ...profile, eeoOptIn: false, eeo: { gender: 'Female' } };
-    expect(r('Gender', { fieldType: 'select', options: gender }, p).answer).toBe('Decline to self-identify');
   });
 });
 
@@ -282,25 +211,32 @@ describe('QA bank', () => {
   });
 });
 
-describe('signing / agreement fields are never auto-answered', () => {
-  const profile: any = { firstName: 'Priya', lastName: 'Kapoor', email: 'a@b.c', extra: { acknowledgePrivacyNotices: true } };
-  const qa = [{ question: 'Please Review the NDA and indicate your agreement by typing your full name below', answer: 'Priya Kapoor' }];
-  it.each([
-    'Please Review the NDA and indicate your agreement by typing your full name below',
+describe('questions only the user may answer', () => {
+  const labels = [
+    'Are you legally authorized to work in the United States?',
+    'Will you now or in the future require visa sponsorship?',
+    'Gender',
+    'Preferred pronouns',
+    'What is your race/ethnicity?',
+    'Veteran status',
+    'Do you have a disability?',
+    'Have you ever been convicted of a crime?',
+    'Are you currently subject to a non-compete agreement?',
+    'I acknowledge the Privacy Notice',
+    'I agree to the terms of the Non-Disclosure Agreement',
     'Electronic signature',
     'By typing your full name you certify the information above is accurate',
-    'I agree to the terms of the Non-Disclosure Agreement',
-    'Type your legal name as your signature',
-  ])('%s', (label) => {
-    expect(resolveAnswer({ key: 'q', label, fieldType: 'text', required: true }, profile, qa).answer).toBeNull();
+    'Please Review the NDA and indicate your agreement by typing your full name below',
+  ];
+  it.each(labels)('%s: never answered, even with a saved answer', (label) => {
+    const none = { answer: null, source: null, confidence: 0 };
+    expect(r(label, {}, profile, [{ question: label, answer: 'Yes' }])).toEqual(none);
+    expect(r(label, { fieldType: 'radio', options: ['Yes', 'No', 'Prefer not to say'] }, profile, [{ question: label, answer: 'Yes' }])).toEqual(none);
   });
-  it('still answers factual agreement questions and plain name fields', () => {
-    expect(resolveAnswer({ key: 'first_name', label: 'First Name', fieldType: 'text', required: true }, profile, []).answer).toBe('Priya');
-    const nc = resolveAnswer(
-      { key: 'q', label: 'Are you currently subject to a non-compete or non-solicitation agreement with your current employer?', fieldType: 'select', required: true, options: ['Yes', 'No'] },
-      profile,
-      [{ question: 'Are you currently subject to a non-compete or non-solicitation agreement with your current employer?', answer: 'No' }],
-    );
-    expect(nc.answer).toBe('No');
+  it('is recognised by the field name when the label says nothing', () => {
+    expect(r('', { key: 'visaSponsorship' }, profile, [{ question: 'visa sponsorship', answer: 'No' }]).answer).toBeNull();
+  });
+  it('leaves traps, human checks and one-time codes alone', () => {
+    expect(r('Enter the verification code we sent to your email address').answer).toBeNull();
   });
 });

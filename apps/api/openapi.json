@@ -6427,13 +6427,9 @@
           "required": {
             "type": "boolean"
           },
-          "signature": {
-            "type": "boolean",
-            "description": "Signs / agrees to something (NDA, e-signature): answered per application only, never reused."
-          },
           "description": {
             "type": "string",
-            "description": "The field's help text (e.g. the NDA text), as plain text."
+            "description": "The field's help text, as plain text."
           },
           "links": {
             "type": "array",
@@ -6499,6 +6495,13 @@
           },
           "url": {
             "type": "string"
+          },
+          "onlyYou": {
+            "description": "Questions on the form that only the user may answer.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6708,13 +6711,6 @@
       "ApplicationProfileDto": {
         "type": "object",
         "properties": {
-          "workAuthorization": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "ISO country code to work authorization (citizen, permanent_resident, work_visa, needs_sponsorship)."
-          },
           "remotePreference": {
             "nullable": true,
             "enum": [
@@ -6733,16 +6729,10 @@
             ],
             "type": "string"
           },
-          "eeo": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
           "extra": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Free-form answers; also holds flags such as acknowledgePrivacyNotices."
+            "description": "Free-form answers; also holds flags such as lateHoursOk."
           },
           "id": {
             "type": "string"
@@ -6783,10 +6773,6 @@
             "type": "string",
             "nullable": true
           },
-          "requiresSponsorship": {
-            "type": "boolean",
-            "nullable": true
-          },
           "willingToRelocate": {
             "type": "boolean",
             "nullable": true
@@ -6810,16 +6796,11 @@
           "yearsExperience": {
             "type": "number",
             "nullable": true
-          },
-          "eeoOptIn": {
-            "type": "boolean"
           }
         },
         "required": [
-          "workAuthorization",
           "remotePreference",
           "salaryPeriod",
-          "eeo",
           "extra",
           "id",
           "firstName",
@@ -6831,14 +6812,12 @@
           "linkedinUrl",
           "githubUrl",
           "portfolioUrl",
-          "requiresSponsorship",
           "willingToRelocate",
           "salaryExpectation",
           "salaryCurrency",
           "noticePeriodDays",
           "earliestStartDate",
-          "yearsExperience",
-          "eeoOptIn"
+          "yearsExperience"
         ]
       },
       "UpdateApplicationProfileDto": {
@@ -6884,15 +6863,6 @@
             "maxLength": 500,
             "format": "uri"
           },
-          "workAuthorization": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "requiresSponsorship": {
-            "type": "boolean"
-          },
           "willingToRelocate": {
             "type": "boolean"
           },
@@ -6935,24 +6905,11 @@
             "minimum": 0,
             "maximum": 60
           },
-          "eeoOptIn": {
-            "type": "boolean"
-          },
-          "eeo": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
           "extra": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             }
-          },
-          "acknowledgePrivacyNotices": {
-            "type": "boolean",
-            "description": "Standing consent: let QwikApply tick \"I acknowledge the privacy notice\" items. Stored in `extra`. Never assumed."
           }
         }
       },

@@ -330,10 +330,9 @@ export class AtsRunnerService {
     const { application: app } = input;
     const userId = app.userId;
 
-    const [profile, qaRows, oneTime] = await Promise.all([
+    const [profile, qaRows] = await Promise.all([
       this.profiles.get(userId),
-      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' } }, select: { question: true, answer: true } }),
-      this.prisma.application.findUnique({ where: { id: app.id }, select: { oneTimeAnswers: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
     ]);
 
     // The resume file is only fetched when the form actually has a resume upload.
@@ -362,7 +361,11 @@ export class AtsRunnerService {
         resumeCompanies: resume.companies,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
-      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, oneTime?.oneTimeAnswers);
+      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx);
+
+      if (resolved.userOnly.length > 0) {
+        throw await this.parking.parkForUserOnly(userId, app, resolved.userOnly.map((f) => f.label || f.key));
+      }
 
       if (resolved.missingFiles.length > 0) {
         const missingResume = resolved.missingFiles.some((f) => fileRole(f) === 'resume');

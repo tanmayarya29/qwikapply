@@ -470,7 +470,8 @@ export class ApplicationsService {
       where: { id },
       data: {
         status,
-        ...appliedAtBackfill(app.status, app.appliedAt),
+        // "I've applied" counts from now.
+        ...appliedAtBackfill(status === 'submitted' ? status : app.status, app.appliedAt),
       },
       include: APPLICATION_INCLUDE,
     });

@@ -82,23 +82,16 @@ describe('profile get/update', () => {
   });
 });
 
-describe('acknowledgePrivacyNotices', () => {
-  it('is stored in extra, preserving other flags, and is not a column', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { lateHoursOk: true, note: 'x' } }, null);
-    await svc.update('u1', { acknowledgePrivacyNotices: true });
-    const a = prisma.applicationProfile.upsert.mock.calls[0][0];
-    expect(a.update.acknowledgePrivacyNotices).toBeUndefined();
-    expect(a.update.extra).toEqual({ lateHoursOk: true, note: 'x', acknowledgePrivacyNotices: true });
-  });
-  it('a string-map extra update does not wipe boolean flags', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
+describe('extra answers', () => {
+  it('an update keeps the yes/no flags', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', extra: { lateHoursOk: true } }, null);
     await svc.update('u1', { extra: { hobby: 'chess' } });
-    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ acknowledgePrivacyNotices: true, hobby: 'chess' });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ lateHoursOk: true, hobby: 'chess' });
   });
-  it('can be revoked', async () => {
-    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
-    await svc.update('u1', { acknowledgePrivacyNotices: false });
-    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra.acknowledgePrivacyNotices).toBe(false);
+  it('drops visa, legal and personal answers saved under a custom name', async () => {
+    const { svc, prisma } = setup({ userId: 'u1' }, null);
+    await svc.update('u1', { extra: { hobby: 'chess', visaStatus: 'H1B', Gender: 'x', 'Criminal record': 'no' } });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ hobby: 'chess' });
   });
 });
 

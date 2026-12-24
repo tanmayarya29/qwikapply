@@ -105,33 +105,28 @@ describe('InboxService', () => {
     });
   });
 
-  describe('signature questions (one-time, per application)', () => {
-    const NDA = 'Please Review the NDA and indicate your agreement by typing your full name below';
-    it('stores the answer on the application only, never in the Q&A bank, and does not batch-resolve other items', async () => {
-      const a = await svc.createQuestionItem('u1', 'a1', [Q('nda', NDA)]);
-      const b = await svc.createQuestionItem('u1', 'a2', [Q('nda_2', NDA)]);
-      const res = await svc.answer('u1', a.id, { answers: { nda: 'Jane Example' } } as any);
-      expect(db.qa).toHaveLength(0);
-      expect(res.resolvedApplicationIds).toEqual(['a1']);
-      expect(db.items.find((i) => i.id === b.id).status).toBe('open');
-      const app = db.apps.find((x) => x.id === 'a1');
-      expect(app.oneTimeAnswers.nda).toBe('Jane Example');
-      expect(db.apps.find((x) => x.id === 'a2').oneTimeAnswers).toBeUndefined();
+  describe('questions only the user may answer', () => {
+    const VISA = 'Will you require visa sponsorship?';
+    it('are dropped from the item; one with nothing else is refused', async () => {
+      const item = await svc.createQuestionItem('u1', 'a1', [Q('v', VISA), Q('why', 'Why Acme?')]);
+      expect((item.payload as any).questions.map((q: any) => q.key)).toEqual(['why']);
+      await expect(svc.createQuestionItem('u1', 'a2', [Q('v', VISA)])).rejects.toBeInstanceOf(BadRequestException);
     });
-    it('answering a normal question still banks and batch-resolves, while a mixed item keeps the signature out', async () => {
-      const a = await svc.createQuestionItem('u1', 'a1', [Q('why', 'Why Acme?'), Q('nda', NDA)]);
-      await svc.createQuestionItem('u1', 'a2', [Q('why2', 'Why Acme?')]);
-      await svc.createQuestionItem('u1', 'a3', [Q('why3', 'Why Acme?'), Q('nda3', NDA)]);
-      const res = await svc.answer('u1', a.id, { answers: { why: 'Love it', nda: 'Jane Example' } } as any);
+    it('an older item hides them, and an answer sent anyway is not kept', async () => {
+      const item = await svc.createQuestionItem('u1', 'a1', [Q('why', 'Why Acme?')]);
+      db.items[0].payload.questions.push(Q('v', VISA));
+      expect(((await svc.list('u1')).items[0].payload as any).questions.map((q: any) => q.key)).toEqual(['why']);
+      await svc.answer('u1', item.id, { answers: { why: 'Love it', v: 'No' } } as any);
       expect(db.qa.map((q) => q.question)).toEqual(['Why Acme?']);
-      expect(res.resolvedApplicationIds.sort()).toEqual(['a1', 'a2']);
+      expect(db.items[0].response).toEqual({ answers: { why: 'Love it' } });
     });
-    it('flags signatures at read time for older items', async () => {
-      await svc.createQuestionItem('u1', 'a1', [Q('nda', NDA), Q('why', 'Why?')]);
-      const { items } = await svc.list('u1');
-      const qs = (items[0].payload as any).questions;
-      expect(qs[0].signature).toBe(true);
-      expect(qs[1].signature).toBeUndefined();
+    it('another application that also needs one is not resolved by the batch', async () => {
+      const a = await svc.createQuestionItem('u1', 'a1', [Q('why', 'Why Acme?')]);
+      await svc.createQuestionItem('u1', 'a2', [Q('why2', 'Why Acme?')]);
+      await svc.createQuestionItem('u1', 'a3', [Q('why3', 'Why Acme?')]);
+      db.items[2].payload.questions.push(Q('v', VISA));
+      const res = await svc.answer('u1', a.id, { answers: { why: 'Love it' } } as any);
+      expect(res.resolvedApplicationIds.sort()).toEqual(['a1', 'a2']);
     });
   });
 
@@ -206,7 +201,7 @@ describe('InboxService', () => {
       expect(db.qa).toHaveLength(0);
     });
     it('validates select/radio answers against options', async () => {
-      const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Sponsorship?', { fieldType: 'radio', options: ['Yes', 'No'] })]);
+      const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Open to relocating?', { fieldType: 'radio', options: ['Yes', 'No'] })]);
       await expect(svc.answer('u1', i.id, { answers: { k1: 'Maybe' } })).rejects.toBeInstanceOf(BadRequestException);
       const res = await svc.answer('u1', i.id, { answers: { k1: 'No' } });
       expect(res.item.status).toBe('answered');
@@ -314,10 +309,10 @@ describe('InboxService', () => {
 
 describe('Q&A bank identity is shared with resolveAnswer (finding 7a)', () => {
   it.each([
-    ['visaSponsorship', ''],
-    ['visa_sponsorship_needed', ''],
+    ['favouriteTool', ''],
+    ['favourite_tool_used', ''],
     ['question_104[]', ''],
-    ['k1', 'Do you need visa sponsorship? *'],
+    ['k1', 'Do you know Kafka? *'],
   ])('an answer saved for key %s / label %j is found again by resolveAnswer', async (key, label) => {
     const db = makeDb();
     const svc = new InboxService(db.prisma);
@@ -332,7 +327,7 @@ describe('Q&A bank identity is shared with resolveAnswer (finding 7a)', () => {
 
   it('questionIdentity: label wins, else the normalized key', () => {
     expect(questionIdentity('Why us? *', 'q1')).toBe('why us');
-    expect(questionIdentity('', 'visaSponsorship')).toBe('visa sponsorship');
+    expect(questionIdentity('', 'favouriteTool')).toBe('favourite tool');
     expect(questionIdentity(null, 'a_b-c')).toBe('a b c');
   });
 });

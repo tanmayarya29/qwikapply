@@ -1,8 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Locator, Page } from "patchright";
 import { LlmService } from "../../llm/llm.service";
-import { JsonSchema, LlmError } from "../../llm/llm.types";
-import { QALearnerAgent } from "./qa-learner.agent";
+import { LlmError } from "../../llm/llm.types";
 import {
   PageAnalyzerAgent,
   FormField,
@@ -12,7 +11,21 @@ import { BrowserService } from "../../browser/browser.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { StorageService } from "../../storage/storage.service";
 import * as path from "path";
-import { isSigningQuestion, oneTimeLookup } from "../../profile/answer-resolver";
+import type { ApplyField } from "../../ats/ats.types";
+import {
+  acceptLlmAnswers,
+  buildFieldDecisionPrompt,
+  FIELD_DECISION_SCHEMA,
+  FIELD_DECISION_SYSTEM,
+  formatQa,
+  LlmAnswer,
+  resolveFields,
+} from "../../automation/field-values";
+import type { ResolverProfile, ResolverQAEntry } from "../../profile/answer-resolver";
+import { pickApplyTarget } from "../../../common/form-rules/click-target";
+import { matchOption } from "../../../common/form-rules/option-match";
+import { isUserOnly } from "../../../common/form-rules/user-only";
+import { cleanQuestionText, notAQuestion, stripOptionDump } from "../../../common/form-rules/question-text";
 
 /** Max nested fillPage calls (new tab / post-login re-analysis). */
 export const MAX_FILL_DEPTH = 3;
@@ -48,8 +61,8 @@ export interface FillPageOptions {
   onPage?: (page: Page) => void;
   /** The application's resume (tailored or master) used for file-upload fields. */
   resumeId?: string | null;
-  /** This application's one-time answers (signatures); the only source a signature field is ever filled from. */
-  oneTimeAnswers?: unknown;
+  jobTitle?: string;
+  jobDescription?: string | null;
 }
 
 export interface FillResult {
@@ -70,49 +83,39 @@ export interface FillResult {
   activePage?: Page;
 }
 
-interface FieldInteractionDecision {
-  action:
-    | "type_text"
-    | "set_date"
-    | "select_option"
-    | "select_many_options"
-    | "check"
-    | "uncheck"
-    | "upload_file"
-    | "skip"
-    | "needs_human";
-  textValue?: string;
-  optionIndex?: number;
-  optionIndexes?: number[];
-  confidence: number;
-  reasoning: string;
-}
+/** What goes into one field: text, the exact labels to choose, "true" to tick a box, or the resume. */
+type FieldAnswer = string | string[] | { file: true };
 
-const FIELD_DECISION_SCHEMA: JsonSchema = {
-  type: "object",
-  properties: {
-    action: {
-      type: "string",
-      enum: ["type_text", "set_date", "select_option", "select_many_options", "check", "uncheck", "upload_file", "skip", "needs_human"],
-    },
-    textValue: { type: "string" },
-    optionIndex: { type: "integer" },
-    optionIndexes: { type: "array", items: { type: "integer" } },
-    confidence: { type: "number" },
-    reasoning: { type: "string" },
-  },
-  required: ["action", "confidence", "reasoning"],
+const FIELD_TYPES: Partial<Record<FormField["type"], ApplyField["fieldType"]>> = {
+  text: "text", email: "email", tel: "tel", url: "url", number: "number", date: "date", textarea: "textarea",
+  rich_text: "textarea", select: "select", radio: "radio", file: "file",
 };
+
+/** The page field as the shared answer rules see it; null for a control we cannot fill. */
+export function toApplyField(f: FormField): ApplyField | null {
+  const options = f.options.map((o) => o?.trim()).filter(Boolean);
+  let fieldType = FIELD_TYPES[f.type];
+  if (f.type === "checkbox") fieldType = options.length > 1 ? "multiselect" : "checkbox";
+  if (f.type === "custom_select" || f.type === "autocomplete") fieldType = options.length ? "select" : "text";
+  if (!fieldType) return null;
+  return {
+    key: f.selector,
+    label: cleanQuestionText(stripOptionDump(f.questionText, options)),
+    fieldType,
+    required: f.required,
+    ...(options.length ? { options: options.map((o) => ({ label: o, value: o })) } : {}),
+  };
+}
 
 /**
  * Form Filler Agent
  *
  * Responsibilities:
- * - Map form fields to Q&A bank answers
+ * - Answer fields from the profile and the user's saved answers, then one grounded model call for the rest
  * - Fill text, select, checkbox, radio, and file fields
  * - Handle multi-page forms (click Next)
  * - Detect CAPTCHAs / login walls and hand them back (never solved, never logged in)
- * - Skip optional diversity/demographic questions
+ * - Leave visa, legal, demographic, signature and terms questions to the user
  * - Maintain human-like typing and interaction patterns
  */
 @Injectable()
@@ -121,7 +124,6 @@ export class FormFillerAgent {
 
   constructor(
     private readonly llm: LlmService,
-    private readonly qaLearner: QALearnerAgent,
     private readonly pageAnalyzer: PageAnalyzerAgent,
     private readonly browserService: BrowserService,
     private readonly prisma: PrismaService,
@@ -232,10 +234,16 @@ export class FormFillerAgent {
         .waitForEvent("page", { timeout: 5000 })
         .catch(() => null);
       let clicked = false;
+      // A button that plainly starts an application wins over the model's choice, unless there is already a form here.
+      const opener = analysis.fields.length === 0 ? pickApplyTarget(analysis.buttons ?? []) : null;
       // The AI-chosen target may itself be the final submit: mark (after the gate) before clicking.
-      if (looksLikeFinalSubmit(analysis)) await opts.beforeSubmit?.();
+      if (!opener && looksLikeFinalSubmit(analysis)) await opts.beforeSubmit?.();
+      if (opener) {
+        this.logger.log(`Clicking the apply button "${opener.text}"`);
+        clicked = await this.resilientClick(page, opener.selector).then(() => true, () => false);
+      }
 
-      if (analysis.actionText) {
+      if (!clicked && analysis.actionText) {
         this.logger.log(
           `Page is informational. Clicking main apply button by text: ${analysis.actionText}`,
         );
@@ -345,11 +353,24 @@ export class FormFillerAgent {
       this.shouldFillField(f),
     );
 
-    // 3. Get answers for all questions in batch
-    const answers = await this.getAnswersForFields(userId, fillableFields, opts.oneTimeAnswers);
-    await this.saveNewQuestionsForReview(userId, fillableFields, answers);
-    // Fields without a confident answer are never waited on: they are collected as pending questions
-    // and handed back (the orchestrator parks the run with an Inbox item).
+    // 3. Decide every answer before touching the form
+    const { answers, userOnly } = await this.decideAnswers(userId, fillableFields, companyName, opts);
+    if (userOnly.length > 0) {
+      return {
+        fieldsTotal: fillableFields.length,
+        fieldsFilled: 0,
+        fieldsSkipped: 0,
+        fieldsFailed: [],
+        needsHuman: [],
+        filledData: [],
+        submitted: false,
+        needsInput: true,
+        reason: "user_only",
+        questions: userOnly.map((f) => this.toPendingQuestion(f)),
+      };
+    }
+    // Fields without an answer are never waited on: required ones are handed back as pending questions
+    // (the orchestrator parks the run with an Inbox item), optional ones stay empty.
 
     // 4. Fill each field
     let filled = 0;
@@ -359,42 +380,34 @@ export class FormFillerAgent {
     const filledData: { question: string; answer: string }[] = [];
     const pendingQuestions: PendingQuestion[] = [];
 
-    for (let i = 0; i < fillableFields.length; i++) {
-      const field = fillableFields[i];
-      const answer = answers[i];
-
-      // Handle if we need human input
-      if (
-        !answer ||
-        field.type === "unknown" ||
-        answer.source === "needs_human" ||
-        answer.confidence < 0.4 ||
-        !answer.answer?.trim()
-      ) {
-        needsHuman.push(field.questionText);
-        pendingQuestions.push(this.toPendingQuestion(field));
+    for (const field of fillableFields) {
+      const answer = answers.get(field);
+      if (answer === undefined) {
         skipped++;
+        if (field.required) {
+          needsHuman.push(field.questionText);
+          pendingQuestions.push(this.toPendingQuestion(field));
+        }
         continue;
       }
 
       try {
-        const fillStatus = await this.fillField(page, field, answer.answer, userId, opts.resumeId);
+        const fillStatus = await this.fillField(page, field, answer, userId, opts.resumeId);
         if (fillStatus === "needs_human") {
-          needsHuman.push(field.questionText);
-          pendingQuestions.push(this.toPendingQuestion(field));
           skipped++;
+          if (field.required) {
+            needsHuman.push(field.questionText);
+            pendingQuestions.push(this.toPendingQuestion(field));
+          }
           continue;
         }
         await this.browserService.humanDelay(300, 800); // natural pause between fields
         filled++;
         filledData.push({
           question: field.questionText,
-          answer: answer.answer,
+          answer: typeof answer === "string" ? answer : Array.isArray(answer) ? answer.join(", ") : "Your resume",
         });
       } catch (err: any) {
-        // No model available right now: abort the fill so the run is rescheduled,
-        // rather than asking the user for answers the AI would normally supply.
-        if (err instanceof LlmError && err.kind === "rate_limit") throw err;
         this.logger.error(
           `Failed to fill "${field.questionText}": ${err.message}`,
         );
@@ -501,57 +514,103 @@ export class FormFillerAgent {
   }
 
   /**
-   * Get answers for a list of form fields via the Q&A agent.
+   * Profile and saved answers first, then one grounded model call for the required questions left. Nothing is made up:
+   * what has no evidence goes to the user, and so does everything only the user may answer.
    */
-  private async getAnswersForFields(userId: string, fields: FormField[], oneTimeAnswers?: unknown) {
-    const asked = fields.filter((f) => !isSigningQuestion(f.questionText) && !oneTimeLookup(oneTimeAnswers, f.selector, f.questionText));
-    const questions = asked.map((f) => ({
-      question: f.questionText,
-      fieldType: f.type,
-    }));
-    const batch = await this.qaLearner.answerBatch(userId, questions);
-    const byField = new Map(asked.map((f, i) => [f, batch[i]] as const));
-    // Signatures never come from the Q&A bank or the model: only the user's one-time answer for this application.
-    return fields.map((f) => {
-      const once = oneTimeLookup(oneTimeAnswers, f.selector, f.questionText);
-      if (once) return { answer: once, confidence: 1, source: "qa_bank" as const, questionCategory: "signature" };
-      return (
-        byField.get(f) ?? { answer: "", confidence: 0, source: "needs_human" as const, questionCategory: "signature" }
-      );
-    });
-  }
-
-  private async saveNewQuestionsForReview(
+  private async decideAnswers(
     userId: string,
     fields: FormField[],
-    answers: Array<{ answer: string } | undefined>,
+    companyName: string | undefined,
+    opts: FillPageOptions,
+  ): Promise<{ answers: Map<FormField, FieldAnswer>; userOnly: FormField[] }> {
+    const byKey = new Map<string, FormField>();
+    const known: ApplyField[] = [];
+    const userOnly: FormField[] = [];
+    for (const f of fields) {
+      if (isUserOnly(f.questionText, f.name)) {
+        if (f.required) userOnly.push(f);
+        continue;
+      }
+      const a = toApplyField(f);
+      if (!a) continue;
+      byKey.set(a.key, f);
+      known.push(a);
+    }
+    if (userOnly.length > 0) return { answers: new Map(), userOnly };
+    const [profile, qa, resume] = await Promise.all([
+      this.prisma.applicationProfile.findUnique({ where: { userId } }),
+      this.prisma.qAEntry.findMany({
+        where: { userId, answer: { not: "" }, source: { in: ["user", "resume"] } },
+        select: { question: true, answer: true },
+      }) as Promise<ResolverQAEntry[]>,
+      this.prisma.resume.findFirst({
+        where: { userId, type: "master" },
+        orderBy: { updatedAt: "desc" },
+        select: { rawText: true, contentJson: true },
+      }),
+    ]);
+    const content = resume?.contentJson as { experience?: { company?: unknown }[] } | null | undefined;
+    const resumeText = resume ? `${resume.rawText ?? ""}\n${JSON.stringify(content ?? {})}` : "";
+    const resolved = resolveFields(known, (profile ?? {}) as ResolverProfile, qa, "resume", {
+      companyName: companyName ?? null,
+      resumeText,
+      resumeCompanies: (content?.experience ?? []).map((e) => e?.company).filter((c): c is string => typeof c === "string"),
+    });
+
+    const values = [...resolved.values];
+    if (resolved.needsLlm.length > 0) {
+      values.push(...(await this.askModel(userId, resolved.needsLlm, resumeText, profile, qa, companyName, opts)));
+    }
+    const answers = new Map<FormField, FieldAnswer>();
+    for (const v of values) {
+      const field = byKey.get(v.key);
+      if (!field) continue;
+      if (typeof v.value === "string") answers.set(field, v.value);
+      else if (Array.isArray(v.value)) answers.set(field, v.value);
+      else answers.set(field, { file: true });
+    }
+    return { answers, userOnly };
+  }
+
+  private async askModel(
+    userId: string,
+    fields: ApplyField[],
+    resumeText: string,
+    profile: unknown,
+    qa: ResolverQAEntry[],
+    company: string | undefined,
+    opts: FillPageOptions,
   ) {
-    for (let i = 0; i < fields.length; i++) {
-      const field = fields[i];
-      const question = (field.questionText || "").trim();
-      if (!question) continue;
-
-      const existing = await this.prisma.qAEntry.findFirst({
-        where: { userId, question },
-      });
-      if (existing) continue;
-
-      const suggestedAnswer = answers[i]?.answer?.trim() || "";
-      await this.prisma.qAEntry.create({
-        data: {
-          userId,
-          question,
-          answer: suggestedAnswer,
-          category: "custom",
-          source: "pending_review",
-          usageCount: 0,
-        },
-      });
+    const profileJson = JSON.parse(JSON.stringify(profile ?? {}));
+    try {
+      const res = await this.llm.generateJSON<{ answers: LlmAnswer[] }>(
+        "field_decision",
+        FIELD_DECISION_SYSTEM,
+        buildFieldDecisionPrompt({
+          jobTitle: opts.jobTitle ?? "this role",
+          company: company ?? "this company",
+          jobDescription: opts.jobDescription ?? "",
+          resumeText,
+          profile: profileJson,
+          fields,
+          qa,
+        }),
+        FIELD_DECISION_SCHEMA,
+        { userId },
+      );
+      return acceptLlmAnswers(fields, res?.answers, `${resumeText}\n${JSON.stringify(profileJson)}\n${formatQa(qa)}`).accepted;
+    } catch (err: any) {
+      // A busy model: abort so the run is rescheduled, rather than asking the user what the AI would normally supply.
+      if (err instanceof LlmError && err.kind === "rate_limit") throw err;
+      this.logger.warn(`No model answers (${err?.message ?? err}); asking the user instead`);
+      return [];
     }
   }
 
   private shouldFillField(field: FormField): boolean {
-    if (field.type === "hidden") return false;
+    if (field.type === "hidden" || field.type === "password") return false;
+    // Bot traps, human checks, one-time codes and page controls are never ours to fill.
+    if (notAQuestion(field.questionText, field.name)) return false;
 
     // Radio/checkbox often carry static "value" attributes even when not selected.
     if (field.type === "radio" || field.type === "checkbox") {
@@ -564,105 +623,98 @@ export class FormFillerAgent {
     return !hasValue;
   }
 
-  /**
-   * Fill a single form field with the appropriate interaction.
-   */
+  /** Puts one decided answer into its control. "needs_human" when the control does not take it exactly. */
   private async fillField(
     page: Page,
     field: FormField,
-    value: string,
+    answer: FieldAnswer,
     userId: string,
     resumeId?: string | null,
   ): Promise<"filled" | "needs_human"> {
-    const decision = await this.decideFieldInteraction(field, value, userId);
-
-    if (decision.action === "needs_human" || decision.action === "skip") {
-      return "needs_human";
+    if (field.type === "file") {
+      const file = await this.resolveResumeFile(userId, resumeId);
+      if (!file) return "needs_human";
+      try {
+        return await this.uploadResume(page, field.selector, file.path);
+      } finally {
+        await file.cleanup();
+      }
     }
+    if (typeof answer === "object" && !Array.isArray(answer)) return "needs_human";
+    const labels = Array.isArray(answer) ? answer : [answer];
+    const indexes = labels.map((l) => field.options.findIndex((o) => o?.trim() === l));
 
-    switch (decision.action) {
-      case "type_text": {
-        const textValue = decision.textValue ?? value;
-        if (
-          field.type === "date" ||
-          field.type === "number" ||
-          field.type === "password"
-        ) {
-          await page.fill(field.selector, textValue);
-        } else if (field.type === "rich_text") {
-          await page.locator(field.selector).first().fill(textValue);
-        } else if (
-          field.type === "custom_select" ||
-          field.type === "autocomplete"
-        ) {
-          await this.resilientClick(page, field.selector);
-          await page.keyboard.type(textValue, { delay: 50 });
-          await page.keyboard.press("Enter");
-        } else {
-          await this.browserService.humanType(page, field.selector, textValue);
-        }
+    switch (field.type) {
+      case "select":
+        if (indexes.length !== 1 || indexes[0] < 0) return "needs_human";
+        await page.selectOption(field.selector, { index: indexes[0] });
+        return "filled";
+      case "radio": {
+        if (indexes.length !== 1 || indexes[0] < 0) return "needs_human";
+        // A native group's selector matches every radio; an ARIA group's matches the box around them.
+        const inputs = page.locator(field.selector);
+        const choices = (await inputs.count()) > 1 ? inputs : inputs.locator('[role="radio"], [role="option"], label');
+        if ((await choices.count()) !== field.options.length) return "needs_human";
+        await choices.nth(indexes[0]).click({ timeout: 3000 }).catch(() => choices.nth(indexes[0]).click({ timeout: 3000, force: true }));
         return "filled";
       }
-      case "set_date": {
-        await page.fill(field.selector, decision.textValue ?? value);
-        return "filled";
-      }
-      case "select_option": {
-        if (
-          typeof decision.optionIndex !== "number" ||
-          decision.optionIndex < 0
-        ) {
-          return "needs_human";
-        }
-        if (field.type === "select") {
-          await page.selectOption(field.selector, {
-            index: decision.optionIndex,
-          });
+      case "checkbox": {
+        if (field.options.length > 1) {
+          if (indexes.some((i) => i < 0)) return "needs_human";
+          for (const i of indexes) await page.locator(field.selector).nth(i).check();
           return "filled";
         }
-        if (field.type === "radio") {
-          const radioSelector = `${field.selector} >> nth=${decision.optionIndex}`;
-          await this.resilientClick(page, radioSelector);
-          return "filled";
-        }
-        return "needs_human";
-      }
-      case "select_many_options": {
-        if (
-          field.type !== "checkbox" ||
-          !Array.isArray(decision.optionIndexes) ||
-          decision.optionIndexes.length === 0
-        ) {
-          return "needs_human";
-        }
-        const selected = new Set(decision.optionIndexes);
-        for (let i = 0; i < field.options.length; i++) {
-          const selector = `${field.selector} >> nth=${i}`;
-          if (selected.has(i)) await page.check(selector);
-          else await page.uncheck(selector);
-        }
+        if (answer === "true") await page.check(field.selector);
+        else if (answer === "false") await page.uncheck(field.selector);
+        else return "needs_human";
         return "filled";
       }
-      case "check": {
-        await page.check(field.selector);
+      case "custom_select":
+      case "autocomplete":
+        return this.pickFromList(page, field.selector, labels[0]);
+      case "date":
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(labels[0])) return "needs_human";
+        await page.fill(field.selector, labels[0]);
         return "filled";
-      }
-      case "uncheck": {
-        await page.uncheck(field.selector);
+      case "number":
+      case "rich_text":
+        await page.locator(field.selector).first().fill(labels[0]);
         return "filled";
-      }
-      case "upload_file": {
-        const file = await this.resolveResumeFile(userId, resumeId);
-        if (!file) return "needs_human";
-        try {
-          return await this.uploadResume(page, field.selector, file.path);
-        } finally {
-          await file.cleanup();
-        }
-      }
+      case "text":
+      case "textarea":
+      case "email":
+      case "tel":
+      case "url":
+        await this.browserService.humanType(page, field.selector, labels[0]);
+        return "filled";
       default:
         return "needs_human";
     }
+  }
+
+  /** Opens a custom dropdown and clicks the one option that fits. Never confirms with Enter, which takes whatever is first. */
+  private async pickFromList(page: Page, selector: string, answer: string): Promise<"filled" | "needs_human"> {
+    const options = page.locator('[role="option"]:visible');
+    const readOptions = async () => (await options.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    await this.resilientClick(page, selector);
+    await page.waitForTimeout(300);
+    let shown = await readOptions();
+    let hit = matchOption(answer, shown);
+    if (!hit) {
+      // Long lists load as you type.
+      await page.keyboard.type(answer.split(",")[0].trim(), { delay: 30 });
+      for (let waited = 0; waited < 3000 && !hit; waited += 300) {
+        await page.waitForTimeout(300);
+        shown = await readOptions();
+        hit = matchOption(answer, shown);
+      }
+    }
+    if (!hit) {
+      await page.keyboard.press("Escape");
+      return "needs_human";
+    }
+    await options.nth(shown.indexOf(hit)).click({ timeout: 3000 });
+    return "filled";
   }
 
   /**
@@ -718,59 +770,6 @@ export class FormFillerAgent {
         return candidates.some((c) => c.type === "file" && c.files && c.files.length > 0);
       }, undefined, {}, false) // main world, where window.__qaDeep lives
       .catch(() => false);
-  }
-
-  private async decideFieldInteraction(
-    field: FormField,
-    value: string,
-    userId?: string,
-  ): Promise<FieldInteractionDecision> {
-    const decision = await this.llm.generateJSON<FieldInteractionDecision>(
-      "field_decision",
-      `You are deciding how to interact with a live application form field in real time.
-Return strict JSON:
-{
-  "action": "type_text|set_date|select_option|select_many_options|check|uncheck|upload_file|skip|needs_human",
-  "textValue": "string or omitted",
-  "optionIndex": number or omitted,
-  "optionIndexes": number[] or omitted,
-  "confidence": 0-1,
-  "reasoning": "short rationale"
-}
-
-Decision rules:
-- Choose the single best action based on field metadata and answer.
-- If answer is ambiguous or unsafe, return "needs_human".
-- For select or radio with known options, prefer "select_option" with optionIndex.
-- For checkbox groups with options, use "select_many_options" with optionIndexes.
-- For file upload fields, use "upload_file" if the value implies resume/CV upload.
-- For simple checkbox consent booleans, use "check" or "uncheck".
-- For text-like fields, use "type_text". For date fields, use "set_date".`,
-      `FIELD:
-${JSON.stringify({
-  type: field.type,
-  label: field.label,
-  questionText: field.questionText,
-  required: field.required,
-  selector: field.selector,
-  options: field.options,
-})}
-
-ANSWER:
-${value}`,
-      FIELD_DECISION_SCHEMA,
-      { userId },
-    );
-
-    if (!decision?.action) {
-      return {
-        action: "needs_human",
-        confidence: 0,
-        reasoning: "No action returned by model",
-      };
-    }
-
-    return decision;
   }
 
   /**

@@ -10,7 +10,7 @@ const field = (label: string, options?: string[], o: Partial<ResolverField> = {}
   required: true,
   ...o,
 });
-const base: ResolverProfile = { firstName: 'Priya', city: 'Mumbai', country: 'India', eeoOptIn: false, eeo: {}, extra: {} };
+const base: ResolverProfile = { firstName: 'Priya', city: 'Mumbai', country: 'India', extra: {} };
 const LOCS = ['Mumbai', 'Bengaluru', 'Bangalore', 'India', 'Hyderabad', 'Pune', 'Gurugram', 'Remote'];
 const RESUME = 'Skills: Python, SQL, JavaScript, HTML, CSS, PHP, ML. Built great, good Google Cloud pipelines. Experience at Acme Corp and Initech.';
 const ctx = (o: Record<string, unknown> = {}) => ({
@@ -60,21 +60,6 @@ describe('1. employment history', () => {
   });
   it('skips relative/family wording', () => {
     expect(run(field('Is any relative employed by Rubrik?', YN)).answer).toBeNull();
-  });
-});
-
-describe('2. EEO identity wording', () => {
-  const opts = ['Male', 'Female', 'Prefer not to say'];
-  it.each(['What do you identify as?', 'Gender identity', 'Preferred pronouns'])('declines %s', (label) => {
-    const r = run(field(label, opts));
-    expect(r).toMatchObject({ answer: 'Prefer not to say', source: 'eeo_decline' });
-  });
-  it('never uses the QA bank for EEO', () => {
-    const r = resolveAnswer(field('What do you identify as?', ['Male', 'Female']), base, [{ question: 'What do you identify as?', answer: 'Female' }], ctx());
-    expect(r.answer).toBeNull();
-  });
-  it('free-text pronouns is left empty', () => {
-    expect(run(field('Pronouns')).answer).toBeNull();
   });
 });
 
@@ -160,40 +145,21 @@ describe('6. years with named technologies', () => {
   });
 });
 
-describe('7. privacy acknowledgement', () => {
-  const label = 'I acknowledge that I have read Rubrik’s Candidate Privacy Notice and consent to the processing of my data';
-  it('answers only with the standing consent flag', () => {
-    const p = { ...base, extra: { acknowledgePrivacyNotices: true } };
-    const r = run(field(label, ['Yes']), p);
-    expect(r).toMatchObject({ answer: 'Yes', source: 'derived' });
-    expect(run(field(label, ['Yes'], { fieldType: 'checkbox' }), p).answer).toBe('true');
-  });
-  it('flag absent or false -> null', () => {
-    expect(run(field(label, ['Yes'])).answer).toBeNull();
-    expect(run(field(label, ['Yes']), { ...base, extra: { acknowledgePrivacyNotices: false } }).answer).toBeNull();
-    expect(run(field(label, ['Yes']), { ...base, extra: { acknowledgePrivacyNotices: 'true' } }).answer).toBeNull();
-  });
-});
-
-describe('8. late-hours flag + sponsorship polarity', () => {
+describe('late-hours flag', () => {
   it('uses extra.lateHoursOk for overlap / shift questions', () => {
     const q = 'Are you comfortable working a US shift with overlap to Pacific time hours?';
     expect(run(field(q, YN), { ...base, extra: { lateHoursOk: true } }).answer).toBe('Yes');
     expect(run(field(q, YN), { ...base, extra: { lateHoursOk: false } }).answer).toBe('No');
     expect(run(field(q, YN)).answer).toBeNull();
   });
-  it('"without sponsorship" inverts requiresSponsorship', () => {
-    expect(run(field('Can you work without sponsorship?', YN), { ...base, requiresSponsorship: false }).answer).toBe('Yes');
-    expect(run(field('Will you require sponsorship?', YN), { ...base, requiresSponsorship: false }).answer).toBe('No');
-  });
   it('detectAnswerCategory', () => {
-    expect(detectAnswerCategory('Will you now or in the future require visa sponsorship?')).toBe('sponsorship');
+    expect(detectAnswerCategory('Will you now or in the future require visa sponsorship?')).toBeNull();
     expect(detectAnswerCategory('Are you willing to relocate?')).toBe('relocation');
-    expect(detectAnswerCategory('Are you legally authorized to work in the United States?')).toBe('work_authorization');
+    expect(detectAnswerCategory('Are you legally authorized to work in the United States?')).toBeNull();
     expect(detectAnswerCategory('Earliest start date')).toBe('start_date');
     expect(detectAnswerCategory('What is your notice period?')).toBe('notice_period');
     expect(detectAnswerCategory('Can you overlap with US hours?')).toBe('late_hours');
-    expect(detectAnswerCategory('I acknowledge that I have read the Privacy Notice')).toBe('privacy_ack');
+    expect(detectAnswerCategory('I acknowledge that I have read the Privacy Notice')).toBeNull();
     expect(detectAnswerCategory('What do you identify as?')).toBeNull();
     expect(detectAnswerCategory('Why Acme?')).toBeNull();
   });

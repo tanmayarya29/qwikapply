@@ -164,7 +164,13 @@ describe('ApplicationsService.enqueueApply', () => {
 });
 
 describe('ApplicationsService.updateStatus', () => {
-  it.each(['queued', 'applying', 'submitted', 'failed', 'needs_input', 'matched', 'bogus'])('rejects %s', async (status) => {
+  it('"submitted" records when the user applied by hand', async () => {
+    const { svc, prisma } = setup(baseApp({ status: 'needs_input' }));
+    await svc.updateStatus('u1', 'app-1', 'submitted');
+    expect(prisma.application.update.mock.calls[0][0].data).toMatchObject({ status: 'submitted', appliedAt: expect.any(Date) });
+  });
+
+  it.each(['queued', 'applying', 'failed', 'needs_input', 'matched', 'bogus'])('rejects %s', async (status) => {
     const { svc, prisma } = setup(baseApp());
     await expect(svc.updateStatus('u1', 'app-1', status)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.application.update).not.toHaveBeenCalled();

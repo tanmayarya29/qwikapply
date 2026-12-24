@@ -2648,9 +2648,7 @@ export interface components {
             fieldType: string;
             options?: string[];
             required: boolean;
-            /** @description Signs / agrees to something (NDA, e-signature): answered per application only, never reused. */
-            signature?: boolean;
-            /** @description The field's help text (e.g. the NDA text), as plain text. */
+            /** @description The field's help text, as plain text. */
             description?: string;
             links?: components["schemas"]["InboxQuestionLinkDto"][];
         };
@@ -2667,6 +2665,8 @@ export interface components {
             message?: string;
             reason?: string;
             url?: string;
+            /** @description Questions on the form that only the user may answer. */
+            onlyYou?: string[];
         };
         InboxItemDto: {
             /** @enum {string} */
@@ -2724,18 +2724,11 @@ export interface components {
             resolvedApplicationIds: string[];
         };
         ApplicationProfileDto: {
-            /** @description ISO country code to work authorization (citizen, permanent_resident, work_visa, needs_sponsorship). */
-            workAuthorization: {
-                [key: string]: string;
-            };
             /** @enum {string|null} */
             remotePreference: "remote" | "hybrid" | "onsite" | "any" | null;
             /** @enum {string} */
             salaryPeriod: "year" | "month" | "hour";
-            eeo: {
-                [key: string]: string;
-            };
-            /** @description Free-form answers; also holds flags such as acknowledgePrivacyNotices. */
+            /** @description Free-form answers; also holds flags such as lateHoursOk. */
             extra: {
                 [key: string]: unknown;
             };
@@ -2749,7 +2742,6 @@ export interface components {
             linkedinUrl: string | null;
             githubUrl: string | null;
             portfolioUrl: string | null;
-            requiresSponsorship: boolean | null;
             willingToRelocate: boolean | null;
             salaryExpectation: number | null;
             salaryCurrency: string;
@@ -2757,7 +2749,6 @@ export interface components {
             /** Format: date-time */
             earliestStartDate: string | null;
             yearsExperience: number | null;
-            eeoOptIn: boolean;
         };
         UpdateApplicationProfileDto: {
             firstName?: string;
@@ -2773,10 +2764,6 @@ export interface components {
             githubUrl?: string;
             /** Format: uri */
             portfolioUrl?: string;
-            workAuthorization?: {
-                [key: string]: string;
-            };
-            requiresSponsorship?: boolean;
             willingToRelocate?: boolean;
             /** @enum {string} */
             remotePreference?: "remote" | "hybrid" | "onsite" | "any";
@@ -2787,15 +2774,9 @@ export interface components {
             noticePeriodDays?: number;
             earliestStartDate?: string;
             yearsExperience?: number;
-            eeoOptIn?: boolean;
-            eeo?: {
-                [key: string]: string;
-            };
             extra?: {
                 [key: string]: string;
             };
-            /** @description Standing consent: let QwikApply tick "I acknowledge the privacy notice" items. Stored in `extra`. Never assumed. */
-            acknowledgePrivacyNotices?: boolean;
         };
         CreateMonitorDto: {
             companyId: string;

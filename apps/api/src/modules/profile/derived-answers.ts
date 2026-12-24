@@ -1,24 +1,22 @@
 /**
  * Answers derived from EVIDENCE rather than stored directly: work history, where the candidate lives,
- * what is (not) on the resume, and standing consent. Pure, no I/O.
+ * and what is (not) on the resume. Pure, no I/O.
  *
  * Rule of thumb (same as the resolver): never invent. Anything without evidence returns no answer,
  * and the question goes to the user. For choice fields only an exact option label is ever returned.
  *
  * Rule order (first rule that recognises the question owns it):
- *   1. privacy-notice acknowledgement  -> only with the standing consent flag extra.acknowledgePrivacyNotices
- *   2. "ever employed by <posting company>" -> "never" option / "No" when the company is not in the work history
- *   3. "years of experience in <named technology>" -> "None" when no named technology appears on the resume
+ *   1. "ever employed by <posting company>" -> "never" option / "No" when the company is not in the work history
+ *   2. "years of experience in <named technology>" -> "None" when no named technology appears on the resume
  *      (otherwise the question is blocked from the generic years-of-experience rule)
- *   4. "present in <city>, what best describes your situation" (current / relocate / remote-only options)
- *   5. "able to work from our <city> office" -> Yes with city / preferred-location / relocation evidence
- *   6. "currently based in <places>" Yes/No
+ *   3. "present in <city>, what best describes your situation" (current / relocate / remote-only options)
+ *   4. "able to work from our <city> office" -> Yes with city / preferred-location / relocation evidence
+ *   5. "currently based in <places>" Yes/No
  */
 import {
   YES_RE,
   countryCode,
   isChoice,
-  isPrivacyAck,
   normalizeQuestion,
   yesNo,
 } from './answer-resolver';
@@ -123,25 +121,7 @@ const livesIn = (city: string, ctx: DerivedContext) =>
 const prefers = (city: string, ctx: DerivedContext) =>
   (ctx.preferredLocations ?? []).some((l) => canonCity(l) === city);
 
-// ------------------------------------------------------------------ 1. privacy acknowledgement
-
-function privacyAck(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
-  if (!isPrivacyAck(n)) return undefined;
-  const extra = ctx.profile.extra;
-  const ok = !!extra && typeof extra === 'object' && (extra as Record<string, unknown>).acknowledgePrivacyNotices === true;
-  if (!ok) return { answer: null, block: true };
-  const basis = 'You allowed us to acknowledge privacy notices';
-  if (f.fieldType === 'checkbox') return { answer: 'true', basis };
-  if (!isChoice(f)) return { answer: 'Yes', basis };
-  const opts = f.options!.filter((o) => !/^n\/?a$/i.test(o.trim()));
-  if (opts.length === 1 && /^(yes|i (acknowledge|agree|have read|understand|accept)|acknowledge|agree|accept)/i.test(opts[0].trim())) {
-    return { answer: opts[0], basis };
-  }
-  const yes = yesNo(true, f);
-  return yes ? { answer: yes, basis } : { answer: null, block: true };
-}
-
-// ------------------------------------------------------------------ 2. employment history
+// ------------------------------------------------------------------ 1. employment history
 
 const LEGAL_SUFFIX = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|gmbh|pvt|plc|ag|sa|bv)\b/g;
 const normCompany = (s: string) => normalizeQuestion(s).replace(LEGAL_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
@@ -186,7 +166,7 @@ function employment(f: ResolverField, n: string, ctx: DerivedContext): DerivedAn
   return { answer: null };
 }
 
-// ------------------------------------------------------------------ 3. technology experience
+// ------------------------------------------------------------------ 2. technology experience
 
 const TECHS: { names: string[]; label: RegExp }[] = [
   { names: ['go', 'golang'], label: /\bGo\b|\bGolang\b/ },
@@ -235,7 +215,7 @@ function techExperience(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return { answer: null, block: true };
 }
 
-// ------------------------------------------------------------------ 4-6. location
+// ------------------------------------------------------------------ 3-5. location
 
 const CURRENT_OPT = /\b(currently|presently|already)\b.*\b(in|based|located|living)\b|\b(based|located|living) in\b/i;
 
@@ -313,7 +293,7 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [privacyAck, employment, techExperience, situation, officeAvailability, currentlyBased];
+  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

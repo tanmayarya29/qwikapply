@@ -10,7 +10,7 @@ const entry = (o: Partial<QAEntry>): QAEntry => ({
   createdAt: '2026-01-01T00:00:00Z' as never, updatedAt: '2026-01-01T00:00:00Z' as never, ...o,
 });
 const data: QAEntry[] = [
-  entry({ id: '1', question: 'Do you need visa sponsorship?', answer: 'No', category: 'work_auth', source: 'user', usageCount: 3 }),
+  entry({ id: '1', question: 'Are you open to relocating?', answer: 'No', category: 'preferences', source: 'user', usageCount: 3 }),
   entry({ id: '2', question: 'Notice period?', answer: '2 weeks', category: 'logistics', source: 'ai', usageCount: 1 }),
   entry({ id: '3', question: 'Favourite language?', answer: '', category: 'custom', source: 'pending_review' }),
 ];
@@ -26,7 +26,7 @@ function renderIt() {
 
 describe('filterAnswers', () => {
   it('searches question and answer, case-insensitively', () => {
-    expect(filterAnswers(data, { search: 'VISA', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['1']);
+    expect(filterAnswers(data, { search: 'RELOCAT', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['1']);
     expect(filterAnswers(data, { search: '2 weeks', category: 'all', source: 'all' }).map((e) => e.id)).toEqual(['2']);
   });
   it('filters by topic and by who wrote it', () => {

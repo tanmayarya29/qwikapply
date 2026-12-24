@@ -22,7 +22,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
-import { oneTimeLookup, resolveAnswer } from '../profile/answer-resolver';
+import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
 import { LOGIN_WALLED_PLATFORMS, detectPlatform } from './device-token';
@@ -257,10 +257,10 @@ export class ExtensionTasksService {
   async answers(userId: string, url: string, fields: AnswerFieldDto[]) {
     const [profile, qa, app] = await Promise.all([
       this.prisma.applicationProfile.findUnique({ where: { userId } }),
-      this.prisma.qAEntry.findMany({ where: { userId }, select: { question: true, answer: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
-        select: { oneTimeAnswers: true, job: { select: { company: { select: { name: true } } } } },
+        select: { job: { select: { company: { select: { name: true } } } } },
       }),
     ]);
     const rp: ResolverProfile = (profile ?? {}) as ResolverProfile;
@@ -274,8 +274,6 @@ export class ExtensionTasksService {
         required: f.required,
         ...(f.options?.length ? { options: f.options } : {}),
       };
-      const once = oneTimeLookup(app?.oneTimeAnswers, f.key, f.label);
-      if (once) return { key: f.key, value: once, source: 'user' };
       const r = resolveAnswer(field, rp, qa, ctx);
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null };
     });

@@ -90,7 +90,7 @@ export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits'>>;
 // profile
 export type ApplicationProfile = Schemas['ApplicationProfileDto'];
 export type ProfileUpdate = Partial<
-  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string; acknowledgePrivacyNotices: boolean }
+  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string }
 >;
 
 // resumes
@@ -146,7 +146,7 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 /** Statuses a user may set by hand (a subset of the free-form status string). */
-export type ManualStatus = 'interviewing' | 'offered' | 'rejected' | 'withdrawn';
+export type ManualStatus = 'submitted' | 'interviewing' | 'offered' | 'rejected' | 'withdrawn';
 
 /** Typed view of Resume.contentJson (the API leaves it a free-form object). */
 export interface ParsedResume {

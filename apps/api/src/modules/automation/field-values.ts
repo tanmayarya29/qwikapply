@@ -1,5 +1,7 @@
 import type { ApplyField, FilledValue } from '../ats/ats.types';
-import { isSigningQuestion, normalizeQuestion, oneTimeLookup, resolveAnswer, SIGNING_RE } from '../profile/answer-resolver';
+import { notAQuestion } from '../../common/form-rules/question-text';
+import { isUserOnly } from '../../common/form-rules/user-only';
+import { normalizeQuestion, resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
 import type { InboxQuestion } from '../inbox/inbox.types';
@@ -22,14 +24,16 @@ export function fileRole(f: Pick<ApplyField, 'key' | 'label'>): FileRole {
   return 'other';
 }
 
-/** Questions the model must never answer on the user's behalf: legal, identity, consent, pay, relocation. */
-export const SENSITIVE_RE =
-  /sponsor|authori[sz]|visa|work permit|right to work|veteran|disabilit|gender|race\b|ethnic|criminal|convict|felony|background check|salary|compensation|relocat|consent|acknowledg|agree|terms|privacy|certif|attest|declare|citizen/i;
+/** Beyond the user-only questions, the model never decides these either: they are the user's own choices. */
+const PERSONAL_CHOICE_RE = /salary|compensation|relocat|notice period/i;
+
+/** Only the user may answer this, on the employer's page. */
+export const isUserOnlyField = (f: Pick<ApplyField, 'key' | 'label' | 'meta'>): boolean => f.meta?.signature === true || isUserOnly(f.label, f.key);
 
 const LLM_TYPES: ApplyField['fieldType'][] = ['text', 'textarea', 'select', 'radio', 'multiselect'];
 
 export function isLlmEligible(f: ApplyField): boolean {
-  return LLM_TYPES.includes(f.fieldType) && !SENSITIVE_RE.test(`${f.label} ${f.key}`) && !SIGNING_RE.test(f.label ?? '');
+  return LLM_TYPES.includes(f.fieldType) && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
 }
 
 const optionLabels = (f: ApplyField): string[] | undefined => f.options?.map((o) => o.label).filter(Boolean);
@@ -75,7 +79,6 @@ export function describeQuestion(html: unknown): { description?: string; links?:
 }
 
 export function toInboxQuestion(f: ApplyField): InboxQuestion {
-  const signature = isSigningQuestion(f.label) || f.meta?.signature === true;
   const { description, links } = describeQuestion(f.meta?.descriptionHtml);
   return {
     key: f.key,
@@ -84,7 +87,6 @@ export function toInboxQuestion(f: ApplyField): InboxQuestion {
     fieldType: f.fieldType === 'multiselect' ? 'select' : f.fieldType,
     ...(optionLabels(f)?.length ? { options: optionLabels(f) } : {}),
     required: true,
-    ...(signature ? { signature: true } : {}),
     ...(description ? { description } : {}),
     ...(links ? { links } : {}),
   };
@@ -98,7 +100,6 @@ export function pendingToInboxQuestion(q: PendingQuestion): InboxQuestion {
     fieldType: q.fieldType || 'text',
     ...(q.options?.length ? { options: q.options } : {}),
     required: q.required !== false,
-    ...(isSigningQuestion(q.question) ? { signature: true } : {}),
   };
 }
 
@@ -108,6 +109,8 @@ export interface ResolvedFields {
   needsLlm: ApplyField[];
   /** Required, unresolved, must go straight to the user. */
   mustAsk: ApplyField[];
+  /** Required questions only the user may answer: the application has to be finished in their own browser. */
+  userOnly: ApplyField[];
   /** Required file inputs we have no file for (resume missing, cover letter, any other upload). */
   missingFiles: ApplyField[];
   /** field key -> why a derived answer was chosen (e.g. "Rubrik not in your work history"), for previews. */
@@ -120,10 +123,8 @@ export function resolveFields(
   qa: ResolverQAEntry[],
   resumePath: string | null,
   ctx?: Omit<DerivedContext, 'profile'>,
-  /** This application's one-time answers (signatures): consulted before anything else. */
-  oneTimeAnswers?: unknown,
 ): ResolvedFields {
-  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], missingFiles: [], bases: {} };
+  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], userOnly: [], missingFiles: [], bases: {} };
   for (const f of fields) {
     if (f.fieldType === 'file') {
       // Only the resume is ever uploaded. Cover letters and other files are skipped unless required.
@@ -131,11 +132,11 @@ export function resolveFields(
       else if (f.required) out.missingFiles.push(f);
       continue;
     }
-    const once = oneTimeLookup(oneTimeAnswers, f.key, f.label);
-    if (once && f.fieldType !== 'select' && f.fieldType !== 'radio' && f.fieldType !== 'multiselect') {
-      out.values.push(toFilledValue(f, once));
+    if (isUserOnlyField(f)) {
+      if (f.required) out.userOnly.push(f);
       continue;
     }
+    if (notAQuestion(f.label, f.key)) continue;
     const r = resolveAnswer(toResolverField(f), profile, qa, ctx);
     if (r.answer) {
       out.values.push(toFilledValue(f, r.answer));
@@ -212,7 +213,7 @@ export function buildFieldDecisionPrompt(args: {
 /** Q/A pairs as plain text; shared by the prompt and the grounding corpus so a quote from either verifies. */
 export function formatQa(qa: ResolverQAEntry[]): string {
   return qa
-    .filter((e) => e.question?.trim() && e.answer?.trim())
+    .filter((e) => e.question?.trim() && e.answer?.trim() && !isUserOnly(e.question))
     .slice(0, 200)
     .map((e) => `Q: ${e.question.trim()}\nA: ${e.answer.trim()}`)
     .join('\n');

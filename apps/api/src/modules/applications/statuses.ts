@@ -41,7 +41,7 @@ export function skippedUpdate(reason?: string | null) {
 /** A new apply run must never start from these. */
 export const NO_REAPPLY_STATUSES = ['submitted', 'applied', 'interviewing', 'offered', 'rejected', 'withdrawn'];
 /** The only statuses a user may set manually (post-apply outcomes). */
-export const MANUAL_STATUSES = ['interviewing', 'offered', 'rejected', 'withdrawn'];
+export const MANUAL_STATUSES = ['submitted', 'interviewing', 'offered', 'rejected', 'withdrawn'];
 /** Statuses that can only be reached after a real submit, so `appliedAt` may be backfilled for them. */
 export const POST_SUBMIT_STATUSES = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected'];
 /** Statuses owned by a live run; a manual status change must not touch them. */

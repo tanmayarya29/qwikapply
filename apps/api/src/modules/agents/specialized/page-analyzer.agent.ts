@@ -1,3 +1,4 @@
+import { cleanQuestionText, stripOptionDump } from '../../../common/form-rules/question-text';
 import { Injectable } from "@nestjs/common";
 import { LlmService } from "../../llm/llm.service";
 import { JsonSchema, LlmTask } from "../../llm/llm.types";
@@ -283,7 +284,7 @@ Also detect:
               name: first.name || groupKey,
               id: first.id || "",
               placeholder: "",
-              required: radios.some((r: any) => isRequired(r, findLabel(r))),
+              required: /\*/.test(groupLabel) || radios.some((r: any) => isRequired(r, findLabel(r))),
               value: checkedRadio
                 ? findLabel(checkedRadio) || checkedRadio.value || "checked"
                 : "",
@@ -319,7 +320,9 @@ Also detect:
               name: first.name || groupKey,
               id: first.id || "",
               placeholder: "",
-              required: boxes.some((b: any) => isRequired(b, findLabel(b))),
+              required:
+                (isGroup && /\*/.test(findGroupLabel(boxes))) ||
+                boxes.some((b: any) => isRequired(b, findLabel(b))),
               value: checkedOptions.join(", "),
               checked: checkedOptions.length > 0,
               label:
@@ -337,6 +340,8 @@ Also detect:
           // Radio groups
           deepAll(container, '[role="radiogroup"], [role="listbox"]')
             .forEach((el: any) => {
+              // Native radios inside were read above.
+              if (el.querySelector('input[type="radio"]')) return;
               const options = Array.from(
                 el.querySelectorAll('[role="radio"], [role="option"], label'),
               )
@@ -349,9 +354,10 @@ Also detect:
                   name: el.getAttribute("aria-label") || "",
                   id: el.id || "",
                   placeholder: "",
-                  required: false,
-                  value: "",
-                  checked: false,
+                  required: isRequired(el, el.getAttribute("aria-label") || findLabel(el)),
+                  value:
+                    el.querySelector('[aria-checked="true"], [aria-selected="true"]')?.textContent?.trim() || "",
+                  checked: !!el.querySelector('[aria-checked="true"], [aria-selected="true"]'),
                   label: el.getAttribute("aria-label") || findLabel(el),
                   options,
                   selector: buildSelector(el),
@@ -584,7 +590,7 @@ Return strict JSON format:
     );
 
     // Map raw fields to typed FormField objects
-    const fields: FormField[] = domSnapshot.fields.map((f: any) => ({
+    const mapped: FormField[] = domSnapshot.fields.map((f: any) => ({
       selector: f.selector,
       type: this.mapFieldType(f.type),
       label: f.label,
@@ -594,8 +600,13 @@ Return strict JSON format:
       options: f.options || [],
       currentValue: f.value,
       checked: !!f.checked,
-      questionText: f.label || f.placeholder || f.name,
+      questionText: cleanQuestionText(stripOptionDump(f.label, f.options ?? [])) || f.placeholder || f.name,
     }));
+
+    // A combobox input is read twice, as plain text and as a dropdown: keep the more specific reading.
+    const bySelector = new Map<string, FormField>();
+    for (const f of mapped) bySelector.set(f.selector, { ...f, required: f.required || !!bySelector.get(f.selector)?.required });
+    const fields = [...bySelector.values()];
 
     return {
       url,
@@ -692,6 +703,9 @@ ${JSON.stringify(analysis.buttons.slice(0, 60))}`,
       date: "date",
       url: "url",
       hidden: "hidden",
+      rich_text: "rich_text",
+      custom_select: "custom_select",
+      autocomplete: "autocomplete",
     };
     return map[rawType] || "unknown";
   }

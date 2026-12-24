@@ -1,4 +1,5 @@
-import { Controller, Post, Body, Get, Param, Patch, Delete, Query, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, Patch, Delete, Query, NotFoundException, BadRequestException } from '@nestjs/common';
+import { isUserOnly } from '../../common/form-rules/user-only';
 import { SupervisorAgent } from './core/supervisor';
 import { JobMatcherAgent } from './specialized/job-matcher.agent';
 import { ResumeTailorAgent } from './specialized/resume-tailor.agent';
@@ -98,15 +99,17 @@ export class AgentsController {
     @CurrentUser('sub') userId: string,
     @Body() body: LearnCorrectionDto,
   ) {
+    if (isUserOnly(body.question)) throw new BadRequestException('We never store answers to visa, legal or personal questions.');
     await this.qaLearner.learnCorrection(userId, body.question, body.answer, body.category);
     return { learned: true };
   }
 
   // ---- Q&A Bank CRUD ----
 
-  private async assertQAOwned(userId: string, id: string) {
-    const entry = await this.prisma.qAEntry.findFirst({ where: { id, userId }, select: { id: true } });
+  private async assertQAOwned(userId: string, id: string, toStore = false) {
+    const entry = await this.prisma.qAEntry.findFirst({ where: { id, userId }, select: { id: true, question: true } });
     if (!entry) throw new NotFoundException('Q&A entry not found');
+    if (toStore && isUserOnly(entry.question)) throw new BadRequestException('We never store answers to visa, legal or personal questions.');
   }
 
   /**
@@ -134,7 +137,7 @@ export class AgentsController {
     @Param('id') id: string,
     @Body() body: UpdateQAEntryDto,
   ) {
-    await this.assertQAOwned(userId, id);
+    await this.assertQAOwned(userId, id, true);
     return this.prisma.qAEntry.update({
       where: { id },
       data: {

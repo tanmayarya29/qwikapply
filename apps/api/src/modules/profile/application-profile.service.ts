@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isUserOnly } from '../../common/form-rules/user-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
 import { UpdateApplicationProfileDto } from './dto/profile.dto';
@@ -78,17 +79,17 @@ export class ApplicationProfileService {
   }
 
   async update(userId: string, dto: UpdateApplicationProfileDto) {
-    const { earliestStartDate, acknowledgePrivacyNotices, ...rest } = dto;
+    const { earliestStartDate, ...rest } = dto;
     const data: Record<string, unknown> = { ...rest };
     if (earliestStartDate !== undefined) data.earliestStartDate = new Date(earliestStartDate);
-    if (acknowledgePrivacyNotices !== undefined || dto.extra !== undefined) {
-      // `extra` also holds boolean flags (acknowledgePrivacyNotices, lateHoursOk) that a string map must not wipe.
+    if (dto.extra !== undefined) {
+      // `extra` also holds boolean flags (such as lateHoursOk) that a string map must not wipe.
       const current = await this.prisma.applicationProfile.findUnique({ where: { userId }, select: { extra: true } });
       const existing = isRecord(current?.extra) ? current!.extra as Record<string, unknown> : {};
       const flags = Object.fromEntries(Object.entries(existing).filter(([, v]) => typeof v === 'boolean'));
-      const extra: Record<string, unknown> = { ...flags, ...(dto.extra !== undefined ? dto.extra : existing) };
-      if (acknowledgePrivacyNotices !== undefined) extra.acknowledgePrivacyNotices = acknowledgePrivacyNotices;
-      data.extra = extra;
+      // Never keep a visa, legal or personal answer that arrives under a custom name.
+      const kept = Object.fromEntries(Object.entries(dto.extra).filter(([k]) => !isUserOnly(k, k)));
+      data.extra = { ...flags, ...kept };
     }
     return this.prisma.applicationProfile.upsert({
       where: { userId },

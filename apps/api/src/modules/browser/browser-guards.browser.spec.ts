@@ -81,7 +81,7 @@ const filesOn = (sel: string) => page.locator(sel).evaluate((el: HTMLInputElemen
 
 describe('file chooser guard + upload path', () => {
   const filler = () =>
-    new FormFillerAgent(llm, {} as any, {} as any, {
+    new FormFillerAgent(llm, {} as any, {
       armFileChooser,
       setChooserResume,
       humanDelay: async () => undefined,
