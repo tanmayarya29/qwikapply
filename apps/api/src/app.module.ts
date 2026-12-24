@@ -49,6 +49,7 @@ import { InsightsModule } from './modules/insights/insights.module';
 import { JobLeadsModule } from './modules/job-leads/job-leads.module';
 import { RecruiterEmailsModule } from './modules/recruiter-emails/recruiter-emails.module';
 import { OutreachModule } from './modules/outreach/outreach.module';
+import { LinkedInConnectionsModule } from './modules/linkedin-connections/linkedin-connections.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { RetentionModule } from './modules/retention/retention.module';
@@ -123,6 +124,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     AccountModule,
     InsightsModule,
     OutreachModule,
+    LinkedInConnectionsModule,
     JobLeadsModule,
     RecruiterEmailsModule,
     ReferralsModule,

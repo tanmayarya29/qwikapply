@@ -229,6 +229,19 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     await this.bot.sendMessage(chatId, message, { parse_mode: "Markdown" });
   }
 
+  async check(userId: string): Promise<{ working: boolean; message: string }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { telegramChatId: true } });
+    if (!user?.telegramChatId) return { working: false, message: 'Telegram isn’t connected.' };
+    if (!this.bot) return { working: false, message: 'This server has no working Telegram bot.' };
+    try {
+      await this.sendToChat(user.telegramChatId, 'This is a test from QwikApply. Messages reach you here.');
+      return { working: true, message: 'We sent you a test message.' };
+    } catch (err: any) {
+      this.logger.warn(`Telegram check failed: ${err?.response?.statusCode ?? err?.code ?? 'error'}`);
+      return { working: false, message: 'Telegram didn’t deliver our test. Unblock the bot, or connect it again.' };
+    }
+  }
+
   /** True when the bot is running and can send messages. */
   isEnabled(): boolean {
     return !!this.bot;

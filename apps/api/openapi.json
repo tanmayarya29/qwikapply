@@ -1591,6 +1591,28 @@
         ]
       }
     },
+    "/api/v1/gmail/check": {
+      "post": {
+        "operationId": "GmailController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Signs in now and says whether reading and sending work. Sends nothing.",
+        "tags": [
+          "Gmail"
+        ]
+      }
+    },
     "/api/v1/gmail/disconnect": {
       "post": {
         "operationId": "GmailController_disconnect",
@@ -2200,6 +2222,28 @@
           }
         },
         "summary": "The owner of this install pastes the token that BotFather gave them.",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/telegram/check": {
+      "post": {
+        "operationId": "TelegramController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sends the user a short test message.",
         "tags": [
           "Telegram"
         ]
@@ -4079,6 +4123,36 @@
         ]
       }
     },
+    "/api/v1/ai-keys/{provider}/check": {
+      "post": {
+        "operationId": "AiKeysController_check",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AiKeys"
+        ]
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "operationId": "AccountController_export",
@@ -4412,6 +4486,164 @@
         },
         "tags": [
           "Outreach"
+        ]
+      }
+    },
+    "/api/v1/linkedin/connections": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      },
+      "post": {
+        "operationId": "LinkedInConnectionsController_upload",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "LinkedIn's Connections.csv, from the member's own data export. Replaces the last upload.",
+        "tags": [
+          "LinkedInConnections"
+        ]
+      },
+      "delete": {
+        "operationId": "LinkedInConnectionsController_remove",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/linkedin/connections/companies": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_companies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyConnectionsDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/connections": {
+      "get": {
+        "operationId": "LinkedInConnectionsController_forApplication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnownPersonDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/connections/{connectionId}/asked": {
+      "post": {
+        "operationId": "LinkedInConnectionsController_setAsked",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnownPersonDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "LinkedInConnections"
         ]
       }
     },
@@ -6591,6 +6823,22 @@
         "required": [
           "email",
           "appPassword"
+        ]
+      },
+      "ConnectionCheckDto": {
+        "type": "object",
+        "properties": {
+          "working": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "description": "One sentence for the user."
+          }
+        },
+        "required": [
+          "working",
+          "message"
         ]
       },
       "SendCustomEmailDto": {
@@ -10005,6 +10253,107 @@
           }
         }
       },
+      "ConnectionsSummaryDto": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "number",
+            "description": "People in the user's last upload."
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "people",
+          "uploadedAt"
+        ]
+      },
+      "CompanyConnectionsDto": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "description": "The company as the job names it."
+          },
+          "people": {
+            "type": "number"
+          },
+          "possible": {
+            "type": "number",
+            "description": "People whose company has a similar name, so it may be another one."
+          }
+        },
+        "required": [
+          "company",
+          "people",
+          "possible"
+        ]
+      },
+      "KnownPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "company": {
+            "type": "string",
+            "description": "As it was in the user's LinkedIn file."
+          },
+          "profileUrl": {
+            "type": "string"
+          },
+          "connectedOn": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "sameCompany": {
+            "type": "boolean",
+            "description": "False when only a similar company name was found."
+          },
+          "message": {
+            "type": "string",
+            "description": "A referral request to this person about this job, for the user to send."
+          },
+          "askedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position",
+          "company",
+          "profileUrl",
+          "connectedOn",
+          "sameCompany",
+          "message",
+          "askedAt"
+        ]
+      },
+      "AskedDto": {
+        "type": "object",
+        "properties": {
+          "asked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asked"
+        ]
+      },
       "JobLeadDto": {
         "type": "object",
         "properties": {
@@ -10056,6 +10405,10 @@
           "dailyCap": {
             "type": "number"
           },
+          "autoSend": {
+            "type": "boolean",
+            "description": "First emails are written and sent without asking each time."
+          },
           "mailbox": {
             "type": "string",
             "nullable": true,
@@ -10073,6 +10426,7 @@
         "required": [
           "enabled",
           "dailyCap",
+          "autoSend",
           "mailbox",
           "canSend",
           "testOnly"
@@ -10088,6 +10442,9 @@
             "type": "number",
             "minimum": 1,
             "maximum": 20
+          },
+          "autoSend": {
+            "type": "boolean"
           }
         }
       },
@@ -10185,6 +10542,10 @@
           "attachResume": {
             "type": "boolean"
           },
+          "auto": {
+            "type": "boolean",
+            "description": "Written and released by automatic emails."
+          },
           "sentCount": {
             "type": "number"
           },
@@ -10223,6 +10584,7 @@
           "body",
           "followUps",
           "attachResume",
+          "auto",
           "sentCount",
           "lastSentAt",
           "nextSendAt",

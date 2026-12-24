@@ -20,6 +20,7 @@ const WITH_CONTEXT = {
   application: { select: { status: true, archivedAt: true, resumeId: true, job: { select: { title: true, isActive: true, company: { select: { name: true } } } } } },
 } as const;
 
+type Limits = { dailyCap: number; realSendingAt: Date | null; working: boolean; paused: boolean };
 type StopReason = 'opted_out' | 'bounced' | 'auto_reply' | 'no_reply' | 'job_closed' | 'application_over' | 'blocked';
 
 /**
@@ -45,9 +46,9 @@ export class RecruiterEmailSender {
   }
 
   async runOnce(now: Date): Promise<number> {
-    const on = await this.prisma.recruiterEmailSettings.findMany({ where: { enabled: true }, select: { userId: true, dailyCap: true } });
+    const on = await this.prisma.recruiterEmailSettings.findMany({ where: { enabled: true }, select: { userId: true, dailyCap: true, realSendingAt: true } });
     let sent = 0;
-    for (const { userId, dailyCap } of on) {
+    for (const { userId, dailyCap, realSendingAt } of on) {
       const due = await this.prisma.recruiterEmail.findMany({
         where: {
           userId,
@@ -62,11 +63,11 @@ export class RecruiterEmailSender {
         include: WITH_CONTEXT,
       });
       if (!due.length) continue;
-      const autopilot = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true } });
+      const autopilot = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true, paused: true } });
       const working = isWorkingTime(now, autopilot?.timezone || 'UTC');
       for (const email of due) {
         try {
-          if (await this.process(email, dailyCap, working, now)) sent++;
+          if (await this.process(email, { dailyCap, realSendingAt, working, paused: !!autopilot?.paused }, now)) sent++;
         } catch (err: any) {
           this.logger.warn(`Recruiter email ${email.id} was left for later: ${String(err?.message ?? err).slice(0, 160)}`);
         }
@@ -75,7 +76,7 @@ export class RecruiterEmailSender {
     return sent;
   }
 
-  private async process(email: any, dailyCap: number, working: boolean, now: Date): Promise<boolean> {
+  private async process(email: any, { dailyCap, realSendingAt, working, paused }: Limits, now: Date): Promise<boolean> {
     const { userId, toEmail, application } = email;
     const step: number = email.sentCount;
     if (email.sends.some((s: any) => s.step === step)) {
@@ -94,8 +95,9 @@ export class RecruiterEmailSender {
       return false;
     }
     if (!email.nextSendAt || email.nextSendAt > now) return false;
-    if (step > 0 && !working) return false;
-    if (!mayReceive(this.config, toEmail)) return false;
+    if ((step > 0 || email.auto) && !working) return false;
+    if (email.auto && paused) return false; // “Nothing will be sent” is what pausing promises
+    if (!mayReceive(this.config, realSendingAt, toEmail)) return false;
     if (!(await this.gmail.sender(userId)).canSend) return false;
     const today = await this.prisma.recruiterEmailSend.count({ where: { recruiterEmail: { userId }, createdAt: { gt: new Date(now.getTime() - DAY) } } });
     if (today >= dailyCap) return false;
@@ -144,7 +146,7 @@ export class RecruiterEmailSender {
           data: { status: 'active', nextSendAt: more ? new Date(now.getTime() + FOLLOW_UP_DAYS[step] * DAY) : null },
         }),
         this.prisma.applicationTimeline.create({
-          data: { applicationId: email.applicationId, status: 'OUTREACH', details: step === 0 ? `Your email went to ${email.toEmail}` : `Follow-up ${step} went to ${email.toEmail}`, automated: step > 0 },
+          data: { applicationId: email.applicationId, status: 'OUTREACH', details: step === 0 ? `Your email went to ${email.toEmail}` : `Follow-up ${step} went to ${email.toEmail}`, automated: step > 0 || email.auto },
         }),
       ]);
       return true;

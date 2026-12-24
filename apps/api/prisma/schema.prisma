@@ -47,6 +47,8 @@ model User {
   referredById           String?
   insightDocs            InsightDoc[]
   outreach               OutreachMessage[]
+  linkedInConnections    LinkedInConnection[]
+  connectionAsks         ConnectionAsk[]
   jobLeads               JobLead[]
   recruiterEmails        RecruiterEmail[]
   recruiterEmailBlocks   RecruiterEmailBlock[]
@@ -203,6 +205,8 @@ model Application {
   easyApplyStartedAt DateTime?
   /// When autopilot read the form, found questions only the user may answer, and left the job in the matches.
   needsYouCheckedAt DateTime?
+  /// The user deleted an email about this job, so none is written automatically again.
+  recruiterEmailSkippedAt DateTime?
   /// Set when the user removes (hides) the application; it stays so the job is not re-matched. Undo clears it.
   archivedAt        DateTime?
   createdAt         DateTime              @default(now())
@@ -212,6 +216,7 @@ model Application {
   insightDocs       InsightDoc[]
   outreach          OutreachMessage[]
   recruiterEmails   RecruiterEmail[]
+  connectionAsks          ConnectionAsk[]
   platformAccount   PlatformAccount?      @relation(fields: [platformAccountId], references: [id])
   resume            Resume?               @relation(fields: [resumeId], references: [id])
   job               JobListing            @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -829,6 +834,41 @@ model OutreachMessage {
   @@map("outreach_messages")
 }
 
+/// A person from the user's own LinkedIn data export. The email addresses in that file are not kept.
+model LinkedInConnection {
+  id          String    @id @default(uuid())
+  userId      String
+  name        String
+  profileUrl  String
+  company     String?
+  position    String?
+  connectedOn DateTime?
+  /// The company name without legal endings, for exact matches
+  companyKey  String?
+  /// The same without words such as "India" or "Technologies", for possible matches
+  companyCore String?
+  importedAt  DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, profileUrl])
+  @@index([userId, companyCore])
+  @@map("linkedin_connections")
+}
+
+/// The user said they asked this person about this job. Kept apart from the people, who are replaced on every upload.
+model ConnectionAsk {
+  userId        String
+  applicationId String
+  profileUrl    String
+  askedAt       DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, profileUrl])
+  @@index([userId])
+  @@map("connection_asks")
+}
+
 /// One row per scheduled job: when it last ran and how it went.
 model ScheduledJob {
   name       String    @id
@@ -867,13 +907,17 @@ model RecruiterEmailSettings {
   userId    String   @id
   enabled   Boolean  @default(false)
   dailyCap  Int      @default(5)
+  /// Write and send the first email too, without asking each time. Off until the user turns it on.
+  autoSend      Boolean   @default(false)
+  /// When the user first turned that on: from then on their emails reach real people, not only test addresses.
+  realSendingAt DateTime?
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("recruiter_email_settings")
 }
 
-/// An email the user approves, with up to two follow-ups that stop on a reply.
+/// An email the user approves, or allowed us to send, with up to two follow-ups that stop on a reply.
 model RecruiterEmail {
   id            String               @id @default(uuid())
   userId        String
@@ -888,6 +932,8 @@ model RecruiterEmail {
   /// string[]: the follow-ups exactly as approved
   followUps     Json                 @default("[]")
   attachResume  Boolean              @default(true)
+  /// Written and released by us because the user turned automatic emails on
+  auto          Boolean              @default(false)
   /// draft | approved | active | replied | stopped | failed
   status        String               @default("draft")
   /// by_you | opted_out | bounced | auto_reply | no_reply | job_closed | application_over | blocked

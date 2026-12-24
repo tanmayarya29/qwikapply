@@ -14,11 +14,13 @@ import { ApplicationDetail } from './application-detail';
 import { EasyApplySettings } from './easy-apply-section';
 import { JobSearchLinks } from './job-search-links';
 import { LinkedInProfile } from './linkedin-profile';
+import { PeopleYouKnow } from './people-you-know';
 import { OutreachList } from './outreach-list';
 
 export const LINKEDIN_TABS = [
   { id: 'jobs', label: 'Find jobs' },
   { id: 'easy-apply', label: 'Easy Apply' },
+  { id: 'people', label: 'People you know' },
   { id: 'messages', label: 'Messages' },
   { id: 'profile', label: 'Profile' },
 ] as const;
@@ -37,7 +39,7 @@ function FindJobs() {
         className=""
         empty={
           <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-            None in the last 7 days. Turn on job alerts on LinkedIn, and connect the inbox they go to in <Link href="/settings#email" className="text-primary underline">Settings</Link>. New jobs then show up here.
+            None in the last 7 days. Turn on job alerts on LinkedIn, and connect the inbox they go to in <Link href="/connections#email" className="text-primary underline">Settings</Link>. New jobs then show up here.
           </p>
         }
       />
@@ -139,6 +141,7 @@ export function LinkedInView({ tab, onTab }: { tab: LinkedInTab; onTab: (tab: Li
       <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab}>
         {tab === 'jobs' && <FindJobs />}
         {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings /><EasyApplyHistory /></div>}
+        {tab === 'people' && <PeopleYouKnow />}
         {tab === 'messages' && <Messages />}
         {tab === 'profile' && <ProfileTab />}
       </div>

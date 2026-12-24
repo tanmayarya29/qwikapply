@@ -29,6 +29,7 @@ export class AccountService {
       resumes, applications, qaBank, inboxItems, notifications, notificationSettings, autopilot, profile,
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
       usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
+      linkedInConnections, connectionAsks,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },
@@ -70,6 +71,8 @@ export class AccountService {
         select: { applicationId: true, purpose: true, toEmail: true, addressSource: true, subject: true, body: true, followUps: true, status: true, stopReason: true, sentCount: true, lastSentAt: true, createdAt: true },
       }),
       p.recruiterEmailBlock.findMany({ where: { userId }, select: { email: true, reason: true, createdAt: true } }),
+      p.linkedInConnection.findMany({ where: { userId }, select: { name: true, profileUrl: true, company: true, position: true, connectedOn: true, importedAt: true } }),
+      p.connectionAsk.findMany({ where: { userId }, select: { applicationId: true, profileUrl: true, askedAt: true } }),
     ]);
 
     await this.audit.record({ userId, actor: userId, action: AuditAction.AccountExport, ip });
@@ -85,6 +88,8 @@ export class AccountService {
       jobLeads,
       recruiterEmails,
       recruiterEmailBlocks,
+      linkedInConnections,
+      connectionAsks,
       notifications,
       notificationSettings,
       autopilot,

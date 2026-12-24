@@ -14,6 +14,7 @@ export const keys = {
   jobs: ['jobs'] as const,
   jobLeads: ['job-leads'] as const,
   outreach: ['outreach'] as const,
+  linkedInConnections: ['linkedin-connections'] as const,
   recruiterEmails: ['recruiter-emails'] as const,
   recruiterEmailSettings: ['recruiter-email-settings'] as const,
   applications: ['applications'] as const,
@@ -39,6 +40,12 @@ export const useResumes = () => useQuery({ queryKey: keys.resumes, queryFn: api.
 export const useFollows = () => useQuery({ queryKey: keys.follows, queryFn: api.discovery.follows });
 export const useStats = () => useQuery({ queryKey: keys.stats, queryFn: api.applications.stats });
 export const useInboxCounts = () => useQuery({ queryKey: keys.inboxCounts, queryFn: api.inbox.counts, staleTime: 10_000 });
+
+/** People the user knows at each job's company, by the company's name as the job gives it. */
+export function useKnownPeople() {
+  const q = useQuery({ queryKey: [...keys.linkedInConnections, 'companies'], queryFn: api.linkedInConnections.companies, staleTime: 5 * 60_000 });
+  return new Map((q.data ?? []).map((c) => [c.company, c]));
+}
 
 /** Toggle the autopilot on/off (pause/resume) with a toast. */
 export function useAutopilotToggle() {

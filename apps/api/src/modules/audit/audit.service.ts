@@ -28,6 +28,10 @@ export const AuditAction = {
   UserSuspended: 'admin.user_suspended',
   UserUnsuspended: 'admin.user_unsuspended',
   UserRoleChanged: 'admin.user_role_changed',
+  AutoEmailsOn: 'recruiter_emails.auto_on',
+  AutoEmailsOff: 'recruiter_emails.auto_off',
+  ConnectionsImported: 'linkedin_connections.imported',
+  ConnectionsDeleted: 'linkedin_connections.deleted',
   RetentionRun: 'system.retention_run',
 } as const;
 

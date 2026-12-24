@@ -813,6 +813,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gmail/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signs in now and says whether reading and sending work. Sends nothing. */
+        post: operations["GmailController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gmail/disconnect": {
         parameters: {
             query?: never;
@@ -1118,6 +1135,23 @@ export interface paths {
         put?: never;
         /** The owner of this install pastes the token that BotFather gave them. */
         post: operations["TelegramController_setBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telegram/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the user a short test message. */
+        post: operations["TelegramController_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2065,6 +2099,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-keys/{provider}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiKeysController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/export": {
         parameters: {
             query?: never;
@@ -2209,6 +2259,71 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["OutreachController_update"];
+        trace?: never;
+    };
+    "/api/v1/linkedin/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_summary"];
+        put?: never;
+        /** LinkedIn's Connections.csv, from the member's own data export. Replaces the last upload. */
+        post: operations["LinkedInConnectionsController_upload"];
+        delete: operations["LinkedInConnectionsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linkedin/connections/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_companies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LinkedInConnectionsController_forApplication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/connections/{connectionId}/asked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LinkedInConnectionsController_setAsked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/job-leads": {
@@ -2873,6 +2988,11 @@ export interface components {
             /** Format: email */
             email: string;
             appPassword: string;
+        };
+        ConnectionCheckDto: {
+            working: boolean;
+            /** @description One sentence for the user. */
+            message: string;
         };
         SendCustomEmailDto: {
             /**
@@ -3804,6 +3924,38 @@ export interface components {
             /** @enum {string} */
             status?: "draft" | "sent" | "replied" | "dismissed";
         };
+        ConnectionsSummaryDto: {
+            /** @description People in the user's last upload. */
+            people: number;
+            /** Format: date-time */
+            uploadedAt: string | null;
+        };
+        CompanyConnectionsDto: {
+            /** @description The company as the job names it. */
+            company: string;
+            people: number;
+            /** @description People whose company has a similar name, so it may be another one. */
+            possible: number;
+        };
+        KnownPersonDto: {
+            id: string;
+            name: string;
+            position: string | null;
+            /** @description As it was in the user's LinkedIn file. */
+            company: string;
+            profileUrl: string;
+            /** Format: date-time */
+            connectedOn: string | null;
+            /** @description False when only a similar company name was found. */
+            sameCompany: boolean;
+            /** @description A referral request to this person about this job, for the user to send. */
+            message: string;
+            /** Format: date-time */
+            askedAt: string | null;
+        };
+        AskedDto: {
+            asked: boolean;
+        };
         JobLeadDto: {
             /** @enum {string} */
             source: "linkedin" | "indeed";
@@ -3818,6 +3970,8 @@ export interface components {
         RecruiterEmailSettingsDto: {
             enabled: boolean;
             dailyCap: number;
+            /** @description First emails are written and sent without asking each time. */
+            autoSend: boolean;
             /** @description The mailbox the emails go out from. */
             mailbox: string | null;
             /** @description False when no mailbox is connected, or it was connected for reading only. */
@@ -3828,6 +3982,7 @@ export interface components {
         UpdateRecruiterEmailSettingsDto: {
             enabled?: boolean;
             dailyCap?: number;
+            autoSend?: boolean;
         };
         RecruiterEmailJobDto: {
             title: string;
@@ -3855,6 +4010,8 @@ export interface components {
             body: string;
             followUps: string[];
             attachResume: boolean;
+            /** @description Written and released by automatic emails. */
+            auto: boolean;
             sentCount: number;
             /** Format: date-time */
             lastSentAt: string | null;
@@ -5172,6 +5329,25 @@ export interface operations {
             };
         };
     };
+    GmailController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
     GmailController_disconnect: {
         parameters: {
             query?: never;
@@ -5661,6 +5837,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TelegramBotDto"];
+                };
+            };
+        };
+    };
+    TelegramController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
                 };
             };
         };
@@ -7083,6 +7278,27 @@ export interface operations {
             };
         };
     };
+    AiKeysController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
     AccountController_export: {
         parameters: {
             query?: never;
@@ -7316,6 +7532,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsSummaryDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsSummaryDto"];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LinkedInConnectionsController_companies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyConnectionsDto"][];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_forApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownPersonDto"][];
+                };
+            };
+        };
+    };
+    LinkedInConnectionsController_setAsked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskedDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownPersonDto"];
                 };
             };
         };

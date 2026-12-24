@@ -145,6 +145,9 @@ export type AppNotification = Schemas['AppNotificationDto'];
 export type NotificationKind = AppNotification['kind'];
 export type NotificationSettings = Schemas['NotificationSettingsDto'];
 
+export type ConnectionCheck = Schemas['ConnectionCheckDto'];
+export type KnownPerson = Schemas['KnownPersonDto'];
+export type CompanyConnections = Schemas['CompanyConnectionsDto'];
 export type GmailStatus = Schemas['GmailStatusDto'];
 
 // Client-only types: the API has no schema for these.
@@ -247,6 +250,7 @@ export const api = {
     status: () => request<TelegramStatus>('telegram/status'),
     /** Status only; never issues a new link token. */
     poll: () => request<TelegramStatus>('telegram/status?poll=1'),
+    check: () => request<ConnectionCheck>('telegram/check', { method: 'POST' }),
     unlink: () => request<{ success: boolean }>('telegram/unlink', { method: 'POST' }),
     setBot: (token: string) => request<Schemas['TelegramBotDto']>('telegram/bot', { method: 'POST', json: { token } }),
   },
@@ -297,9 +301,23 @@ export const api = {
     update: (id: string, data: OutreachUpdate) => request<Outreach>(`outreach/${id}`, { method: 'PATCH', json: data }),
   },
 
+  linkedInConnections: {
+    summary: () => request<Schemas['ConnectionsSummaryDto']>('linkedin/connections'),
+    companies: () => request<CompanyConnections[]>('linkedin/connections/companies'),
+    upload: (file: Blob) => {
+      const form = new FormData();
+      form.append('file', file, 'Connections.csv');
+      return request<Schemas['ConnectionsSummaryDto']>('linkedin/connections', { method: 'POST', body: form });
+    },
+    remove: () => request<void>('linkedin/connections', { method: 'DELETE' }),
+    forApplication: (applicationId: string) => request<KnownPerson[]>(`applications/${applicationId}/connections`),
+    setAsked: (applicationId: string, personId: string, asked: boolean) =>
+      request<KnownPerson>(`applications/${applicationId}/connections/${personId}/asked`, { method: 'POST', json: { asked } }),
+  },
+
   recruiterEmails: {
     settings: () => request<RecruiterEmailSettings>('recruiter-emails/settings'),
-    updateSettings: (data: { enabled?: boolean; dailyCap?: number }) => request<RecruiterEmailSettings>('recruiter-emails/settings', { method: 'PATCH', json: data }),
+    updateSettings: (data: { enabled?: boolean; dailyCap?: number; autoSend?: boolean }) => request<RecruiterEmailSettings>('recruiter-emails/settings', { method: 'PATCH', json: data }),
     list: (applicationId?: string) => request<RecruiterEmail[]>(`recruiter-emails${qs({ applicationId })}`),
     addresses: (applicationId: string) => request<PublishedAddress[]>(`applications/${applicationId}/recruiter-addresses`),
     create: (applicationId: string, toEmail: string, purpose: RecruiterEmail['purpose']) =>
@@ -363,6 +381,8 @@ export const api = {
   gmail: {
     status: () => request<GmailStatus>('gmail/status'),
     appPassword: (email: string, appPassword: string) => request<{ configured: boolean }>('gmail/imap', { method: 'POST', json: { email, appPassword } }),
+    /** Signs in now; reads and sends nothing. */
+    check: () => request<ConnectionCheck>('gmail/check', { method: 'POST' }),
     disconnect: () => request<{ configured: boolean }>('gmail/disconnect', { method: 'POST' }),
     /** send: also ask Google for permission to send. */
     auth: (send = false) => request<{ url: string }>(`gmail/auth${send ? '?send=true' : ''}`),
@@ -391,6 +411,7 @@ export const optionalApi = {
   aiKeys: {
     list: () => request<AiKey[]>('ai-keys'),
     set: (provider: string, key: string) => request<unknown>(`ai-keys/${provider}`, { method: 'PUT', json: { key } }),
+    check: (provider: string) => request<ConnectionCheck>(`ai-keys/${provider}/check`, { method: 'POST' }),
     remove: (provider: string) => request<unknown>(`ai-keys/${provider}`, { method: 'DELETE' }),
   },
   extension: {

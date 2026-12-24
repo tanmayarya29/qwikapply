@@ -83,7 +83,7 @@ export function EasyApplySettings() {
         <p className="text-sm text-muted-foreground" role="status">
           {s.startedToday} of {s.dailyLimit} forms used today.{' '}
           {s.code === 'held' && s.reason}{' '}
-          It works through the <Link href="/settings#extension" className="text-primary underline">browser extension</Link>.
+          It works through the <Link href="/connections#extension" className="text-primary underline">browser extension</Link>.
         </p>
       )}
       <Limits enabled={s.enabled} />

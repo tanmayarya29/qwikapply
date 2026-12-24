@@ -6,11 +6,11 @@ import { AutomationControls } from '@/components/app/automation-controls';
 import { EasyApplySettings } from '@/components/app/easy-apply-section';
 import { FollowCompanies } from '@/components/app/follow-companies';
 import { JobPreferencesForm } from '@/components/app/job-preferences-form';
-import { GmailSection, NotificationSettingsSection, TelegramSection } from '@/components/app/settings-sections';
+import { NotificationSettingsSection } from '@/components/app/settings-sections';
 import { InstallSection } from '@/components/app/pwa';
 import { RecruiterEmailSettingsCard } from '@/components/app/recruiter-email-settings';
 import { ReferralsSection } from '@/components/app/referrals-section';
-import { AccountSection, AiKeysSection, BillingSection, ExtensionSection, Section } from '@/components/app/optional-sections';
+import { AccountSection, BillingSection, Section } from '@/components/app/optional-sections';
 
 export default function SettingsPage() {
   return (
@@ -33,17 +33,16 @@ export default function SettingsPage() {
           <FollowCompanies />
           <p className="mt-3 text-sm"><Link href="/companies" className="text-primary underline">See open roles and check companies now</Link></p>
         </Section>
-        <GmailSection />
+        <Section id="email" title="Connected accounts" description="LinkedIn, Gmail, Telegram, the browser extension and your AI key.">
+          <p id="extension" className="text-sm"><Link href="/connections" className="text-primary underline">Connect them and check that they work</Link></p>
+        </Section>
         <Section id="recruiter-emails" title="Emails to recruiters" description="Off until you turn it on.">
           <RecruiterEmailSettingsCard />
         </Section>
-        <TelegramSection />
         <NotificationSettingsSection />
         <BillingSection />
-        <AiKeysSection />
         <ReferralsSection />
         <InstallSection />
-        <ExtensionSection />
         <AccountSection />
       </div>
     </>

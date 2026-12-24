@@ -1,6 +1,7 @@
 import { ApiOkResponse } from '@nestjs/swagger';
 import { GmailAuthUrlDto, GmailStatusDto } from './dto/gmail-response.dto';
-import { BadRequestException, Controller, Get, Post, Body, Query, Res } from '@nestjs/common';
+import { ConnectionCheckDto } from '../../common/dto/connection-check.dto';
+import { BadRequestException, Controller, Get, HttpCode, Post, Body, Query, Res } from '@nestjs/common';
 import { GmailService } from './gmail.service';
 import { ConfigService } from '@nestjs/config';
 import { Public } from '../../common/decorators/public.decorator';
@@ -52,9 +53,9 @@ export class GmailController {
   async handleCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
     try {
       await this.gmail.handleOAuthCallback(code, state);
-      return res.redirect(`${this.webUrl}/settings?gmailLinked=true#email`);
+      return res.redirect(`${this.webUrl}/connections?gmailLinked=true#email`);
     } catch {
-      return res.redirect(`${this.webUrl}/settings?gmailError=true#email`);
+      return res.redirect(`${this.webUrl}/connections?gmailError=true#email`);
     }
   }
 
@@ -65,6 +66,14 @@ export class GmailController {
   async configureIMAP(@CurrentUser('sub') userId: string, @Body() body: ConfigureImapDto) {
     await this.gmail.configureIMAP(userId, body.email, body.appPassword);
     return { configured: true, mode: 'imap' };
+  }
+
+  /** Signs in now and says whether reading and sending work. Sends nothing. */
+  @Post('check')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ConnectionCheckDto })
+  check(@CurrentUser('sub') userId: string) {
+    return this.gmail.check(userId);
   }
 
   @Post('disconnect')

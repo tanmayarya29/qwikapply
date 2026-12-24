@@ -9,6 +9,7 @@ import { Card, ErrorState, Skeleton } from '@/components/ui/card';
 import { Field, Input, Select, SwitchRow } from '@/components/ui/form';
 import { disablePush, enablePush, pushSupport } from '@/lib/push';
 import { Section } from './optional-sections';
+import { CheckButton } from './check-button';
 import { ConfirmDialog } from './confirm-dialog';
 
 export function useTelegramStatus(pollMs: number | false = false) {
@@ -59,14 +60,11 @@ export function TelegramSection() {
             : 'Not available on this server yet. Its owner needs to add a bot.';
 
   return (
-    <Section title="Connections" description="Link other apps so we can reach you.">
+    <Section id="telegram" title="Telegram" description="Get alerts and answer questions from your phone.">
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium">Telegram</p>
-            <p className="text-xs text-muted-foreground">
-              {state}
-            </p>
+            <p className="text-sm">{state}</p>
           </div>
           {linked ? (
             <Button variant="outline" onClick={() => setConfirm(true)}>Disconnect</Button>
@@ -78,6 +76,7 @@ export function TelegramSection() {
         {status.data?.usedElsewhere && (
           <p role="alert" className="text-sm text-danger">Another program is using this bot, so it can’t answer here. Stop that program, or make a new bot.</p>
         )}
+        {linked && ready && <CheckButton label="Send me a test message" check={api.telegram.check} />}
         {showLink && (
           <div role="status" className="rounded-lg bg-accent p-3 text-sm text-accent-foreground">
             <ol className="list-decimal space-y-1 pl-5">
@@ -186,7 +185,7 @@ export function NotificationSettingsSection() {
         <SwitchRow title="Email" checked={s.email} onCheckedChange={(v) => save.mutate({ email: v })} />
         <SwitchRow
           title="Telegram"
-          description={tgLinked ? undefined : 'Connect Telegram under Connections below to turn this on.'}
+          description={tgLinked ? undefined : 'Connect Telegram on the Connections page to turn this on.'}
           checked={s.telegram && tgLinked}
           disabled={!tgLinked}
           onCheckedChange={(v) => save.mutate({ telegram: v })}
@@ -256,6 +255,7 @@ export function GmailSection() {
             </div>
           </div>
         )}
+        {connected && !showForm && <CheckButton label="Check that Gmail works" check={api.gmail.check} />}
         {showForm && <AppPasswordForm email={q.data?.email ?? ''} onDone={() => { setForm(false); refresh(); }} onCancel={connected || viaGoogle ? () => setForm(false) : undefined} />}
       </Card>
       <ConfirmDialog

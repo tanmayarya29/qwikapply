@@ -17,6 +17,7 @@ import { ScoreBadge } from '@/components/app/score-badge';
 import { ApplicationScreenshots } from '@/components/app/application-screenshots';
 import { FollowUpPanel, InterviewPrepPanel, StatusControl } from '@/components/app/application-extras';
 import { RecruiterEmailPanel } from '@/components/app/recruiter-email';
+import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
 import { OutreachPanel } from '@/components/app/outreach-card';
 import { SubmittedAnswers } from '@/components/app/application-answers';
 import { JobDetails } from '@/components/app/job-detail';
@@ -89,8 +90,10 @@ function MaybeSent({ id }: { id: string }) {
   );
 }
 
-export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const [tab, setTab] = useState<'timeline' | 'referral' | 'prep' | 'follow'>('timeline');
+type DetailTab = 'timeline' | 'referral' | 'prep' | 'follow';
+
+export function ApplicationDetail({ id, onClose, initialTab = 'timeline' }: { id: string; onClose: () => void; initialTab?: DetailTab }) {
+  const [tab, setTab] = useState<DetailTab>(initialTab);
   const q = useQuery({ queryKey: [...keys.applications, id], queryFn: () => api.applications.get(id) });
   const { run, archive } = useApplicationActions();
   const live = useLiveSteps()[id];
@@ -106,6 +109,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={app.status} />
         <ScoreBadge score={app.matchScore} />
+        <KnownPeopleBadge company={company} onClick={() => setTab('referral')} />
       </div>
       {app.status === 'applying' && (
         <p role="status" className="rounded-lg bg-accent p-3 text-sm">Applying now{live?.message ? `: ${live.message}` : '.'}</p>
@@ -167,6 +171,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
       <div id="dtab-panel" role="tabpanel" aria-labelledby={`dtab-${tab}`}>
         {tab === 'referral' && (
           <div className="space-y-8">
+            <KnownPeoplePanel applicationId={id} company={company} />
             <OutreachPanel applicationId={id} />
             <RecruiterEmailPanel applicationId={id} />
           </div>

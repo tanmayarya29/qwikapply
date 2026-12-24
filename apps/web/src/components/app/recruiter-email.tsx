@@ -28,7 +28,12 @@ const day = (d: string | Date) => new Date(d).toLocaleDateString([], { weekday: 
 /** Where this email stands, in one sentence. */
 export function progress(e: RecruiterEmail): string {
   const last = e.lastSentAt ? ` Last sent ${timeAgo(e.lastSentAt)}.` : '';
-  if (e.status === 'approved') return 'Goes out within a few minutes.';
+  if (e.status === 'approved') {
+    const due = e.nextSendAt ? new Date(e.nextSendAt) : null;
+    return due && due.getTime() > Date.now()
+      ? `Goes out after ${due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, in working hours, unless you stop it.`
+      : e.auto ? 'Goes out in the next working hours, unless you stop it.' : 'Goes out within a few minutes.';
+  }
   if (e.status === 'replied') return 'They replied. Answer them in your Gmail.';
   if (e.status === 'stopped') return STOPPED[e.stopReason ?? 'by_you'] + last;
   if (e.status === 'failed') {
@@ -88,6 +93,7 @@ export function RecruiterEmailCard({ email }: { email: RecruiterEmail }) {
     return (
       <div className="space-y-2">
         <h4 className="break-all text-sm font-semibold">{email.toEmail}</h4>
+        {email.auto && <p className="text-xs text-muted-foreground">Written and sent automatically, because you turned that on.</p>}
         <p className="text-sm">{progress(email)}</p>
         <details className="text-sm">
           <summary className="min-h-9 cursor-pointer content-center text-primary">Read the email</summary>
@@ -147,17 +153,18 @@ export function RecruiterEmailCard({ email }: { email: RecruiterEmail }) {
   );
 }
 
-function NewEmail({ applicationId, used }: { applicationId: string; used: string[] }) {
+function NewEmail({ applicationId, used, sendNow }: { applicationId: string; used: string[]; sendNow: boolean }) {
   const found = useQuery({ queryKey: [...keys.recruiterEmails, 'addresses', applicationId], queryFn: () => api.recruiterEmails.addresses(applicationId) });
   const [address, setAddress] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<RecruiterEmail['purpose']>('interest');
+  const [purpose, setPurpose] = useState<RecruiterEmail['purpose']>(sendNow ? 'referral' : 'interest');
   const published = (found.data ?? []).filter((a) => !used.includes(a.email));
   const to = address ?? published[0]?.email ?? '';
   const context = published.find((a) => a.email === to)?.context;
   const create = useEmailAction(async () => {
-    await api.recruiterEmails.create(applicationId, to.trim(), purpose);
+    const email = await api.recruiterEmails.create(applicationId, to.trim(), purpose);
+    if (sendNow && email.status === 'draft') await api.recruiterEmails.approve(email.id);
     setAddress(null);
-  });
+  }, sendNow ? 'Written. It goes out within a few minutes.' : undefined);
   if (found.isLoading) return <Skeleton className="h-24" />;
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
@@ -173,7 +180,7 @@ function NewEmail({ applicationId, used }: { applicationId: string; used: string
         </Field>
       </div>
       <datalist id="recruiter-found">{published.map((a) => <option key={a.email} value={a.email} />)}</datalist>
-      <Button type="submit" variant="outline" loading={create.isPending} disabled={!to.trim()}>Write a draft</Button>
+      <Button type="submit" variant="outline" loading={create.isPending} disabled={!to.trim()}>{sendNow ? 'Write and send' : 'Write a draft'}</Button>
     </form>
   );
 }
@@ -195,7 +202,7 @@ export function RecruiterEmailPanel({ applicationId }: { applicationId: string }
             <p className="text-sm text-muted-foreground">Emails to recruiters are off. You can write a draft now, and <Link href="/settings#recruiter-emails" className="text-primary underline">turn them on in Settings</Link> to send it.</p>
           )}
           {q.data!.map((e) => <RecruiterEmailCard key={e.id} email={e} />)}
-          <NewEmail applicationId={applicationId} used={q.data!.map((e) => e.toEmail)} />
+          <NewEmail applicationId={applicationId} used={q.data!.map((e) => e.toEmail)} sendNow={settings.data!.autoSend} />
         </>
       )}
     </section>

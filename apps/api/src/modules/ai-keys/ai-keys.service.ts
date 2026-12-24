@@ -54,6 +54,16 @@ export class AiKeysService {
     return row;
   }
 
+  /** Asks the provider whether it still accepts the stored key. Costs nothing. */
+  async check(userId: string, provider: string): Promise<{ working: boolean; message: string }> {
+    const row = await this.prisma.userProviderKey.findUnique({ where: { userId_provider: { userId, provider } }, select: { encryptedKey: true } });
+    if (!row) return { working: false, message: 'No key is saved.' };
+    const result = await this.verifier.verify(provider, this.encryption.decrypt(row.encryptedKey));
+    if (result === 'valid') return { working: true, message: 'The key works.' };
+    if (result === 'invalid') return { working: false, message: 'The key was refused. Save a new one.' };
+    return { working: false, message: 'We couldn’t check the key just now. Try again later.' };
+  }
+
   /** Deleting is always allowed, even after a downgrade. */
   async remove(userId: string, provider: string, ip?: string) {
     if (!isByokProvider(provider)) {

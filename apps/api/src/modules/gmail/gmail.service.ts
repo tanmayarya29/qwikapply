@@ -129,6 +129,16 @@ export class GmailService implements OnModuleInit {
     };
   }
 
+  private smtpFor(email: string, password: string) {
+    return nodemailer.createTransport({
+      host: this.config.get<string>('GMAIL_SMTP_HOST') || 'smtp.gmail.com',
+      port: Number(this.config.get('GMAIL_SMTP_PORT') || 465),
+      secure: true,
+      connectionTimeout: 10_000,
+      auth: { user: email, pass: password },
+    });
+  }
+
   /** A fresh OAuth2 client per call so concurrent users never share credentials. */
   private newUserClient(tokens?: { accessToken: string | null; refreshToken: string | null }): OAuth2Client {
     if (!this.oauth2Client) throw new Error('OAuth2 not configured');
@@ -257,6 +267,39 @@ export class GmailService implements OnModuleInit {
     const data = { email, imapPassword: this.encryptField(password), status: 'active', accessToken: null, refreshToken: null, scopes: null };
     await this.prisma.gmailConfig.upsert({ where: { userId }, create: { userId, type: 'existing', ...data }, update: data });
     this.logger.log(`Gmail connected with an app password for user ${userId}`);
+  }
+
+  /** Signs in now, to read and (when allowed) to send. Opens no message and sends nothing. */
+  async check(userId: string): Promise<{ working: boolean; message: string }> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return { working: false, message: 'Gmail isn’t connected.' };
+    const failed = (err: any, doing: string) => {
+      this.logger.warn(`Gmail check failed (${doing}): ${err?.code ?? err?.source ?? 'error'}`);
+      return { working: false, message: `Gmail didn’t let us ${doing}. Connect it again.` };
+    };
+    if (config.accessToken) {
+      try {
+        await gmailApi({ version: 'v1', auth: this.newUserClient(config) }).users.getProfile({ userId: 'me' });
+      } catch (err) {
+        return failed(err, 'read your mail');
+      }
+      return { working: true, message: this.maySendByApi(config) ? 'Reading and sending both work.' : 'Reading works. Sending isn’t allowed yet.' };
+    }
+    if (!config.imapPassword) return { working: false, message: 'Gmail isn’t connected.' };
+    try {
+      await (await imaps.connect({ imap: this.imapFor(config.email, config.imapPassword) })).end();
+    } catch (err) {
+      return failed(err, 'read your mail');
+    }
+    const transporter = this.smtpFor(config.email, config.imapPassword);
+    try {
+      await transporter.verify();
+    } catch (err) {
+      return failed(err, 'send from your address');
+    } finally {
+      transporter.close();
+    }
+    return { working: true, message: 'Reading and sending both work.' };
   }
 
   /** Forgets the mailbox: nothing is read or sent after this. */
@@ -515,12 +558,7 @@ export class GmailService implements OnModuleInit {
       return (await this.realMessageId(messages, sentId)) ?? mail.messageId;
     }
     if (!config.imapPassword) throw new MailNotSentError('This mailbox can only be read');
-    const transporter = nodemailer.createTransport({
-      host: this.config.get<string>('GMAIL_SMTP_HOST') || 'smtp.gmail.com',
-      port: Number(this.config.get('GMAIL_SMTP_PORT') || 465),
-      secure: true,
-      auth: { user: config.email, pass: config.imapPassword },
-    });
+    const transporter = this.smtpFor(config.email, config.imapPassword);
     try {
       await transporter.sendMail(message);
       return mail.messageId;

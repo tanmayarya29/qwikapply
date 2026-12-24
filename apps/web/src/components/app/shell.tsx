@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Network, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Network, Plug, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { keys, useInboxCounts } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime';
@@ -24,6 +24,7 @@ const NAV = [
   { href: '/companies', label: 'Companies', icon: Building2 },
   { href: '/insights', label: 'Insights', icon: BarChart3 },
   { href: '/profile', label: 'Profile', icon: User },
+  { href: '/connections', label: 'Connections', icon: Plug },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -34,7 +35,7 @@ const PHONE_BAR = ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/profi
 const GROUPS: { label: string; hrefs: string[] }[] = [
   { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/outreach', '/companies'] },
   { label: 'Insight', hrefs: ['/insights'] },
-  { label: 'Account', hrefs: ['/profile', '/settings', '/admin'] },
+  { label: 'Account', hrefs: ['/profile', '/connections', '/settings', '/admin'] },
 ];
 
 /**
@@ -202,6 +203,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <ShieldCheck className="size-5" />
                 </Link>
               )}
+              <Link href="/connections" aria-label="Connections" className="rounded-lg p-2 hover:bg-muted">
+                <Plug className="size-5" />
+              </Link>
               <Link href="/settings" aria-label="Settings" className="rounded-lg p-2 hover:bg-muted">
                 <Settings className="size-5" />
               </Link>

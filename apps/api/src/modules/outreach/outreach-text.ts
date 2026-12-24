@@ -50,13 +50,19 @@ export function connectionNote(f: OutreachFacts): string {
   return options.find((o) => o.length <= CONNECTION_LIMIT) ?? `Hi, I’m interested in a role on your team.${ask}${sign}`;
 }
 
-export function referralMessage(f: OutreachFacts): string {
+/** Someone the user is connected to. otherCompany: their company's name when it is only similar to the job's. */
+export interface Recipient {
+  name: string;
+  otherCompany: string | null;
+}
+
+export function referralMessage(f: OutreachFacts, to?: Recipient): string {
   const opening = f.applied
     ? `I’ve applied for the ${f.jobTitle} role at ${f.company}`
     : `I’m planning to apply for the ${f.jobTitle} role at ${f.company}`;
   return [
-    'Hi,',
-    `${opening} and saw that you work there.${f.sharedSkills.length ? ` My experience with ${list(f.sharedSkills)} lines up with what the posting asks for.` : ''}`,
+    to ? `Hi ${firstName(to.name)},` : 'Hi,',
+    `${opening}${to?.otherCompany ? `. I saw that you’re at ${to.otherCompany}, so I thought you might know the team.` : ' and saw that you work there.'}${f.sharedSkills.length ? ` My experience with ${list(f.sharedSkills)} lines up with what the posting asks for.` : ''}`,
     'If you think it’s a fair fit, would you be open to referring me? I’m happy to send my resume and a few lines you can use. If not, no problem at all, and any advice about the team would help.',
     `The role: ${f.jobUrl}`,
     `Thank you${f.name ? `,\n${f.name}` : ''}`,
