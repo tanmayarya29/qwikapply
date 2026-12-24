@@ -4,6 +4,7 @@ import { Queue } from 'bullmq';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { MANUAL_APPLY_SOURCES } from '../../common/manual-apply';
 import { onlySponsoredAbroad } from '../jobs/only-sponsored';
+import { CHOSEN_ANYWAY, sentForSameJob } from '../jobs/same-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { ResumeTailorAgent } from '../agents/specialized/resume-tailor.agent';
@@ -88,7 +89,7 @@ export class ApplicationsService {
   async enqueueApply(
     applicationId: string,
     userId: string,
-    opts: { incrementRetry?: boolean; force?: boolean; userInitiated?: boolean } = {},
+    opts: { incrementRetry?: boolean; force?: boolean; userInitiated?: boolean; anyway?: boolean } = {},
   ): Promise<{ jobId: string; platform: string }> {
     const app = await this.prisma.application.findFirst({
       where: { id: applicationId, userId },
@@ -128,6 +129,11 @@ export class ApplicationsService {
         'A submit was already attempted for this application and may already have gone through. ' +
           'Please verify on the job site before retrying.',
       );
+    }
+
+    // Some companies list one role twice, for example under Bangalore and under Bengaluru.
+    if (!opts.anyway && (await sentForSameJob(this.prisma, userId, applicationId, app.job))) {
+      throw new ConflictException('You already applied for this role. The company lists it more than once.');
     }
 
     // Is a run live? A BullMQ job with this id that is still waiting/active, or a very recent claim.
@@ -177,7 +183,7 @@ export class ApplicationsService {
         removeOnFail: 5000,
       });
       await this.prisma.applicationTimeline
-        .create({ data: { applicationId, status: 'QUEUED', automated: !opts.userInitiated } })
+        .create({ data: { applicationId, status: 'QUEUED', automated: !opts.userInitiated, ...(opts.anyway ? { details: CHOSEN_ANYWAY } : {}) } })
         .catch((err: any) => this.logger.warn(`Could not record queueing of ${applicationId}: ${err.message}`));
       return { jobId: String(job.id ?? applicationId), platform: app.job.platform };
     } catch (err) {

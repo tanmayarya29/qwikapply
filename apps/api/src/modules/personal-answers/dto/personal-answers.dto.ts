@@ -9,6 +9,8 @@ export class PersonalUseDto {
   @IsBoolean() traits: boolean;
   /** Agree to employers' privacy notices. Never covers signatures or other terms. */
   @IsBoolean() privacyNotices: boolean;
+  /** Tick the box that lets an employer keep the answers to its gender and race survey. */
+  @IsBoolean() surveyConsent: boolean;
 }
 
 export class WorkRightDto {

@@ -92,6 +92,8 @@ interface GhJob {
   pay_input_ranges?: { min_cents?: number; max_cents?: number; currency_type?: string }[];
   questions?: GhQuestion[];
   location_questions?: GhQuestion[];
+  /** The voluntary survey (gender, race...). Some employers make it required, with a "rather not say" option. */
+  demographic_questions?: { questions?: { id: number; label: string; required: boolean; answer_options?: { id: number; label: string }[] }[] } | null;
 }
 
 function decodeEntities(s: string): string {
@@ -231,6 +233,20 @@ export class GreenhouseAdapter implements AtsAdapter {
     };
     for (const q of job.questions ?? []) addQuestion(q, false);
     for (const q of job.location_questions ?? []) addQuestion(q, true);
+
+    // Known here with their options, which the page only shows once a list is opened.
+    for (const q of job.demographic_questions?.questions ?? []) {
+      if (!q.required) continue;
+      fields.push({
+        key: String(q.id),
+        label: q.label.replace(/\s+/g, ' ').trim(),
+        fieldType: 'select',
+        required: true,
+        options: (q.answer_options ?? []).map((o) => ({ label: o.label.trim(), value: String(o.id) })),
+        selector: attr('id', String(q.id)),
+        meta: { combobox: true },
+      });
+    }
 
     // DOM-only extras present in the React board (tolerated if absent at fill time).
     if (!fields.some((f) => f.key === 'country')) {
@@ -541,7 +557,7 @@ export class GreenhouseAdapter implements AtsAdapter {
       .evaluateAll((els) =>
         els.map((e) => ({
           id: e.id,
-          required: e.getAttribute('aria-required') === 'true',
+          required: e.getAttribute('aria-required') === 'true' || (e as HTMLInputElement).required,
           combobox: e.getAttribute('role') === 'combobox',
           type: e.getAttribute('type') ?? '',
           label: (document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.textContent ?? e.getAttribute('aria-label') ?? '').replace(/\*/g, '').replace(/\s+/g, ' ').trim(),
@@ -553,6 +569,11 @@ export class GreenhouseAdapter implements AtsAdapter {
     const extra: ApplyField[] = [];
     for (const i of inputs) {
       const education = EDUCATION_FIELD.exec(i.id)?.[1];
+      // A box the form insists on, such as the consent below the survey. Boxes of a known question have its name first.
+      if (i.type === 'checkbox' && i.required && i.label && !/^question_/.test(i.id)) {
+        extra.push({ key: i.id, label: i.label, fieldType: 'checkbox', required: true, selector: attr('id', i.id), meta: { domOnly: true } });
+        continue;
+      }
       if (known.has(i.id) || !i.label || (!education && (!i.required || !['', 'text', 'number', 'email', 'tel', 'url'].includes(i.type)))) continue;
       extra.push({
         key: i.id,

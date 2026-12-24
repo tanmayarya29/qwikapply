@@ -77,6 +77,9 @@ interface AshbyJob {
   };
 }
 
+/** Ashby leaves the type off its submit button, and a button without one submits. */
+const SUBMIT = 'button:not([type="button"]):not([type="reset"]):has-text("submit")';
+
 export class AshbyAdapter implements AtsAdapter {
   readonly id = 'ashby' as const;
   private readonly pacer: Pacer;
@@ -160,11 +163,13 @@ export class AshbyAdapter implements AtsAdapter {
         const key = e.getAttribute('data-field-path') ?? '';
         const labelFor = e.querySelector(`label[for="${key.replace(/"/g, '\\"')}"]`) ?? e.querySelector('label');
         const label = (labelFor?.textContent ?? '').replace(/\s+/g, ' ').replace(/\*$/, '').trim();
-        const radios = Array.from(e.querySelectorAll('input[type="radio"]')).map((r) => {
+        // A phone box can come with "may we text you" choices. They belong to the phone number, not to a question.
+        const isPhone = !!e.querySelector('input[type="tel"]');
+        const radios = Array.from(isPhone ? [] : e.querySelectorAll('input[type="radio"]')).map((r) => {
           const id = r.getAttribute('id') ?? '';
           return (document.querySelector(`label[for="${id}"]`)?.textContent ?? '').trim();
         });
-        const checks = Array.from(e.querySelectorAll('input[type="checkbox"]')).map((r) => {
+        const checks = Array.from(isPhone ? [] : e.querySelectorAll('input[type="checkbox"]')).map((r) => {
           const id = r.getAttribute('id') ?? '';
           return id ? (document.querySelector(`label[for="${id}"]`)?.textContent ?? '').trim() : '';
         });
@@ -234,7 +239,10 @@ export class AshbyAdapter implements AtsAdapter {
           return this.fillSelect(scope, entry, field, asString(value));
         case 'tel': {
           const tel = entry.locator('input[type="tel"]');
-          return fillText((await tel.count()) ? tel : entry.locator('input'), asString(value), this.pacer);
+          await fillText((await tel.count()) ? tel : entry.locator('input'), asString(value), this.pacer);
+          // "May we text you?": no, unless the user says so themselves.
+          for (const no of await entry.locator('input[type="radio"][value="notGiven"]').all()) await no.check({ force: true, timeout: this.pacer.stepTimeout });
+          return;
         }
         default:
           return fillText(entry.locator('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea'), asString(value), this.pacer);
@@ -303,7 +311,7 @@ export class AshbyAdapter implements AtsAdapter {
 
   async submit(page: Page): Promise<void> {
     const scope = (await findScope(page, '[data-field-path]', this.pacer.stepTimeout)) ?? page;
-    const btn = scope.locator('button[type="submit"]').filter({ hasText: /submit/i }).first();
+    const btn = scope.locator(SUBMIT).first();
     await btn.waitFor({ state: 'visible', timeout: this.pacer.stepTimeout });
     await btn.scrollIntoViewIfNeeded().catch(() => undefined);
     await this.pacer.pause();
@@ -320,7 +328,7 @@ export class AshbyAdapter implements AtsAdapter {
         return false;
       },
       fieldErrors: (p) => this.collectErrors(p),
-      formReady: (p) => formWithEnabledSubmit(p, '[data-field-path]', 'button[type="submit"]'),
+      formReady: (p) => formWithEnabledSubmit(p, '[data-field-path]', SUBMIT),
     });
   }
 

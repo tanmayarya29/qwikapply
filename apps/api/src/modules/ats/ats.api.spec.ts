@@ -137,6 +137,22 @@ describe('GreenhouseAdapter API mapping', () => {
   });
 });
 
+describe('GreenhouseAdapter survey questions', () => {
+  it('reads the required ones with their options, and leaves voluntary ones alone', async () => {
+    const q = json('greenhouse-job-questions.json');
+    q.demographic_questions = {
+      questions: [
+        { id: 11, label: 'Gender Identity (Select one)', required: true, answer_options: [{ id: 1, label: 'Woman' }, { id: 2, label: 'Man' }, { id: 3, label: "I don't wish to answer" }] },
+        { id: 12, label: 'Veteran status', required: false, answer_options: [{ id: 4, label: 'Yes' }] },
+      ],
+    };
+    mockFetch({ 'https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs/': { body: q } });
+    const plan = await new GreenhouseAdapter({ humanDelay: false }).plan({ ats: 'greenhouse', boardToken: 'examplecorp', jobId: String(q.id) });
+    expect(plan.fields.find((f) => f.key === '11')).toMatchObject({ fieldType: 'select', required: true, options: [{ label: 'Woman' }, { label: 'Man' }, { label: "I don't wish to answer" }] });
+    expect(plan.fields.some((f) => f.key === '12')).toBe(false);
+  });
+});
+
 describe('LeverAdapter API mapping', () => {
   const lever = new LeverAdapter({ humanDelay: false });
 

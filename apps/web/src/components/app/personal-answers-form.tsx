@@ -115,6 +115,7 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
           <SwitchRow title="Legal answers" checked={use.legal} onCheckedChange={(legal) => setUse({ ...use, legal })} />
           <SwitchRow title="Personal answers" checked={use.traits} onCheckedChange={(v) => setUse({ ...use, traits: v })} />
           <SwitchRow title="Agree to employers’ privacy notices for me" description="Only notices on how they use your data. Signatures, NDAs, arbitration and other terms always come to you." checked={use.privacyNotices} onCheckedChange={(privacyNotices) => setUse({ ...use, privacyNotices })} />
+          <SwitchRow title="Let employers store my survey answers" description="Some forms can’t be sent until you tick a box that lets the employer keep and use your gender and race answers." checked={use.surveyConsent} onCheckedChange={(surveyConsent) => setUse({ ...use, surveyConsent })} />
         </div>
       </Card>
 

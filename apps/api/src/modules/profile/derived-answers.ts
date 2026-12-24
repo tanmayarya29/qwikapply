@@ -51,7 +51,7 @@ export interface DerivedAnswer {
 
 // ------------------------------------------------------------------ places
 
-const CITY_ALIASES: string[][] = [
+export const CITY_ALIASES: string[][] = [
   ['bangalore', 'bengaluru', 'bengalooru'],
   ['gurgaon', 'gurugram'],
   ['mumbai', 'bombay'],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerPersonal, canSettle, mayUse, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
 
-const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true };
+const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true };
 const saved: SavedPersonal = {
   work: { india: { authorized: true, sponsorship: false }, germany: { authorized: false, sponsorship: true } },
   elsewhere: { authorized: false, sponsorship: true },
@@ -108,6 +108,12 @@ describe('privacy notices', () => {
     expect(ask(q('Please read our Privacy Policy', ['Yes, I agree', 'No']))).toBe('Yes, I agree');
     expect(ask(q('I have read the privacy notice', [], { fieldType: 'checkbox' }))).toBe('true');
   });
+  it('ticks the survey box only when the user allowed exactly that', () => {
+    const box = q('By checking this box, I consent to Example Corp collecting, storing, and processing my responses to the demographic data surveys above.*', [], { fieldType: 'checkbox' });
+    expect(ask(box)).toBe('true');
+    expect(ask(box, { use: { ...ALL, surveyConsent: false } })).toBeNull();
+    expect(canSettle(box.label, { ...ALL, surveyConsent: false })).toBe(false);
+  });
   it('never agrees to anything more', () => {
     expect(ask(q('Privacy notice and arbitration agreement', ['Confirmed']))).toBeNull();
     expect(ask(q('Privacy notice', ['Confirmed'], { description: 'By confirming you accept the arbitration agreement.' }))).toBeNull();
@@ -121,7 +127,7 @@ describe('privacy notices', () => {
 
 describe('permission and exact answers', () => {
   it('uses nothing the user has not allowed', () => {
-    const none = { use: { eligibility: false, legal: false, traits: false, privacyNotices: false } };
+    const none = { use: { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false } };
     expect(ask(q('Will you require sponsorship?'), none)).toBeNull();
     expect(ask(q('Gender', ['Male', 'Female']), none)).toBeNull();
     expect(ask(q('Privacy notice', ['I agree']), none)).toBeNull();

@@ -11,14 +11,15 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Set by the API when the screen has to act on this error. */
+    public code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-async function readError(res: Response): Promise<string> {
-  const data = await res.json().catch(() => null);
+function readError(res: Response, data: { message?: unknown; error?: unknown } | null): string {
   const m = data?.message ?? data?.error;
   if (Array.isArray(m)) return m.join(' ');
   if (typeof m === 'string' && m) return m;
@@ -43,7 +44,10 @@ export async function request<T>(path: string, init: RequestInit & { json?: unkn
     window.location.assign('/login');
     throw new ApiError(401, 'Please sign in again.');
   }
-  if (!res.ok) throw new ApiError(res.status, await readError(res));
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, readError(res, data), typeof data?.code === 'string' ? data.code : undefined);
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
@@ -60,6 +64,7 @@ const qs = (params: Record<string, string | number | boolean | undefined | null>
 
 type Schemas = ApiComponents['schemas'];
 
+export type ApplyManyResult = Schemas['ApplyManyDto'];
 export type User = Schemas['UserDto'];
 
 // admin
@@ -336,7 +341,8 @@ export const api = {
     feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; visa?: 'stated' | 'likely'; remote?: 'open'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
     freshness: () => request<JobFreshness>('jobs/freshness'),
-    apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
+    apply: (applicationId: string, anyway = false) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST', json: { anyway } }),
+    applyMany: (applicationIds: string[], anyway = false) => request<ApplyManyResult>('jobs/apply', { method: 'POST', json: { applicationIds, anyway } }),
     skip: (applicationId: string) => request<unknown>(`jobs/${applicationId}/skip`, { method: 'POST' }),
   },
 

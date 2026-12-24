@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { errorMessage, keys } from '@/lib/queries';
+import { breaksRule, errorMessage, keys } from '@/lib/queries';
 
 /** Retry / Resume / Remove (with undo) shared by the cards and the detail sheet. */
 export function useApplicationActions() {
@@ -16,12 +16,16 @@ export function useApplicationActions() {
 
   // jobs/:id/apply is the one entry point that enforces the retry policy and the "submit already attempted" guard.
   const run = useMutation({
-    mutationFn: ({ id }: { id: string; kind: 'retry' | 'resume'; company: string }) => api.jobs.apply(id),
+    mutationFn: ({ id, anyway }: { id: string; kind: 'retry' | 'resume'; company: string; anyway?: boolean }) => api.jobs.apply(id, anyway),
     onSuccess: (_d, v) => {
       toast.success(v.kind === 'retry' ? `Trying ${v.company} again.` : `Picking up ${v.company} where it left off.`);
       refresh();
     },
-    onError: (e) => { toast.error(errorMessage(e)); refresh(); },
+    onError: (e, v) => {
+      if (breaksRule(e)) toast.warning(errorMessage(e), { duration: 15_000, action: { label: 'Apply anyway', onClick: () => run.mutate({ ...v, anyway: true }) } });
+      else toast.error(errorMessage(e));
+      refresh();
+    },
   });
 
   const archive = useMutation({

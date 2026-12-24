@@ -21,7 +21,7 @@ interface AskedQuestion {
   country?: string | null;
 }
 
-const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true };
+const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true };
 const exactId = (e: Pick<ExactAnswer, 'question' | 'country'>) =>
   createHash('sha256').update(`${questionIdentity(e.question, null)}|${e.country ?? ''}`).digest('hex').slice(0, 16);
 
@@ -38,7 +38,7 @@ export class PersonalAnswersService {
     const row = await this.prisma.personalAnswers.findUnique({ where: { userId } });
     if (!row) return { use: NO_USE, saved: {}, savedAt: null };
     return {
-      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices },
+      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent },
       saved: row.data ? this.encryption.decryptJson<SavedPersonal>(row.data) : {},
       savedAt: row.updatedAt,
     };
@@ -122,7 +122,7 @@ export class PersonalAnswersService {
 
   private async write(userId: string, saved: SavedPersonal, use?: PersonalUse) {
     const data = this.encryption.encryptJson(saved);
-    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, consentAt: new Date() };
+    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, consentAt: new Date() };
     await this.prisma.personalAnswers.upsert({ where: { userId }, create: { userId, data, ...flags }, update: { data, ...flags } });
   }
 

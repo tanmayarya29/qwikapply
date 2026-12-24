@@ -42,6 +42,9 @@ export const keys = {
 
 export const errorMessage = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
+/** The job breaks one of the user's own rules. The message says which, and they may apply anyway. */
+export const breaksRule = (e: unknown) => e instanceof ApiError && e.code === 'apply_rule';
+
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: 60_000 });
 export const useAutopilot = () => useQuery({ queryKey: keys.autopilot, queryFn: api.autopilot.get });
 export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: api.profile.get });

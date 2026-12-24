@@ -850,6 +850,38 @@
         ]
       }
     },
+    "/api/v1/jobs/apply": {
+      "post": {
+        "operationId": "JobsController_applyMany",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyManyBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyManyDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Apply to several jobs. Those that break the user's visa or one-per-company rule are left out and listed.",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/api/v1/jobs/{applicationId}/apply": {
       "post": {
         "operationId": "JobsController_apply",
@@ -863,6 +895,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyBodyDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "",
@@ -1723,6 +1765,91 @@
         "summary": "Fetch the single most recent message from the user's inbox.",
         "tags": [
           "Gmail"
+        ]
+      }
+    },
+    "/api/v1/personal-answers": {
+      "get": {
+        "operationId": "PersonalAnswersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "put": {
+        "operationId": "PersonalAnswersController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePersonalAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "delete": {
+        "operationId": "PersonalAnswersController_forget",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      }
+    },
+    "/api/v1/personal-answers/exact/{id}": {
+      "delete": {
+        "operationId": "PersonalAnswersController_forgetExact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
         ]
       }
     },
@@ -2718,91 +2845,6 @@
         },
         "tags": [
           "Inbox"
-        ]
-      }
-    },
-    "/api/v1/personal-answers": {
-      "get": {
-        "operationId": "PersonalAnswersController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PersonalAnswersDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "PersonalAnswers"
-        ]
-      },
-      "put": {
-        "operationId": "PersonalAnswersController_save",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SavePersonalAnswersDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PersonalAnswersSavedDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "PersonalAnswers"
-        ]
-      },
-      "delete": {
-        "operationId": "PersonalAnswersController_forget",
-        "parameters": [],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "PersonalAnswers"
-        ]
-      }
-    },
-    "/api/v1/personal-answers/exact/{id}": {
-      "delete": {
-        "operationId": "PersonalAnswersController_forgetExact",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "PersonalAnswers"
         ]
       }
     },
@@ -7016,6 +7058,85 @@
           "status"
         ]
       },
+      "ApplyManyBodyDto": {
+        "type": "object",
+        "properties": {
+          "applicationIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "anyway": {
+            "type": "boolean",
+            "description": "The user was told which rule this job breaks and wants to apply all the same."
+          }
+        },
+        "required": [
+          "applicationIds"
+        ]
+      },
+      "LeftOutDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "same_job",
+              "company",
+              "visa",
+              "country"
+            ],
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "One plain sentence for the user."
+          }
+        },
+        "required": [
+          "reason",
+          "applicationId",
+          "message"
+        ]
+      },
+      "ApplyManyDto": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "number"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutDto"
+            }
+          },
+          "failed": {
+            "type": "number",
+            "description": "Already running, sent or removed in the meantime."
+          }
+        },
+        "required": [
+          "started",
+          "leftOut",
+          "failed"
+        ]
+      },
+      "ApplyBodyDto": {
+        "type": "object",
+        "properties": {
+          "anyway": {
+            "type": "boolean",
+            "description": "The user was told which rule this job breaks and wants to apply all the same."
+          }
+        }
+      },
       "ApplyQueuedDto": {
         "type": "object",
         "properties": {
@@ -7730,6 +7851,258 @@
         "required": [
           "working",
           "message"
+        ]
+      },
+      "WorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship"
+        ]
+      },
+      "PersonalUseDto": {
+        "type": "object",
+        "properties": {
+          "eligibility": {
+            "type": "boolean"
+          },
+          "legal": {
+            "type": "boolean"
+          },
+          "traits": {
+            "type": "boolean"
+          },
+          "privacyNotices": {
+            "type": "boolean",
+            "description": "Agree to employers' privacy notices. Never covers signatures or other terms."
+          },
+          "surveyConsent": {
+            "type": "boolean",
+            "description": "Tick the box that lets an employer keep the answers to its gender and race survey."
+          }
+        },
+        "required": [
+          "eligibility",
+          "legal",
+          "traits",
+          "privacyNotices",
+          "surveyConsent"
+        ]
+      },
+      "CountryWorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship",
+          "country"
+        ]
+      },
+      "PersonalFactsDto": {
+        "type": "object",
+        "properties": {
+          "over18": {
+            "type": "boolean"
+          },
+          "restrictedCountry": {
+            "type": "boolean",
+            "description": "Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine."
+          },
+          "boundByAgreement": {
+            "type": "boolean",
+            "description": "Bound by a non-compete, non-solicitation or other agreement that limits a new job."
+          },
+          "publicOfficial": {
+            "type": "boolean",
+            "description": "The user or a close relative is or recently was a government official."
+          },
+          "recording": {
+            "type": "boolean",
+            "description": "Interviews may be recorded or transcribed."
+          }
+        }
+      },
+      "PersonalTraitsDto": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "race": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "hispanic": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "veteran": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "disability": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "orientation": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "transgender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      },
+      "ExactAnswerDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "country",
+          "id",
+          "question",
+          "answer"
+        ]
+      },
+      "PersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "savedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          },
+          "exact": {
+            "description": "Questions answered one by one in the Inbox.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExactAnswerDto"
+            }
+          },
+          "waiting": {
+            "type": "number",
+            "description": "Applications that stopped on these questions and could go on once they are answered."
+          }
+        },
+        "required": [
+          "elsewhere",
+          "savedAt",
+          "use",
+          "work",
+          "facts",
+          "traits",
+          "exact",
+          "waiting"
+        ]
+      },
+      "SavePersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          }
+        },
+        "required": [
+          "use",
+          "work",
+          "facts",
+          "traits"
+        ]
+      },
+      "PersonalAnswersSavedDto": {
+        "type": "object",
+        "properties": {
+          "resumed": {
+            "type": "number",
+            "description": "Waiting applications sent back to autopilot."
+          }
+        },
+        "required": [
+          "resumed"
         ]
       },
       "CreateCompanyDto": {
@@ -8939,253 +9312,6 @@
         "required": [
           "item",
           "resolvedApplicationIds"
-        ]
-      },
-      "WorkRightDto": {
-        "type": "object",
-        "properties": {
-          "authorized": {
-            "type": "boolean"
-          },
-          "sponsorship": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "authorized",
-          "sponsorship"
-        ]
-      },
-      "PersonalUseDto": {
-        "type": "object",
-        "properties": {
-          "eligibility": {
-            "type": "boolean"
-          },
-          "legal": {
-            "type": "boolean"
-          },
-          "traits": {
-            "type": "boolean"
-          },
-          "privacyNotices": {
-            "type": "boolean",
-            "description": "Agree to employers' privacy notices. Never covers signatures or other terms."
-          }
-        },
-        "required": [
-          "eligibility",
-          "legal",
-          "traits",
-          "privacyNotices"
-        ]
-      },
-      "CountryWorkRightDto": {
-        "type": "object",
-        "properties": {
-          "authorized": {
-            "type": "boolean"
-          },
-          "sponsorship": {
-            "type": "boolean"
-          },
-          "country": {
-            "type": "string",
-            "maxLength": 60
-          }
-        },
-        "required": [
-          "authorized",
-          "sponsorship",
-          "country"
-        ]
-      },
-      "PersonalFactsDto": {
-        "type": "object",
-        "properties": {
-          "over18": {
-            "type": "boolean"
-          },
-          "restrictedCountry": {
-            "type": "boolean",
-            "description": "Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine."
-          },
-          "boundByAgreement": {
-            "type": "boolean",
-            "description": "Bound by a non-compete, non-solicitation or other agreement that limits a new job."
-          },
-          "publicOfficial": {
-            "type": "boolean",
-            "description": "The user or a close relative is or recently was a government official."
-          },
-          "recording": {
-            "type": "boolean",
-            "description": "Interviews may be recorded or transcribed."
-          }
-        }
-      },
-      "PersonalTraitsDto": {
-        "type": "object",
-        "properties": {
-          "gender": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "race": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "hispanic": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "veteran": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "disability": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "orientation": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "transgender": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "pronouns": {
-            "type": "string",
-            "maxLength": 60
-          }
-        }
-      },
-      "ExactAnswerDto": {
-        "type": "object",
-        "properties": {
-          "country": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string"
-          },
-          "question": {
-            "type": "string"
-          },
-          "answer": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "country",
-          "id",
-          "question",
-          "answer"
-        ]
-      },
-      "PersonalAnswersDto": {
-        "type": "object",
-        "properties": {
-          "elsewhere": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/WorkRightDto"
-              }
-            ]
-          },
-          "savedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "use": {
-            "$ref": "#/components/schemas/PersonalUseDto"
-          },
-          "work": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountryWorkRightDto"
-            }
-          },
-          "facts": {
-            "$ref": "#/components/schemas/PersonalFactsDto"
-          },
-          "traits": {
-            "$ref": "#/components/schemas/PersonalTraitsDto"
-          },
-          "exact": {
-            "description": "Questions answered one by one in the Inbox.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExactAnswerDto"
-            }
-          },
-          "waiting": {
-            "type": "number",
-            "description": "Applications that stopped on these questions and could go on once they are answered."
-          }
-        },
-        "required": [
-          "elsewhere",
-          "savedAt",
-          "use",
-          "work",
-          "facts",
-          "traits",
-          "exact",
-          "waiting"
-        ]
-      },
-      "SavePersonalAnswersDto": {
-        "type": "object",
-        "properties": {
-          "elsewhere": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/WorkRightDto"
-              }
-            ]
-          },
-          "use": {
-            "$ref": "#/components/schemas/PersonalUseDto"
-          },
-          "work": {
-            "maxItems": 40,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountryWorkRightDto"
-            }
-          },
-          "facts": {
-            "$ref": "#/components/schemas/PersonalFactsDto"
-          },
-          "traits": {
-            "$ref": "#/components/schemas/PersonalTraitsDto"
-          }
-        },
-        "required": [
-          "use",
-          "work",
-          "facts",
-          "traits"
-        ]
-      },
-      "PersonalAnswersSavedDto": {
-        "type": "object",
-        "properties": {
-          "resumed": {
-            "type": "number",
-            "description": "Waiting applications sent back to autopilot."
-          }
-        },
-        "required": [
-          "resumed"
         ]
       },
       "ApplicationProfileDto": {

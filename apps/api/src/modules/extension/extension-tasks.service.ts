@@ -114,7 +114,7 @@ export class ExtensionTasksService {
 
     // Only on a form of the user's own application: another page could ask just to collect them. Promises stay with the user.
     const personal = app && this.personal ? await this.personal.context(userId, app.job.location, profile?.country) : null;
-    if (personal) personal.use = { ...personal.use, privacyNotices: false };
+    if (personal) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false };
 
     const answers = fields.map((f) => {
       const field: ResolverField = {

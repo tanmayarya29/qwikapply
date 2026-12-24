@@ -15,7 +15,7 @@ function setup() {
     applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
   };
   const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
-  return { svc: new JobsService(prisma, applications), prisma, applications };
+  return { svc: new JobsService(prisma, applications, { sponsorshipCheck: vi.fn(async () => () => false) } as any), prisma, applications };
 }
 
 describe('JobsService.feed', () => {
@@ -73,7 +73,62 @@ describe('JobsService.apply', () => {
   it('delegates to enqueueApply scoped by user', async () => {
     const { svc, applications } = setup();
     await svc.apply('u1', 'a1');
-    expect(applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: true });
+    expect(applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: true, anyway: false });
+  });
+});
+
+describe('Apply follows the rules autopilot follows', () => {
+  const app = (id: string, matchScore: number, companyId: string, over: any = {}) => ({
+    id, matchScore, status: 'matched', appliedAt: null,
+    job: { companyId, title: `Engineer ${id}`, location: 'Pune', countries: ['india'], company: { name: companyId.toUpperCase() }, ...over },
+  });
+  /** Picked jobs, what was sent before, and (for someone who wants a visa abroad) the jobs that pass. */
+  const withJobs = (picked: any[], sent: any[] = [], passes?: string[]) => {
+    const t = setup();
+    t.prisma.autopilotSettings = { findUnique: vi.fn(async () => ({ companyCooldownDays: 30 })) };
+    if (passes) t.prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    t.prisma.application.findMany.mockImplementation(async ({ where }: any) => {
+      if (!where.id) return sent;
+      return picked.filter((p) => where.id.in.includes(p.id) && (!where.job || passes!.includes(p.id)));
+    });
+    return t;
+  };
+  const started = (t: any) => t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0]);
+
+  it('sends the best match at each company and says why the others were left out', async () => {
+    const t = withJobs([app('low', 70, 'a'), app('best', 90, 'a'), app('other', 80, 'b')]);
+    const r = await t.svc.applyMany('u1', ['low', 'best', 'other']);
+    expect(started(t)).toEqual(['best', 'other']);
+    expect(r).toMatchObject({ started: 2, failed: 0, leftOut: [{ applicationId: 'low', reason: 'company' }] });
+  });
+  it('leaves out jobs abroad with no visa, and jobs whose country is unknown', async () => {
+    const t = withJobs([app('abroad', 90, 'a', { countries: ['ireland'] }), app('where', 80, 'b', { countries: [] }), app('home', 70, 'c')], [], ['where', 'home']);
+    const r = await t.svc.applyMany('u1', ['abroad', 'where', 'home']);
+    expect(started(t)).toEqual(['home']);
+    expect(r.leftOut.map((l) => l.reason)).toEqual(['visa', 'country']);
+  });
+  it('sends everything when the user includes them on purpose', async () => {
+    const t = withJobs([app('low', 70, 'a'), app('best', 90, 'a')]);
+    expect(await t.svc.applyMany('u1', ['low', 'best'], true)).toEqual({ started: 2, leftOut: [], failed: 0 });
+  });
+  it('warns before one job that breaks a rule, and applies when told to', async () => {
+    const t = withJobs([app('new', 90, 'a')], [{ id: 'old', status: 'submitted', appliedAt: new Date(), job: { companyId: 'a', title: 'Other role', location: 'Pune' } }]);
+    await expect(t.svc.apply('u1', 'new')).rejects.toMatchObject({ response: { code: 'apply_rule', message: 'You already have an application at A from the last 30 days.' } });
+    expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+    await t.svc.apply('u1', 'new', true);
+    expect(started(t)).toEqual(['new']);
+  });
+  it('allows a company again after the pause between applications', async () => {
+    const t = withJobs([app('new', 90, 'a')], [{ id: 'old', status: 'submitted', appliedAt: new Date(Date.now() - 31 * 86_400_000), job: { companyId: 'a', title: 'Other role', location: 'Pune' } }]);
+    await t.svc.apply('u1', 'new');
+    expect(started(t)).toEqual(['new']);
+  });
+  it('sees Bangalore and Bengaluru listings of one role as the same job, however old', async () => {
+    const t = withJobs(
+      [app('new', 90, 'a', { title: 'Senior AI Engineer', location: 'Bengaluru, Karnataka, India' })],
+      [{ id: 'old', status: 'submitted', appliedAt: new Date('2020-01-01'), job: { companyId: 'a', title: 'Senior AI  engineer', location: 'Bangalore' } }],
+    );
+    await expect(t.svc.apply('u1', 'new')).rejects.toMatchObject({ response: { message: 'You already applied for this role at A. It is listed more than once.' } });
   });
 });
 
