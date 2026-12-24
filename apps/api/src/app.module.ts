@@ -38,6 +38,7 @@ import { AutopilotModule } from './modules/autopilot/autopilot.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { AtsModule } from './modules/ats/ats.module';
+import { SponsorsModule } from './modules/sponsors/sponsors.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { ExtensionModule } from './modules/extension/extension.module';
 import { SiteAccountsModule } from './modules/site-accounts/site-accounts.module';
@@ -121,6 +122,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     AtsModule,
     MatchingModule,
     DiscoveryModule,
+    SponsorsModule,
     ExtensionModule,
     SiteAccountsModule,
     AuditModule,

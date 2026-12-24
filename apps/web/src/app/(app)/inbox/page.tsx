@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { FinishList, isYoursToFinish } from '@/components/app/finish-list';
+import { AnswersNudge, WaitingQuestions } from '@/components/app/waiting-questions';
 import { InboxItemCard } from '@/components/app/inbox-item-card';
 
 const FILTERS: { id: InboxKind | 'all'; label: string }[] = [
@@ -27,7 +28,8 @@ export default function InboxPage() {
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const toFinish = items.filter(isYoursToFinish);
-  const others = items.filter((i) => !isYoursToFinish(i));
+  // Questions are shown once each, above, for every job that asks them.
+  const others = items.filter((i) => !isYoursToFinish(i) && i.kind !== 'question');
 
   return (
     <>
@@ -47,12 +49,13 @@ export default function InboxPage() {
           </button>
         ))}
       </div>
+      {(kind === 'all' || kind === 'question') && <><AnswersNudge /><WaitingQuestions /></>}
       {q.isLoading ? (
         <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-      ) : items.length === 0 ? (
-        <EmptyState icon={CheckCheck} title="You’re all caught up" description="When we need an answer or your approval, it will show up here." />
+      ) : items.length === 0 || (kind === 'question' && !others.length) ? (
+        <EmptyState icon={CheckCheck} title={kind === 'question' ? 'No more questions' : 'You’re all caught up'} description="When we need an answer or your approval, it will show up here." />
       ) : (
         <>
           <div className="space-y-3" aria-live="polite">

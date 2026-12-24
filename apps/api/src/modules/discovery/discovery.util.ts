@@ -1,4 +1,6 @@
 import * as cheerio from 'cheerio';
+import { isRemote, reach } from '../../common/remote-reach';
+import { readSponsorship } from '../../common/sponsorship';
 
 /** "acme-corp" -> "Acme Corp" */
 export function titleCaseToken(token: string): string {
@@ -25,4 +27,11 @@ export function ensureProtocol(url: string): string {
 
 export function cleanKeywords(keywords: string[] | undefined): string[] {
   return [...new Set((keywords ?? []).map((k) => k.trim()).filter(Boolean))].slice(0, 50);
+}
+
+/** The columns that say who can take a job: from where, and whether a visa is offered. Read again on every sync. */
+export function whoCanApply(job: { title: string; location?: string | null; description: string }) {
+  const countries = reach(job);
+  const visa = readSponsorship(job.description, new Set(countries));
+  return { remote: isRemote(job), countries, sponsorship: visa?.says ?? null, sponsorshipQuote: visa?.quote ?? null };
 }

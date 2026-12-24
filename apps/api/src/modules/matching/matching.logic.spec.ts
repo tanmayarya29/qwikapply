@@ -15,6 +15,33 @@ function job(over: Partial<CandidateJob> & { id: string }): CandidateJob {
 const follows = [{ companyId: 'c1', keywords: [] as string[] }];
 const noPrefs = { excludeCompanies: [] as string[], remoteOnly: false, locations: [] as string[] };
 
+describe('filterCandidates: abroad and remote', () => {
+  const india = { ...noPrefs, locations: ['India', 'Remote'] };
+  const ids = (jobs: CandidateJob[], prefs: Parameters<typeof filterCandidates>[2]) => filterCandidates(jobs, follows, prefs, now).map((j) => j.id);
+  const jobs = [
+    job({ id: 'pune', location: 'Pune', countries: ['india'] }),
+    job({ id: 'offered', location: 'Berlin', countries: ['germany'], sponsorship: 'offered' }),
+    job({ id: 'listed', location: 'London', countries: ['united kingdom'], company: { name: 'Acme', sponsorCountries: ['united kingdom'] } }),
+    job({ id: 'listed-elsewhere', location: 'Berlin', countries: ['germany'], company: { name: 'Acme', sponsorCountries: ['united kingdom'] } }),
+    job({ id: 'refused', location: 'London', countries: ['united kingdom'], sponsorship: 'unlikely', company: { name: 'Acme', sponsorCountries: ['united kingdom'] } }),
+    job({ id: 'nothing-known', location: 'Paris', countries: ['france'] }),
+  ];
+  it('adds jobs abroad only when asked, and only with a visa offered or likely', () => {
+    expect(ids(jobs, india)).toEqual(['pune']);
+    expect(ids(jobs, { ...india, abroadIfSponsored: true })).toEqual(['pune', 'offered', 'listed']);
+  });
+  it('drops a remote job whose post limits it to other countries', () => {
+    const remote = [
+      job({ id: 'us-by-post', location: 'Remote', remote: true, countries: ['united states'] }),
+      job({ id: 'anyone', location: 'Remote, Worldwide', remote: true, countries: ['worldwide'] }),
+      job({ id: 'unstated', location: 'Remote', remote: true, countries: [] }),
+    ];
+    expect(ids(remote, india)).toEqual(['anyone', 'unstated']);
+    expect(ids(remote, { ...india, remoteOnly: true })).toEqual(['anyone', 'unstated']);
+    expect(ids(remote, noPrefs)).toHaveLength(3);
+  });
+});
+
 describe('filterCandidates', () => {
   it('drops jobs of companies that are not followed', () => {
     expect(filterCandidates([job({ id: 'a', companyId: 'zzz' })], follows, noPrefs, now)).toEqual([]);

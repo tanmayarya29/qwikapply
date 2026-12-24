@@ -4,6 +4,7 @@
  */
 
 import { checkEligibility } from '../../common/eligibility';
+import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn, namesCountryOrRegion } from './places';
 
 export interface CandidateJob {
@@ -13,7 +14,11 @@ export interface CandidateJob {
   location: string | null;
   description: string;
   postedAt: Date | null;
-  company: { name: string };
+  company: { name: string; sponsorCountries?: string[] };
+  /** These come from discovery (whoCanApply); absent on jobs saved another way. */
+  sponsorship?: string | null;
+  remote?: boolean;
+  countries?: string[];
 }
 
 export interface FollowedCompany {
@@ -26,6 +31,8 @@ export interface HardPreferences {
   excludeCompanies: string[];
   remoteOnly: boolean;
   locations: string[];
+  /** Also accept jobs elsewhere when a visa is offered or likely. */
+  abroadIfSponsored?: boolean;
   /** Jobs whose title or opening description mention any of these are dropped. */
   excludeKeywords?: string[];
   /** Jobs asking for more years than this never become applications (null/undefined = no limit). */
@@ -111,6 +118,25 @@ export function locationMatches(job: Pick<CandidateJob, 'title' | 'location' | '
   return [...jobCountries].some((c) => home.has(c));
 }
 
+/** A remote job that only takes people from countries the user did not choose, by its location or by the post. */
+export function closedToUser(job: CandidateJob, preferred: string[]): boolean {
+  const from = job.countries ?? [];
+  const home = new Set(preferred.flatMap((p) => [...countriesIn(p)]));
+  return !!job.remote && home.size > 0 && from.length > 0 && !from.includes(WORLDWIDE) && !from.some((c) => home.has(c));
+}
+
+/** The post offers a visa, or an official list for the job's country names the employer. Never when the post rules it out. */
+export function visaPossible(job: CandidateJob): boolean {
+  if (job.sponsorship === 'unlikely') return false;
+  return job.sponsorship === 'offered' || !!job.countries?.some((c) => job.company.sponsorCountries?.includes(c));
+}
+
+function placeFits(job: CandidateJob, prefs: HardPreferences): boolean {
+  if (prefs.abroadIfSponsored && visaPossible(job)) return true;
+  if (closedToUser(job, prefs.locations)) return false;
+  return prefs.remoteOnly ? looksRemote(job) : locationMatches(job, prefs.locations);
+}
+
 export function titleMatchesKeywords(title: string, keywords: string[]): boolean {
   if (!keywords.length) return true;
   const t = title.toLowerCase();
@@ -138,8 +164,7 @@ export function filterCandidates(
     const company = j.company.name.toLowerCase();
     if (excluded.some((e) => company === e || company.includes(e))) return false;
     if (excludedByKeyword(j, prefs.excludeKeywords ?? [])) return false;
-    if (prefs.remoteOnly && !looksRemote(j)) return false;
-    if (!prefs.remoteOnly && !locationMatches(j, prefs.locations)) return false;
+    if (!placeFits(j, prefs)) return false;
     if (j.postedAt && j.postedAt.getTime() < cutoff) return false;
     if ((prefs.maxYearsRequired != null || prefs.graduationYears?.length) && !checkEligibility(j, prefs).eligible) return false;
     return true;

@@ -12,6 +12,8 @@ import { AppStatus } from '../applications/statuses';
 import { type NewAnswer, saveAnswers } from '../profile/saved-answers';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { resumeFacts } from '../profile/resume-facts';
+import { answerPersonal } from '../personal-answers/personal-answers';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
@@ -36,6 +38,7 @@ export class ExtensionTasksService {
     private readonly notifications: NotificationsService,
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly matching?: MatchingService,
+    @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
 
   /** Jobs waiting for the user to apply in their own browser. */
@@ -102,12 +105,16 @@ export class ExtensionTasksService {
       this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
-        select: { job: { select: { company: { select: { name: true } } } } },
+        select: { job: { select: { location: true, company: { select: { name: true } } } } },
       }),
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
     ]);
     const rp: ResolverProfile = (profile ?? {}) as ResolverProfile;
     const ctx = { companyName: app?.job?.company?.name ?? null, facts: resumeFacts(resume?.contentJson) };
+
+    // Only on a form of the user's own application: another page could ask just to collect them. Promises stay with the user.
+    const personal = app && this.personal ? await this.personal.context(userId, app.job.location, profile?.country) : null;
+    if (personal) personal.use = { ...personal.use, privacyNotices: false };
 
     const answers = fields.map((f) => {
       const field: ResolverField = {
@@ -117,6 +124,8 @@ export class ExtensionTasksService {
         required: f.required,
         ...(f.options?.length ? { options: f.options } : {}),
       };
+      const own = personal ? answerPersonal(field, personal) : null;
+      if (own) return { key: f.key, value: own, source: 'qa' as const, userOnly: false };
       const r = resolveAnswer(field, rp, qa, ctx);
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });

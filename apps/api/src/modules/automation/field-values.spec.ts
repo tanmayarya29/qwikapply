@@ -173,3 +173,27 @@ describe('describeQuestion entity decoding', () => {
     expect(describeQuestion('<p>Salary &gt; 10 &amp; &lsquo;ok&rsquo;</p>').description).toBe('Salary > 10 & ‘ok’');
   });
 });
+
+describe('answers only the user can give', () => {
+  const visa = f({ key: 'v', label: 'Will you now or in the future require sponsorship?', fieldType: 'select', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
+  const nda = f({ key: 's', label: 'Type your name to accept the NDA' });
+  const felony = f({ key: 'x', label: 'Have you ever been convicted of a felony?', fieldType: 'select', options: visa.options });
+  const use = { eligibility: true, legal: true, traits: true, privacyNotices: true };
+  const ctx = { use, jobLocation: 'Pune, India', saved: { work: { india: { authorized: true, sponsorship: false } } } };
+
+  it('fills what the user saved, asks what they allowed, and leaves signatures on the page', () => {
+    const r = resolveFields([visa, nda, felony], {}, [], null, undefined, ctx);
+    expect(r.values).toEqual([{ key: 'v', value: 'No' }]);
+    expect(r.personalKeys).toEqual(['v']);
+    expect(r.personal.map((x) => x.key)).toEqual(['x']);
+    expect(r.userOnly.map((x) => x.key)).toEqual(['s']);
+  });
+  it('fills nothing without permission', () => {
+    const r = resolveFields([visa, nda, felony], {}, [], null, undefined, { ...ctx, use: { eligibility: false, legal: false, traits: false, privacyNotices: false } });
+    expect(r.values).toEqual([]);
+    expect(r.userOnly).toHaveLength(3);
+  });
+  it('never offers them to the model', () => {
+    for (const x of [visa, nda, felony]) expect(isLlmEligible(x)).toBe(false);
+  });
+});

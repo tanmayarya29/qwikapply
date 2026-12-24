@@ -30,8 +30,21 @@ const COUNTRIES: Record<string, RegExp> = {
   'czech republic': /\b(?:czech republic|czechia|prague|brno)\b/i,
   romania: /\b(?:romania|bucharest|cluj)\b/i,
   greece: /\b(?:greece|athens)\b/i,
+  hungary: /\b(?:hungary|budapest)\b/i,
+  bulgaria: /\b(?:bulgaria|sofia)\b/i,
+  croatia: /\b(?:croatia|zagreb)\b/i,
+  slovenia: /\b(?:slovenia|ljubljana)\b/i,
+  slovakia: /\b(?:slovakia|bratislava)\b/i,
+  estonia: /\b(?:estonia|tallinn)\b/i,
+  latvia: /\b(?:latvia|riga)\b/i,
+  lithuania: /\b(?:lithuania|vilnius|kaunas)\b/i,
+  luxembourg: /\bluxembourg\b/i,
+  malta: /\bmalta\b/i,
+  cyprus: /\b(?:cyprus|limassol|nicosia)\b/i,
+  iceland: /\b(?:iceland|reykjav[ií]k)\b/i,
+  ukraine: /\b(?:ukraine|kyiv|lviv)\b/i,
   serbia: /\b(?:serbia|belgrade)\b/i,
-  'united states': /\b(?:United States(?: of America)?|USA|U\.S\.?A?|New York(?: City)?|NYC|San Francisco|SF|Bay Area|Silicon Valley|Seattle|Austin|Boston|Chicago|Los Angeles|Denver|Atlanta|Miami|Dallas|Houston|Philadelphia|Washington,? D\.?C|San Jose|Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|San Mateo|Redwood City|California|Texas|Colorado|Massachusetts|Illinois|Oregon|Florida)\b|\bUS\b|,\s*(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/,
+  'united states': /\b(?:United States(?: of America)?|USA|U\.S\.?A?|New York(?: City)?|NYC|San Francisco|SF|Bay Area|Silicon Valley|Seattle|Austin|Boston|Chicago|Los Angeles|Denver|Atlanta|Miami|Dallas|Houston|Philadelphia|Washington,? D\.?C|San Jose|Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|San Mateo|Redwood City|California|Texas|Colorado|Massachusetts|Illinois|Oregon|Florida|Virginia|North Carolina|Ohio|Pennsylvania|Arizona|Wisconsin|New Jersey|Missouri|Indiana|Michigan|Minnesota|Utah|Tennessee)\b|\bUS\b|,\s*(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/,
   canada: /\b(?:Canada|Toronto|Vancouver|Montreal|Montréal|Ottawa|Calgary|Waterloo|Ontario|Quebec|British Columbia|Alberta)\b|,\s*(?:ON|BC|QC|AB)\b/,
   mexico: /\b(?:(?<!new )mexico|guadalajara|monterrey)\b/i,
   brazil: /\b(?:brazil|brasil|são paulo|sao paulo)\b/i,
@@ -51,16 +64,27 @@ const COUNTRIES: Record<string, RegExp> = {
   israel: /\b(?:israel|tel aviv)\b/i,
   turkey: /\b(?:turkey|türkiye|istanbul)\b/i,
   egypt: /\b(?:egypt|cairo)\b/i,
+  jordan: /\b(?:jordan|amman)\b/i,
+  pakistan: /\b(?:pakistan|karachi|lahore|islamabad)\b/i,
+  bangladesh: /\b(?:bangladesh|dhaka)\b/i,
+  'sri lanka': /\b(?:sri lanka|colombo)\b/i,
+  nigeria: /\b(?:nigeria|lagos)\b/i,
+  kenya: /\b(?:kenya|nairobi)\b/i,
+  chile: /\b(?:chile|santiago)\b/i,
+  peru: /\b(?:peru|lima)\b/i,
+  'costa rica': /\bcosta rica\b/i,
   'south africa': /\b(?:south africa|cape town|johannesburg)\b/i,
 };
 
 const GULF = ['united arab emirates', 'saudi arabia', 'qatar', 'kuwait', 'bahrain', 'oman'];
 const EUROPE = [
   'united kingdom', 'ireland', 'germany', 'netherlands', 'france', 'spain', 'portugal', 'italy', 'switzerland', 'austria', 'belgium', 'sweden',
-  'denmark', 'norway', 'finland', 'poland', 'czech republic', 'romania', 'greece', 'serbia',
+  'denmark', 'norway', 'finland', 'poland', 'czech republic', 'romania', 'greece', 'serbia', 'hungary', 'bulgaria', 'croatia', 'slovenia', 'slovakia',
+  'estonia', 'latvia', 'lithuania', 'luxembourg', 'malta', 'cyprus', 'iceland',
 ];
 const ASIA_PACIFIC = [
   'india', 'singapore', 'australia', 'new zealand', 'japan', 'south korea', 'china', 'taiwan', 'indonesia', 'malaysia', 'thailand', 'vietnam', 'philippines',
+  'pakistan', 'bangladesh', 'sri lanka',
 ];
 const REGIONS: [RegExp, string[]][] = [
   [/\b(?:gulf|gcc)\b/i, GULF],

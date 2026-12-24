@@ -16,6 +16,19 @@ export class FeedQueryDto {
   @IsIn(['day', 'week'])
   postedWithin?: 'day' | 'week';
 
+  /**
+   * Jobs abroad with a visa. stated: the post says the employer sponsors. likely: also relocation help, or an employer
+   * on an official sponsor list for that country, unless the post rules it out.
+   */
+  @IsOptional()
+  @IsIn(['stated', 'likely'])
+  visa?: 'stated' | 'likely';
+
+  /** Remote jobs that say they take people from the user's own country, or from anywhere. */
+  @IsOptional()
+  @IsIn(['open'])
+  remote?: 'open';
+
   @IsOptional()
   @IsIn(['best', 'newest'])
   sort?: 'best' | 'newest';

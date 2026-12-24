@@ -32,6 +32,17 @@ describe('JobDetails', () => {
     expect(within(region).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Ship', 'Learn']);
     expect(container.querySelector('script')).toBeNull();
   });
+  it('keeps what the post says apart from what a list suggests', () => {
+    const likely = { status: 'likely' as const, quote: null, employer: 'Monzo Bank Ltd', source: 'the UK register of licensed sponsors', sourceUrl: 'https://www.gov.uk/x' };
+    const { rerender } = render(<JobDetails job={{ ...job, visa: likely, remote: { openToYou: false, places: ['United Kingdom'] } }} />);
+    expect(screen.getByText('Employer may sponsor a visa')).toBeInTheDocument();
+    expect(screen.getByText('Remote, only from United Kingdom')).toBeInTheDocument();
+    expect(screen.getByText(/doesn’t mean this job comes with a visa/)).toBeInTheDocument();
+    rerender(<JobDetails job={{ ...job, visa: { status: 'offered', quote: 'We can sponsor visas.', employer: null, source: null, sourceUrl: null } }} />);
+    expect(screen.getByText('Post offers a visa')).toBeInTheDocument();
+    expect(screen.getByText('We can sponsor visas.')).toBeInTheDocument();
+    expect(screen.queryByText(/doesn’t mean/)).toBeNull();
+  });
   it('falls back when there is no description', () => {
     render(<JobDetails job={{ ...job, description: '', requirements: [] }} />);
     expect(screen.getByText(/No description was saved/)).toBeInTheDocument();

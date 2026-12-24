@@ -725,6 +725,31 @@
             }
           },
           {
+            "name": "visa",
+            "required": false,
+            "in": "query",
+            "description": "Jobs abroad with a visa. stated: the post says the employer sponsors. likely: also relocation help, or an employer\non an official sponsor list for that country, unless the post rules it out.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "stated",
+                "likely"
+              ]
+            }
+          },
+          {
+            "name": "remote",
+            "required": false,
+            "in": "query",
+            "description": "Remote jobs that say they take people from the user's own country, or from anywhere.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open"
+              ]
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -2591,6 +2616,59 @@
         ]
       }
     },
+    "/api/v1/inbox/questions": {
+      "get": {
+        "operationId": "InboxController_questions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxQuestionGroupDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Inbox"
+        ]
+      },
+      "post": {
+        "operationId": "InboxController_answerQuestions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerQuestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxQuestionsAnsweredDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
     "/api/v1/inbox/{id}/answer": {
       "post": {
         "operationId": "InboxController_answer",
@@ -2658,6 +2736,91 @@
         },
         "tags": [
           "Inbox"
+        ]
+      }
+    },
+    "/api/v1/personal-answers": {
+      "get": {
+        "operationId": "PersonalAnswersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "put": {
+        "operationId": "PersonalAnswersController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePersonalAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnswersSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      },
+      "delete": {
+        "operationId": "PersonalAnswersController_forget",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
+        ]
+      }
+    },
+    "/api/v1/personal-answers/exact/{id}": {
+      "delete": {
+        "operationId": "PersonalAnswersController_forgetExact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PersonalAnswers"
         ]
       }
     },
@@ -5901,6 +6064,9 @@
           "remoteOnly": {
             "type": "boolean"
           },
+          "abroadIfSponsored": {
+            "type": "boolean"
+          },
           "experienceLevel": {
             "type": "string",
             "nullable": true
@@ -5928,6 +6094,7 @@
           "includeKeywords",
           "excludeKeywords",
           "remoteOnly",
+          "abroadIfSponsored",
           "experienceLevel",
           "searchAllCombinations",
           "sendLevelFilter",
@@ -6035,6 +6202,10 @@
           "sendLevelFilter": {
             "type": "boolean",
             "description": "Send LinkedIn's experience-level and job-type filters."
+          },
+          "abroadIfSponsored": {
+            "type": "boolean",
+            "description": "Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list."
           },
           "includeKeywords": {
             "description": "Terms a good job mentions.",
@@ -6522,6 +6693,67 @@
           }
         }
       },
+      "JobVisaDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.",
+            "enum": [
+              "offered",
+              "relocation",
+              "unlikely",
+              "likely"
+            ],
+            "type": "string"
+          },
+          "quote": {
+            "type": "string",
+            "nullable": true,
+            "description": "The employer's own words, when the post says something."
+          },
+          "employer": {
+            "type": "string",
+            "nullable": true,
+            "description": "The name on the official list, which can belong to another firm with the same name."
+          },
+          "source": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "quote",
+          "employer",
+          "source",
+          "sourceUrl"
+        ]
+      },
+      "JobRemoteDto": {
+        "type": "object",
+        "properties": {
+          "places": {
+            "description": "Where people may work from; \"Worldwide\" for anywhere. Empty when not stated.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "openToYou": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "null: the post does not say, or the user's country is not on their profile."
+          }
+        },
+        "required": [
+          "places",
+          "openToYou"
+        ]
+      },
       "FeedJobDto": {
         "type": "object",
         "properties": {
@@ -6530,6 +6762,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "visa": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobVisaDto"
+              }
+            ]
+          },
+          "remote": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobRemoteDto"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -6570,6 +6820,8 @@
         },
         "required": [
           "requirements",
+          "visa",
+          "remote",
           "id",
           "title",
           "url",
@@ -8237,6 +8489,11 @@
       "InboxQuestionDto": {
         "type": "object",
         "properties": {
+          "country": {
+            "type": "string",
+            "nullable": true,
+            "description": "For a work permit question: the country it is about."
+          },
           "key": {
             "type": "string"
           },
@@ -8264,6 +8521,10 @@
             "items": {
               "$ref": "#/components/schemas/InboxQuestionLinkDto"
             }
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers."
           }
         },
         "required": [
@@ -8441,6 +8702,80 @@
           "total"
         ]
       },
+      "InboxQuestionJobDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applicationId",
+          "title",
+          "company"
+        ]
+      },
+      "InboxQuestionGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/InboxQuestionDto"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxQuestionJobDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "jobs"
+        ]
+      },
+      "AnswerQuestionsDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Question group id -> answer"
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "InboxQuestionsAnsweredDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "number"
+          },
+          "resolvedApplicationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "saved",
+          "resolvedApplicationIds"
+        ]
+      },
       "AnswerInboxItemDto": {
         "type": "object",
         "properties": {
@@ -8534,6 +8869,253 @@
         "required": [
           "item",
           "resolvedApplicationIds"
+        ]
+      },
+      "WorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship"
+        ]
+      },
+      "PersonalUseDto": {
+        "type": "object",
+        "properties": {
+          "eligibility": {
+            "type": "boolean"
+          },
+          "legal": {
+            "type": "boolean"
+          },
+          "traits": {
+            "type": "boolean"
+          },
+          "privacyNotices": {
+            "type": "boolean",
+            "description": "Agree to employers' privacy notices. Never covers signatures or other terms."
+          }
+        },
+        "required": [
+          "eligibility",
+          "legal",
+          "traits",
+          "privacyNotices"
+        ]
+      },
+      "CountryWorkRightDto": {
+        "type": "object",
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "sponsorship": {
+            "type": "boolean"
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "authorized",
+          "sponsorship",
+          "country"
+        ]
+      },
+      "PersonalFactsDto": {
+        "type": "object",
+        "properties": {
+          "over18": {
+            "type": "boolean"
+          },
+          "restrictedCountry": {
+            "type": "boolean",
+            "description": "Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine."
+          },
+          "boundByAgreement": {
+            "type": "boolean",
+            "description": "Bound by a non-compete, non-solicitation or other agreement that limits a new job."
+          },
+          "publicOfficial": {
+            "type": "boolean",
+            "description": "The user or a close relative is or recently was a government official."
+          },
+          "recording": {
+            "type": "boolean",
+            "description": "Interviews may be recorded or transcribed."
+          }
+        }
+      },
+      "PersonalTraitsDto": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "race": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "hispanic": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "veteran": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "disability": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "orientation": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "transgender": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pronouns": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      },
+      "ExactAnswerDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "country",
+          "id",
+          "question",
+          "answer"
+        ]
+      },
+      "PersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "savedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          },
+          "exact": {
+            "description": "Questions answered one by one in the Inbox.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExactAnswerDto"
+            }
+          },
+          "waiting": {
+            "type": "number",
+            "description": "Applications that stopped on these questions and could go on once they are answered."
+          }
+        },
+        "required": [
+          "elsewhere",
+          "savedAt",
+          "use",
+          "work",
+          "facts",
+          "traits",
+          "exact",
+          "waiting"
+        ]
+      },
+      "SavePersonalAnswersDto": {
+        "type": "object",
+        "properties": {
+          "elsewhere": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkRightDto"
+              }
+            ]
+          },
+          "use": {
+            "$ref": "#/components/schemas/PersonalUseDto"
+          },
+          "work": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryWorkRightDto"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/PersonalFactsDto"
+          },
+          "traits": {
+            "$ref": "#/components/schemas/PersonalTraitsDto"
+          }
+        },
+        "required": [
+          "use",
+          "work",
+          "facts",
+          "traits"
+        ]
+      },
+      "PersonalAnswersSavedDto": {
+        "type": "object",
+        "properties": {
+          "resumed": {
+            "type": "number",
+            "description": "Waiting applications sent back to autopilot."
+          }
+        },
+        "required": [
+          "resumed"
         ]
       },
       "ApplicationProfileDto": {

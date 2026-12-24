@@ -1322,6 +1322,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inbox/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InboxController_questions"];
+        put?: never;
+        post: operations["InboxController_answerQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox/{id}/answer": {
         parameters: {
             query?: never;
@@ -1349,6 +1365,38 @@ export interface paths {
         put?: never;
         post: operations["InboxController_dismiss"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personal-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PersonalAnswersController_get"];
+        put: operations["PersonalAnswersController_save"];
+        post?: never;
+        delete: operations["PersonalAnswersController_forget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personal-answers/exact/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PersonalAnswersController_forgetExact"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2821,6 +2869,7 @@ export interface components {
             includeKeywords: string[];
             excludeKeywords: string[];
             remoteOnly: boolean;
+            abroadIfSponsored: boolean;
             experienceLevel: string | null;
             searchAllCombinations: boolean;
             sendLevelFilter: boolean;
@@ -2852,6 +2901,8 @@ export interface components {
             searchAllCombinations?: boolean;
             /** @description Send LinkedIn's experience-level and job-type filters. */
             sendLevelFilter?: boolean;
+            /** @description Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+            abroadIfSponsored?: boolean;
             /** @description Terms a good job mentions. */
             includeKeywords?: string[];
             /** @description Jobs mentioning any of these in the title or the start of the description are skipped. */
@@ -2972,8 +3023,29 @@ export interface components {
         CloneResumeDto: {
             name?: string;
         };
+        JobVisaDto: {
+            /**
+             * @description offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.
+             * @enum {string}
+             */
+            status: "offered" | "relocation" | "unlikely" | "likely";
+            /** @description The employer's own words, when the post says something. */
+            quote: string | null;
+            /** @description The name on the official list, which can belong to another firm with the same name. */
+            employer: string | null;
+            source: string | null;
+            sourceUrl: string | null;
+        };
+        JobRemoteDto: {
+            /** @description Where people may work from; "Worldwide" for anywhere. Empty when not stated. */
+            places: string[];
+            /** @description null: the post does not say, or the user's country is not on their profile. */
+            openToYou: boolean | null;
+        };
         FeedJobDto: {
             requirements: string[];
+            visa: components["schemas"]["JobVisaDto"] | null;
+            remote: components["schemas"]["JobRemoteDto"] | null;
             id: string;
             title: string;
             url: string;
@@ -3454,6 +3526,8 @@ export interface components {
             url: string;
         };
         InboxQuestionDto: {
+            /** @description For a work permit question: the country it is about. */
+            country?: string | null;
             key: string;
             label: string;
             fieldType: string;
@@ -3462,6 +3536,8 @@ export interface components {
             /** @description The field's help text, as plain text. */
             description?: string;
             links?: components["schemas"]["InboxQuestionLinkDto"][];
+            /** @description Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers. */
+            personal?: boolean;
         };
         InboxPreviewRowDto: {
             label: string;
@@ -3506,6 +3582,26 @@ export interface components {
             };
             total: number;
         };
+        InboxQuestionJobDto: {
+            applicationId: string;
+            title: string;
+            company: string;
+        };
+        InboxQuestionGroupDto: {
+            id: string;
+            question: components["schemas"]["InboxQuestionDto"];
+            jobs: components["schemas"]["InboxQuestionJobDto"][];
+        };
+        AnswerQuestionsDto: {
+            /** @description Question group id -> answer */
+            answers: {
+                [key: string]: string;
+            };
+        };
+        InboxQuestionsAnsweredDto: {
+            saved: number;
+            resolvedApplicationIds: string[];
+        };
         AnswerInboxItemDto: {
             /** @description question items: map of question key -> answer */
             answers?: {
@@ -3533,6 +3629,73 @@ export interface components {
             item: components["schemas"]["InboxItemRecordDto"];
             /** @description Applications that are now unblocked and will be re-queued. */
             resolvedApplicationIds: string[];
+        };
+        WorkRightDto: {
+            authorized: boolean;
+            sponsorship: boolean;
+        };
+        PersonalUseDto: {
+            eligibility: boolean;
+            legal: boolean;
+            traits: boolean;
+            /** @description Agree to employers' privacy notices. Never covers signatures or other terms. */
+            privacyNotices: boolean;
+        };
+        CountryWorkRightDto: {
+            authorized: boolean;
+            sponsorship: boolean;
+            country: string;
+        };
+        PersonalFactsDto: {
+            over18?: boolean;
+            /** @description Citizen or resident of, or living in, Cuba, Iran, North Korea, Syria, Russia, Belarus or occupied Ukraine. */
+            restrictedCountry?: boolean;
+            /** @description Bound by a non-compete, non-solicitation or other agreement that limits a new job. */
+            boundByAgreement?: boolean;
+            /** @description The user or a close relative is or recently was a government official. */
+            publicOfficial?: boolean;
+            /** @description Interviews may be recorded or transcribed. */
+            recording?: boolean;
+        };
+        PersonalTraitsDto: {
+            gender?: string;
+            race?: string;
+            hispanic?: string;
+            veteran?: string;
+            disability?: string;
+            orientation?: string;
+            transgender?: string;
+            pronouns?: string;
+        };
+        ExactAnswerDto: {
+            country: string | null;
+            id: string;
+            question: string;
+            answer: string;
+        };
+        PersonalAnswersDto: {
+            elsewhere: components["schemas"]["WorkRightDto"] | null;
+            /** Format: date-time */
+            savedAt: string | null;
+            use: components["schemas"]["PersonalUseDto"];
+            work: components["schemas"]["CountryWorkRightDto"][];
+            facts: components["schemas"]["PersonalFactsDto"];
+            traits: components["schemas"]["PersonalTraitsDto"];
+            /** @description Questions answered one by one in the Inbox. */
+            exact: components["schemas"]["ExactAnswerDto"][];
+            /** @description Applications that stopped on these questions and could go on once they are answered. */
+            waiting: number;
+        };
+        SavePersonalAnswersDto: {
+            elsewhere?: components["schemas"]["WorkRightDto"] | null;
+            use: components["schemas"]["PersonalUseDto"];
+            work: components["schemas"]["CountryWorkRightDto"][];
+            facts: components["schemas"]["PersonalFactsDto"];
+            traits: components["schemas"]["PersonalTraitsDto"];
+        };
+        PersonalAnswersSavedDto: {
+            /** @description Waiting applications sent back to autopilot. */
+            resumed: number;
         };
         ApplicationProfileDto: {
             /** @enum {string|null} */
@@ -5111,6 +5274,13 @@ export interface operations {
                 minScore?: number;
                 /** @description Only jobs the company posted in the last day or week. */
                 postedWithin?: "day" | "week";
+                /**
+                 * @description Jobs abroad with a visa. stated: the post says the employer sponsors. likely: also relocation help, or an employer
+                 *     on an official sponsor list for that country, unless the post rules it out.
+                 */
+                visa?: "stated" | "likely";
+                /** @description Remote jobs that say they take people from the user's own country, or from anywhere. */
+                remote?: "open";
                 sort?: "best" | "newest";
                 cursor?: string;
                 limit?: number;
@@ -6517,6 +6687,48 @@ export interface operations {
             };
         };
     };
+    InboxController_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxQuestionGroupDto"][];
+                };
+            };
+        };
+    };
+    InboxController_answerQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerQuestionsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxQuestionsAnsweredDto"];
+                };
+            };
+        };
+    };
     InboxController_answer: {
         parameters: {
             query?: never;
@@ -6560,6 +6772,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InboxItemRecordDto"];
                 };
+            };
+        };
+    };
+    PersonalAnswersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalAnswersDto"];
+                };
+            };
+        };
+    };
+    PersonalAnswersController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePersonalAnswersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalAnswersSavedDto"];
+                };
+            };
+        };
+    };
+    PersonalAnswersController_forget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PersonalAnswersController_forgetExact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -63,7 +63,7 @@ describe('experience helpers', () => {
   it('builds the PATCH payload with the new fields', () => {
     const v = { ...initial, experienceLevels: ['entry' as const], maxYears: '1', graduationYears: ['2025', '2026'] };
     expect(toUpdate(v)).toEqual({
-      roles: 'Designer', locations: '', workModes: [], employmentTypes: [], experienceLevels: ['entry'], maxYearsRequired: 1,
+      roles: 'Designer', locations: '', abroadIfSponsored: false, workModes: [], employmentTypes: [], experienceLevels: ['entry'], maxYearsRequired: 1,
       graduationYears: [2025, 2026],
       salaryMin: 0, includeKeywords: [], excludeKeywords: [],
     });

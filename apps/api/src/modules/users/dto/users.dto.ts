@@ -115,6 +115,11 @@ export class UpdatePreferencesDto {
   @IsBoolean()
   sendLevelFilter?: boolean;
 
+  /** Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+  @IsOptional()
+  @IsBoolean()
+  abroadIfSponsored?: boolean;
+
   /** Terms a good job mentions. */
   @IsOptional()
   @IsArray()
@@ -136,6 +141,7 @@ export class JobPreferencesDto {
   @ApiProperty({ type: [String] }) roles: string[];
   @ApiProperty({ type: [String] }) locations: string[];
   remoteOnly: boolean;
+  abroadIfSponsored: boolean;
   @ApiProperty({ type: [String], enum: WORK_MODES }) workModes: string[];
   @ApiProperty({ type: [String], enum: EMPLOYMENT_TYPES }) employmentTypes: string[];
   experienceLevel: string | null;

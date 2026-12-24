@@ -27,6 +27,8 @@ export const keys = {
   stats: ['stats'] as const,
   inbox: ['inbox'] as const,
   inboxCounts: ['inbox', 'counts'] as const,
+  inboxQuestions: ['inbox', 'questions'] as const,
+  personalAnswers: ['personal-answers'] as const,
   notifications: ['notifications'] as const,
   unread: ['notifications', 'unread'] as const,
   notifSettings: ['notification-settings'] as const,

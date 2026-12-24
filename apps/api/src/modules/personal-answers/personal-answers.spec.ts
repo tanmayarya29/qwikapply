@@ -37,7 +37,7 @@ describe('work permit and sponsorship', () => {
 
   it('asks when the country is unclear or the user has not answered for it', () => {
     expect(ask(q('Are you authorized to work in the EU?'))).toBeNull();
-    expect(ask(q('Are you authorized to work in Estonia?'))).toBeNull();
+    expect(ask(q('Are you authorized to work in Ruritania?'))).toBeNull();
     expect(ask(q('Are you authorized to work in the US or Canada?'))).toBeNull();
     expect(ask(q('Are you authorized to work in the job location?'), { jobLocation: 'Remote' })).toBeNull();
     expect(ask(q('Are you authorized to work in the job location?'), { jobLocation: 'London or Berlin' })).toBeNull();

@@ -9,10 +9,11 @@ import { Sheet } from '@/components/ui/sheet';
 import { AlertLeads } from '@/components/app/alert-leads';
 import { JobSearchLinks } from '@/components/app/job-search-links';
 import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
+import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
-import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE } from '@/lib/match-view';
+import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE, type WhereFilter } from '@/lib/match-view';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
@@ -79,6 +80,7 @@ function JobCard({ item }: { item: FeedItem }) {
       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
         <KnownPeopleBadge company={item.job.company.name} />
+        <WhoCanApplyBadges job={item.job} />
         {item.job.salary && <span>{item.job.salary}</span>}
         {item.job.jobType && <span>{item.job.jobType}</span>}
         {item.job.postedAt && <span>Posted <time dateTime={item.job.postedAt}>{postedOn(item.job.postedAt)}</time></span>}
@@ -109,21 +111,25 @@ function JobCard({ item }: { item: FeedItem }) {
 }
 
 type Posted = 'any' | 'day' | 'week';
+const WHERE_QUERY: Record<WhereFilter, { remote?: 'open'; visa?: 'likely' | 'stated' }> = {
+  any: {}, remote: { remote: 'open' }, visa_likely: { visa: 'likely' }, visa_stated: { visa: 'stated' },
+};
 
 export default function JobsPage() {
   const [minScore, setMinScore] = useState(0);
   const [posted, setPosted] = useState<Posted>('any');
+  const [where, setWhere] = useState<WhereFilter>('any');
   const [sort, setSort] = useState<'best' | 'newest'>('best');
   const follows = useFollows();
   const q = useInfiniteQuery({
-    queryKey: [...keys.jobs, minScore, posted, sort],
-    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, sort, cursor: pageParam, limit: 20 }),
+    queryKey: [...keys.jobs, minScore, posted, where, sort],
+    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, ...WHERE_QUERY[where], sort, cursor: pageParam, limit: 20 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const freshness = useQuery({ queryKey: [...keys.jobs, 'freshness'], queryFn: api.jobs.freshness });
   const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
-  const empty = emptyJobsMessage({ minScore, posted, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
+  const empty = emptyJobsMessage({ minScore, posted, where, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const refresh = useMutation({
@@ -160,6 +166,15 @@ export default function JobsPage() {
             <option value="any">Any time</option>
             <option value="day">Last 24 hours</option>
             <option value="week">Last 7 days</option>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="where" className="text-sm font-medium">Where</label>
+          <Select id="where" className="w-auto" value={where} onChange={(e) => setWhere(e.target.value as WhereFilter)}>
+            <option value="any">Anywhere</option>
+            <option value="remote">Remote, open to my country</option>
+            <option value="visa_likely">Abroad, visa offered or likely</option>
+            <option value="visa_stated">Abroad, post offers a visa</option>
           </Select>
         </div>
         <div className="flex items-center gap-2">

@@ -331,3 +331,49 @@ describe('Q&A bank identity is shared with resolveAnswer (finding 7a)', () => {
     expect(questionIdentity(null, 'a_b-c')).toBe('a b c');
   });
 });
+
+describe('questions asked once for every waiting application', () => {
+  const VISA = { personal: true, fieldType: 'select', options: ['Yes', 'No'] };
+  function setup() {
+    const db = makeDb();
+    const personal: any = { saveExact: vi.fn(async () => undefined) };
+    const svc = new InboxService(db.prisma, personal);
+    const resolved = vi.fn();
+    svc.onResolved(resolved);
+    return { db, personal, svc, resolved };
+  }
+
+  it('groups the same question, and keeps countries apart', async () => {
+    const { svc } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('q1', 'Do you need sponsorship?', { ...VISA, country: 'india' }), Q('w', 'Why us?')]);
+    await svc.createQuestionItem('u1', 'a2', [Q('q9', 'Do you need sponsorship?', { ...VISA, country: 'india' })]);
+    await svc.createQuestionItem('u1', 'a3', [Q('q9', 'Do you need sponsorship?', { ...VISA, country: 'germany' })]);
+    expect((await svc.questions('u1')).map((g) => [g.question.label, g.question.country]).sort()).toEqual([
+      ['Do you need sponsorship?', 'germany'], ['Do you need sponsorship?', 'india'], ['Why us?', undefined],
+    ].sort());
+  });
+
+  it('one answer frees every application it completes and shortens the others', async () => {
+    const { db, svc, personal, resolved } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('q1', 'Do you need sponsorship?', { ...VISA, country: 'india' }), Q('w', 'Why us?')]);
+    await svc.createQuestionItem('u1', 'a2', [Q('q9', 'Do you need sponsorship?', { ...VISA, country: 'india' })]);
+    const visa = (await svc.questions('u1')).find((g) => g.question.personal)!;
+    const r = await svc.answerQuestions('u1', { [visa.id]: 'No' });
+    expect(r).toEqual({ saved: 1, resolvedApplicationIds: ['a2'] });
+    expect(resolved).toHaveBeenCalledWith({ userId: 'u1', applicationIds: ['a2'], kind: 'question' });
+    expect(db.items[0]).toMatchObject({ status: 'open', payload: { questions: [{ key: 'w' }] } });
+    expect(personal.saveExact).toHaveBeenCalledWith('u1', [{ question: 'Do you need sponsorship?', country: 'india', answer: 'No' }]);
+    // The answer itself is only in the encrypted store.
+    expect(db.qa).toEqual([]);
+    expect(JSON.stringify(db.items.map((i) => i.response))).not.toMatch(/"No"/);
+  });
+
+  it('refuses an answer the form does not offer, and changes nothing', async () => {
+    const { db, svc } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('q1', 'Do you need sponsorship?', VISA)]);
+    const [g] = await svc.questions('u1');
+    await expect(svc.answerQuestions('u1', { [g.id]: 'Maybe' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.answerQuestions('u1', {})).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.items[0].status).toBe('open');
+  });
+});

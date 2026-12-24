@@ -34,8 +34,10 @@ export function InboxQuestionForm({
   onSubmit,
   submitting = false,
   submitLabel = 'Save answers',
+  hideOptional = false,
 }: {
-  questions: InboxQuestion[];
+  questions: (InboxQuestion & { note?: string })[];
+  hideOptional?: boolean;
   onSubmit: (answers: Record<string, string>) => void | Promise<void>;
   submitting?: boolean;
   submitLabel?: string;
@@ -68,10 +70,10 @@ export function InboxQuestionForm({
         const label = (
           <>
             {q.label}
-            {!q.required && <span className="font-normal text-muted-foreground"> (optional)</span>}
+            {!q.required && !hideOptional && <span className="font-normal text-muted-foreground"> (optional)</span>}
           </>
         );
-        const context = <QuestionContext question={q} />;
+        const context = <>{q.note && <p className="text-xs text-muted-foreground">{q.note}</p>}<QuestionContext question={q} /></>;
         const choices = q.options?.length ? q.options : q.fieldType === 'checkbox' ? YES_NO : undefined;
 
         if (choices && (q.fieldType === 'radio' || q.fieldType === 'checkbox' || choices.length <= 4) && q.fieldType !== 'select') {

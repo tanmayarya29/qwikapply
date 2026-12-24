@@ -34,6 +34,8 @@ export const MAX_YEARS_LIMIT = 15;
 export interface PrefValues {
   roles: string[];
   locations: string[];
+  /** Also jobs outside `locations` where a visa is offered or likely. */
+  abroadIfSponsored: boolean;
   workModes: string[];
   employmentTypes: string[];
   experienceLevels: ExperienceLevelId[];
@@ -58,7 +60,7 @@ export function legacyLevel(v: string | null | undefined): ExperienceLevelId[] {
 export function toValues(p: JobPreferences): PrefValues {
   const levels = p.experienceLevels?.length ? p.experienceLevels : legacyLevel(p.experienceLevel);
   return {
-    roles: p.roles, locations: p.locations, workModes: p.workModes, employmentTypes: p.employmentTypes,
+    roles: p.roles, locations: p.locations, abroadIfSponsored: !!p.abroadIfSponsored, workModes: p.workModes, employmentTypes: p.employmentTypes,
     experienceLevels: levels,
     maxYears: p.maxYearsRequired == null ? '' : String(p.maxYearsRequired),
     graduationYears: (p.graduationYears ?? []).map(String),
@@ -120,6 +122,7 @@ export function toUpdate(v: PrefValues) {
   return {
     roles: v.roles.join(', '),
     locations: v.locations.join(', '),
+    abroadIfSponsored: v.abroadIfSponsored,
     workModes: v.workModes,
     employmentTypes: v.employmentTypes,
     experienceLevels: v.experienceLevels,
@@ -195,6 +198,15 @@ export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValu
         <Field label="Locations" htmlFor="pref-locations" hint="Cities or countries. Leave empty for anywhere.">
           <ChipInput id="pref-locations" values={v.locations} onChange={(x) => set('locations', x)} placeholder="Add a place" />
         </Field>
+        <div className="space-y-1">
+          <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4" checked={v.abroadIfSponsored} aria-describedby="pref-abroad-hint" onChange={(e) => set('abroadIfSponsored', e.target.checked)} />
+            Jobs abroad that can sponsor a visa
+          </label>
+          <p id="pref-abroad-hint" className="text-xs text-muted-foreground">
+            Also look outside your places, in any country, when the post offers a visa or the employer is on an official sponsor list. Automatic applying can include these jobs.
+          </p>
+        </div>
         <Checks legend="Where you’ll work" options={WORK_MODES} value={v.workModes} onChange={(x) => set('workModes', x)} />
         <Checks legend="Kind of job" options={EMPLOYMENT_TYPES} value={v.employmentTypes} onChange={(x) => set('employmentTypes', x)} />
         <Field label="Lowest yearly salary" htmlFor="pref-salary" hint="Optional. In your own currency." error={showProblems ? problems.salary : undefined}>

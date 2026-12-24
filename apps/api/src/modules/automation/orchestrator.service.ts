@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Optional, Injectable, Logger } from "@nestjs/common";
 import { AppStatus } from "../applications/statuses";
 import { PrismaService } from "../prisma/prisma.service";
 import { BrowserService } from "../browser/browser.service";
@@ -36,6 +36,7 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { MAX_AUTO_RETRIES } from "../applications/retry-policy";
 import { AtsRunnerService } from "./ats-runner.service";
 import { hasNeedsYouRoom } from "./needs-you-room";
+import { PersonalAnswersService } from "../personal-answers/personal-answers.service";
 import { ParkingService } from "./parking.service";
 import { SubmitGateService } from "./submit-gate.service";
 import { requiresUserSession } from "./page-checks";
@@ -117,6 +118,7 @@ export class OrchestratorService {
     private readonly parking: ParkingService,
     private readonly gate: SubmitGateService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
 
   /** Whether to run the LLM tailoring pass: the user's setting (default on) and no version tailored for this job yet. */
@@ -544,6 +546,17 @@ export class OrchestratorService {
         atsProvider: application.job.company.atsProvider,
         atsBoardToken: application.job.company.atsBoardToken,
       });
+
+      // Queued before the user said they need a visa sponsor abroad, or before the employer turned out not to be one.
+      if (!opts.userInitiated && (await this.personal?.sponsorshipCheck(userId))?.(application.job)) {
+        await this.prisma.application.updateMany({
+          where: { id: applicationId, status: { in: [AppStatus.QUEUED, AppStatus.APPLYING] } },
+          data: { status: AppStatus.MATCHED, stateMachineState: AppState.IDLE, lastError: null, nextRetryAt: null },
+        });
+        persisted = true;
+        await this.addTimelineEvent(applicationId, "SET_ASIDE", "This job is abroad and nothing shows that the company sponsors visas. It stays in your matches.");
+        return { applicationId, status: "skipped", state: AppState.IDLE, pagesProcessed: 0, fieldsTotal: 0, fieldsFilled: 0, needsHuman: [], durationMs: Date.now() - start };
+      }
 
       // Autopilot reads the form first: no AI is spent on one it cannot send, and only a few a day go to the user.
       if (atsTarget && !opts.userInitiated) {

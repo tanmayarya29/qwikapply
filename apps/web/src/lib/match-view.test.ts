@@ -16,6 +16,13 @@ describe('emptyJobsMessage with a date filter', () => {
   });
 });
 
+describe('emptyJobsMessage with a place filter', () => {
+  it('says what to change', () => {
+    expect(emptyJobsMessage({ minScore: 0, where: 'visa_likely', follows: 1, roles: 1 }).description).toMatch(/can sponsor a visa/);
+    expect(emptyJobsMessage({ minScore: 0, where: 'remote', follows: 1, roles: 1 }).title).toMatch(/open to your country/);
+  });
+});
+
 describe('freshnessLine', () => {
   it('says what is new and how current it is', () => {
     const lastCheckedAt = new Date(Date.now() - 5 * 60_000).toISOString();

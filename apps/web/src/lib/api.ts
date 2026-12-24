@@ -135,6 +135,8 @@ export type FeedItem = Schemas['FeedItemDto'];
 export type InboxItem = Schemas['InboxItemDto'];
 export type InboxKind = InboxItem['kind'];
 export type InboxStatus = InboxItem['status'];
+export type InboxQuestionGroup = Schemas['InboxQuestionGroupDto'];
+export type PersonalAnswers = Schemas['PersonalAnswersDto'];
 export type InboxQuestion = Schemas['InboxQuestionDto'];
 export type PreviewRow = Schemas['InboxPreviewRowDto'];
 export type InboxPayload = Schemas['InboxPayloadDto'];
@@ -330,7 +332,7 @@ export const api = {
   },
 
   jobs: {
-    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
+    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; visa?: 'stated' | 'likely'; remote?: 'open'; sort?: 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
     freshness: () => request<JobFreshness>('jobs/freshness'),
     apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
@@ -405,9 +407,20 @@ export const api = {
     list: (p: { status?: InboxStatus; kind?: InboxKind; cursor?: string; limit?: number } = {}) =>
       request<Page<InboxItem>>(`inbox${qs(p)}`),
     counts: () => request<InboxCounts>('inbox/counts'),
+    questions: () => request<InboxQuestionGroup[]>('inbox/questions'),
+    answerQuestions: (answers: Record<string, string>) =>
+      request<Schemas['InboxQuestionsAnsweredDto']>('inbox/questions', { method: 'POST', json: { answers } }),
     answer: (id: string, body: { answers?: Record<string, string>; approved?: boolean }) =>
       request<{ item: InboxItem; resolvedApplicationIds: string[] }>(`inbox/${id}/answer`, { method: 'POST', json: body }),
     dismiss: (id: string) => request<unknown>(`inbox/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  personalAnswers: {
+    get: () => request<PersonalAnswers>('personal-answers'),
+    save: (body: ApiComponents['schemas']['SavePersonalAnswersDto']) =>
+      request<Schemas['PersonalAnswersSavedDto']>('personal-answers', { method: 'PUT', json: body }),
+    forgetExact: (id: string) => request<unknown>(`personal-answers/exact/${id}`, { method: 'DELETE' }),
+    forget: () => request<unknown>('personal-answers', { method: 'DELETE' }),
   },
 
   notifications: {

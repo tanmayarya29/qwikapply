@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { JobsService } from './jobs.service';
 
+const JOB = { countries: [], remote: false, company: {} };
+
 function setup() {
   const prisma: any = {
     application: {
@@ -9,6 +11,7 @@ function setup() {
       updateMany: vi.fn(),
       findFirst: vi.fn(),
     },
+    applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
   };
   const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
   return { svc: new JobsService(prisma, applications), prisma, applications };
@@ -26,7 +29,7 @@ describe('JobsService.feed', () => {
 
   it('paginates with a cursor and returns nextCursor', async () => {
     const { svc, prisma } = setup();
-    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: {} }, { id: 'b', job: {} }, { id: 'c', job: {} }]);
+    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: JOB }, { id: 'b', job: JOB }, { id: 'c', job: JOB }]);
     const res = await svc.feed('u1', { limit: 2, cursor: 'z', status: 'skipped' });
     const a = prisma.application.findMany.mock.calls[0][0];
     expect(a.cursor).toEqual({ id: 'z' });
@@ -40,7 +43,7 @@ describe('JobsService.feed', () => {
 describe('JobsService.feed job detail', () => {
   it('selects the full posting fields and normalizes requirements', async () => {
     const { svc, prisma } = setup();
-    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: { id: 'j', requirements: ['Go', 3, null] } }]);
+    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: { ...JOB, id: 'j', requirements: ['Go', 3, null] } }]);
     const res = await svc.feed('u1');
     const sel = prisma.application.findMany.mock.calls[0][0].select.job.select;
     expect(sel).toMatchObject({ description: true, requirements: true, salary: true, jobType: true });
@@ -70,6 +73,23 @@ describe('JobsService.apply', () => {
     const { svc, applications } = setup();
     await svc.apply('u1', 'a1');
     expect(applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: true });
+  });
+});
+
+describe('JobsService.feed: abroad and remote', () => {
+  const where = async (q: any) => {
+    const { svc, prisma } = setup();
+    await svc.feed('u1', q);
+    return prisma.application.findMany.mock.calls[0][0].where.job.AND;
+  };
+  it('leaves out jobs at home, and jobs whose post rules a visa out', async () => {
+    const [visa] = await where({ visa: 'likely' });
+    expect(visa.NOT).toEqual({ countries: { hasSome: ['india', 'worldwide'] } });
+    expect(visa.OR).toContainEqual({ sponsorship: null, countries: { has: 'united kingdom' }, company: { sponsorCountries: { has: 'united kingdom' } } });
+    expect((await where({ visa: 'stated' }))[0].sponsorship).toBe('offered');
+  });
+  it('remote means the post says the user’s country, or anywhere', async () => {
+    expect(await where({ remote: 'open' })).toEqual([{ remote: true, countries: { hasSome: ['india', 'worldwide'] } }]);
   });
 });
 

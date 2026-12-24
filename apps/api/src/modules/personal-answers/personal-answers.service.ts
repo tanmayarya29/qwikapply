@@ -7,6 +7,7 @@ import { countriesIn } from '../matching/places';
 import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-answers.dto';
+import { lacksSponsorship, type PlacedJob } from './abroad';
 import { DECLINE, NO_USE, TRAIT_VALUES, canSettle, type ExactAnswer, type PersonalContext, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
 
 const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true };
@@ -35,6 +36,12 @@ export class PersonalAnswersService {
   async context(userId: string, jobLocation?: string | null, homeCountry?: string | null): Promise<PersonalContext> {
     const { use, saved } = await this.open(userId);
     return { use, saved, jobLocation: jobLocation ?? null, homeCountry: homeCountry ?? null };
+  }
+
+  /** Whether autopilot should leave this job alone because the user needs a visa sponsor and none is known. */
+  async sponsorshipCheck(userId: string): Promise<(job: PlacedJob) => boolean> {
+    const { use, saved } = await this.open(userId);
+    return use.eligibility ? (job) => lacksSponsorship(job, saved) : () => false;
   }
 
   async get(userId: string): Promise<PersonalAnswersDto> {

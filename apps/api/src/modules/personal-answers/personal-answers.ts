@@ -170,6 +170,7 @@ const TRAIT_OPTIONS: Partial<Record<TraitKey, Record<string, RegExp[]>>> = {
     nonbinary: [/^non ?binary\b/, /\bnon binary\b/],
   },
   race: {
+    asian: [/^asian\b(?!.*\b(?:south|east|southeast)\b)/],
     'south asian': [/\bsouth asian\b|\bindian subcontinent\b|\basian indian\b/, /^asian\b(?!.*\b(?:east|southeast)\b)/],
     'east asian': [/\beast asian\b(?!.*\bsouth ?east\b)/, /^asian\b(?!.*\bsouth\b)/],
     black: [/^black\b/],
@@ -195,6 +196,11 @@ export const TRAIT_VALUES: Record<TraitKey, string[] | null> = {
   pronouns: null,
 };
 
+const one = (options: string[], re: RegExp): string | null => {
+  const hits = options.filter((o) => re.test(plain(o)));
+  return hits.length === 1 ? hits[0] : null;
+};
+
 function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): string | null {
   const hits = TRAITS.filter(([, re]) => re.test(text)).map(([k]) => k);
   // "Race/ethnicity (Hispanic or Latino...)" is about race; any other mix is two questions in one.
@@ -210,7 +216,7 @@ function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): stri
   if (value === DECLINE) return declining.length === 1 ? declining[0] : null;
   const rest = options.filter((o) => !declining.includes(o));
   const rules = TRAIT_OPTIONS[key]?.[value];
-  if (!rules) return matchOption(value, rest);
+  if (!rules) return matchOption(value, rest) ?? (/^straight$/i.test(value) ? one(rest, /\bheterosexual\b/) : null);
   for (const re of rules) {
     const found = rest.filter((o) => re.test(plain(o)));
     if (found.length) return found.length === 1 ? found[0] : null;
