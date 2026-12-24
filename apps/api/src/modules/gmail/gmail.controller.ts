@@ -6,7 +6,7 @@ import { GmailService } from './gmail.service';
 import { ConfigService } from '@nestjs/config';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ConfigureImapDto, SendCustomEmailDto } from './dto/gmail.dto';
+import { ConfigureImapDto } from './dto/gmail.dto';
 import { Response } from 'express';
 
 @Controller('gmail')
@@ -100,12 +100,12 @@ export class GmailController {
     return { alerts, count: alerts.length };
   }
 
-  /**
-   * Run a live integration test (sends and reads back an email verification code).
-   */
+  /** Sends one email from the user's address to that same address, and reads it back. */
   @Post('test')
-  async runTest(@CurrentUser('sub') userId: string) {
-    return this.gmail.runIntegrationTest(userId);
+  @HttpCode(200)
+  @ApiOkResponse({ type: ConnectionCheckDto })
+  sendTest(@CurrentUser('sub') userId: string) {
+    return this.gmail.sendTest(userId);
   }
 
   /**
@@ -118,13 +118,5 @@ export class GmailController {
       return { success: false, message: 'No messages found or unable to access inbox' };
     }
     return { success: true, latest: msg };
-  }
-
-  /**
-   * Send a custom test email. The recipient can only be the user's own linked mailbox.
-   */
-  @Post('send-custom')
-  async sendCustom(@CurrentUser('sub') userId: string, @Body() body: SendCustomEmailDto) {
-    return this.gmail.sendCustomEmail(userId, body.to, body.message);
   }
 }

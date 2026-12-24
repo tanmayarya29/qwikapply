@@ -255,7 +255,7 @@ export function GmailSection() {
             </div>
           </div>
         )}
-        {connected && !showForm && <CheckButton label="Check that Gmail works" check={api.gmail.check} />}
+        {connected && !showForm && <><CheckButton label="Check that Gmail works" check={api.gmail.check} /><CheckButton label="Send me a test email" check={api.gmail.sendTest} /></>}
         {showForm && <AppPasswordForm email={q.data?.email ?? ''} onDone={() => { setForm(false); refresh(); }} onCancel={connected || viaGoogle ? () => setForm(false) : undefined} />}
       </Card>
       <ConfirmDialog

@@ -6,7 +6,7 @@ import * as imaps from 'imap-simple';
 import { simpleParser, ParsedMail } from 'mailparser';
 import * as nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
-import { randomBytes, randomInt } from 'crypto';
+import { randomBytes } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { extractSecurityCode } from './security-code';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -885,156 +885,36 @@ export class GmailService implements OnModuleInit {
     return null;
   }
 
-  /**
-   * Run a comprehensive read-and-write test for Gmail integration.
-   * Generates a unique 6-digit verification code, sends it to the user's own email,
-   * then polls/reads the inbox to parse and verify it!
-   */
-  async runIntegrationTest(userId: string): Promise<{
-    success: boolean;
-    sent: boolean;
-    received: boolean;
-    email: string;
-    mode: 'oauth' | 'imap' | 'none';
-    sentCode?: string;
-    receivedCode?: string;
-    error?: string;
-  }> {
-    const config = await this.loadConfig(userId);
-    if (!config || config.status !== 'active') {
-      return { success: false, sent: false, received: false, email: '', mode: 'none', error: 'Gmail not configured or inactive' };
-    }
-
-    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
-    const email = config.email || '';
-    const testCode = randomInt(100000, 1000000).toString();
-    const subject = `[QwikApply Test] Verification Code: ${testCode}`;
-    const body = `
-      <div style="font-family: sans-serif; padding: 24px; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 8px;">
-        <h2 style="color: #4f46e5; margin-bottom: 16px;">QwikApply Email Test</h2>
-        <p style="color: #334155; font-size: 16px; line-height: 1.5;">This is an automated test of your QwikApply Gmail integration. If you are reading this, your email-sending capability works perfectly!</p>
-        <div style="background: #f1f5f9; padding: 16px; border-radius: 6px; text-align: center; margin: 24px 0;">
-          <span style="font-size: 14px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">Verification Code</span>
-          <div style="font-size: 32px; font-weight: 700; color: #1e293b; margin-top: 8px; letter-spacing: 0.1em;">${testCode}</div>
-        </div>
-        <p style="color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 24px;">This email was sent autonomously by your local QwikApply AI agent node.</p>
-      </div>
-    `;
-
-    this.logger.log(`Starting Gmail integration test for ${email} [${mode}]...`);
-
-    let sent = false;
-    let received = false;
-    let receivedCode: string | undefined;
-
+  /** Sends the user one email from their own address, then finds it again the way employers' replies are found. */
+  async sendTest(userId: string, waits = [3000, 5000, 7000, 10_000]): Promise<{ working: boolean; message: string }> {
+    const { email, canSend } = await this.sender(userId);
+    if (!email) return { working: false, message: 'Gmail isn’t connected.' };
+    if (!canSend) return { working: false, message: 'Reading works. Sending isn’t allowed yet.' };
+    const code = randomBytes(6).toString('hex');
+    const since = new Date();
     try {
-      // 1. Send test email
-      if (mode === 'oauth') {
-        if (!this.oauth2Client || !config.accessToken) {
-          throw new Error('OAuth2 client not initialized');
-        }
-        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
-        this.logger.log('OAuth mode is read-only. Testing inbox message-reading connection...');
-        
-        await gmail.users.messages.list({
-          userId: 'me',
-          maxResults: 1,
-        });
-
-        this.logger.log('Inbox connection successfully verified via OAuth read-only!');
-        return {
-          success: true,
-          sent: false,
-          received: true,
-          email,
-          mode: 'oauth',
-          sentCode: 'Bypassed (OAuth is Read-Only)',
-          receivedCode: 'Read-Only Active',
-        };
-      } else if (mode === 'imap') {
-        const transporter = nodemailer.createTransport({
-          host: 'smtp.gmail.com',
-          port: 465,
-          secure: true,
-          auth: {
-            user: email,
-            pass: config.imapPassword!,
-          },
-        });
-
-        await transporter.sendMail({
-          from: email,
-          to: email,
-          subject,
-          html: body,
-        });
-        sent = true;
-      }
-
-      this.logger.log(`Test email sent successfully to ${email}. Waiting 4 seconds for delivery...`);
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-
-      // 2. Read inbox to fetch the code
-      this.logger.log('Polling inbox for the test email...');
-      
-      if (mode === 'imap') {
-        const conn = await imaps.connect({
-          imap: this.imapFor(email, config.imapPassword!),
-        });
-
-        await conn.openBox('INBOX');
-
-        const sinceDate = new Date();
-        sinceDate.setMinutes(sinceDate.getMinutes() - 2);
-
-        const messages = await conn.search(
-          [
-            ['SINCE', sinceDate],
-            ['SUBJECT', '[QwikApply Test]'],
-          ],
-          { bodies: [''], markSeen: true },
-        );
-
-        if (messages.length > 0) {
-          messages.sort((a, b) => b.attributes.uid - a.attributes.uid);
-          const all = messages[0].parts.find((p: any) => p.which === '');
-          if (all) {
-            const parsed = await simpleParser(all.body);
-            const mailBody = parsed.text || parsed.html || '';
-            receivedCode = this.extractOTPFromText(mailBody.toString()) || undefined;
-            if (receivedCode === testCode) {
-              received = true;
-            }
-          }
-        }
-
-        await conn.end();
-      }
-
-      this.logger.log(`Gmail test complete. Sent: ${testCode}, Received: ${receivedCode || 'not found'}`);
-
-      return {
-        success: sent && received,
-        sent,
-        received,
-        email,
-        mode: mode as any,
-        sentCode: testCode,
-        receivedCode,
-      };
-
+      await this.sendAsUser(userId, {
+        to: email,
+        subject: 'QwikApply test email',
+        text: `This is a test from QwikApply. Your Gmail can send emails for you. You can delete this one.\n\nTest ${code}`,
+        messageId: `${randomBytes(16).toString('hex')}@${email.split('@')[1]}`,
+        replyingTo: [],
+      });
     } catch (err: any) {
-      this.logger.error(`Gmail integration test failed: ${err.message}`);
-      return {
-        success: false,
-        sent,
-        received,
-        email,
-        mode: mode as any,
-        sentCode: testCode,
-        error: err.message,
-      };
+      this.logger.warn(`Gmail test email not sent: ${err?.code ?? 'error'}`);
+      return { working: false, message: 'Gmail didn’t send the test email. Connect it again.' };
     }
+    for (const wait of waits) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        const found = await this.answersTo(userId, { address: email.toLowerCase(), messageIds: [], since });
+        if (found.some((m) => m.text.includes(code))) return { working: true, message: 'We sent you a test email and read it back. Sending and reading both work.' };
+      } catch (err: any) {
+        this.logger.warn(`Gmail test email not read: ${err?.code ?? err?.source ?? 'error'}`);
+        return { working: false, message: 'The test email was sent, but we couldn’t read your mail. Connect Gmail again.' };
+      }
+    }
+    return { working: false, message: 'The test email was sent, but we haven’t found it in your mail yet. Try again in a minute.' };
   }
 
   /**
@@ -1130,93 +1010,5 @@ export class GmailService implements OnModuleInit {
     }
 
     return null;
-  }
-
-  /**
-   * Send a custom test email to any external address.
-   */
-  async sendCustomEmail(userId: string, to: string | undefined, customMessage?: string): Promise<{
-    success: boolean;
-    error?: string;
-  }> {
-    const config = await this.loadConfig(userId);
-    if (!config || config.status !== 'active') {
-      throw new Error('Gmail integration not active');
-    }
-
-    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
-    const email = config.email || '';
-    // Only the user's own mailbox is allowed as recipient; never an arbitrary address
-    if (to && to.trim().toLowerCase() !== email.toLowerCase()) {
-      throw new BadRequestException('Test emails can only be sent to your own linked mailbox');
-    }
-    to = email;
-    const safeMessage = (customMessage || 'Testing custom mail-sending capabilities.')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-    const subject = `[QwikApply Diagnostic] Custom Email Send Test`;
-    const body = `
-      <div style="font-family: sans-serif; padding: 24px; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 8px;">
-        <h2 style="color: #4f46e5; margin-bottom: 16px;">QwikApply Custom Send Test</h2>
-        <p style="color: #334155; font-size: 16px; line-height: 1.5;">This custom test email was triggered from your QwikApply dashboard.</p>
-        <div style="background: #f8fafc; padding: 16px; border-left: 4px solid #4f46e5; border-radius: 4px; margin: 18px 0; font-style: italic;">
-          "${safeMessage}"
-        </div>
-        <p style="color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 24px;">Sent via ${mode.toUpperCase()} integration: ${email}</p>
-      </div>
-    `;
-
-    try {
-      if (mode === 'oauth') {
-        if (!this.oauth2Client) throw new Error('OAuth2 client not configured');
-        const utf8Subject = `=?utf-8?B?${Buffer.from(subject).toString('base64')}?=`;
-        const messageParts = [
-          `To: ${to}`,
-          'Content-Type: text/html; charset=utf-8',
-          'MIME-Version: 1.0',
-          `Subject: ${utf8Subject}`,
-          '',
-          body,
-        ];
-        const rawMessage = Buffer.from(messageParts.join('\n'))
-          .toString('base64')
-          .replace(/\+/g, '-')
-          .replace(/\//g, '_')
-          .replace(/=+$/, '');
-
-        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
-        await gmail.users.messages.send({
-          userId: 'me',
-          requestBody: { raw: rawMessage },
-        });
-
-        return { success: true };
-      } else if (mode === 'imap') {
-        const transporter = nodemailer.createTransport({
-          host: 'smtp.gmail.com',
-          port: 465,
-          secure: true,
-          auth: {
-            user: email,
-            pass: config.imapPassword!,
-          },
-        });
-
-        await transporter.sendMail({
-          from: email,
-          to,
-          subject,
-          html: body,
-        });
-
-        return { success: true };
-      }
-    } catch (err: any) {
-      this.logger.error(`Failed to send custom email to ${to}: ${err.message}`);
-      return { success: false, error: err.message };
-    }
-
-    return { success: false, error: 'Unknown configuration error' };
   }
 }

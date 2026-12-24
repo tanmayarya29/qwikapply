@@ -149,7 +149,7 @@ model JobPreference {
   searchAllCombinations Boolean  @default(true)
   /// Send LinkedIn's experience-level and job-type filters
   sendLevelFilter       Boolean  @default(true)
-  /// Also match jobs outside `locations` when the post offers a visa or the employer is on an official sponsor list
+  /// Match jobs in other countries when, and only when, the post offers a visa or the employer is on an official sponsor list
   abroadIfSponsored     Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt

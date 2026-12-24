@@ -58,7 +58,7 @@ interface Row { country: string; authorized: YesNo; sponsorship: YesNo }
 
 function WorkRow({ id, name, row, onChange, onRemove }: { id: string; name: React.ReactNode; row: Omit<Row, 'country'>; onChange: (r: Partial<Row>) => void; onRemove?: () => void }) {
   return (
-    <div className="grid items-end gap-3 border-b border-border py-3 last:border-0 sm:grid-cols-[1fr_1fr_1fr_auto]">
+    <div className="grid items-end gap-3 border-b border-border py-3 last:border-0 sm:grid-cols-[1fr_1fr_1fr_2.5rem]">
       <div className="self-center text-sm font-medium">{name}</div>
       <Field label="Allowed to work there now?" htmlFor={`${id}-a`}><YesNoSelect id={`${id}-a`} value={row.authorized} onChange={(authorized) => onChange({ authorized })} /></Field>
       <Field label="Need visa sponsorship?" htmlFor={`${id}-s`}><YesNoSelect id={`${id}-s`} value={row.sponsorship} onChange={(sponsorship) => onChange({ sponsorship })} /></Field>

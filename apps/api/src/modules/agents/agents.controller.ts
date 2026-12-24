@@ -99,7 +99,7 @@ export class AgentsController {
     @CurrentUser('sub') userId: string,
     @Body() body: LearnCorrectionDto,
   ) {
-    if (isUserOnly(body.question)) throw new BadRequestException('We never store answers to visa, legal or personal questions.');
+    if (isUserOnly(body.question)) throw new BadRequestException('Visa, legal and personal answers belong on the page “Answers only you can give”, where they are encrypted.');
     await this.qaLearner.learnCorrection(userId, body.question, body.answer, body.category);
     return { learned: true };
   }
@@ -109,7 +109,7 @@ export class AgentsController {
   private async assertQAOwned(userId: string, id: string, toStore = false) {
     const entry = await this.prisma.qAEntry.findFirst({ where: { id, userId }, select: { id: true, question: true } });
     if (!entry) throw new NotFoundException('Q&A entry not found');
-    if (toStore && isUserOnly(entry.question)) throw new BadRequestException('We never store answers to visa, legal or personal questions.');
+    if (toStore && isUserOnly(entry.question)) throw new BadRequestException('Visa, legal and personal answers belong on the page “Answers only you can give”, where they are encrypted.');
   }
 
   /**

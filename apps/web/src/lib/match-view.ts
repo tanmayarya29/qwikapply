@@ -23,7 +23,7 @@ export function emptyJobsMessage({ minScore, posted = 'any', where = 'any', foll
   if (where !== 'any') {
     return {
       title: 'No matches abroad with a visa yet',
-      description: 'Turn on “Jobs abroad that can sponsor a visa” in your job preferences, and we’ll look beyond your chosen places.',
+      description: 'Turn on “Jobs abroad, only with visa sponsorship” in your job preferences, and we’ll look beyond your chosen places.',
       action: { label: 'Open job preferences', href: '/settings' },
     };
   }

@@ -194,7 +194,7 @@ export function ProfileForm({
       </Section>
 
       <p className="max-w-prose text-sm text-muted-foreground">
-        We never save or fill visa, legal or personal questions, such as work permits, gender or terms. When a form asks one, you answer it yourself on the company’s page.
+        Work permit, legal and personal questions have their own page in your profile, where you choose what may be filled. Signatures and terms always stay with you.
       </p>
 
       <Button type="submit" loading={save.isPending}>{submitLabel}</Button>

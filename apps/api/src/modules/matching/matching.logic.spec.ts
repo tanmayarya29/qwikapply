@@ -30,6 +30,14 @@ describe('filterCandidates: abroad and remote', () => {
     expect(ids(jobs, india)).toEqual(['pune']);
     expect(ids(jobs, { ...india, abroadIfSponsored: true })).toEqual(['pune', 'offered', 'listed']);
   });
+  it('with it on, hides unsponsored jobs abroad even in places the user chose', () => {
+    const prefs = { ...india, locations: ['India', 'London', 'Paris', 'Remote'], abroadIfSponsored: true };
+    expect(ids(jobs, { ...prefs, home: ['india'] })).toEqual(['pune', 'offered', 'listed']);
+    expect(ids(jobs, { ...prefs, locations: [], home: ['india'] })).toEqual(['pune', 'offered', 'listed']);
+    expect(ids(jobs, prefs)).toContain('nothing-known'); // no country in the profile: nothing is "abroad"
+    const anyone = job({ id: 'anyone', location: 'Remote, Worldwide', remote: true, countries: ['worldwide'] });
+    expect(ids([anyone], { ...prefs, home: ['india'] })).toEqual(['anyone']);
+  });
   it('drops a remote job whose post limits it to other countries', () => {
     const remote = [
       job({ id: 'us-by-post', location: 'Remote', remote: true, countries: ['united states'] }),

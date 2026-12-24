@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { AppStatus } from '../applications/statuses';
@@ -8,7 +9,17 @@ import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-answers.dto';
 import { lacksSponsorship, type PlacedJob } from './abroad';
-import { DECLINE, NO_USE, TRAIT_VALUES, canSettle, type ExactAnswer, type PersonalContext, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
+import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
+
+interface AskedQuestion {
+  key: string;
+  label: string;
+  fieldType: PersonalField['fieldType'];
+  options?: string[];
+  required?: boolean;
+  personal?: boolean;
+  country?: string | null;
+}
 
 const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true };
 const exactId = (e: Pick<ExactAnswer, 'question' | 'country'>) =>
@@ -87,7 +98,7 @@ export class PersonalAnswersService {
       dto.use,
     );
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersSaved, meta: { ...dto.use } });
-    return { resumed: await this.resumeWaiting(userId, dto.use) };
+    return { resumed: (await this.resumeWaiting(userId, dto.use)) + (await this.settleQuestions(userId)) };
   }
 
   /** Keeps answers given one by one in the Inbox. The newest answer to a question wins. */
@@ -130,18 +141,44 @@ export class PersonalAnswersService {
   /** Hands those applications back to autopilot, which sends them within the user's own limits and hours. */
   private async resumeWaiting(userId: string, use: PersonalUse): Promise<number> {
     let resumed = 0;
-    for (const item of await this.waitingItems(userId, use)) {
-      const moved = await this.prisma.application.updateMany({
-        where: { id: item.applicationId!, userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, archivedAt: null },
-        data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null, needsYouCheckedAt: null },
-      });
-      if (!moved.count) continue;
-      resumed++;
-      await this.prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', response: { savedAnswers: true }, resolvedAt: new Date() } });
-      await this.prisma.applicationTimeline.create({
-        data: { applicationId: item.applicationId!, status: 'USER', details: 'You saved your answers, so autopilot can try this one again', automated: false },
-      });
-    }
+    for (const item of await this.waitingItems(userId, use)) if (await this.release(userId, item)) resumed++;
     return resumed;
+  }
+
+  /** Takes what the saved answers settle out of the questions asked in the Inbox, and releases a form with none left. */
+  private async settleQuestions(userId: string): Promise<number> {
+    const ctx = await this.context(userId);
+    const items = await this.prisma.inboxItem.findMany({
+      where: { userId, status: 'open', kind: 'question', applicationId: { not: null } },
+      select: { id: true, applicationId: true, payload: true },
+    });
+    let released = 0;
+    for (const item of items) {
+      const payload = (item.payload ?? {}) as { questions?: AskedQuestion[] };
+      const all = payload.questions ?? [];
+      const left = all.filter(
+        (q) => !q.personal || answerPersonal({ key: q.key, label: q.label, fieldType: q.fieldType, required: !!q.required, options: q.options }, { ...ctx, jobLocation: q.country ?? null }) === null,
+      );
+      if (left.length === all.length) continue;
+      if (!left.some((q) => q.required)) {
+        if (await this.release(userId, item)) released++;
+        continue;
+      }
+      await this.prisma.inboxItem.updateMany({ where: { id: item.id, status: 'open' }, data: { payload: { ...payload, questions: left } as unknown as Prisma.InputJsonValue } });
+    }
+    return released;
+  }
+
+  private async release(userId: string, item: { id: string; applicationId: string | null }): Promise<boolean> {
+    const moved = await this.prisma.application.updateMany({
+      where: { id: item.applicationId!, userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, archivedAt: null },
+      data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null, needsYouCheckedAt: null },
+    });
+    if (!moved.count) return false;
+    await this.prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', response: { savedAnswers: true }, resolvedAt: new Date() } });
+    await this.prisma.applicationTimeline.create({
+      data: { applicationId: item.applicationId!, status: 'USER', details: 'You saved your answers, so autopilot can try this one again', automated: false },
+    });
+    return true;
   }
 }

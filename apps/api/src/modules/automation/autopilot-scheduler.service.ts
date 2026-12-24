@@ -15,6 +15,7 @@ import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-poli
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
 import type { PlacedJob } from '../personal-answers/abroad';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
+import { onlySponsoredAbroad } from '../jobs/only-sponsored';
 import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
 import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
@@ -93,6 +94,7 @@ export class AutopilotSchedulerService {
     const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
     // Forms already found to need the user come back only when there is room to hand them over.
     const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
+    const allowed = await onlySponsoredAbroad(this.prisma, userId);
     const allRows = await this.prisma.application.findMany({
       where: {
         userId,
@@ -100,7 +102,7 @@ export class AutopilotSchedulerService {
         matchScore: { not: null },
         submitAttemptedAt: null,
         ...(room ? {} : { needsYouCheckedAt: null }),
-        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(resting.length ? { companyId: { notIn: resting } } : {}) },
+        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(resting.length ? { companyId: { notIn: resting } } : {}), ...allowed },
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },

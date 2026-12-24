@@ -889,8 +889,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a live integration test (sends and reads back an email verification code). */
-        post: operations["GmailController_runTest"];
+        /** Sends one email from the user's address to that same address, and reads it back. */
+        post: operations["GmailController_sendTest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -908,23 +908,6 @@ export interface paths {
         get: operations["GmailController_getLatestMessage"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/gmail/send-custom": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a custom test email. The recipient can only be the user's own linked mailbox. */
-        post: operations["GmailController_sendCustom"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2901,7 +2884,7 @@ export interface components {
             searchAllCombinations?: boolean;
             /** @description Send LinkedIn's experience-level and job-type filters. */
             sendLevelFilter?: boolean;
-            /** @description Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list. */
+            /** @description Match jobs in other countries when, and only when, a visa is offered or the employer is on an official sponsor list. */
             abroadIfSponsored?: boolean;
             /** @description Terms a good job mentions. */
             includeKeywords?: string[];
@@ -3292,14 +3275,6 @@ export interface components {
             working: boolean;
             /** @description One sentence for the user. */
             message: string;
-        };
-        SendCustomEmailDto: {
-            /**
-             * Format: email
-             * @description Optional; if provided it must be the user's own linked mailbox.
-             */
-            to?: string;
-            message?: string;
         };
         CreateCompanyDto: {
             name: string;
@@ -5979,7 +5954,7 @@ export interface operations {
             };
         };
     };
-    GmailController_runTest: {
+    GmailController_sendTest: {
         parameters: {
             query?: never;
             header?: never;
@@ -5988,11 +5963,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
             };
         };
     };
@@ -6012,27 +5989,6 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
-            };
-        };
-    };
-    GmailController_sendCustom: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendCustomEmailDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

@@ -443,6 +443,7 @@ export const api = {
     appPassword: (email: string, appPassword: string) => request<{ configured: boolean }>('gmail/imap', { method: 'POST', json: { email, appPassword } }),
     /** Signs in now; reads and sends nothing. */
     check: () => request<ConnectionCheck>('gmail/check', { method: 'POST' }),
+    sendTest: () => request<ConnectionCheck>('gmail/test', { method: 'POST' }),
     disconnect: () => request<{ configured: boolean }>('gmail/disconnect', { method: 'POST' }),
     /** send: also ask Google for permission to send. */
     auth: (send = false) => request<{ url: string }>(`gmail/auth${send ? '?send=true' : ''}`),

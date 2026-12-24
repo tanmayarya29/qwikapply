@@ -11,6 +11,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Your account details, such as your name and email address.</li>
         <li>Your resumes and the profile details and answers you give us for application forms.</li>
+        <li>If you choose to save them: your answers about work permits, legal facts, and personal questions such as gender or disability. They are encrypted, filled only into forms for jobs you apply to, and never sent to AI services. You can wipe them at any time.</li>
         <li>
           If you upload it, the list of people in your LinkedIn connections file: name, company, position, profile link and
           the date you connected. We don’t keep the email addresses in that file. You can delete the list at any time.

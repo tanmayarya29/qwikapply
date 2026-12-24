@@ -1684,14 +1684,21 @@
     },
     "/api/v1/gmail/test": {
       "post": {
-        "operationId": "GmailController_runTest",
+        "operationId": "GmailController_sendTest",
         "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
           }
         },
-        "summary": "Run a live integration test (sends and reads back an email verification code).",
+        "summary": "Sends one email from the user's address to that same address, and reads it back.",
         "tags": [
           "Gmail"
         ]
@@ -1714,31 +1721,6 @@
           }
         },
         "summary": "Fetch the single most recent message from the user's inbox.",
-        "tags": [
-          "Gmail"
-        ]
-      }
-    },
-    "/api/v1/gmail/send-custom": {
-      "post": {
-        "operationId": "GmailController_sendCustom",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SendCustomEmailDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "summary": "Send a custom test email. The recipient can only be the user's own linked mailbox.",
         "tags": [
           "Gmail"
         ]
@@ -6205,7 +6187,7 @@
           },
           "abroadIfSponsored": {
             "type": "boolean",
-            "description": "Also match jobs outside the chosen locations when a visa is offered or the employer is on an official sponsor list."
+            "description": "Match jobs in other countries when, and only when, a visa is offered or the employer is on an official sponsor list."
           },
           "includeKeywords": {
             "description": "Terms a good job mentions.",
@@ -7647,20 +7629,6 @@
           "working",
           "message"
         ]
-      },
-      "SendCustomEmailDto": {
-        "type": "object",
-        "properties": {
-          "to": {
-            "type": "string",
-            "description": "Optional; if provided it must be the user's own linked mailbox.",
-            "format": "email"
-          },
-          "message": {
-            "type": "string",
-            "maxLength": 1000
-          }
-        }
       },
       "CreateCompanyDto": {
         "type": "object",
