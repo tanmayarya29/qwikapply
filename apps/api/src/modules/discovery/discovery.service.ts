@@ -1,0 +1,285 @@
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PlanService } from '../billing/plan.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { assertPublicHttpUrl } from '../../common/security/url-guard';
+import { AtsRegistry } from '../ats/ats.registry';
+import type { AtsId } from '../ats/ats.types';
+import { MatchingService } from '../matching/matching.service';
+import { FollowCompanyDto } from './dto/discovery.dto';
+import { cleanKeywords, ensureProtocol, stripHtml, titleCaseToken } from './discovery.util';
+
+export interface SyncResult {
+  fetched: number;
+  upserted: number;
+  deactivated: number;
+}
+
+const UPSERT_CONCURRENCY = 10;
+
+@Injectable()
+export class DiscoveryService {
+  private readonly logger = new Logger(DiscoveryService.name);
+
+  /** Replaceable in tests. */
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
+  interCompanyDelayMs = 1000;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ats: AtsRegistry,
+    private readonly matching: MatchingService,
+    private readonly ephemeral: EphemeralStoreService,
+    @Optional() private readonly plans?: PlanService,
+  ) {}
+
+  /** Runs `fn` only if this instance wins the lock, so a cron fires once across instances. */
+  private async runLocked(name: string, ttlSeconds: number, fn: () => Promise<void>) {
+    const got = await this.ephemeral.acquireLock(`cron:${name}`, ttlSeconds);
+    if (!got) {
+      this.logger.debug(`Cron "${name}" is held by another instance; skipping`);
+      return;
+    }
+    try {
+      await fn();
+    } catch (err: any) {
+      this.logger.error(`Cron "${name}" failed: ${err.message}`);
+    }
+    // Intentionally NOT released: the TTL (shorter than the interval) stops a slower instance re-running the tick.
+  }
+
+  // ---- follow --------------------------------------------------------
+
+  async follow(userId: string, dto: FollowCompanyDto) {
+    if (!dto.careersUrl && !dto.companyId) throw new BadRequestException('Provide careersUrl or companyId');
+    if (this.plans) {
+      const [count, limits] = await Promise.all([
+        this.prisma.careerMonitor.count({ where: { userId, isActive: true } }),
+        this.plans.limits(userId),
+      ]);
+      if (count >= limits.maxFollows) throw new ForbiddenException(`Your plan can follow up to ${limits.maxFollows} companies`);
+    }
+    const keywords = cleanKeywords(dto.keywords);
+
+    let url: URL | null = null;
+    if (dto.careersUrl) url = await assertPublicHttpUrl(ensureProtocol(dto.careersUrl));
+    const adapter = url ? this.ats.forUrl(url.toString()) : null;
+    const parsed = adapter && url ? adapter.parseUrl(url.toString()) : null;
+
+    let company: { id: string; careerPageUrl: string | null; atsProvider: string | null };
+    if (dto.companyId) {
+      const existing = await this.prisma.company.findUnique({
+        where: { id: dto.companyId },
+        select: { id: true, careerPageUrl: true, atsProvider: true },
+      });
+      if (!existing) throw new NotFoundException('Company not found');
+      company = existing;
+    } else if (adapter && parsed) {
+      company = await this.prisma.company.upsert({
+        where: { atsProvider_atsBoardToken: { atsProvider: adapter.id, atsBoardToken: parsed.boardToken } },
+        update: {},
+        create: {
+          name: dto.companyName?.trim() || titleCaseToken(parsed.boardToken),
+          careerPageUrl: url!.toString(),
+          atsProvider: adapter.id,
+          atsBoardToken: parsed.boardToken,
+        },
+        select: { id: true, careerPageUrl: true, atsProvider: true },
+      });
+    } else {
+      company = await this.findOrCreateByDomain(url!, dto.companyName);
+    }
+
+    const careerUrl = url?.toString() ?? company.careerPageUrl;
+    if (!careerUrl) throw new BadRequestException('Company has no careers URL; provide careersUrl');
+
+    const monitor = await this.prisma.careerMonitor.upsert({
+      where: { userId_companyId: { userId, companyId: company.id } },
+      update: { careerUrl, keywords, isActive: true },
+      create: { userId, companyId: company.id, careerUrl, keywords },
+    });
+
+    if (company.atsProvider) {
+      void this.syncAndMatch(company.id, [userId]).catch((err: any) =>
+        this.logger.warn(`Initial sync for ${company.id} failed: ${err.message}`));
+    }
+    return { ...monitor, atsProvider: company.atsProvider, companyId: company.id };
+  }
+
+  private async findOrCreateByDomain(url: URL, companyName?: string) {
+    const domain = url.hostname.replace(/^www\./, '');
+    const select = { id: true, careerPageUrl: true, atsProvider: true } as const;
+    const found = await this.prisma.company.findFirst({ where: { domain }, select });
+    if (found) return found;
+    try {
+      return await this.prisma.company.create({
+        data: {
+          name: companyName?.trim() || titleCaseToken(domain.split('.')[0]),
+          domain,
+          careerPageUrl: url.toString(),
+        },
+        select,
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        const again = await this.prisma.company.findFirst({ where: { domain }, select });
+        if (again) return again;
+      }
+      throw err;
+    }
+  }
+
+  listFollows(userId: string) {
+    return this.prisma.careerMonitor.findMany({
+      where: { userId },
+      include: {
+        company: {
+          select: {
+            id: true, name: true, logoUrl: true, domain: true, careerPageUrl: true, atsProvider: true,
+            _count: { select: { jobListings: { where: { isActive: true } } } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /** One followed company with its open roles. Only the follower can read it. */
+  async followDetail(userId: string, id: string) {
+    const monitor = await this.prisma.careerMonitor.findFirst({
+      where: { id, userId },
+      include: {
+        company: {
+          select: {
+            id: true, name: true, logoUrl: true, domain: true, careerPageUrl: true, atsProvider: true,
+            _count: { select: { jobListings: { where: { isActive: true } } } },
+            jobListings: {
+              where: { isActive: true },
+              orderBy: { postedAt: { sort: 'desc', nulls: 'last' } },
+              take: 100,
+              select: { id: true, title: true, location: true, url: true, postedAt: true },
+            },
+          },
+        },
+      },
+    });
+    if (!monitor) throw new NotFoundException('Follow not found');
+    const { company, ...rest } = monitor;
+    const { jobListings, ...co } = company;
+    return { ...rest, company: co, roles: jobListings };
+  }
+
+  /** "Check now": re-reads the company's job board, then matches for this user in the background. */
+  async checkNow(userId: string, id: string) {
+    const monitor = await this.prisma.careerMonitor.findFirst({ where: { id, userId }, select: { id: true, companyId: true } });
+    if (!monitor) throw new NotFoundException('Follow not found');
+    const got = await this.ephemeral.acquireLock(`follow-check:${id}`, 60);
+    if (!got) throw new HttpException('Checked a moment ago. Try again in a minute.', HttpStatus.TOO_MANY_REQUESTS);
+    const result = await this.syncCompany(monitor.companyId);
+    if (!result) return { supported: false, fetched: 0, upserted: 0, deactivated: 0, lastChecked: null };
+    void this.matching.matchForUsers([userId]).catch((err: any) => this.logger.warn(`Match after check failed: ${err.message}`));
+    const fresh = await this.prisma.careerMonitor.findUnique({ where: { id }, select: { lastChecked: true } });
+    return { supported: true, ...result, lastChecked: fresh?.lastChecked ?? null };
+  }
+
+  async unfollow(userId: string, id: string) {
+    const monitor = await this.prisma.careerMonitor.findFirst({ where: { id, userId }, select: { id: true } });
+    if (!monitor) throw new NotFoundException('Follow not found');
+    await this.prisma.careerMonitor.delete({ where: { id } });
+    return { deleted: true };
+  }
+
+  // ---- sync ----------------------------------------------------------
+
+  /** Pulls the company's public ATS board and mirrors it into job_listings. Returns null for non-ATS companies. */
+  async syncCompany(companyId: string): Promise<SyncResult | null> {
+    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) throw new NotFoundException('Company not found');
+    if (!company.atsProvider || !company.atsBoardToken) return null;
+
+    const adapter = this.ats.get(company.atsProvider as AtsId);
+    // A failed fetch throws here, before anything is deactivated.
+    const jobs = await adapter.listJobs(company.atsBoardToken);
+    const now = new Date();
+    const platform = adapter.id;
+
+    let upserted = 0;
+    for (let i = 0; i < jobs.length; i += UPSERT_CONCURRENCY) {
+      const chunk = jobs.slice(i, i + UPSERT_CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (j) => {
+          const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
+          try {
+            await this.prisma.jobListing.upsert({
+              where: { url: j.url },
+              create: {
+                companyId, platform, externalId: j.externalId, title: j.title, url: j.url,
+                location: j.location ?? null, description, postedAt: j.postedAt ?? null,
+                isActive: true, scrapedAt: now,
+              },
+              update: {
+                platform, externalId: j.externalId, title: j.title, location: j.location ?? null,
+                description, postedAt: j.postedAt ?? null, isActive: true, scrapedAt: now,
+              },
+            });
+            upserted++;
+          } catch (err: any) {
+            this.logger.warn(`Failed to upsert "${j.title}" (${j.url}): ${err.message}`);
+          }
+        }),
+      );
+    }
+
+    const gone = await this.prisma.jobListing.updateMany({
+      where: { companyId, platform, isActive: true, url: { notIn: jobs.map((j) => j.url) } },
+      data: { isActive: false },
+    });
+
+    await this.prisma.company.update({ where: { id: companyId }, data: { lastScrapedAt: now } });
+    await this.prisma.careerMonitor.updateMany({ where: { companyId, isActive: true }, data: { lastChecked: now } });
+    this.logger.log(`Synced ${company.name} (${platform}/${company.atsBoardToken}): ${jobs.length} fetched, ${gone.count} deactivated`);
+    return { fetched: jobs.length, upserted, deactivated: gone.count };
+  }
+
+  /** Sync one company then run matching for the given users. */
+  async syncAndMatch(companyId: string, userIds: string[]) {
+    const result = await this.syncCompany(companyId);
+    if (result && userIds.length) await this.matching.matchForUsers(userIds);
+    return result;
+  }
+
+  /** Cron: every 3 hours, sync all ATS-backed companies someone follows, then match the affected users. */
+  @Cron(CronExpression.EVERY_3_HOURS)
+  async runScheduledSync() {
+    await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
+  }
+
+  /** Unlocked full pass (also used by the admin trigger). */
+  async syncAll() {
+    {
+      const companies = await this.prisma.company.findMany({
+        where: {
+          atsProvider: { not: null },
+          atsBoardToken: { not: null },
+          careerMonitors: { some: { isActive: true } },
+        },
+        select: { id: true, name: true, careerMonitors: { where: { isActive: true }, select: { userId: true } } },
+      });
+      this.logger.log(`Discovery sync for ${companies.length} ATS-backed compan${companies.length === 1 ? 'y' : 'ies'}`);
+
+      const affected = new Set<string>();
+      for (let i = 0; i < companies.length; i++) {
+        const c = companies[i];
+        try {
+          await this.syncCompany(c.id);
+          c.careerMonitors.forEach((m) => affected.add(m.userId));
+        } catch (err: any) {
+          this.logger.error(`Sync failed for ${c.name}: ${err.message}`);
+        }
+        if (i < companies.length - 1) await this.sleep(this.interCompanyDelayMs);
+      }
+      if (affected.size) await this.matching.matchForUsers([...affected]);
+    }
+  }
+}

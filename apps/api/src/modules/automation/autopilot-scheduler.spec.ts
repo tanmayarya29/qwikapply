@@ -1,0 +1,178 @@
+import { describe, it, expect, vi } from 'vitest';
+import { ConflictException } from '@nestjs/common';
+import { AutopilotSchedulerService, startOfLocalDay } from './autopilot-scheduler.service';
+
+const baseSettings = {
+  userId: 'u1', mode: 'full_auto', paused: false, minMatchScore: 60, autoApplyThreshold: 85, dailyCap: 5,
+  perPlatformDailyCap: {}, companyCooldownDays: 30, activeHoursStart: 9, activeHoursEnd: 18, activeDays: [1, 2, 3, 4, 5],
+  timezone: 'UTC', includeCompanies: [], excludeCompanies: [], includeKeywords: [], excludeKeywords: [],
+};
+const row = (id: string, score: number, over: any = {}) => ({
+  id, matchScore: score,
+  job: { companyId: `c-${id}`, company: { name: `Co ${id}` }, title: 'Eng', description: 'd', platform: 'greenhouse', url: 'https://x', ...over.job },
+  inboxItems: over.inboxItems ?? [],
+  updatedAt: over.updatedAt ?? new Date('2026-11-18T08:00:00Z'),
+});
+
+function build(rows: any[], settings: any = baseSettings, parked: any[] = [], prefs: any = null) {
+  const prisma: any = {
+    jobPreference: { findUnique: vi.fn(async () => prefs) },
+    autopilotSettings: { findMany: vi.fn(async (a: any) => (a.where.paused === false && !settings.paused ? [settings] : [])) },
+    application: {
+      findMany: vi.fn(async (a: any) => {
+        if (a.where.status === 'matched') return rows;
+        if (a.where.status === 'needs_input') return parked;
+        return []; // counters / lastApplied
+      }),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
+    applicationTimeline: { create: vi.fn(async () => ({})) },
+  };
+  const applications: any = { enqueueApply: vi.fn(async () => ({ jobId: 'x', platform: 'greenhouse' })) };
+  const parking: any = { parkApproval: vi.fn(async () => ({})) };
+  const ephemeral: any = { acquireLock: vi.fn(async () => true) };
+  const svc = new AutopilotSchedulerService(prisma, applications, parking, ephemeral);
+  return { svc, prisma, applications, parking, ephemeral };
+}
+const WED = new Date('2026-11-18T12:00:00Z');
+
+describe('AutopilotSchedulerService', () => {
+  it('only reads unpaused users and enqueues system-initiated runs best-first', async () => {
+    const t = build([row('a', 95), row('b', 90)]);
+    const s = await t.svc.runOnce(WED);
+    expect(t.prisma.autopilotSettings.findMany).toHaveBeenCalledWith({ where: { paused: false } });
+    expect(s.applied).toBe(2);
+    expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['a', 'b']);
+    // third arg absent: NOT user initiated
+    expect(t.applications.enqueueApply.mock.calls.every((c: any[]) => c.length === 2)).toBe(true);
+  });
+
+  it('skips (not_eligible) jobs whose posting asks for more experience than the user allows, before anything is queued', async () => {
+    const t = build(
+      [
+        row('a', 95, { job: { description: 'Minimum 4 years of experience required' } }),
+        row('b', 90, { job: { description: '0-1 years of experience' } }),
+        row('c', 85, { job: { title: 'Senior Engineer', description: '' } }),
+      ],
+      baseSettings, [], { maxYearsRequired: 1, graduationYears: [] },
+    );
+    const s = await t.svc.runOnce(WED);
+    expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['b']);
+    expect(s.skipped).toBe(2);
+    const skips = t.prisma.application.updateMany.mock.calls.filter((c: any[]) => c[0].data.lastError === 'not_eligible');
+    expect(skips.map((c: any[]) => c[0].where.id)).toEqual(['a', 'c']);
+    expect(skips[0][0].data).toMatchObject({ status: 'skipped', stateMachineState: 'skipped' });
+    expect(t.prisma.applicationTimeline.create.mock.calls[0][0].data.details).toBe('Skipped: asks for 4+ years of experience (you set a limit of 1)');
+  });
+
+  it('applies no eligibility check without limits (fail-open)', async () => {
+    const t = build([row('a', 95, { job: { description: 'Minimum 9 years of experience' } })]);
+    await t.svc.runOnce(WED);
+    expect(t.applications.enqueueApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('serverApplyEnabled=false queues no ATS applications but still hands login-walled platforms to the extension flow', async () => {
+    const t = build([row('a', 95), row('b', 90, { job: { platform: 'linkedin' } })], { ...baseSettings, serverApplyEnabled: false });
+    const s = await t.svc.runOnce(WED);
+    expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['b']);
+    expect(s.applied).toBe(1);
+    expect(s.skipped).toBe(0);
+  });
+  it('serverApplyEnabled=false does not resume parked ATS runs; true (or unset) does', async () => {
+    const parked = [{
+      id: 'p1', matchScore: 90, updatedAt: new Date('2026-11-18T08:00:00Z'),
+      job: { companyId: 'c1', company: { name: 'Co' }, title: 'Eng', description: 'd', platform: 'greenhouse' },
+      inboxItems: [{ kind: 'question', status: 'answered', response: {}, resolvedAt: new Date('2026-11-18T09:00:00Z') }],
+    }];
+    const off = build([], { ...baseSettings, serverApplyEnabled: false }, parked);
+    await off.svc.runOnce(WED);
+    expect(off.applications.enqueueApply).not.toHaveBeenCalled();
+    const on = build([], baseSettings, parked);
+    await on.svc.runOnce(WED);
+    expect(on.applications.enqueueApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('queries only matched, scored, not-yet-attempted, active-job applications', async () => {
+    const t = build([]);
+    await t.svc.runOnce(WED);
+    const where = t.prisma.application.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ userId: 'u1', status: 'matched', matchScore: { not: null }, submitAttemptedAt: null });
+  });
+
+  it('review mode creates an approval request once (open approvals are excluded next tick)', async () => {
+    const t = build([row('a', 95), row('b', 92, { inboxItems: [{ status: 'open', response: null }] })], { ...baseSettings, mode: 'review' });
+    const s = await t.svc.runOnce(WED);
+    expect(s.askedApproval).toBe(1);
+    expect(t.parking.parkApproval).toHaveBeenCalledTimes(1);
+    expect(t.parking.parkApproval.mock.calls[0][1].id).toBe('a');
+    expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+  });
+
+  it('skips with the policy reason and sets status + state coherently (skipped)', async () => {
+    const t = build([row('a', 30)]);
+    const s = await t.svc.runOnce(WED);
+    expect(s.skipped).toBe(1);
+    expect(t.prisma.application.updateMany).toHaveBeenCalledWith({
+      where: { id: 'a', userId: 'u1', status: 'matched' },
+      data: { status: 'skipped', stateMachineState: 'skipped', lastError: expect.stringContaining('below your minimum'), nextRetryAt: null },
+    });
+  });
+
+  describe('resume step for parked runs whose item was resolved', () => {
+    const answered = (at: string, kind = 'question', response: any = { answers: {} }) => ({ kind, status: 'answered', response, resolvedAt: new Date(at) });
+
+    it('re-enqueues a needs_input row with no open item and a question answered after the park', async () => {
+      const t = build([], baseSettings, [row('p', 90, { inboxItems: [answered('2026-11-18T09:00:00Z')] })]);
+      const s = await t.svc.runOnce(WED);
+      expect(s.applied).toBe(1);
+      expect(t.applications.enqueueApply).toHaveBeenCalledWith('p', 'u1');
+    });
+
+    it('does not resume while an item is still open, when the answer predates the park, or for a captcha ack', async () => {
+      const t = build([], baseSettings, [
+        row('open', 90, { inboxItems: [answered('2026-11-18T09:00:00Z'), { kind: 'question', status: 'open', response: null, resolvedAt: null }] }),
+        row('old', 90, { inboxItems: [answered('2026-11-18T07:00:00Z')] }),
+        row('captcha', 90, { inboxItems: [answered('2026-11-18T09:00:00Z', 'captcha', { acknowledged: true })] }),
+        row('rejected', 90, { inboxItems: [answered('2026-11-18T09:00:00Z', 'approval', { approved: false })] }),
+      ]);
+      await t.svc.runOnce(WED);
+      expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+    });
+
+    it('resumes an approved awaiting_approval park, but obeys the daily cap and active hours', async () => {
+      const parkedRow = row('p', 90, { inboxItems: [answered('2026-11-18T09:00:00Z', 'approval', { approved: true })] });
+      const capped = build([], { ...baseSettings, dailyCap: 0 }, [parkedRow]);
+      await capped.svc.runOnce(WED);
+      expect(capped.applications.enqueueApply).not.toHaveBeenCalled();
+      const night = build([], baseSettings, [parkedRow]);
+      await night.svc.runOnce(new Date('2026-11-18T23:00:00Z'));
+      expect(night.applications.enqueueApply).not.toHaveBeenCalled();
+    });
+
+    it('never runs for a paused user (runOnce only reads unpaused settings)', async () => {
+      const t = build([], { ...baseSettings, paused: true }, [row('p', 90, { inboxItems: [answered('2026-11-18T09:00:00Z')] })]);
+      await t.svc.runOnce(WED);
+      expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a Conflict from enqueueApply is not counted and does not abort the tick', async () => {
+    const t = build([row('a', 95), row('b', 90)]);
+    t.applications.enqueueApply.mockRejectedValueOnce(new ConflictException('in progress'));
+    const s = await t.svc.runOnce(WED);
+    expect(s.applied).toBe(1);
+  });
+
+  it('the cron takes the lock first and does nothing when another instance holds it', async () => {
+    const t = build([row('a', 95)]);
+    t.ephemeral.acquireLock.mockResolvedValueOnce(false);
+    await t.svc.tick();
+    expect(t.ephemeral.acquireLock).toHaveBeenCalledWith('cron:autopilot-tick', 240);
+    expect(t.prisma.autopilotSettings.findMany).not.toHaveBeenCalled();
+  });
+
+  it('startOfLocalDay uses the user timezone', () => {
+    expect(startOfLocalDay(new Date('2026-11-18T03:00:00Z'), 'America/Los_Angeles').toISOString()).toBe('2026-11-17T08:00:00.000Z');
+    expect(startOfLocalDay(new Date('2026-11-18T12:00:00Z'), 'UTC').toISOString()).toBe('2026-11-18T00:00:00.000Z');
+  });
+});

@@ -1,0 +1,293 @@
+import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { ApplicationsService } from '../applications/applications.service';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { AppStatus, skippedUpdate } from '../applications/statuses';
+import { checkEligibility } from '../../common/eligibility';
+import { evaluateCandidate } from '../autopilot/autopilot-policy';
+import { PlanService } from '../billing/plan.service';
+import { bumpCounters, loadPolicyCounters, startOfLocalDay } from './autopilot-counters';
+import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
+import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
+import { ParkingService } from './parking.service';
+import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
+
+export { startOfLocalDay };
+
+export interface TickSummary {
+  users: number;
+  applied: number;
+  askedApproval: number;
+  skipped: number;
+}
+
+/**
+ * Autopilot: every 5 minutes, for each user with unpaused autopilot settings, choose what to do with their
+ * matched applications (apply / ask approval / skip / wait) under their caps and hours. A Redis lock makes
+ * the tick run once across instances. The selection itself is the pure `selectActions`.
+ */
+@Injectable()
+export class AutopilotSchedulerService {
+  private readonly logger = new Logger(AutopilotSchedulerService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly applications: ApplicationsService,
+    private readonly parking: ParkingService,
+    private readonly ephemeral: EphemeralStoreService,
+    @Optional() private readonly plans?: PlanService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async tick(): Promise<void> {
+    const got = await this.ephemeral.acquireLock('cron:autopilot-tick', 4 * 60);
+    if (!got) {
+      this.logger.debug('Autopilot tick is held by another instance; skipping');
+      return;
+    }
+    try {
+      const s = await this.runOnce(new Date());
+      if (s.applied || s.askedApproval || s.skipped) {
+        this.logger.log(
+          `Autopilot tick: ${s.users} users, ${s.applied} enqueued, ${s.askedApproval} approvals requested, ${s.skipped} skipped`,
+        );
+      }
+    } catch (err: any) {
+      this.logger.error(`Autopilot tick failed: ${err.message}`);
+    }
+    // Intentionally NOT released: the TTL (shorter than the interval) keeps a slower instance from re-running the tick.
+  }
+
+  async runOnce(now: Date): Promise<TickSummary> {
+    const summary: TickSummary = { users: 0, applied: 0, askedApproval: 0, skipped: 0 };
+    const all = await this.prisma.autopilotSettings.findMany({ where: { paused: false } });
+    for (const settings of all) {
+      summary.users++;
+      try {
+        const capped = this.plans ? { ...settings, dailyCap: await this.plans.clampDailyCap(settings.userId, settings.dailyCap) } : settings;
+        const r = await this.processUser(capped as unknown as PolicySettings & { userId: string }, now);
+        summary.applied += r.applied;
+        summary.askedApproval += r.askedApproval;
+        summary.skipped += r.skipped;
+      } catch (err: any) {
+        this.logger.error(`Autopilot failed for user ${settings.userId}: ${err.message}`);
+      }
+    }
+    return summary;
+  }
+
+  /**
+   * serverApplyEnabled=false: nothing is auto-queued for the server runner. Login-walled platforms (LinkedIn, ...)
+   * still go through, since that run only parks them for the user's own browser; the extension owns their pacing.
+   */
+  private serverMayRun(settings: { serverApplyEnabled?: boolean }, platform: string): boolean {
+    return settings.serverApplyEnabled !== false || LOGIN_WALLED_PLATFORMS.includes(platform);
+  }
+
+  private async processUser(settings: PolicySettings & { userId: string; serverApplyEnabled?: boolean }, now: Date) {
+    const userId = settings.userId;
+    const allRows = await this.prisma.application.findMany({
+      where: {
+        userId,
+        status: AppStatus.MATCHED,
+        matchScore: { not: null },
+        submitAttemptedAt: null,
+        job: { isActive: true },
+      },
+      orderBy: { matchScore: 'desc' },
+      take: 100,
+      include: {
+        job: { include: { company: true } },
+        inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true, resolvedAt: true } },
+      },
+    });
+    const summary = { applied: 0, askedApproval: 0, skipped: 0 };
+    const rows = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform)), summary);
+    const counters = await this.loadCounters(userId, settings.timezone, now);
+    summary.applied += await this.resumeParked(userId, settings, counters, now);
+    if (rows.length === 0) return summary;
+
+    const candidates: ScheduleCandidate[] = rows.map((r) => ({
+      applicationId: r.id,
+      matchScore: r.matchScore as number,
+      companyId: r.job.companyId,
+      companyName: r.job.company.name,
+      title: r.job.title,
+      description: r.job.description,
+      platform: r.job.platform,
+      approvalPending: r.inboxItems.some((i) => i.status === 'open' || i.status === 'dismissed'),
+      approved: r.inboxItems.some((i) => i.status === 'answered' && (i.response as any)?.approved === true),
+    }));
+
+    const lastApplied = await this.loadLastApplied(userId, [...new Set(candidates.map((c) => c.companyId))]);
+    const actions = selectActions(settings, candidates, counters, lastApplied, now);
+
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const a of actions) {
+      const row = byId.get(a.applicationId)!;
+      try {
+        if (await this.act(userId, a, row)) {
+          if (a.decision === 'apply') summary.applied++;
+          else if (a.decision === 'ask_approval') summary.askedApproval++;
+          else summary.skipped++;
+        }
+      } catch (err: any) {
+        this.logger.warn(`Autopilot action ${a.decision} failed for ${a.applicationId}: ${err.message}`);
+      }
+    }
+    return summary;
+  }
+
+  /**
+   * Last check before anything is queued: a job whose posting asks for more experience than the user allows (or for
+   * another graduating batch) becomes skipped / "not_eligible" instead of reaching a runner. Fail-open: a missing
+   * preference row, an empty description or any error keeps the job.
+   */
+  private async dropIneligible<T extends { id: string; job: { title: string; description: string } }>(
+    userId: string,
+    rows: T[],
+    summary: { skipped: number },
+  ): Promise<T[]> {
+    try {
+      const prefs = await this.prisma.jobPreference?.findUnique({ where: { userId }, select: { maxYearsRequired: true, graduationYears: true } });
+      const limits = { maxYearsRequired: prefs?.maxYearsRequired ?? null, graduationYears: prefs?.graduationYears ?? [] };
+      if (limits.maxYearsRequired == null && !limits.graduationYears.length) return rows;
+      const keep: T[] = [];
+      for (const r of rows) {
+        const verdict = checkEligibility(r.job, limits);
+        if (verdict.eligible) {
+          keep.push(r);
+          continue;
+        }
+        const res = await this.prisma.application.updateMany({
+          where: { id: r.id, userId, status: AppStatus.MATCHED },
+          data: skippedUpdate('not_eligible'),
+        });
+        if (res.count > 0) {
+          summary.skipped++;
+          await this.prisma.applicationTimeline
+            .create({ data: { applicationId: r.id, status: 'SKIPPED', details: `Skipped: ${verdict.reason ?? 'not eligible'}`, automated: true } })
+            .catch(() => undefined);
+        }
+      }
+      return keep;
+    } catch (err) {
+      this.logger.warn(`Eligibility check skipped for ${userId}: ${(err as Error).message}`);
+      return rows;
+    }
+  }
+
+  /**
+   * Resume step (autopilot unpaused only; runOnce skips paused users). Parked runs whose Inbox item was resolved
+   * while autopilot was paused (or whose immediate re-enqueue was skipped) are picked up here: status needs_input,
+   * marker unset, no OPEN item, and an answered question / approved approval resolved AFTER the park
+   * (resolvedAt > updatedAt). They pass through the same policy (hours, caps, cooldown, filters): 'apply' and
+   * 'ask_approval' both mean "allowed to run now" (the submit gate still parks for approval at the submit step);
+   * 'defer'/'skip' leave the row parked for a later tick. Counters advance locally. Chosen over a separate
+   * "resume on unpause" hook because it is stateless and self-healing: any missed re-enqueue is retried every tick.
+   */
+  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date): Promise<number> {
+    const rows = await this.prisma.application.findMany({
+      where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true } },
+      orderBy: { matchScore: 'desc' },
+      take: 50,
+      include: {
+        job: { include: { company: true } },
+        inboxItems: { select: { kind: true, status: true, response: true, resolvedAt: true } },
+      },
+    });
+    const lastApplied = await this.loadLastApplied(userId, [...new Set(rows.map((r) => r.job.companyId))]);
+    let enqueued = 0;
+    for (const r of rows) {
+      if (enqueued >= 5) break;
+      if (!this.serverMayRun(settings, r.job.platform)) continue;
+      if (r.inboxItems.some((i) => i.status === 'open')) continue;
+      const resolvedAfterPark = r.inboxItems.some(
+        (i) =>
+          i.status === 'answered' &&
+          !!i.resolvedAt &&
+          i.resolvedAt > r.updatedAt &&
+          (i.kind === 'question' || (i.kind === 'approval' && (i.response as any)?.approved === true)),
+      );
+      if (!resolvedAfterPark) continue;
+      const verdict = evaluateCandidate(
+        settings,
+        {
+          matchScore: r.matchScore as number,
+          companyName: r.job.company.name,
+          companyId: r.job.companyId,
+          title: r.job.title,
+          description: r.job.description,
+          platform: r.job.platform,
+          lastAppliedToCompanyAt: lastApplied[r.job.companyId] ?? null,
+        },
+        counters,
+        now,
+      );
+      if (verdict.decision !== 'apply' && verdict.decision !== 'ask_approval') continue;
+      try {
+        await this.applications.enqueueApply(r.id, userId); // system-initiated
+        bumpCounters(counters, r.job.platform);
+        enqueued++;
+      } catch (err: any) {
+        if (err instanceof ConflictException || err instanceof NotFoundException) continue;
+        this.logger.warn(`Autopilot resume of ${r.id} failed: ${err.message}`);
+      }
+    }
+    return enqueued;
+  }
+
+  /** Applies one chosen action; returns false when it was a no-op (e.g. a concurrent enqueue). */
+  private async act(userId: string, a: ScheduleAction, row: any): Promise<boolean> {
+    switch (a.decision) {
+      case 'apply':
+        try {
+          await this.applications.enqueueApply(a.applicationId, userId); // system-initiated
+          return true;
+        } catch (err) {
+          if (err instanceof ConflictException || err instanceof NotFoundException) {
+            this.logger.log(`Autopilot skipped enqueue of ${a.applicationId}: ${(err as Error).message}`);
+            return false;
+          }
+          throw err;
+        }
+      case 'ask_approval':
+        // createApprovalItem dedupes on an open item; the next tick excludes it entirely.
+        await this.parking.parkApproval(userId, row);
+        return true;
+      case 'skip': {
+        const res = await this.prisma.application.updateMany({
+          where: { id: a.applicationId, userId, status: AppStatus.MATCHED },
+          data: skippedUpdate(a.reason.slice(0, 200)),
+        });
+        if (res.count === 0) return false;
+        await this.prisma.applicationTimeline
+          .create({
+            data: { applicationId: a.applicationId, status: 'SKIPPED', details: JSON.stringify({ reason: a.reason, source: 'autopilot' }), automated: true },
+          })
+          .catch(() => undefined);
+        return true;
+      }
+    }
+  }
+
+  private loadCounters(userId: string, timezone: string, now: Date): Promise<PolicyCounters> {
+    return loadPolicyCounters(this.prisma, userId, timezone, now);
+  }
+
+  private async loadLastApplied(userId: string, companyIds: string[]): Promise<Record<string, Date>> {
+    if (companyIds.length === 0) return {};
+    const rows = await this.prisma.application.findMany({
+      where: { userId, appliedAt: { not: null }, job: { companyId: { in: companyIds } } },
+      select: { appliedAt: true, job: { select: { companyId: true } } },
+    });
+    const out: Record<string, Date> = {};
+    for (const r of rows) {
+      const at = r.appliedAt as Date;
+      const cur = out[r.job.companyId];
+      if (!cur || at > cur) out[r.job.companyId] = at;
+    }
+    return out;
+  }
+}

@@ -1,0 +1,903 @@
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma/prisma.service';
+import { google, gmail_v1 } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
+import * as imaps from 'imap-simple';
+import { simpleParser, ParsedMail } from 'mailparser';
+import * as nodemailer from 'nodemailer';
+import { randomBytes, randomInt } from 'crypto';
+import { EncryptionService } from '../../common/crypto/encryption.service';
+import { extractSecurityCode } from './security-code';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+
+const OAUTH_STATE_TTL_SECONDS = 10 * 60;
+const OAUTH_STATE_PREFIX = 'gmail-oauth-state:';
+
+export interface GmailMessage {
+  id: string;
+  from: string;
+  subject: string;
+  body: string;
+  date: Date;
+  isOTP: boolean;
+  extractedOTP?: string;
+}
+
+/**
+ * Gmail Service — email integration for OTP auto-read and job alerts.
+ *
+ * Two modes:
+ * 1. Google OAuth2 (full API access) — requires GCP project
+ * 2. IMAP App Password (zero-cost fallback) — just needs Gmail app password
+ *
+ * Features:
+ * - Auto-read OTP codes from email
+ * - Monitor job alert emails (LinkedIn, Indeed, etc.)
+ * - Parse application confirmation emails
+ * - Extract verification links
+ */
+@Injectable()
+export class GmailService implements OnModuleInit {
+  private readonly logger = new Logger(GmailService.name);
+  /** Non-null when OAuth2 is configured. Never carries user credentials; use newUserClient(). */
+  private oauth2Client: OAuth2Client | null = null;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly crypto: EncryptionService,
+    private readonly ephemeral: EphemeralStoreService,
+  ) {}
+
+  async onModuleInit() {
+    const clientId = this.config.get<string>('GMAIL_CLIENT_ID');
+    const clientSecret = this.config.get<string>('GMAIL_CLIENT_SECRET');
+
+    if (clientId && clientSecret) {
+      this.oauth2Client = new google.auth.OAuth2(
+        clientId,
+        clientSecret,
+        `${this.config.get('API_URL', `http://localhost:${this.config.get('API_PORT', 3001)}`)}/api/v1/gmail/callback`,
+      );
+      this.logger.log('Gmail OAuth2 configured');
+    } else {
+      this.logger.warn('Gmail OAuth2 not configured — IMAP mode available');
+    }
+  }
+
+  /** A fresh OAuth2 client per call so concurrent users never share credentials. */
+  private newUserClient(tokens?: { accessToken: string | null; refreshToken: string | null }): OAuth2Client {
+    if (!this.oauth2Client) throw new Error('OAuth2 not configured');
+    const client = new google.auth.OAuth2(
+      this.config.get<string>('GMAIL_CLIENT_ID'),
+      this.config.get<string>('GMAIL_CLIENT_SECRET'),
+      `${this.config.get('API_URL', `http://localhost:${this.config.get('API_PORT', 3001)}`)}/api/v1/gmail/callback`,
+    );
+    if (tokens) {
+      client.setCredentials({
+        access_token: tokens.accessToken,
+        refresh_token: tokens.refreshToken,
+      });
+    }
+    return client;
+  }
+
+  /** Decrypts a stored secret. Legacy plaintext values pass through until migrated. */
+  private decryptField(value: string | null): string | null {
+    if (!value) return value;
+    return this.crypto.isEncrypted(value) ? this.crypto.decrypt(value) : value;
+  }
+
+  private encryptField(value: string | null | undefined): string | null {
+    if (!value) return null;
+    return this.crypto.encrypt(value);
+  }
+
+  /** Loads a user's Gmail config with secrets decrypted. */
+  private async loadConfig(userId: string) {
+    const config = await this.prisma.gmailConfig.findUnique({ where: { userId } });
+    if (!config) return null;
+    return {
+      ...config,
+      accessToken: this.decryptField(config.accessToken),
+      refreshToken: this.decryptField(config.refreshToken),
+      imapPassword: this.decryptField(config.imapPassword),
+    };
+  }
+
+  /**
+   * Get the Google OAuth2 consent URL for linking a Gmail account.
+   */
+  async getAuthUrl(userId: string): Promise<string | null> {
+    if (!this.oauth2Client) return null;
+    // Random nonce bound to the user server-side; verified on callback
+    const nonce = randomBytes(32).toString('hex');
+    await this.ephemeral.set(`${OAUTH_STATE_PREFIX}${nonce}`, userId, OAUTH_STATE_TTL_SECONDS);
+    return this.oauth2Client.generateAuthUrl({
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/userinfo.email',
+      ],
+      state: nonce,
+    });
+  }
+
+  /**
+   * Exchange authorization code for tokens and save Gmail config.
+   */
+  async handleOAuthCallback(code: string, state: string): Promise<void> {
+    if (!this.oauth2Client) throw new Error('OAuth2 not configured');
+
+    // The state is a single-use server-side nonce that maps back to the user who started the flow
+    const userId = state ? await this.ephemeral.consume(`${OAUTH_STATE_PREFIX}${state}`) : null;
+    if (!userId) throw new Error('Invalid or expired OAuth state');
+
+    const client = this.newUserClient();
+    const { tokens } = await client.getToken(code);
+    client.setCredentials(tokens);
+
+    // Get the user's email
+    const gmail = google.gmail({ version: 'v1', auth: client });
+    const profile = await gmail.users.getProfile({ userId: 'me' });
+    const email = profile.data.emailAddress || '';
+
+    await this.prisma.gmailConfig.upsert({
+      where: { userId },
+      create: {
+        userId,
+        type: 'existing',
+        email,
+        accessToken: this.encryptField(tokens.access_token),
+        refreshToken: this.encryptField(tokens.refresh_token),
+        tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+        status: 'active',
+        lastTokenRefresh: new Date(),
+      },
+      update: {
+        email,
+        accessToken: this.encryptField(tokens.access_token),
+        refreshToken: tokens.refresh_token ? this.encryptField(tokens.refresh_token) : undefined,
+        tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+        status: 'active',
+        lastTokenRefresh: new Date(),
+      },
+    });
+
+    this.logger.log(`Gmail linked for user ${userId}: ${email}`);
+  }
+
+  /**
+   * Configure Gmail via IMAP (app password mode — no GCP needed).
+   */
+  async configureIMAP(userId: string, email: string, appPassword: string): Promise<void> {
+    // Test the connection first
+    try {
+      const conn = await imaps.connect({
+        imap: {
+          user: email,
+          password: appPassword,
+          host: 'imap.gmail.com',
+          port: 993,
+          tls: true,
+          authTimeout: 10000,
+        },
+      });
+      await conn.end();
+    } catch (err: any) {
+      throw new Error(`IMAP connection failed: ${err.message}. Ensure 2FA is enabled and use an App Password.`);
+    }
+
+    await this.prisma.gmailConfig.upsert({
+      where: { userId },
+      create: {
+        userId,
+        type: 'existing',
+        email,
+        imapPassword: this.encryptField(appPassword),
+        status: 'active',
+      },
+      update: {
+        email,
+        imapPassword: this.encryptField(appPassword),
+        status: 'active',
+      },
+    });
+
+    this.logger.log(`Gmail IMAP configured for user ${userId}: ${email}`);
+  }
+
+  /**
+   * Check for recent OTP emails.
+   */
+  async checkForOTP(userId: string, maxAgeMinutes = 5): Promise<string | null> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return null;
+
+    // Try OAuth2 first, fall back to IMAP
+    if (config.accessToken && this.oauth2Client) {
+      return this.checkOTPviaAPI(config);
+    } else if (config.imapPassword) {
+      return this.checkOTPviaIMAP(config, maxAgeMinutes);
+    }
+
+    return null;
+  }
+
+  /**
+   * Check OTP via Gmail API (OAuth2).
+   */
+  private async checkOTPviaAPI(config: { accessToken: string | null; refreshToken: string | null }): Promise<string | null> {
+    if (!this.oauth2Client || !config.accessToken) return null;
+
+    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+
+    // Search for recent OTP emails
+    const res = await gmail.users.messages.list({
+      userId: 'me',
+      q: 'newer_than:5m (subject:OTP OR subject:verification OR subject:code OR subject:confirm)',
+      maxResults: 5,
+    });
+
+    if (!res.data.messages?.length) return null;
+
+    for (const msg of res.data.messages) {
+      const full = await gmail.users.messages.get({
+        userId: 'me',
+        id: msg.id!,
+        format: 'full',
+      });
+
+      const body = this.extractGmailBody(full.data);
+      const otp = this.extractOTPFromText(body);
+      if (otp) return otp;
+    }
+
+    return null;
+  }
+
+  /**
+   * Check OTP via IMAP (app password).
+   */
+  private async checkOTPviaIMAP(config: { email: string; imapPassword: string | null }, maxAgeMinutes: number): Promise<string | null> {
+    if (!config.imapPassword) return null;
+
+    try {
+      const conn = await imaps.connect({
+        imap: {
+          user: config.email,
+          password: config.imapPassword,
+          host: 'imap.gmail.com',
+          port: 993,
+          tls: true,
+          authTimeout: 10000,
+        },
+      });
+
+      await conn.openBox('INBOX');
+
+      const sinceDate = new Date();
+      sinceDate.setMinutes(sinceDate.getMinutes() - maxAgeMinutes);
+
+      const messages = await conn.search(
+        [
+          ['SINCE', sinceDate],
+          ['OR',
+            ['SUBJECT', 'OTP'],
+            ['OR',
+              ['SUBJECT', 'verification'],
+              ['OR',
+                ['SUBJECT', 'code'],
+                ['SUBJECT', 'confirm']
+              ]
+            ]
+          ],
+        ],
+        { bodies: [''], markSeen: false },
+      );
+
+      for (const msg of messages) {
+        const all = msg.parts.find((p: any) => p.which === '');
+        if (!all) continue;
+
+        const parsed: ParsedMail = await simpleParser(all.body);
+        const body = parsed.text || parsed.html || '';
+        const otp = this.extractOTPFromText(body.toString());
+        if (otp) {
+          await conn.end();
+          return otp;
+        }
+      }
+
+      await conn.end();
+    } catch (err: any) {
+      this.logger.error(`IMAP OTP check failed: ${err.message}`);
+    }
+
+    return null;
+  }
+
+  /**
+   * Polls the user's connected inbox (OAuth first, IMAP app-password otherwise) for an emailed security code
+   * newer than `sinceDate` from a sender matching `from`. Returns the code, or null on timeout, when Gmail is not
+   * connected, or after repeated read failures. Never logs the code or any message content.
+   */
+  async waitForSecurityCode(
+    userId: string,
+    opts: { sinceDate: Date; from?: RegExp; timeoutMs: number; pollMs?: number },
+  ): Promise<string | null> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return null;
+    const useApi = !!(config.accessToken && this.oauth2Client);
+    if (!useApi && !config.imapPassword) return null;
+
+    const from = opts.from ?? /greenhouse/i;
+    const pollMs = opts.pollMs ?? 5000;
+    const deadline = Date.now() + opts.timeoutMs;
+    const seen = new Set<string>();
+    let failures = 0;
+    for (;;) {
+      try {
+        const code = useApi
+          ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen)
+          : await this.scanImapForSecurityCode(config, opts.sinceDate, from);
+        failures = 0;
+        if (code) return code;
+      } catch (err: any) {
+        failures++;
+        this.logger.warn(`Security code mailbox read failed (${failures}): ${String(err?.message ?? err).slice(0, 120)}`);
+        if (failures >= 3) return null;
+      }
+      const left = deadline - Date.now();
+      if (left <= 0) return null;
+      await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
+    }
+  }
+
+  /** Gmail query used to find the message: sender + time window only (the body is filtered locally). */
+  securityCodeQuery(sinceDate: Date): string {
+    return `from:(greenhouse-mail.io OR greenhouse.io OR greenhouse) after:${Math.floor(sinceDate.getTime() / 1000) - 60}`;
+  }
+
+  private async scanApiForSecurityCode(
+    config: { accessToken: string | null; refreshToken: string | null },
+    sinceDate: Date,
+    from: RegExp,
+    seen: Set<string>,
+  ): Promise<string | null> {
+    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+    const res = await gmail.users.messages.list({ userId: 'me', q: this.securityCodeQuery(sinceDate), maxResults: 10 });
+    for (const msg of res.data.messages ?? []) {
+      if (!msg.id || seen.has(msg.id)) continue;
+      const full = await gmail.users.messages.get({ userId: 'me', id: msg.id, format: 'full' });
+      const headers = full.data.payload?.headers ?? [];
+      const h = (n: string) => headers.find((x) => x.name?.toLowerCase() === n)?.value ?? '';
+      const received = Number(full.data.internalDate ?? 0);
+      if (received && received < sinceDate.getTime() - 60_000) {
+        seen.add(msg.id);
+        continue;
+      }
+      if (!from.test(h('from'))) {
+        seen.add(msg.id);
+        continue;
+      }
+      const code = extractSecurityCode(h('subject'), this.collectBodies(full.data.payload));
+      if (code) return code;
+      seen.add(msg.id); // an unrelated greenhouse mail: do not re-fetch it every poll
+    }
+    return null;
+  }
+
+  /** All text/plain + text/html parts, nested multiparts included. */
+  private collectBodies(part: gmail_v1.Schema$MessagePart | undefined): string {
+    if (!part) return '';
+    const own =
+      part.body?.data && (!part.mimeType || /^text\/(plain|html)/.test(part.mimeType))
+        ? Buffer.from(part.body.data, 'base64').toString('utf-8')
+        : '';
+    return [own, ...(part.parts ?? []).map((p) => this.collectBodies(p))].filter(Boolean).join('\n');
+  }
+
+  private async scanImapForSecurityCode(
+    config: { email: string; imapPassword: string | null },
+    sinceDate: Date,
+    from: RegExp,
+  ): Promise<string | null> {
+    const conn = await imaps.connect({
+      imap: { user: config.email, password: config.imapPassword!, host: 'imap.gmail.com', port: 993, tls: true, authTimeout: 10000 },
+    });
+    try {
+      await conn.openBox('INBOX');
+      const day = new Date(sinceDate.getTime() - 24 * 3600_000);
+      const messages = await conn.search([['SINCE', day], ['FROM', 'greenhouse']], { bodies: [''], markSeen: false });
+      for (const msg of messages) {
+        const all = msg.parts.find((p: any) => p.which === '');
+        if (!all) continue;
+        const parsed: ParsedMail = await simpleParser(all.body);
+        if (parsed.date && parsed.date.getTime() < sinceDate.getTime() - 60_000) continue;
+        if (!from.test(parsed.from?.text ?? '')) continue;
+        const code = extractSecurityCode(parsed.subject ?? '', (parsed.text || parsed.html || '').toString());
+        if (code) return code;
+      }
+    } finally {
+      await conn.end();
+    }
+    return null;
+  }
+
+  /**
+   * Get recent job alert emails.
+   */
+  async getJobAlerts(userId: string, maxResults = 20): Promise<GmailMessage[]> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return [];
+
+    if (config.accessToken && this.oauth2Client) {
+      return this.getJobAlertsViaAPI(config, maxResults);
+    }
+
+    return [];
+  }
+
+  private async getJobAlertsViaAPI(config: { accessToken: string | null; refreshToken: string | null }, maxResults: number): Promise<GmailMessage[]> {
+    if (!this.oauth2Client || !config.accessToken) return [];
+
+    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+
+    const res = await gmail.users.messages.list({
+      userId: 'me',
+      q: 'from:(jobs-noreply@linkedin.com OR noreply@indeed.com OR no-reply@greenhouse.io OR notifications@lever.co) newer_than:1d',
+      maxResults,
+    });
+
+    if (!res.data.messages?.length) return [];
+
+    const results: GmailMessage[] = [];
+    for (const msg of res.data.messages.slice(0, 10)) {
+      const full = await gmail.users.messages.get({
+        userId: 'me',
+        id: msg.id!,
+        format: 'full',
+      });
+
+      const headers = full.data.payload?.headers || [];
+      const subject = headers.find((h: any) => h.name === 'Subject')?.value || '';
+      const from = headers.find((h: any) => h.name === 'From')?.value || '';
+      const date = headers.find((h: any) => h.name === 'Date')?.value || '';
+      const body = this.extractGmailBody(full.data);
+
+      results.push({
+        id: msg.id!,
+        from,
+        subject,
+        body: body.substring(0, 1000),
+        date: new Date(date),
+        isOTP: false,
+      });
+    }
+
+    return results;
+  }
+
+  /**
+   * Get Gmail integration status for a user.
+   */
+  async getStatus(userId: string): Promise<{
+    configured: boolean;
+    mode: 'oauth' | 'imap' | 'none';
+    email: string | null;
+    status: string;
+  }> {
+    const config = await this.loadConfig(userId);
+
+    if (!config) {
+      return { configured: false, mode: 'none', email: null, status: 'not_configured' };
+    }
+
+    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
+    return {
+      configured: config.status === 'active',
+      mode,
+      email: config.email,
+      status: config.status,
+    };
+  }
+
+  // ---- Helpers ----
+
+  private extractGmailBody(message: gmail_v1.Schema$Message): string {
+    const payload = message.payload;
+    if (!payload) return '';
+
+    // Simple text/plain
+    if (payload.body?.data) {
+      return Buffer.from(payload.body.data, 'base64').toString('utf-8');
+    }
+
+    // Multipart — find text/plain or text/html
+    if (payload.parts) {
+      for (const part of payload.parts) {
+        if (part.mimeType === 'text/plain' && part.body?.data) {
+          return Buffer.from(part.body.data, 'base64').toString('utf-8');
+        }
+      }
+      for (const part of payload.parts) {
+        if (part.mimeType === 'text/html' && part.body?.data) {
+          return Buffer.from(part.body.data, 'base64').toString('utf-8');
+        }
+      }
+    }
+
+    return '';
+  }
+
+  /**
+   * Extract OTP code from email text using common patterns.
+   */
+  private extractOTPFromText(text: string): string | null {
+    // Common OTP patterns
+    const patterns = [
+      /(?:code|otp|verification|pin|passcode)[:\s]*(\d{4,8})/i,
+      /(\d{4,8})\s*(?:is your|is the|—|-)?\s*(?:code|otp|verification|pin)/i,
+      /\b(\d{6})\b/,  // Standalone 6-digit number (most common OTP format)
+    ];
+
+    for (const pattern of patterns) {
+      const match = text.match(pattern);
+      if (match?.[1]) return match[1];
+    }
+
+    return null;
+  }
+
+  /**
+   * Run a comprehensive read-and-write test for Gmail integration.
+   * Generates a unique 6-digit verification code, sends it to the user's own email,
+   * then polls/reads the inbox to parse and verify it!
+   */
+  async runIntegrationTest(userId: string): Promise<{
+    success: boolean;
+    sent: boolean;
+    received: boolean;
+    email: string;
+    mode: 'oauth' | 'imap' | 'none';
+    sentCode?: string;
+    receivedCode?: string;
+    error?: string;
+  }> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') {
+      return { success: false, sent: false, received: false, email: '', mode: 'none', error: 'Gmail not configured or inactive' };
+    }
+
+    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
+    const email = config.email || '';
+    const testCode = randomInt(100000, 1000000).toString();
+    const subject = `[QwikApply Test] Verification Code: ${testCode}`;
+    const body = `
+      <div style="font-family: sans-serif; padding: 24px; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 8px;">
+        <h2 style="color: #4f46e5; margin-bottom: 16px;">QwikApply Email Test</h2>
+        <p style="color: #334155; font-size: 16px; line-height: 1.5;">This is an automated test of your QwikApply Gmail integration. If you are reading this, your email-sending capability works perfectly!</p>
+        <div style="background: #f1f5f9; padding: 16px; border-radius: 6px; text-align: center; margin: 24px 0;">
+          <span style="font-size: 14px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">Verification Code</span>
+          <div style="font-size: 32px; font-weight: 700; color: #1e293b; margin-top: 8px; letter-spacing: 0.1em;">${testCode}</div>
+        </div>
+        <p style="color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 24px;">This email was sent autonomously by your local QwikApply AI agent node.</p>
+      </div>
+    `;
+
+    this.logger.log(`Starting Gmail integration test for ${email} [${mode}]...`);
+
+    let sent = false;
+    let received = false;
+    let receivedCode: string | undefined;
+
+    try {
+      // 1. Send test email
+      if (mode === 'oauth') {
+        if (!this.oauth2Client || !config.accessToken) {
+          throw new Error('OAuth2 client not initialized');
+        }
+        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        this.logger.log('OAuth mode is read-only. Testing inbox message-reading connection...');
+        
+        await gmail.users.messages.list({
+          userId: 'me',
+          maxResults: 1,
+        });
+
+        this.logger.log('Inbox connection successfully verified via OAuth read-only!');
+        return {
+          success: true,
+          sent: false,
+          received: true,
+          email,
+          mode: 'oauth',
+          sentCode: 'Bypassed (OAuth is Read-Only)',
+          receivedCode: 'Read-Only Active',
+        };
+      } else if (mode === 'imap') {
+        const transporter = nodemailer.createTransport({
+          host: 'smtp.gmail.com',
+          port: 465,
+          secure: true,
+          auth: {
+            user: email,
+            pass: config.imapPassword!,
+          },
+        });
+
+        await transporter.sendMail({
+          from: email,
+          to: email,
+          subject,
+          html: body,
+        });
+        sent = true;
+      }
+
+      this.logger.log(`Test email sent successfully to ${email}. Waiting 4 seconds for delivery...`);
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+
+      // 2. Read inbox to fetch the code
+      this.logger.log('Polling inbox for the test email...');
+      
+      if (mode === 'imap') {
+        const conn = await imaps.connect({
+          imap: {
+            user: email,
+            password: config.imapPassword!,
+            host: 'imap.gmail.com',
+            port: 993,
+            tls: true,
+            authTimeout: 10000,
+          },
+        });
+
+        await conn.openBox('INBOX');
+
+        const sinceDate = new Date();
+        sinceDate.setMinutes(sinceDate.getMinutes() - 2);
+
+        const messages = await conn.search(
+          [
+            ['SINCE', sinceDate],
+            ['SUBJECT', '[QwikApply Test]'],
+          ],
+          { bodies: [''], markSeen: true },
+        );
+
+        if (messages.length > 0) {
+          messages.sort((a, b) => b.attributes.uid - a.attributes.uid);
+          const all = messages[0].parts.find((p: any) => p.which === '');
+          if (all) {
+            const parsed = await simpleParser(all.body);
+            const mailBody = parsed.text || parsed.html || '';
+            receivedCode = this.extractOTPFromText(mailBody.toString()) || undefined;
+            if (receivedCode === testCode) {
+              received = true;
+            }
+          }
+        }
+
+        await conn.end();
+      }
+
+      this.logger.log(`Gmail test complete. Sent: ${testCode}, Received: ${receivedCode || 'not found'}`);
+
+      return {
+        success: sent && received,
+        sent,
+        received,
+        email,
+        mode: mode as any,
+        sentCode: testCode,
+        receivedCode,
+      };
+
+    } catch (err: any) {
+      this.logger.error(`Gmail integration test failed: ${err.message}`);
+      return {
+        success: false,
+        sent,
+        received,
+        email,
+        mode: mode as any,
+        sentCode: testCode,
+        error: err.message,
+      };
+    }
+  }
+
+  /**
+   * Fetch the single most recent message from the user's inbox.
+   */
+  async getLatestMessage(userId: string): Promise<{
+    subject: string;
+    from: string;
+    date: Date;
+    snippet: string;
+  } | null> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return null;
+
+    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
+
+    try {
+      if (mode === 'oauth') {
+        if (!this.oauth2Client) return null;
+        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        const listRes = await gmail.users.messages.list({
+          userId: 'me',
+          maxResults: 1,
+        });
+
+        if (!listRes.data.messages?.length) return null;
+
+        const msg = await gmail.users.messages.get({
+          userId: 'me',
+          id: listRes.data.messages[0].id!,
+          format: 'full',
+        });
+
+        const headers = msg.data.payload?.headers || [];
+        const subject = headers.find((h: any) => h.name === 'Subject')?.value || 'No Subject';
+        const from = headers.find((h: any) => h.name === 'From')?.value || 'Unknown Sender';
+        const dateStr = headers.find((h: any) => h.name === 'Date')?.value || '';
+        const body = this.extractGmailBody(msg.data);
+
+        return {
+          subject,
+          from,
+          date: dateStr ? new Date(dateStr) : new Date(),
+          snippet: body.substring(0, 200) || msg.data.snippet || '',
+        };
+      } else if (mode === 'imap') {
+        const conn = await imaps.connect({
+          imap: {
+            user: config.email,
+            password: config.imapPassword!,
+            host: 'imap.gmail.com',
+            port: 993,
+            tls: true,
+            authTimeout: 10000,
+          },
+        });
+
+        await conn.openBox('INBOX');
+
+        const messages = await conn.search([['ALL']], {
+          bodies: [''],
+          markSeen: false,
+        });
+
+        if (messages.length === 0) {
+          await conn.end();
+          return null;
+        }
+
+        // Sort to get the latest
+        messages.sort((a, b) => b.attributes.uid - a.attributes.uid);
+        const latest = messages[0];
+
+        // Parse with simpleParser
+        const all = latest.parts.find((p: any) => p.which === '');
+        let subject = 'No Subject';
+        let from = 'Unknown Sender';
+        let date = new Date();
+        let snippet = '';
+
+        if (all) {
+          const parsed = await simpleParser(all.body);
+          subject = parsed.subject || 'No Subject';
+          from = parsed.from?.text || 'Unknown Sender';
+          date = parsed.date || new Date();
+          snippet = parsed.text?.substring(0, 200) || '';
+        }
+
+        await conn.end();
+
+        return {
+          subject,
+          from,
+          date,
+          snippet,
+        };
+      }
+    } catch (err: any) {
+      this.logger.error(`Failed to get latest email: ${err.message}`);
+    }
+
+    return null;
+  }
+
+  /**
+   * Send a custom test email to any external address.
+   */
+  async sendCustomEmail(userId: string, to: string | undefined, customMessage?: string): Promise<{
+    success: boolean;
+    error?: string;
+  }> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') {
+      throw new Error('Gmail integration not active');
+    }
+
+    const mode = config.accessToken ? 'oauth' : config.imapPassword ? 'imap' : 'none';
+    const email = config.email || '';
+    // Only the user's own mailbox is allowed as recipient; never an arbitrary address
+    if (to && to.trim().toLowerCase() !== email.toLowerCase()) {
+      throw new BadRequestException('Test emails can only be sent to your own linked mailbox');
+    }
+    to = email;
+    const safeMessage = (customMessage || 'Testing custom mail-sending capabilities.')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const subject = `[QwikApply Diagnostic] Custom Email Send Test`;
+    const body = `
+      <div style="font-family: sans-serif; padding: 24px; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 8px;">
+        <h2 style="color: #4f46e5; margin-bottom: 16px;">QwikApply Custom Send Test</h2>
+        <p style="color: #334155; font-size: 16px; line-height: 1.5;">This custom test email was triggered from your QwikApply dashboard.</p>
+        <div style="background: #f8fafc; padding: 16px; border-left: 4px solid #4f46e5; border-radius: 4px; margin: 18px 0; font-style: italic;">
+          "${safeMessage}"
+        </div>
+        <p style="color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 24px;">Sent via ${mode.toUpperCase()} integration: ${email}</p>
+      </div>
+    `;
+
+    try {
+      if (mode === 'oauth') {
+        if (!this.oauth2Client) throw new Error('OAuth2 client not configured');
+        const utf8Subject = `=?utf-8?B?${Buffer.from(subject).toString('base64')}?=`;
+        const messageParts = [
+          `To: ${to}`,
+          'Content-Type: text/html; charset=utf-8',
+          'MIME-Version: 1.0',
+          `Subject: ${utf8Subject}`,
+          '',
+          body,
+        ];
+        const rawMessage = Buffer.from(messageParts.join('\n'))
+          .toString('base64')
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '');
+
+        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        await gmail.users.messages.send({
+          userId: 'me',
+          requestBody: { raw: rawMessage },
+        });
+
+        return { success: true };
+      } else if (mode === 'imap') {
+        const transporter = nodemailer.createTransport({
+          host: 'smtp.gmail.com',
+          port: 465,
+          secure: true,
+          auth: {
+            user: email,
+            pass: config.imapPassword!,
+          },
+        });
+
+        await transporter.sendMail({
+          from: email,
+          to,
+          subject,
+          html: body,
+        });
+
+        return { success: true };
+      }
+    } catch (err: any) {
+      this.logger.error(`Failed to send custom email to ${to}: ${err.message}`);
+      return { success: false, error: err.message };
+    }
+
+    return { success: false, error: 'Unknown configuration error' };
+  }
+}

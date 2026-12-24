@@ -1,0 +1,194 @@
+'use client';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { KanbanSquare, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { api, type Application } from '@/lib/api';
+import { applyingNowText, canRemove, canResume, canRetry, platformLabel, searchApplications, SORTS, sortApplications, type SortKey } from '@/lib/application-view';
+import { errorMessage, keys } from '@/lib/queries';
+import { useLiveSteps } from '@/lib/realtime';
+import { applicationSkipReason, groupByStage, plainFailureReason, STAGES, stageOf, type Stage } from '@/lib/status';
+import { cn, timeAgo } from '@/lib/utils';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/form';
+import { Sheet } from '@/components/ui/sheet';
+import { onTabListKeyDown } from '@/components/ui/tablist';
+import { Button } from '@/components/ui/button';
+import { ApplicationDetail } from '@/components/app/application-detail';
+import { useApplicationActions } from '@/components/app/application-actions';
+import { postedOn } from '@/components/app/job-detail';
+
+type Tab = Stage | 'all';
+const TABS: { id: Tab; label: string; hint: string }[] = [{ id: 'all', label: 'All', hint: 'Everything in one list' }, ...STAGES];
+
+function AppCard({ app, selected, onToggle, onOpen }: { app: Application; selected: boolean; onToggle: () => void; onOpen: () => void }) {
+  const stage = stageOf(app.status);
+  const { run } = useApplicationActions();
+  const step = useLiveSteps()[app.id]?.message;
+  const company = app.job.company.name;
+  return (
+    <Card className={cn('flex gap-2 p-3 transition-colors', selected && 'ring-2 ring-primary')}>
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={onToggle}
+        aria-label={`Select ${app.job.title} at ${company}`}
+        className="mt-1 size-5 shrink-0 accent-[var(--color-primary)]"
+      />
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={onOpen} aria-haspopup="dialog" className="block w-full rounded-lg text-left hover:opacity-80">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{app.job.title}</p>
+              <p className="truncate text-sm text-muted-foreground">{company}</p>
+            </div>
+            <StatusBadge status={app.status} />
+          </div>
+          {stage === 'failed' && <p className="mt-2 text-sm text-danger">{plainFailureReason(app.lastError)}</p>}
+          {applicationSkipReason(app) && <p className="mt-2 text-sm text-muted-foreground">{applicationSkipReason(app)}</p>}
+          {app.status === 'applying' && (
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-info">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />{step ?? 'Working on it'}
+            </p>
+          )}
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <Badge tone="neutral">{platformLabel(app.job.platform)}</Badge>
+            {app.job.postedAt && <span>Posted <time dateTime={app.job.postedAt}>{postedOn(app.job.postedAt)}</time></span>}
+            <span>{app.appliedAt ? `Applied ${timeAgo(app.appliedAt)}` : `Updated ${timeAgo(app.updatedAt)}`}</span>
+          </p>
+        </button>
+        {(canRetry(app) || canResume(app)) && (
+          <div className="mt-2">
+            <Button
+              size="sm"
+              variant="outline"
+              loading={run.isPending && run.variables?.id === app.id}
+              onClick={() => run.mutate({ id: app.id, kind: canRetry(app) ? 'retry' : 'resume', company })}
+              aria-label={`${canRetry(app) ? 'Retry' : 'Resume'} ${app.job.title} at ${company}`}
+            >
+              {canRetry(app) ? <><RotateCcw className="size-4" aria-hidden />Retry</> : 'Resume'}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export default function ApplicationsPage() {
+  const [tab, setTab] = useState<Tab>('all');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortKey>('newest');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Application | null>(null);
+  const q = useQuery({ queryKey: [...keys.applications, 'all'], queryFn: () => api.applications.list() });
+  const { archive } = useApplicationActions();
+  const live = useLiveSteps();
+
+  const groups = useMemo(() => groupByStage(q.data ?? []), [q.data]);
+  const current = useMemo(
+    () => sortApplications(searchApplications(tab === 'all' ? (q.data ?? []) : groups[tab], query), sort),
+    [q.data, groups, tab, query, sort],
+  );
+  const count = (t: Tab) => (t === 'all' ? (q.data?.length ?? 0) : groups[t].length);
+  const applying = (q.data ?? []).filter((a) => a.status === 'applying');
+  const tabMeta = TABS.find((t) => t.id === tab)!;
+  const selectedVisible = current.filter((a) => selected.has(a.id));
+  const removable = selectedVisible.filter(canRemove);
+
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  return (
+    <>
+      <PageHeader
+        title="Applications"
+        description="Everything you’ve queued, sent and heard back on."
+        actions={applying.length > 0 ? (
+          <p role="status" className="inline-flex max-w-full items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm text-accent-foreground">
+            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+            <span className="truncate">{applyingNowText(applying[0].job.company.name, live[applying[0].id]?.message)}</span>
+            {applying.length > 1 && <span className="shrink-0">+{applying.length - 1} more</span>}
+          </p>
+        ) : undefined}
+      />
+      <div role="tablist" aria-label="Application stage" onKeyDown={onTabListKeyDown} className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
+        {TABS.map((s) => (
+          <button
+            key={s.id}
+            role="tab"
+            id={`tab-${s.id}`}
+            type="button"
+            aria-selected={tab === s.id}
+            tabIndex={tab === s.id ? 0 : -1}
+            aria-controls="stage-panel"
+            onClick={() => setTab(s.id)}
+            className={cn(
+              'inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium',
+              tab === s.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
+            )}
+          >
+            {s.label}
+            <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === s.id ? 'bg-black/20' : 'bg-muted')}>{count(s.id)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div className="min-w-48 flex-1">
+          <label htmlFor="app-search" className="mb-1 block text-sm font-medium">Search</label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input id="app-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Company or role" className="pl-9" />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="app-sort" className="mb-1 block text-sm font-medium">Sort by</label>
+          <Select id="app-sort" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </Select>
+        </div>
+      </div>
+
+      {selectedVisible.length > 0 && (
+        <div role="region" aria-label="Selected applications" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-2">
+          <p role="status" className="px-2 text-sm font-medium">{selectedVisible.length} selected</p>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={removable.length === 0}
+            loading={archive.isPending}
+            onClick={() => archive.mutate({ ids: removable.map((a) => a.id), archived: true }, { onSuccess: () => setSelected(new Set()) })}
+          >
+            <Trash2 className="size-4" aria-hidden />Remove{removable.length ? ` ${removable.length}` : ''}
+          </Button>
+          {removable.length < selectedVisible.length && <p className="text-xs text-muted-foreground">Ones in progress can’t be removed.</p>}
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(current.map((a) => a.id)))}>Select all {current.length}</Button>
+        </div>
+      )}
+
+      <div id="stage-panel" role="tabpanel" tabIndex={0} aria-labelledby={`tab-${tab}`}>
+        {q.isLoading ? (
+          <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+        ) : q.isError ? (
+          <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+        ) : current.length === 0 ? (
+          query.trim() ? (
+            <EmptyState icon={Search} title="No matches" description={`Nothing in “${tabMeta.label}” matches “${query.trim()}”.`} action={<Button variant="outline" onClick={() => setQuery('')}>Clear search</Button>} />
+          ) : (
+            <EmptyState icon={KanbanSquare} title={`Nothing in “${tabMeta.label}”`} description={tabMeta.hint + '.'} />
+          )
+        ) : (
+          <ul className="grid gap-2 md:grid-cols-2">
+            {current.map((a) => (
+              <li key={a.id}><AppCard app={a} selected={selected.has(a.id)} onToggle={() => toggle(a.id)} onOpen={() => setOpen(a)} /></li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)} title={open?.job.title ?? ''} description={open?.job.company.name} size="lg">
+        {open && <ApplicationDetail id={open.id} onClose={() => setOpen(null)} />}
+      </Sheet>
+    </>
+  );
+}

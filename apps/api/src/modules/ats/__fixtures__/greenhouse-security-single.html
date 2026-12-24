@@ -1,0 +1,17 @@
+<!doctype html><html><body>
+<h2>Verify your email address</h2>
+<p>Enter the 8-character security code we emailed you.</p>
+<form id="application-form" class="application--form" novalidate>
+<label for="security-input-0">Security code</label><input id="security-input-0" type="text" maxlength="8" autocomplete="one-time-code">
+<div id="security-error" class="helper-text--error" hidden>Incorrect security code</div>
+<button type="submit" class="btn">Submit application</button>
+</form>
+<script>
+document.getElementById('application-form').addEventListener('submit',function(e){
+  e.preventDefault();
+  var code=Array.from(document.querySelectorAll('input[id^="security-input"]')).map(function(i){return i.value}).join('');
+  window.__code=code;
+  if(code==='AbCd1234'){ history.pushState({},'','/confirmation'); document.body.innerHTML='<h1>Thank you for applying.</h1>'; }
+  else { document.getElementById('security-error').hidden=false; }
+});
+</script></body></html>

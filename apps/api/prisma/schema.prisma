@@ -1,0 +1,814 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+model User {
+  id                     String                  @id @default(uuid())
+  email                  String                  @unique
+  name                   String
+  phone                  String?
+  password               String?
+  avatarUrl              String?
+  role                   String                  @default("user") // "user" | "admin"
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  telegramChatId         String?                 @unique
+  pushSubscriptions      PushSubscription[]
+  applications           Application[]
+  automationLogs         AutomationLog[]
+  careerMonitors         CareerMonitor[]
+  gmailConfig            GmailConfig?
+  jobPreferences         JobPreference?
+  platformAccounts       PlatformAccount[]
+  qaBank                 QAEntry[]
+  resumes                Resume[]
+  siteRateConfigs        SiteRateConfig[]
+  discoveredQuestions    DiscoveredQuestion[]
+  jobApplicationPatterns JobApplicationPattern[]
+  autopilotSettings      AutopilotSettings?
+  applicationProfile     ApplicationProfile?
+  notificationSettings   NotificationSettings?
+  inboxItems             InboxItem[]
+  notifications          Notification[]
+  extensionDevices       ExtensionDevice[]
+  userProviderKeys       UserProviderKey[]
+  subscription           Subscription?
+  /// Shareable invite code (Phase 5 referrals)
+  referralCode           String?                 @unique
+  referredById           String?
+  insightDocs            InsightDoc[]
+  termsAcceptedAt        DateTime?
+  termsVersion           String?
+  /// Non-null = account suspended by an admin (login and API access blocked)
+  suspendedAt            DateTime?
+
+  @@map("users")
+}
+
+model GmailConfig {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  type             String
+  email            String
+  accessToken      String?
+  refreshToken     String?
+  tokenExpiry      DateTime?
+  status           String    @default("pending")
+  lastTokenRefresh DateTime?
+  imapPassword     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gmail_configs")
+}
+
+model Resume {
+  id              String        @id @default(uuid())
+  userId          String
+  type            String
+  name            String
+  contentJson     Json
+  rawText         String?
+  fileUrl         String?
+  /// Object key of the PDF rendered from contentJson (tailored versions and edited resumes)
+  renderedFileKey String?
+  renderedAt      DateTime?
+  atsScore        Int?
+  deviationPct    Float?
+  targetJobId     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  applications    Application[]
+  targetJob       JobListing?   @relation(fields: [targetJobId], references: [id], onDelete: SetNull)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  embedding      Unsupported("vector")?
+  embeddingModel String?
+
+  @@index([userId, type])
+  @@map("resumes")
+}
+
+model JobPreference {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  keywords              Json
+  synonymMap            Json
+  experienceLevel       String
+  locations             Json
+  remoteOnly            Boolean  @default(false)
+  salaryMin             Int?
+  salaryMax             Int?
+  salaryCurrency        String   @default("USD")
+  platforms             Json
+  excludeCompanies      Json     @default("[]")
+  /// remote | hybrid | onsite (empty = any)
+  workModes             Json     @default("[]")
+  /// full_time | part_time | contract | internship (empty = any)
+  employmentTypes       Json     @default("[]")
+  includeKeywords       Json     @default("[]")
+  excludeKeywords       Json     @default("[]")
+  preferredSizes        Json     @default("[]")
+  maxAppsPerDay         Int      @default(20)
+  activeHoursStart      Int      @default(9)
+  activeHoursEnd        Int      @default(18)
+  /// internship | entry | associate | mid_senior | director | executive (empty = fall back to experienceLevel)
+  experienceLevels      Json     @default("[]")
+  /// Skip jobs whose description asks for MORE years than this (null = no limit)
+  maxYearsRequired      Int?
+  /// Skip jobs that state a graduation year/batch not in this list (empty = no limit)
+  graduationYears       Int[]    @default([])
+  /// day | week | month: LinkedIn "date posted" window
+  postedWithin          String   @default("month")
+  /// Search every role x location combination (rotating through them) instead of only the top pairs
+  searchAllCombinations Boolean  @default(true)
+  /// Send LinkedIn's experience-level and job-type filters
+  sendLevelFilter       Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("job_preferences")
+}
+
+model JobListing {
+  id             String                 @id @default(uuid())
+  companyId      String
+  title          String
+  url            String                 @unique
+  platform       String
+  location       String?
+  description    String
+  requirements   Json                   @default("[]")
+  salary         String?
+  jobType        String?
+  postedAt       DateTime?
+  scrapedAt      DateTime               @default(now())
+  isActive       Boolean                @default(true)
+  /// Id of the posting on its ATS (stable across re-discovery)
+  externalId     String?
+  /// Embedding of title + description for matching; written via raw SQL (pgvector)
+  embedding      Unsupported("vector")?
+  embeddingModel String?
+  applications   Application[]
+  company        Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  resumes        Resume[]
+
+  @@index([companyId])
+  @@index([platform])
+  @@map("job_listings")
+}
+
+model Application {
+  id                String                @id @default(uuid())
+  userId            String
+  jobId             String
+  resumeId          String?
+  platformAccountId String?
+  status            String                @default("matched")
+  matchScore        Int?
+  /// One-line, user-facing reason for the match score
+  matchReason       String?
+  stateMachineState String                @default("idle")
+  notes             String?
+  appliedAt         DateTime?
+  lastCheckedAt     DateTime?
+  retryCount        Int                   @default(0)
+  nextRetryAt       DateTime?
+  lastError         String?
+  /// Set right before the final submit click; a non-null value means the submit may have gone through.
+  submitAttemptedAt DateTime?
+  /// Per-application, one-time answers (signatures / NDA agreements). Never banked or reused for other applications.
+  oneTimeAnswers    Json?
+  /// Set when the user removes (hides) the application; it stays so the job is not re-matched. Undo clears it.
+  archivedAt        DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  timeline          ApplicationTimeline[]
+  inboxItems        InboxItem[]
+  insightDocs       InsightDoc[]
+  platformAccount   PlatformAccount?      @relation(fields: [platformAccountId], references: [id])
+  resume            Resume?               @relation(fields: [resumeId], references: [id])
+  job               JobListing            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, status])
+  @@index([status])
+  @@index([jobId])
+  @@index([userId, archivedAt])
+  @@map("applications")
+}
+
+model ApplicationTimeline {
+  id            String      @id @default(uuid())
+  applicationId String
+  status        String
+  details       String?
+  /// Structured extras, e.g. { screenshotKey } on a failure screenshot entry
+  metadata      Json?
+  automated     Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([applicationId, status])
+  @@map("application_timeline")
+}
+
+model Company {
+  id              String                @id @default(uuid())
+  name            String
+  domain          String?               @unique
+  logoUrl         String?
+  industry        String?
+  size            String?
+  employeeCount   Int?
+  foundedYear     Int?
+  headquarters    String?
+  description     String?
+  stabilityScore  Int?
+  recentLayoffs   Boolean               @default(false)
+  layoffCount     Int?
+  layoffDate      DateTime?
+  hiringTrend     String?
+  fundingStage    String?
+  totalFunding    Float?
+  stockTicker     String?
+  stockPrice      Float?
+  stockChange30d  Float?
+  glassdoorRating Float?
+  glassdoorUrl    String?
+  careerPageUrl   String?
+  /// Public ATS board this company posts on: greenhouse | lever | ashby (null = unknown)
+  atsProvider     String?
+  /// Board token / site name on that ATS (e.g. boards.greenhouse.io/<token>)
+  atsBoardToken   String?
+  lastScrapedAt   DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  careerMonitors  CareerMonitor[]
+  compensation    CompanyCompensation[]
+  jobListings     JobListing[]
+
+  @@unique([atsProvider, atsBoardToken])
+  @@index([name])
+  @@map("companies")
+}
+
+model CompanyCompensation {
+  id        String   @id @default(uuid())
+  companyId String
+  role      String
+  level     String
+  baseP25   Int?
+  baseP50   Int?
+  baseP75   Int?
+  totalP25  Int?
+  totalP50  Int?
+  totalP75  Int?
+  currency  String   @default("USD")
+  source    String?
+  scrapedAt DateTime @default(now())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, role])
+  @@map("company_compensation")
+}
+
+model PlatformAccount {
+  id                   String          @id @default(uuid())
+  userId               String
+  platform             String
+  email                String?
+  password             String? // For login credentials (should be encrypted in production)
+  credentialsEncrypted String?
+  browserProfileId     String?
+  status               String          @default("active")
+  isActive             Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  applications         Application[]
+  browserSession       BrowserSession?
+  user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform])
+  @@map("platform_accounts")
+}
+
+model BrowserSession {
+  id                String          @id @default(uuid())
+  platformAccountId String          @unique
+  cookiesEncrypted  String
+  fingerprintJson   Json
+  lastUsed          DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  platformAccount   PlatformAccount @relation(fields: [platformAccountId], references: [id], onDelete: Cascade)
+
+  @@map("browser_sessions")
+}
+
+model QAEntry {
+  id         String    @id @default(uuid())
+  userId     String
+  question   String
+  answer     String
+  category   String    @default("custom")
+  source     String
+  usageCount Int       @default(0)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("qa_bank")
+}
+
+model CareerMonitor {
+  id          String         @id @default(uuid())
+  userId      String
+  companyId   String
+  careerUrl   String
+  keywords    Json           @default("[]")
+  frequency   String         @default("12h")
+  autoApply   Boolean        @default(false)
+  isActive    Boolean        @default(true)
+  lastChecked DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  results     ScrapeResult[]
+
+  @@unique([userId, companyId])
+  @@index([isActive])
+  @@map("career_monitors")
+}
+
+model ScrapeResult {
+  id        String        @id @default(uuid())
+  monitorId String
+  jobsFound Int
+  newJobs   Int
+  jobUrls   Json          @default("[]")
+  scrapedAt DateTime      @default(now())
+  monitor   CareerMonitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId])
+  @@map("scrape_results")
+}
+
+model SiteRateConfig {
+  id                String   @id @default(uuid())
+  userId            String
+  siteId            String
+  maxActionsPerHour Int      @default(10)
+  maxAppsPerDay     Int      @default(15)
+  cooldownMinutes   Int      @default(5)
+  delayMinMs        Int      @default(2000)
+  delayMaxMs        Int      @default(6000)
+  adaptiveMode      Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, siteId])
+  @@map("site_rate_configs")
+}
+
+model AutomationLog {
+  id        String   @id @default(uuid())
+  userId    String
+  agent     String
+  action    String
+  status    String
+  details   String?
+  duration  Int?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([agent])
+  @@map("automation_logs")
+}
+
+model PlatformKnowledge {
+  id            String    @id @default(uuid())
+  platform      String
+  urlPattern    String
+  knowledgeType String
+  key           String
+  value         String
+  successCount  Int       @default(0)
+  failureCount  Int       @default(0)
+  lastUsedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([platform, knowledgeType, key])
+  @@index([platform])
+  @@index([platform, knowledgeType])
+  @@map("platform_knowledge")
+}
+
+model DiscoveredQuestion {
+  id              String    @id @default(uuid())
+  userId          String
+  questionText    String
+  fieldType       String // "text", "email", "select", "checkbox", "textarea", etc.
+  company         String?
+  jobUrl          String?
+  platform        String? // "linkedin", "workday", "greenhouse", etc.
+  frequency       Int       @default(1) // How many times this question has appeared
+  lastEncountered DateTime?
+  answered        Boolean   @default(false)
+  suggestedAnswer String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([frequency])
+  @@index([answered])
+  @@index([platform, company])
+  @@map("discovered_questions")
+}
+
+model JobApplicationPattern {
+  id               String    @id @default(uuid())
+  userId           String
+  url              String
+  jobTitle         String?
+  company          String?
+  platform         String // "linkedin", "company_career_page", "workday", etc.
+  isEasyApply      Boolean   @default(false) // True only for LinkedIn Easy Apply
+  patternType      String // "easy_apply", "external_ats", "full_form", "quick_apply"
+  formFieldCount   Int?
+  estimatedTime    Int? // Estimated completion time in seconds
+  applicationsUsed Int       @default(0)
+  lastApplied      DateTime?
+  metadata         Json? // additional pattern info
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, url])
+  @@index([userId])
+  @@index([isEasyApply])
+  @@index([platform])
+  @@map("job_application_patterns")
+}
+
+model LlmUsage {
+  id           String   @id @default(uuid())
+  userId       String?
+  task         String
+  provider     String
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  latencyMs    Int
+  success      Boolean
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([task])
+  @@map("llm_usage")
+}
+
+model AiRoutingConfig {
+  id        String   @id @default("default")
+  config    Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("ai_routing_config")
+}
+
+/// Per-user autopilot controls: how much the system may do on its own.
+model AutopilotSettings {
+  id                    String        @id @default(uuid())
+  userId                String        @unique
+  /// review = user approves each | auto_threshold = auto when matchScore >= autoApplyThreshold | full_auto
+  mode                  AutopilotMode @default(review)
+  paused                Boolean       @default(false)
+  /// Run everything except the final submit click
+  dryRun                Boolean       @default(false)
+  /// Jobs below this score are not surfaced
+  minMatchScore         Int           @default(60)
+  autoApplyThreshold    Int           @default(85)
+  dailyCap              Int           @default(10)
+  /// { [platform]: number } overrides of dailyCap per platform
+  perPlatformDailyCap   Json          @default("{}")
+  /// Minimum days between two applications to the same company
+  companyCooldownDays   Int           @default(30)
+  activeHoursStart      Int           @default(9)
+  activeHoursEnd        Int           @default(18)
+  /// ISO weekdays 1=Mon..7=Sun
+  activeDays            Json          @default("[1,2,3,4,5]")
+  timezone              String        @default("UTC")
+  includeCompanies      Json          @default("[]")
+  excludeCompanies      Json          @default("[]")
+  includeKeywords       Json          @default("[]")
+  excludeKeywords       Json          @default("[]")
+  tailorResume          Boolean       @default(true)
+  /// Per-user automation controls (ranges are enforced in autopilot/automation-controls.ts)
+  scanMaxPerDay         Int           @default(3)
+  scanMinGapMinutes     Int           @default(120)
+  scanMaxPages          Int           @default(3)
+  /// Searches per scan run (the rotation walks through all role x location combinations)
+  scanSearches          Int           @default(5)
+  /// Server-side rotation pointer into the combination list (not user-editable)
+  scanCursor            Int           @default(0)
+  linkedinApplyEnabled  Boolean       @default(true)
+  linkedinDailyCap      Int           @default(15)
+  linkedinMinGapSeconds Int           @default(240)
+  serverApplyEnabled    Boolean       @default(true)
+  serverParallel        Int           @default(2)
+  extensionTabs         Int           @default(1)
+  /// LinkedIn search tabs the extension scan runs at once
+  scanParallel          Int           @default(3)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("autopilot_settings")
+}
+
+/// Canonical answers to the questions every application asks ("answer once").
+model ApplicationProfile {
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  firstName           String?
+  lastName            String?
+  email               String?
+  phone               String?
+  city                String?
+  country             String?
+  linkedinUrl         String?
+  githubUrl           String?
+  portfolioUrl        String?
+  /// { [countryCode]: "citizen" | "permanent_resident" | "work_visa" | "needs_sponsorship" }
+  workAuthorization   Json      @default("{}")
+  requiresSponsorship Boolean?
+  willingToRelocate   Boolean?
+  /// remote | hybrid | onsite | any
+  remotePreference    String?
+  salaryExpectation   Int?
+  salaryCurrency      String    @default("USD")
+  /// year | month | hour
+  salaryPeriod        String    @default("year")
+  noticePeriodDays    Int?
+  earliestStartDate   DateTime?
+  yearsExperience     Int?
+  /// Only used when eeoOptIn is true; otherwise EEO questions get "Decline to self-identify"
+  eeoOptIn            Boolean   @default(false)
+  eeo                 Json      @default("{}")
+  /// Free-form extra answers { [key]: string }
+  extra               Json      @default("{}")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("application_profiles")
+}
+
+/// One interruption that needs the user: never blocks a worker.
+model InboxItem {
+  id            String       @id @default(uuid())
+  userId        String
+  applicationId String?
+  /// question | approval | login | captcha | info
+  kind          InboxKind
+  /// open | answered | dismissed | expired
+  status        InboxStatus  @default(open)
+  title         String
+  /// kind-specific data, e.g. { questions: [{ key, label, fieldType, options, required }] }
+  payload       Json         @default("{}")
+  /// user's answer, e.g. { answers: { [key]: string }, approved: boolean }
+  response      Json?
+  /// Normalized question text, for batching the same question across jobs
+  questionKey   String?
+  priority      Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  resolvedAt    DateTime?
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([applicationId])
+  @@index([userId, questionKey, status])
+  @@map("inbox_items")
+}
+
+model NotificationSettings {
+  id         String             @id @default(uuid())
+  userId     String             @unique
+  inApp      Boolean            @default(true)
+  email      Boolean            @default(false)
+  telegram   Boolean            @default(false)
+  push       Boolean            @default(false)
+  /// instant | daily
+  digest     NotificationDigest @default(instant)
+  /// Hours (user timezone) when no external notifications are sent
+  quietStart Int?
+  quietEnd   Int?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+/// In-app activity feed entry (Home screen); external channels are fan-out targets.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  /// applied | needs_input | failed | interview | digest | info
+  kind      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+/// A browser extension install linked to a user (device-link flow). The token is stored hashed.
+model ExtensionDevice {
+  id                   String          @id @default(uuid())
+  userId               String
+  name                 String          @default("Chrome")
+  /// sha256 of the device bearer token
+  tokenHash            String          @unique
+  lastSeenAt           DateTime?
+  revokedAt            DateTime?
+  /// When the user consented to the extension acting on their behalf (set at link time)
+  consentedAt          DateTime?
+  /// When the user opted this browser in to hands-off auto-apply (null = off; the API refuses auto-submit)
+  autoApplyConsentedAt DateTime?
+  createdAt            DateTime        @default(now())
+  user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scans                ExtensionScan[]
+
+  @@index([userId])
+  @@map("extension_devices")
+}
+
+/// One batch of LinkedIn search results the user's own browser reported (one row per search). Rows sharing a
+/// runId belong to one scan run; the daily cap and the gap between runs are counted from these rows.
+model ExtensionScan {
+  id         String          @id @default(uuid())
+  userId     String
+  deviceId   String
+  runId      String
+  searchId   String
+  received   Int             @default(0)
+  created    Int             @default(0)
+  duplicates Int             @default(0)
+  skipped    Int             @default(0)
+  createdAt  DateTime        @default(now())
+  device     ExtensionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, createdAt])
+  @@index([userId])
+  @@map("extension_scans")
+}
+
+/// Bring-your-own AI key (encrypted with EncryptionService). One per provider per user.
+model UserProviderKey {
+  id           String   @id @default(uuid())
+  userId       String
+  /// gemini | anthropic | openai
+  provider     String
+  encryptedKey String
+  /// last 4 characters, for display only
+  hint         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@map("user_provider_keys")
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  userId               String             @unique
+  /// free | pro | team
+  plan                 SubscriptionPlan   @default(free)
+  /// active | trialing | past_due | canceled
+  status               SubscriptionStatus @default(active)
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodEnd     DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+/// Security-relevant actions (login, key changes, data export/delete, admin changes).
+model AuditLog {
+  id        String   @id @default(uuid())
+  /// subject user (null for system/admin-wide actions)
+  userId    String?
+  /// who did it: user id, "system", or "admin:<id>"
+  actor     String
+  action    String
+  target    String?
+  meta      Json     @default("{}")
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+enum InboxKind {
+  question
+  approval
+  login
+  captcha
+  info
+}
+
+enum InboxStatus {
+  open
+  answered
+  dismissed
+  expired
+}
+
+enum AutopilotMode {
+  review
+  auto_threshold
+  full_auto
+}
+
+enum NotificationDigest {
+  instant
+  daily
+}
+
+enum SubscriptionPlan {
+  free
+  pro
+  team
+}
+
+enum SubscriptionStatus {
+  active
+  trialing
+  past_due
+  canceled
+}
+
+/// AI-generated helper documents for an application (interview prep, follow-up email draft). Never sent anywhere.
+model InsightDoc {
+  id            String      @id @default(uuid())
+  userId        String
+  applicationId String
+  /// interview_prep | follow_up
+  kind          String
+  content       Json
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, kind])
+  @@index([userId])
+  @@map("insight_docs")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}

@@ -1,0 +1,130 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  ApplicationProfileService,
+  estimateYearsExperience,
+  parseResumeDate,
+  splitLocation,
+  splitName,
+} from './application-profile.service';
+
+const NOW = new Date('2026-06-01T00:00:00Z');
+
+function setup(profile: any, resumeContent: any | null) {
+  const prisma: any = {
+    applicationProfile: {
+      upsert: vi.fn().mockResolvedValue(profile),
+      update: vi.fn().mockImplementation(async (a: any) => ({ ...profile, ...a.data })),
+      findUnique: vi.fn().mockResolvedValue(profile),
+    },
+    resume: {
+      findFirst: vi.fn().mockResolvedValue(resumeContent === null ? null : { contentJson: typeof resumeContent === 'string' ? resumeContent : JSON.stringify(resumeContent) }),
+    },
+  };
+  return { svc: new ApplicationProfileService(prisma), prisma };
+}
+
+const resume = {
+  personalInfo: { name: 'Asha Kumari Rao', email: 'a@b.co', phone: '123', location: 'Bengaluru, India', linkedin: 'linkedin.com/in/asha', github: 'https://github.com/asha', website: '' },
+  experience: [
+    { startDate: 'Jan 2018', endDate: 'Dec 2020' },
+    { startDate: '2021-02', endDate: 'Present' },
+  ],
+};
+
+describe('prefillFromResume', () => {
+  it('fills empty fields only', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', firstName: 'Custom', lastName: null, email: '' }, resume);
+    await svc.prefillFromResume('u1', NOW);
+    const data = prisma.applicationProfile.update.mock.calls[0][0].data;
+    expect(data.firstName).toBeUndefined();
+    expect(data.lastName).toBe('Kumari Rao');
+    expect(data.email).toBe('a@b.co');
+    expect(data.city).toBe('Bengaluru');
+    expect(data.country).toBe('India');
+    expect(data.linkedinUrl).toBe('https://linkedin.com/in/asha');
+    expect(data.githubUrl).toBe('https://github.com/asha');
+    expect(data.portfolioUrl).toBeUndefined();
+    expect(data.yearsExperience).toBe(8);
+    expect(prisma.applicationProfile.update.mock.calls[0][0].where).toEqual({ userId: 'u1' });
+  });
+  it('scopes resume lookup to the user master resume', async () => {
+    const { svc, prisma } = setup({ userId: 'u1' }, resume);
+    await svc.prefillFromResume('u1', NOW);
+    expect(prisma.resume.findFirst.mock.calls[0][0].where).toEqual({ userId: 'u1', type: 'master' });
+  });
+  it('no update when nothing to fill', async () => {
+    const full = { userId: 'u1', firstName: 'a', lastName: 'b', email: 'e', phone: 'p', city: 'c', country: 'k', linkedinUrl: 'l', githubUrl: 'g', yearsExperience: 1 };
+    const { svc, prisma } = setup(full, resume);
+    await svc.prefillFromResume('u1', NOW);
+    expect(prisma.applicationProfile.update).not.toHaveBeenCalled();
+  });
+  it('returns profile when no resume or bad JSON', async () => {
+    const a = setup({ userId: 'u1' }, null);
+    expect(await a.svc.prefillFromResume('u1', NOW)).toEqual({ userId: 'u1' });
+    const b = setup({ userId: 'u1' }, 'not json');
+    await b.svc.prefillFromResume('u1', NOW);
+    expect(b.prisma.applicationProfile.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('profile get/update', () => {
+  it('get upserts empty', async () => {
+    const { svc, prisma } = setup({ userId: 'u1' }, null);
+    await svc.get('u1');
+    expect(prisma.applicationProfile.upsert).toHaveBeenCalledWith({ where: { userId: 'u1' }, create: { userId: 'u1' }, update: {} });
+  });
+  it('update converts earliestStartDate to Date', async () => {
+    const { svc, prisma } = setup({ userId: 'u1' }, null);
+    await svc.update('u1', { city: 'X', earliestStartDate: '2026-02-01' });
+    const a = prisma.applicationProfile.upsert.mock.calls[0][0];
+    expect(a.update.city).toBe('X');
+    expect(a.update.earliestStartDate).toEqual(new Date('2026-02-01'));
+  });
+});
+
+describe('acknowledgePrivacyNotices', () => {
+  it('is stored in extra, preserving other flags, and is not a column', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', extra: { lateHoursOk: true, note: 'x' } }, null);
+    await svc.update('u1', { acknowledgePrivacyNotices: true });
+    const a = prisma.applicationProfile.upsert.mock.calls[0][0];
+    expect(a.update.acknowledgePrivacyNotices).toBeUndefined();
+    expect(a.update.extra).toEqual({ lateHoursOk: true, note: 'x', acknowledgePrivacyNotices: true });
+  });
+  it('a string-map extra update does not wipe boolean flags', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
+    await svc.update('u1', { extra: { hobby: 'chess' } });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra).toEqual({ acknowledgePrivacyNotices: true, hobby: 'chess' });
+  });
+  it('can be revoked', async () => {
+    const { svc, prisma } = setup({ userId: 'u1', extra: { acknowledgePrivacyNotices: true } }, null);
+    await svc.update('u1', { acknowledgePrivacyNotices: false });
+    expect(prisma.applicationProfile.upsert.mock.calls[0][0].update.extra.acknowledgePrivacyNotices).toBe(false);
+  });
+});
+
+describe('helpers', () => {
+  it('splitName', () => {
+    expect(splitName('Madonna')).toEqual({ firstName: 'Madonna' });
+    expect(splitName('  A  B  C ')).toEqual({ firstName: 'A', lastName: 'B C' });
+    expect(splitName('')).toEqual({});
+    expect(splitName(5)).toEqual({});
+  });
+  it('splitLocation', () => {
+    expect(splitLocation('San Francisco, CA')).toEqual({ city: 'San Francisco' });
+    expect(splitLocation('San Francisco, CA, USA')).toEqual({ city: 'San Francisco', country: 'USA' });
+    expect(splitLocation('Berlin')).toEqual({ city: 'Berlin' });
+    expect(splitLocation('Remote')).toEqual({});
+    expect(splitLocation(undefined)).toEqual({});
+  });
+  it('parseResumeDate', () => {
+    expect(parseResumeDate('March 2020', NOW)).toEqual(new Date(Date.UTC(2020, 2, 1)));
+    expect(parseResumeDate('03/2020', NOW)).toEqual(new Date(Date.UTC(2020, 2, 1)));
+    expect(parseResumeDate('2019', NOW)).toEqual(new Date(Date.UTC(2019, 0, 1)));
+    expect(parseResumeDate('Present', NOW)).toEqual(NOW);
+    expect(parseResumeDate('sometime', NOW)).toBeNull();
+  });
+  it('estimateYearsExperience returns null when unparseable', () => {
+    expect(estimateYearsExperience([{ startDate: 'x' }], NOW)).toBeNull();
+    expect(estimateYearsExperience(undefined, NOW)).toBeNull();
+  });
+});

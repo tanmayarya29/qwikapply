@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Example Corp (fixture MODELLING SmartRecruiters; the real form is behind DataDome and was not inspected)</title>
+<style>input[type=file]{position:absolute;width:1px;height:1px;opacity:0} .radio input,.check input{position:absolute;opacity:0;width:1px;height:1px}</style></head>
+<body>
+<header><button type="button" id="apply-decoy">Apply</button></header>
+<main>
+<form id="app" novalidate>
+  <div><label for="first-name">First name *</label><input id="first-name" name="firstName" type="text" required aria-required="true"></div>
+  <div><label for="last-name">Last name *</label><input id="last-name" name="lastName" type="text" required aria-required="true"></div>
+  <div><label for="email-input">Email *</label><input id="email-input" name="email" type="email" required aria-required="true"></div>
+  <div><label for="phone">Phone number</label><input id="phone" name="phoneNumber" type="tel"></div>
+  <div><label for="city">City</label><input id="city" name="city" type="text"></div>
+  <div><label for="resume-input">Resume *</label><input id="resume-input" name="resume" type="file" required><span id="resume-chosen"></span></div>
+  <div><label for="source">How did you hear about us?</label>
+    <select id="source" name="source"><option value="">Select...</option><option>Job board</option><option>Referral</option><option>Other</option></select></div>
+  <fieldset><legend>Are you legally authorised to work in this country? *</legend>
+    <div class="radio"><input type="radio" id="auth-yes" name="authorised" value="yes" required><label for="auth-yes">Yes</label></div>
+    <div class="radio"><input type="radio" id="auth-no" name="authorised" value="no" required><label for="auth-no">No</label></div></fieldset>
+  <fieldset><legend>Which technologies do you use?</legend>
+    <div class="check"><input type="checkbox" id="t-ts" name="tech" value="ts"><label for="t-ts">TypeScript</label></div>
+    <div class="check"><input type="checkbox" id="t-go" name="tech" value="go"><label for="t-go">Go</label></div>
+    <div class="check"><input type="checkbox" id="t-py" name="tech" value="py"><label for="t-py">Python</label></div></fieldset>
+  <div><label for="why">Why do you want this role? *</label><textarea id="why" name="why" required aria-required="true"></textarea></div>
+  <div class="check"><input type="checkbox" id="consent" name="consent" required><label for="consent">I agree to the processing of my personal data *</label></div>
+  <div id="banner" role="status" hidden></div>
+  <button type="submit">Submit application</button>
+</form>
+</main>
+<script>
+(function(){
+  var form=document.getElementById('app');
+  document.getElementById('resume-input').addEventListener('change',function(e){ document.getElementById('resume-chosen').textContent=e.target.files[0]?e.target.files[0].name:''; });
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    form.querySelectorAll('.err').forEach(function(x){x.remove();});
+    form.querySelectorAll('[aria-invalid]').forEach(function(x){x.removeAttribute('aria-invalid');});
+    var bad=[];
+    form.querySelectorAll('input[required]:not([type=radio]):not([type=checkbox]):not([type=file]), textarea[required]').forEach(function(el){ if(!el.value.trim()) bad.push(el); });
+    if(!document.getElementById('resume-input').files.length) bad.push(document.getElementById('resume-input'));
+    if(!form.querySelector('input[name=authorised]:checked')) bad.push(form.querySelector('input[name=authorised]'));
+    if(!document.getElementById('consent').checked) bad.push(document.getElementById('consent'));
+    bad.forEach(function(el){ el.setAttribute('aria-invalid','true'); var s=document.createElement('span'); s.className='err'; s.setAttribute('role','alert'); s.textContent='This field is required'; (el.closest('div')||el.parentElement).appendChild(s); });
+    if(bad.length) return;
+    window.__submitted=true;
+    document.body.innerHTML='<main><h1>Thank you for applying</h1><p>Your application has been submitted.</p></main>';
+  });
+})();
+</script>
+</body></html>

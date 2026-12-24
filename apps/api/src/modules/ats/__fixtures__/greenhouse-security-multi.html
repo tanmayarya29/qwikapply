@@ -1,0 +1,17 @@
+<!doctype html><html><body>
+<h2>Verify your email address</h2>
+<p>Enter the 8-character security code we emailed you.</p>
+<form id="application-form" class="application--form" novalidate>
+<input id="security-input-0" type="text" maxlength="1" aria-label="Character 1" style="width:2em"><input id="security-input-1" type="text" maxlength="1" aria-label="Character 2" style="width:2em"><input id="security-input-2" type="text" maxlength="1" aria-label="Character 3" style="width:2em"><input id="security-input-3" type="text" maxlength="1" aria-label="Character 4" style="width:2em"><input id="security-input-4" type="text" maxlength="1" aria-label="Character 5" style="width:2em"><input id="security-input-5" type="text" maxlength="1" aria-label="Character 6" style="width:2em"><input id="security-input-6" type="text" maxlength="1" aria-label="Character 7" style="width:2em"><input id="security-input-7" type="text" maxlength="1" aria-label="Character 8" style="width:2em">
+<div id="security-error" class="helper-text--error" hidden>Incorrect security code</div>
+<button type="submit" class="btn">Submit application</button>
+</form>
+<script>
+document.getElementById('application-form').addEventListener('submit',function(e){
+  e.preventDefault();
+  var code=Array.from(document.querySelectorAll('input[id^="security-input"]')).map(function(i){return i.value}).join('');
+  window.__code=code;
+  if(code==='AbCd1234'){ history.pushState({},'','/confirmation'); document.body.innerHTML='<h1>Thank you for applying.</h1>'; }
+  else { document.getElementById('security-error').hidden=false; }
+});
+</script></body></html>

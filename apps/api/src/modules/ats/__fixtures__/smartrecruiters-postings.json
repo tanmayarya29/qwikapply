@@ -1,0 +1,37 @@
+{
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 2,
+  "content": [
+    {
+      "id": "744000100000001",
+      "name": "Senior Backend Engineer",
+      "uuid": "11111111-2222-4333-8444-555555555551",
+      "jobAdId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1",
+      "defaultJobAd": true,
+      "refNumber": "REF0001",
+      "company": { "identifier": "ExampleCorp", "name": "Example Corp" },
+      "releasedDate": "2026-10-28T15:14:43.941Z",
+      "location": { "city": "Berlin", "region": "BE", "country": "de", "remote": false, "hybrid": true, "fullLocation": "Berlin, BE, Germany" },
+      "industry": { "id": "computer_software", "label": "Computer Software" },
+      "department": { "id": "1", "label": "Engineering" },
+      "function": { "id": "information_technology", "label": "Information Technology" },
+      "typeOfEmployment": { "id": "permanent", "label": "Full-time" },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/ExampleCorp/postings/744000100000001",
+      "language": { "code": "en", "label": "English" }
+    },
+    {
+      "id": "744000100000002",
+      "name": "Support Specialist",
+      "uuid": "11111111-2222-4333-8444-555555555552",
+      "refNumber": "REF0002",
+      "company": { "identifier": "ExampleCorp", "name": "Example Corp" },
+      "releasedDate": "2026-11-02T09:00:00.000Z",
+      "location": { "city": "Remote", "country": "pl", "remote": true, "hybrid": false },
+      "function": { "id": "customer_service", "label": "Customer Service" },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/ExampleCorp/postings/744000100000002"
+    }
+  ]
+}

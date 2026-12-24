@@ -1,0 +1,176 @@
+'use client';
+import { useState } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { ExternalLink, MapPin, Search } from 'lucide-react';
+import { platformLabel } from '@/lib/application-view';
+import { Badge } from '@/components/ui/card';
+import { Sheet } from '@/components/ui/sheet';
+import { JobDetails } from '@/components/app/job-detail';
+import { api, type FeedItem } from '@/lib/api';
+import { errorMessage, keys, useFollows } from '@/lib/queries';
+import { Button } from '@/components/ui/button';
+import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
+import { Select } from '@/components/ui/form';
+import { ScoreBadge } from '@/components/app/score-badge';
+import Link from 'next/link';
+
+function JobCard({ item }: { item: FeedItem }) {
+  const qc = useQueryClient();
+  const done = () => {
+    qc.invalidateQueries({ queryKey: keys.jobs });
+    qc.invalidateQueries({ queryKey: keys.applications });
+    qc.invalidateQueries({ queryKey: keys.inbox });
+    qc.invalidateQueries({ queryKey: keys.stats });
+  };
+  const apply = useMutation({
+    mutationFn: () => api.jobs.apply(item.id),
+    onSuccess: () => {
+      toast.success(`Applying to ${item.job.company.name}. We’ll tell you if we need anything.`);
+      done();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const skip = useMutation({
+    mutationFn: () => api.jobs.skip(item.id),
+    onSuccess: () => {
+      toast('Skipped. We won’t show this one again.');
+      done();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const busy = apply.isPending || skip.isPending;
+  const [details, setDetails] = useState(false);
+  const actions = (
+    <>
+      <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
+        Apply now
+      </Button>
+      <Button variant="outline" onClick={() => skip.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={skip.isPending} disabled={busy} aria-label={`Skip ${item.job.title}`}>
+        Skip
+      </Button>
+    </>
+  );
+
+  return (
+    <Card className="p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold leading-snug">{item.job.title}</h2>
+          <p className="text-sm text-muted-foreground">{item.job.company.name}</p>
+        </div>
+        <ScoreBadge score={item.matchScore} />
+      </div>
+      {item.job.location && (
+        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+          <MapPin className="size-4" aria-hidden /> {item.job.location}
+        </p>
+      )}
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
+        {item.job.salary && <span>{item.job.salary}</span>}
+        {item.job.jobType && <span>{item.job.jobType}</span>}
+      </p>
+      {item.matchReason && <p className="mt-2 text-sm">{item.matchReason}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {actions}
+        <Button variant="ghost" onClick={() => setDetails(true)} aria-haspopup="dialog" aria-label={`Details for ${item.job.title} at ${item.job.company.name}`}>
+          Details
+        </Button>
+        <a
+          href={item.job.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-auto inline-flex items-center gap-1 text-sm text-primary underline"
+        >
+          View posting <ExternalLink className="size-3.5" aria-hidden />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      </div>
+      <Sheet open={details} onOpenChange={setDetails} title={item.job.title} description={item.job.company.name} size="lg" footer={actions} headerExtra={<ScoreBadge score={item.matchScore} />}>
+        {item.matchReason && <p className="mb-4 text-sm">{item.matchReason}</p>}
+        <JobDetails job={item.job} />
+      </Sheet>
+    </Card>
+  );
+}
+
+export default function JobsPage() {
+  const [minScore, setMinScore] = useState(0);
+  const follows = useFollows();
+  const q = useInfiniteQuery({
+    queryKey: [...keys.jobs, minScore],
+    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, cursor: pageParam, limit: 20 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+
+  const refresh = useMutation({
+    mutationFn: api.matching.run,
+    onSuccess: () => toast.success('Looking for new matches. This takes a minute.'),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="Jobs"
+        description="Best matches first, scored against your resume."
+        actions={
+          <Button variant="outline" size="sm" onClick={() => refresh.mutate()} loading={refresh.isPending}>
+            <Search className="size-4" aria-hidden /> Find new matches
+          </Button>
+        }
+      />
+      <div className="mb-4 flex items-center gap-2">
+        <label htmlFor="minscore" className="text-sm font-medium">Show</label>
+        <Select id="minscore" className="w-auto" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
+          <option value={0}>All matches</option>
+          <option value={60}>60% and up</option>
+          <option value={70}>70% and up</option>
+          <option value={80}>80% and up</option>
+          <option value={90}>90% and up</option>
+        </Select>
+      </div>
+
+      {q.isLoading ? (
+        <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
+      ) : q.isError ? (
+        <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+      ) : items.length === 0 ? (
+        (follows.data?.length ?? 0) === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="Follow a company to get started"
+            description="Paste a company’s careers page and we’ll watch it for roles that fit you."
+            action={<Link href="/settings"><Button>Follow companies</Button></Link>}
+          />
+        ) : (
+          <EmptyState
+            icon={Search}
+            title={minScore ? 'No matches at that level' : 'No matches yet'}
+            description={minScore ? 'Try a lower match level.' : 'We check your companies every few hours. New roles show up here.'}
+          />
+        )
+      ) : (
+        <>
+          <ul className="space-y-3">
+            {items.map((it) => (
+              <li key={it.id}>
+                <JobCard item={it} />
+              </li>
+            ))}
+          </ul>
+          {q.hasNextPage && (
+            <div className="mt-4 text-center">
+              <Button variant="outline" onClick={() => q.fetchNextPage()} loading={q.isFetchingNextPage}>
+                Show more
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

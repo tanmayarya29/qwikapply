@@ -1,0 +1,258 @@
+import { describe, it, expect, vi } from 'vitest';
+import { LlmError } from '../llm/llm.types';
+import { MatchingService } from './matching.service';
+
+const resumeContent = { summary: 'Senior TypeScript and NestJS backend engineer', skills: ['TypeScript', 'NestJS'], experience: [] };
+
+function jobRow(id: string, over: any = {}) {
+  return { id, companyId: 'c1', title: `Backend ${id}`, location: 'Remote', description: 'Build APIs', postedAt: null, company: { name: 'Acme' }, ...over };
+}
+
+function setup(opts: { jobs?: any[]; rankedIds?: string[]; sims?: number[]; minScore?: number | null } = {}) {
+  const jobs = opts.jobs ?? [jobRow('j1'), jobRow('j2'), jobRow('j3')];
+  const ranked = (opts.rankedIds ?? jobs.map((j) => j.id)).map((id, i) => ({ id, sim: opts.sims?.[i] ?? 0.9 }));
+  const prisma: any = {
+    careerMonitor: { findMany: vi.fn().mockResolvedValue([{ companyId: 'c1', keywords: [] }]) },
+    jobPreference: { findUnique: vi.fn().mockResolvedValue(null) },
+    jobListing: { findMany: vi.fn().mockResolvedValue(jobs) },
+    resume: { findFirst: vi.fn().mockResolvedValue({ id: 'r1', contentJson: resumeContent }) },
+    autopilotSettings: { findUnique: vi.fn().mockResolvedValue(opts.minScore === null ? null : { minMatchScore: opts.minScore ?? 60 }) },
+    application: { createMany: vi.fn().mockImplementation(async ({ data }: any) => ({ count: data.length })) },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $queryRaw: vi.fn().mockImplementation(async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?');
+      if (sql.includes('FROM resumes')) return [{ emb: null, model: null }];
+      if (sql.includes('IS DISTINCT FROM')) return jobs.map((j) => ({ id: j.id, title: j.title, location: j.location, description: j.description }));
+      if (sql.includes('<=>')) return ranked;
+      throw new Error(`unexpected sql ${sql}`);
+    }),
+  };
+  const llm: any = {
+    embed: vi.fn().mockImplementation(async (texts: string[]) => ({ vectors: texts.map(() => [0.1, 0.2, 0.3]), provider: 'gemini', model: 'emb-1' })),
+    generateJSON: vi.fn(),
+  };
+  const llmConfig: any = { getEmbedRoute: vi.fn().mockResolvedValue([{ provider: 'gemini', model: 'emb-1' }]) };
+  const store = new Map<string, string>();
+  const ephemeral: any = {
+    acquireLock: vi.fn().mockResolvedValue(true),
+    releaseLock: vi.fn().mockResolvedValue(undefined),
+    get: vi.fn().mockImplementation(async (k: string) => store.get(k) ?? null),
+    set: vi.fn().mockImplementation(async (k: string, v: string) => { store.set(k, v); }),
+  };
+  return { svc: new MatchingService(prisma, llm, llmConfig, ephemeral), prisma, llm, ephemeral, store };
+}
+
+describe('MatchingService.matchForUser', () => {
+  it('only considers candidates from followed companies without applications (query shape)', async () => {
+    const { svc, prisma } = setup();
+    await svc.findCandidates('u1');
+    const where = prisma.jobListing.findMany.mock.calls[0][0].where;
+    expect(where.isActive).toBe(true);
+    expect(where.companyId).toEqual({ in: ['c1'] });
+    expect(where.applications).toEqual({ none: { userId: 'u1' } });
+  });
+
+  it('runs the vector prefilter with bound parameters, never interpolating', async () => {
+    const { svc, prisma, llm } = setup();
+    llm.generateJSON.mockResolvedValue({ matches: [] });
+    await svc.matchForUser('u1');
+    const call = prisma.$queryRaw.mock.calls.find((c: any[]) => c[0].join('?').includes('<=>'));
+    const [strings, ...values] = call;
+    const sql = strings.join('?');
+    expect(sql).toContain('ANY(');
+    expect(sql).toContain('LIMIT');
+    expect(sql).not.toContain('j1');
+    expect(sql).not.toContain('[0.1');
+    expect(values).toContain('[0.1,0.2,0.3]');
+    expect(values).toContainEqual(['j1', 'j2', 'j3']);
+    expect(values).toContain('emb-1');
+    expect(values).toContain(40);
+  });
+
+  it('writes embeddings via parameterized UPDATE with ::vector', async () => {
+    const { svc, prisma, llm } = setup();
+    llm.generateJSON.mockResolvedValue({ matches: [] });
+    await svc.matchForUser('u1');
+    const ups = prisma.$executeRaw.mock.calls.filter((c: any[]) => c[0].join('?').includes('UPDATE job_listings'));
+    expect(ups).toHaveLength(3);
+    expect(ups[0][0].join('?')).toContain('::vector');
+    expect(ups[0].slice(1)).toEqual(['[0.1,0.2,0.3]', 'emb-1', 'j1']);
+  });
+
+  it('creates matched applications at/above threshold with skipDuplicates, drops foreign ids, clamps scores', async () => {
+    const { svc, prisma, llm } = setup({ minScore: 60 });
+    llm.generateJSON.mockResolvedValue({
+      matches: [
+        { jobId: 'j1', score: 92.4, reason: 'Strong TypeScript/NestJS overlap' },
+        { jobId: 'j2', score: 59, reason: 'Too junior' },
+        { jobId: 'foreign', score: 99, reason: 'hallucinated' },
+        { jobId: 'j3', score: 250, reason: 'x'.repeat(200) },
+      ],
+    });
+    const res = await svc.matchForUser('u1');
+    const arg = prisma.application.createMany.mock.calls[0][0];
+    expect(arg.skipDuplicates).toBe(true);
+    expect(arg.data.map((d: any) => [d.jobId, d.matchScore, d.status])).toEqual([['j1', 92, 'matched'], ['j3', 100, 'matched']]);
+    expect(arg.data[1].matchReason).toHaveLength(140);
+    expect(res.created).toBe(2);
+    expect(llm.generateJSON.mock.calls[0][0]).toBe('job_match');
+  });
+
+  it('uses the default threshold of 60 without a settings row and remembers below-threshold jobs', async () => {
+    const { svc, prisma, llm, store } = setup({ minScore: null });
+    llm.generateJSON.mockResolvedValue({ matches: [{ jobId: 'j1', score: 60, reason: 'ok' }, { jobId: 'j2', score: 59, reason: 'no' }] });
+    await svc.matchForUser('u1');
+    expect(prisma.application.createMany.mock.calls[0][0].data.map((d: any) => d.jobId)).toEqual(['j1']);
+    expect([...store.keys()].some((k) => k.endsWith(':j2'))).toBe(true);
+    expect([...store.keys()].some((k) => k.endsWith(':j1'))).toBe(false);
+  });
+
+  it('reranks in batches of 8', async () => {
+    const jobs = Array.from({ length: 17 }, (_, i) => jobRow(`j${i}`));
+    const { svc, llm } = setup({ jobs });
+    llm.generateJSON.mockResolvedValue({ matches: [] });
+    await svc.matchForUser('u1');
+    expect(llm.generateJSON).toHaveBeenCalledTimes(3);
+  });
+
+  it('falls back to similarity only when sim >= 0.75 and the LLM is unavailable', async () => {
+    const { svc, prisma, llm } = setup({ sims: [0.91, 0.74, 0.8] });
+    llm.generateJSON.mockRejectedValue(new LlmError('rate_limit', 'cooling down'));
+    const res = await svc.matchForUser('u1');
+    const data = prisma.application.createMany.mock.calls[0][0].data;
+    expect(data.map((d: any) => [d.jobId, d.matchScore, d.matchReason])).toEqual([
+      ['j1', 91, 'Similarity match (AI review pending)'],
+      ['j3', 80, 'Similarity match (AI review pending)'],
+    ]);
+    expect(res.llmUnavailable).toBe(true);
+  });
+
+  it('creates nothing when the LLM is down and nothing is similar enough', async () => {
+    const { svc, prisma, llm } = setup({ sims: [0.5, 0.6, 0.7] });
+    llm.generateJSON.mockRejectedValue(new LlmError('rate_limit', 'cooling down'));
+    await svc.matchForUser('u1');
+    expect(prisma.application.createMany).not.toHaveBeenCalled();
+  });
+
+  it('skips when the user has no master resume or embeddings are unavailable', async () => {
+    const a = setup();
+    a.prisma.resume.findFirst.mockResolvedValue(null);
+    expect((await a.svc.matchForUser('u1')).skipped).toBe('no_resume');
+    const b = setup();
+    b.llm.embed.mockRejectedValue(new LlmError('rate_limit', 'cooling down'));
+    expect((await b.svc.matchForUser('u1')).skipped).toBe('embedding_unavailable');
+    expect(b.llm.generateJSON).not.toHaveBeenCalled();
+  });
+
+  it('never updates existing applications', async () => {
+    const { svc, prisma, llm } = setup();
+    prisma.application.update = vi.fn();
+    prisma.application.updateMany = vi.fn();
+    prisma.application.upsert = vi.fn();
+    llm.generateJSON.mockResolvedValue({ matches: [{ jobId: 'j1', score: 90, reason: 'a' }] });
+    await svc.matchForUser('u1');
+    expect(prisma.application.update).not.toHaveBeenCalled();
+    expect(prisma.application.updateMany).not.toHaveBeenCalled();
+    expect(prisma.application.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('MatchingService.requestRun', () => {
+  it('rate-limits via a 10 minute lock', async () => {
+    const { svc, ephemeral } = setup();
+    ephemeral.acquireLock.mockResolvedValueOnce(false);
+    expect(await svc.requestRun('u1')).toBe(false);
+    expect(ephemeral.acquireLock).toHaveBeenCalledWith('matching-run:u1', 600);
+  });
+});
+
+describe('MatchingService.ensureJobEmbeddings pacing', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => jobRow(`j${i}`));
+
+  it('waits out a per-minute rate limit and retries the chunk', async () => {
+    const t = setup({ jobs: many(25) });
+    t.svc.sleep = vi.fn(async () => {});
+    let calls = 0;
+    t.llm.embed.mockImplementation(async (texts: string[]) => {
+      calls++;
+      if (calls === 2) throw new LlmError('rate_limit', 'tpm', 30_000);
+      return { vectors: texts.map(() => [0.1]), provider: 'gemini', model: 'emb-1' };
+    });
+    const res = await t.svc.ensureJobEmbeddings(many(25).map((j) => j.id));
+    expect(t.svc.sleep).toHaveBeenCalledWith(30_500);
+    expect(res.embedded).toBe(25);
+  });
+
+  it('keeps partial progress when the retry also fails', async () => {
+    const t = setup({ jobs: many(25) });
+    t.svc.sleep = vi.fn(async () => {});
+    let calls = 0;
+    t.llm.embed.mockImplementation(async (texts: string[]) => {
+      calls++;
+      if (calls >= 2) throw new LlmError('rate_limit', 'tpm', 30_000);
+      return { vectors: texts.map(() => [0.1]), provider: 'gemini', model: 'emb-1' };
+    });
+    const res = await t.svc.ensureJobEmbeddings(many(25).map((j) => j.id));
+    expect(res.embedded).toBe(20);
+  });
+
+  it('still throws when nothing could be embedded', async () => {
+    const t = setup({ jobs: many(5) });
+    t.svc.sleep = vi.fn(async () => {});
+    t.llm.embed.mockRejectedValue(new LlmError('auth', 'no key'));
+    await expect(t.svc.ensureJobEmbeddings(many(5).map((j) => j.id))).rejects.toBeInstanceOf(LlmError);
+  });
+});
+
+describe('MatchingService.scoreUnscoredApplications', () => {
+  function scoreSetup(over: { apps?: any[]; llmResult?: any; llmError?: Error; resume?: any; lock?: boolean } = {}) {
+    const s = setup();
+    const apps = over.apps ?? [
+      { id: 'a1', job: jobRow('j1') },
+      { id: 'a2', job: jobRow('j2') },
+    ];
+    s.prisma.application.findMany = vi.fn().mockResolvedValue(apps);
+    s.prisma.application.updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    if (over.resume !== undefined) s.prisma.resume.findFirst = vi.fn().mockResolvedValue(over.resume);
+    if (over.lock === false) s.ephemeral.acquireLock.mockResolvedValue(false);
+    if (over.llmError) s.llm.generateJSON.mockRejectedValue(over.llmError);
+    else s.llm.generateJSON.mockResolvedValue(over.llmResult ?? { matches: [{ jobId: 'j1', score: 82, reason: 'Strong fit' }, { jobId: 'j2', score: 55, reason: 'Partial' }] });
+    return s;
+  }
+
+  it('writes only matchScore and matchReason, guarded to the user, matched and still-unscored rows', async () => {
+    const { svc, prisma } = scoreSetup();
+    const res = await svc.scoreUnscoredApplications('u1');
+    expect(res.scored).toBe(2);
+    const calls = prisma.application.updateMany.mock.calls.map((c: any[]) => c[0]);
+    expect(calls[0].where).toMatchObject({ id: 'a1', userId: 'u1', status: 'matched', matchScore: null });
+    expect(Object.keys(calls[0].data).sort()).toEqual(['matchReason', 'matchScore']);
+    expect(calls[0].data).toMatchObject({ matchScore: 82, matchReason: 'Strong fit' });
+    expect(prisma.application.createMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves jobs unscored (no invented number) when the LLM is unavailable', async () => {
+    const { svc, prisma } = scoreSetup({ llmError: new LlmError('rate_limit', 'down') });
+    expect((await svc.scoreUnscoredApplications('u1')).scored).toBe(0);
+    expect(prisma.application.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without a resume, without unscored applications, or when another run holds the lock', async () => {
+    const noResume = scoreSetup({ resume: null });
+    expect((await noResume.svc.scoreUnscoredApplications('u1')).scored).toBe(0);
+    expect(noResume.prisma.application.updateMany).not.toHaveBeenCalled();
+
+    const none = scoreSetup({ apps: [] });
+    expect((await none.svc.scoreUnscoredApplications('u1')).scored).toBe(0);
+
+    const locked = scoreSetup({ lock: false });
+    expect((await locked.svc.scoreUnscoredApplications('u1')).scored).toBe(0);
+    expect(locked.prisma.application.findMany).not.toHaveBeenCalled();
+  });
+
+  it('ignores scores returned for jobs that are not in the batch', async () => {
+    const { svc, prisma } = scoreSetup({ llmResult: { matches: [{ jobId: 'foreign', score: 99, reason: 'x' }, { jobId: 'j1', score: 70, reason: 'ok' }] } });
+    expect((await svc.scoreUnscoredApplications('u1')).scored).toBe(1);
+    expect(prisma.application.updateMany.mock.calls).toHaveLength(1);
+  });
+});

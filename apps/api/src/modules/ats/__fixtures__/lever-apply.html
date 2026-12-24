@@ -1,0 +1,50 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Example Corp - Apply (fixture mimicking Lever)</title></head>
+<body>
+<form id="application-form" enctype="multipart/form-data" method="POST" novalidate><div class="section page-centered application-form"><h4>Submit your application</h4><ul>
+<li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><a href="#" class="postings-btn template-btn-utility visible-resume-upload"><span class="filename"></span><span class="default-label">ATTACH RESUME/CV</span><input class="application-file-input invisible-resume-upload" data-qa="input-resume" id="resume-upload-input" name="resume" tabindex="-1" type="file"></a><span class="resume-upload-working" style="display:none"><div class="resume-upload-label">Analyzing resume...</div></span></div></label></li>
+<li class="application-question"><label><div class="application-label">Full name <span class="required">✱</span></div><div class="application-field"><input type="text" data-qa="name-input" name="name" required></div></label></li>
+<li class="application-question"><label><div class="application-label">Email <span class="required">✱</span></div><div class="application-field"><input name="email" data-qa="email-input" type="email" required></div></label></li>
+<li class="application-question"><label><div class="application-label">Phone</div><div class="application-field"><input type="text" data-qa="phone-input" name="phone"></div></label></li>
+<li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div><div class="application-field"><input class="location-input" data-qa="location-input" id="location-input" type="text" name="location" required><input id="selected-location" type="hidden" name="selectedLocation"><div class="dropdown-container"><div class="dropdown-results" id="loc-results"></div></div></div></label></li>
+<li class="application-question"><label><div class="application-label">Current company</div><div class="application-field"><input type="text" data-qa="org-input" name="org"></div></label></li>
+<li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+<li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+</ul></div>
+<div class="section page-centered custom-questions-form" data-qa="additional-cards"><h4 data-qa="card-name">Work Authorization</h4>
+<input type="hidden" value="{&quot;text&quot;:&quot;Work Authorization&quot;,&quot;fields&quot;:[{&quot;type&quot;:&quot;multiple-choice&quot;,&quot;text&quot;:&quot;Are you legally authorized to work in the country for which you are applying?&quot;,&quot;required&quot;:true,&quot;options&quot;:[{&quot;text&quot;:&quot;Yes&quot;},{&quot;text&quot;:&quot;No&quot;}]},{&quot;type&quot;:&quot;multiple-select&quot;,&quot;text&quot;:&quot;Language Skill(s) (Check all that apply)&quot;,&quot;required&quot;:true,&quot;options&quot;:[{&quot;text&quot;:&quot;English (ENG)&quot;},{&quot;text&quot;:&quot;Spanish (SPA)&quot;},{&quot;text&quot;:&quot;French (FRA)&quot;}]},{&quot;type&quot;:&quot;dropdown&quot;,&quot;text&quot;:&quot;How did you hear about this opportunity?&quot;,&quot;required&quot;:true,&quot;options&quot;:[{&quot;text&quot;:&quot;LinkedIn&quot;},{&quot;text&quot;:&quot;Referral&quot;},{&quot;text&quot;:&quot;Other&quot;}]},{&quot;type&quot;:&quot;textarea&quot;,&quot;text&quot;:&quot;Anything else?&quot;,&quot;required&quot;:false},{&quot;type&quot;:&quot;text&quot;,&quot;text&quot;:&quot;Earliest start date&quot;,&quot;required&quot;:false}],&quot;id&quot;:&quot;11111111-1111-4111-8111-111111111111&quot;}" name="cards[11111111-1111-4111-8111-111111111111][baseTemplate]">
+<ul>
+<li class="application-question custom-question"><div><div class="application-label full-width multiple-choice"><div class="text">Are you legally authorized to work in the country for which you are applying?<span class="required">✱</span></div></div><div class="application-field full-width required-field"><ul data-qa="multiple-choice"><li><label><input type="radio" name="cards[11111111-1111-4111-8111-111111111111][field0]" value="Yes" required="required" /><span class="application-answer-alternative">Yes</span></label></li><li><label><input type="radio" name="cards[11111111-1111-4111-8111-111111111111][field0]" value="No" required="required" /><span class="application-answer-alternative">No</span></label></li></ul></div></div></li>
+<li class="application-question custom-question"><div><div class="application-label full-width multiple-select"><div class="text">Language Skill(s) (Check all that apply)<span class="required">✱</span></div></div><div class="application-field full-width"><ul><li><label><input type="checkbox" name="cards[11111111-1111-4111-8111-111111111111][field1]" value="English (ENG)" /><span>English (ENG)</span></label></li><li><label><input type="checkbox" name="cards[11111111-1111-4111-8111-111111111111][field1]" value="Spanish (SPA)" /><span>Spanish (SPA)</span></label></li><li><label><input type="checkbox" name="cards[11111111-1111-4111-8111-111111111111][field1]" value="French (FRA)" /><span>French (FRA)</span></label></li></ul></div></div></li>
+<li class="application-question custom-question"><div><div class="application-label full-width dropdown"><div class="text">How did you hear about this opportunity?<span class="required">✱</span></div></div><div class="application-field full-width required-field"><div class="application-dropdown"><select name="cards[11111111-1111-4111-8111-111111111111][field2]" required><option value="">Select...</option><option value="LinkedIn">LinkedIn</option><option value="Referral">Referral</option><option value="Other">Other</option></select></div></div></div></li>
+<li class="application-question custom-question"><div><div class="application-label full-width textarea"><div class="text">Anything else?</div></div><div class="application-field full-width"><textarea class="card-field-input" name="cards[11111111-1111-4111-8111-111111111111][field3]"></textarea></div></div></li>
+<li class="application-question custom-question"><div><div class="application-label full-width text"><div class="text">Earliest start date</div></div><div class="application-field full-width"><input class="card-field-input" type="text" name="cards[11111111-1111-4111-8111-111111111111][field4]" /></div></div></li>
+</ul></div>
+<div class="section page-centered"><ul><li class="application-question"><label><div class="application-label">Additional information</div><div class="application-field"><textarea placeholder="Add a cover letter or anything else you want to share." name="comments" id="additional-information"></textarea></div></label></li></ul>
+<input type="hidden" name="accountId" value="00000000-0000-4000-8000-000000000000"><input id="hcaptchaResponseInput" type="hidden" name="h-captcha-response" value="">
+<div id="errors" class="error-message" style="display:none"></div>
+<button id="btn-submit" type="button" class="postings-btn template-btn-submit black" data-qa="btn-submit">Submit application</button></div>
+</form>
+<script>
+(function(){
+  var loc=document.getElementById('location-input'), res=document.getElementById('loc-results');
+  loc.addEventListener('input',function(){ res.innerHTML='<div class="dropdown-location" data-selected="1">'+loc.value+' (suggestion)</div>'; });
+  res.addEventListener('click',function(e){ if(e.target.classList.contains('dropdown-location')){ loc.value=e.target.textContent.replace(' (suggestion)',''); document.getElementById('selected-location').value='{"id":"x"}'; res.innerHTML=''; } });
+  var file=document.getElementById('resume-upload-input'), working=document.querySelector('.resume-upload-working');
+  file.addEventListener('change',function(){ working.style.display='inline'; setTimeout(function(){ working.style.display='none'; var n=document.querySelector('input[name=name]'); if(!n.value) n.value='Parsed Name'; },300); });
+  document.getElementById('btn-submit').addEventListener('click',function(){
+    var f=document.getElementById('application-form'), missing=[];
+    f.querySelectorAll('[required]').forEach(function(el){
+      if(el.type==='radio'){ if(!f.querySelector('input[name="'+el.name+'"]:checked') && missing.indexOf(el.name)<0){ missing.push(el.name); el.setAttribute('aria-invalid','true'); } }
+      else if(!el.value.trim()){ missing.push(el.name); el.setAttribute('aria-invalid','true'); }
+    });
+    if(!f.querySelector('input[name$="[field1]"]:checked')) missing.push('language');
+    if(!file.files.length) missing.push('resume');
+    var err=document.getElementById('errors');
+    if(missing.length){ err.style.display='block'; err.textContent='Please complete required fields.'; return; }
+    window.__payload = new URLSearchParams(new FormData(f)).toString();
+    location.href='/thanks';
+  });
+})();
+</script>
+</body></html>

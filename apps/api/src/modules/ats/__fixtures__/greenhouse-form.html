@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Example Corp Application (fixture mimicking Greenhouse job-boards embed)</title></head>
+<body>
+<form id="application-form" class="application--form" novalidate>
+  <div class="input-wrapper"><label id="first_name-label" for="first_name">First Name<span aria-hidden="true">*</span></label><input id="first_name" type="text" aria-required="true" aria-label="First Name"><div id="first_name-error" class="helper-text--error" hidden></div></div>
+  <div class="input-wrapper"><label id="last_name-label" for="last_name">Last Name<span aria-hidden="true">*</span></label><input id="last_name" type="text" aria-required="true"><div id="last_name-error" class="helper-text--error" hidden></div></div>
+  <div class="input-wrapper"><label id="email-label" for="email">Email<span aria-hidden="true">*</span></label><input id="email" type="text" aria-required="true"><div id="email-error" class="helper-text--error" hidden></div></div>
+  <div class="select" data-options='["United States","United Kingdom","India"]'><div class="select__container"><label id="country-label" for="country" class="label select__label">Country</label><div class="select-shell"><div class="select__control"><div class="select__value-container"><input id="country" class="select__input" type="text" role="combobox" aria-labelledby="country-label" autocomplete="off"></div></div></div></div></div>
+  <div class="input-wrapper"><label id="phone-label" for="phone">Phone<span aria-hidden="true">*</span></label><input id="phone" type="tel" aria-required="true"><div id="phone-error" class="helper-text--error" hidden></div></div>
+  <div class="select" data-options='["San Francisco, CA, United States","San Jose, CA, United States"]' data-typeahead="1"><div class="select__container"><label id="candidate-location-label" for="candidate-location" class="label select__label">Location (City)<span aria-hidden="true">*</span></label><div class="select-shell"><div class="select__control"><div class="select__value-container"><input id="candidate-location" class="select__input" type="text" role="combobox" aria-labelledby="candidate-location-label" autocomplete="off"></div></div></div></div></div>
+  <div class="file-upload"><label>Resume/CV*</label><div><button type="button" class="btn">Attach</button><label class="visually-hidden" for="resume">Attach</label><input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx"><span class="filename" id="resume-name"></span></div><div id="resume-error" class="helper-text--error" hidden></div></div>
+  <div class="file-upload"><label>Cover Letter</label><div><label class="visually-hidden" for="cover_letter">Attach</label><input id="cover_letter" class="visually-hidden" type="file"></div></div>
+  <div class="input-wrapper"><label id="question_100-label" for="question_100">LinkedIn Profile</label><input id="question_100" type="text"></div>
+  <div class="input-wrapper"><label id="question_101-label" for="question_101">Why do you want to work here?<span aria-hidden="true">*</span></label><textarea id="question_101" aria-required="true"></textarea><div id="question_101-error" class="helper-text--error" hidden></div></div>
+  <div class="select" data-options='[{"l":"6 years or more","v":"761620133"},{"l":"Less than 6 years","v":"761620134"}]'><div class="select__container"><label id="question_102-label" for="question_102" class="label select__label">Years of experience<span aria-hidden="true">*</span></label><div class="select-shell"><div class="select__control"><div class="select__value-container"><input id="question_102" class="select__input" type="text" role="combobox" aria-labelledby="question_102-label" aria-required="true" autocomplete="off"></div></div></div></div><div id="question_102-error" class="helper-text--error" hidden></div></div>
+  <div class="select" data-options='["Yes","No"]'><div class="select__container"><label id="question_103-label" for="question_103" class="label select__label">Authorized to work?<span aria-hidden="true">*</span></label><div class="select-shell"><div class="select__control"><div class="select__value-container"><input id="question_103" class="select__input" type="text" role="combobox" aria-labelledby="question_103-label" aria-required="true" autocomplete="off"></div></div></div></div><div id="question_103-error" class="helper-text--error" hidden></div></div>
+  <fieldset><legend>Acknowledgements<span aria-hidden="true">*</span></legend>
+    <div class="checkbox"><input type="checkbox" id="question_104[]_900" name="question_104[]" value="900"><label for="question_104[]_900">I acknowledge the Privacy Notice</label></div>
+    <div class="checkbox"><input type="checkbox" id="question_104[]_901" name="question_104[]" value="901"><label for="question_104[]_901">Send me job alerts</label></div>
+  </fieldset>
+  <button type="submit" class="btn btn--pill" aria-disabled="false">Submit application</button>
+</form>
+<script>
+(function(){
+  document.querySelectorAll('.select').forEach(function(w){
+    var input = w.querySelector('input[role=combobox]'), id = input.id;
+    var opts = JSON.parse(w.dataset.options).map(function(o){return typeof o==='string'?{l:o}:o;});
+    var menu = null;
+    function close(){ if(menu){menu.remove();menu=null;} }
+    function render(q){
+      close(); menu=document.createElement('div'); menu.className='select__menu';
+      opts.filter(function(o){return !q||o.l.toLowerCase().indexOf(q.toLowerCase())>-1;}).forEach(function(o,i){
+        var d=document.createElement('div'); d.className='select__option'; d.setAttribute('role','option'); d.id='react-select-'+id+'-option-'+i; d.textContent=o.l;
+        d.addEventListener('mousedown',function(e){e.preventDefault();});
+        d.addEventListener('click',function(){
+          var sv=w.querySelector('.select__single-value'); if(!sv){sv=document.createElement('div');sv.className='select__single-value';w.querySelector('.select__value-container').prepend(sv);}
+          sv.textContent=o.l; input.value=''; input.dataset.chosen=o.l; input.setAttribute('aria-invalid','false'); close();
+        });
+        menu.appendChild(d);
+      });
+      w.appendChild(menu);
+    }
+    input.addEventListener('click',function(){render(input.value);});
+    input.addEventListener('input',function(){render(input.value);});
+    input.addEventListener('keydown',function(e){ if(e.key==='Escape') close(); });
+  });
+  function required(){ return Array.from(document.querySelectorAll('[aria-required=true]')); }
+  function value(el){ return el.dataset.chosen || el.value; }
+  document.getElementById('resume').addEventListener('change',function(e){ document.getElementById('resume-name').textContent = e.target.files[0] ? e.target.files[0].name : ''; });
+  document.getElementById('application-form').addEventListener('submit',function(e){
+    e.preventDefault();
+    var bad=0;
+    required().forEach(function(el){
+      var err=document.getElementById(el.id+'-error'); var empty=!value(el).trim();
+      if(err){ err.hidden=!empty; err.textContent = empty ? 'This field is required' : ''; }
+      el.setAttribute('aria-invalid', empty?'true':'false'); if(empty) bad++;
+    });
+    if(!document.getElementById('resume').files.length){ bad++; var r=document.getElementById('resume-error'); r.hidden=false; r.textContent='Resume/CV is required'; }
+    if(!document.getElementById('question_104[]_900').checked){ bad++; }
+    window.__submitted = !bad;
+    if(!bad){ history.pushState({},'','/confirmation'); document.body.innerHTML='<h1>Thank you for applying.</h1><p>Your application has been submitted.</p>'; }
+  });
+})();
+</script>
+</body></html>

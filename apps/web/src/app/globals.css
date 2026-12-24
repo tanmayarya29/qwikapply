@@ -1,0 +1,202 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
+  --color-subtle: var(--subtle);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-success-solid: var(--success-solid);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-solid: var(--info-solid);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-solid: var(--warning-solid);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-solid: var(--danger-solid);
+  --color-violet: var(--violet);
+  --color-violet-bg: var(--violet-bg);
+  --color-violet-solid: var(--violet-solid);
+  --color-teal: var(--teal);
+  --color-teal-bg: var(--teal-bg);
+  --color-teal-solid: var(--teal-solid);
+  --color-neutral-solid: var(--neutral-solid);
+  --color-ring: var(--ring);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --shadow-raised: var(--shadow-1);
+  --shadow-overlay: var(--shadow-2);
+  --animate-fade-in: qa-fade-in 160ms ease-out;
+  --animate-sheet-in: qa-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-up: qa-sheet-up 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/*
+ * Elevation: background (page) < surface (sidebar, table heads) < card/raised (panels) < overlay (drawers, menus).
+ * Semantic tones: each has text (-), tint (-bg, text on it >= 4.5:1) and a solid for dots/rings/bars (>= 3:1 on card).
+ */
+:root {
+  --background: #f3f4f9;
+  --surface: #fafbfd;
+  --card: #ffffff;
+  --raised: #ffffff;
+  --overlay: #ffffff;
+  --subtle: #f7f8fc;
+  --foreground: #12141f;
+  --muted: #eaecf4;
+  --muted-foreground: #525a73;
+  --border: #dde0ec;
+  --input: #8a90ab;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --accent: #e9e8fd;
+  --accent-foreground: #3730a3;
+  --success: #14612f;
+  --success-bg: #daf5e3;
+  --success-solid: #16a34a;
+  --info: #1e40af;
+  --info-bg: #dce9fe;
+  --info-solid: #2563eb;
+  --warning: #84470a;
+  --warning-bg: #fcebc6;
+  --warning-solid: #d97706;
+  --danger: #b0211a;
+  --danger-bg: #fde3e0;
+  --danger-solid: #dc2626;
+  --violet: #5b21b6;
+  --violet-bg: #ece6fe;
+  --violet-solid: #7c3aed;
+  --teal: #0f5f58;
+  --teal-bg: #d3f6ef;
+  --teal-solid: #0d9488;
+  --neutral-solid: #7b829c;
+  --ring: #4f46e5;
+  --shadow-1: 0 1px 2px rgb(18 20 31 / 0.05), 0 1px 1px rgb(18 20 31 / 0.03);
+  --shadow-2: 0 12px 32px -8px rgb(18 20 31 / 0.22), 0 2px 6px rgb(18 20 31 / 0.08);
+}
+
+.dark {
+  --background: #0a0c11;
+  --surface: #0f1218;
+  --card: #141821;
+  --raised: #1a1f2a;
+  --overlay: #202636;
+  --subtle: #11151c;
+  --foreground: #e9ecf4;
+  --muted: #1c212c;
+  --muted-foreground: #98a1b8;
+  --border: #252b39;
+  --input: #5d667d;
+  --primary: #8b97ff;
+  --primary-foreground: #0a0c11;
+  --accent: #232a4d;
+  --accent-foreground: #d3d8ff;
+  --success: #62e08b;
+  --success-bg: #0f2a1b;
+  --success-solid: #34d27a;
+  --info: #84b6ff;
+  --info-bg: #10223f;
+  --info-solid: #4f94ff;
+  --warning: #f6bb5c;
+  --warning-bg: #33240b;
+  --warning-solid: #f0a02e;
+  --danger: #ff938a;
+  --danger-bg: #3a1613;
+  --danger-solid: #f4574c;
+  --violet: #bda6ff;
+  --violet-bg: #261b47;
+  --violet-solid: #9a7bff;
+  --teal: #55dcc9;
+  --teal-bg: #0d2f2b;
+  --teal-solid: #2cc5b1;
+  --neutral-solid: #7e879f;
+  --ring: #8b97ff;
+  --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.02);
+  --shadow-2: 0 16px 40px -8px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+html { color-scheme: light dark; }
+.dark { color-scheme: dark; }
+:root:not(.dark) { color-scheme: light; }
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Numerals line up in stats, tables and scores. .num-mono swaps in the mono face for dense figures. */
+.num, .tabular { font-variant-numeric: tabular-nums; }
+.num-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+table { font-variant-numeric: tabular-nums; }
+
+/* Subtle, short transitions on interactive elements (disabled by the reduced-motion rule below). */
+@layer base {
+  a, button, input, select, textarea, [role='tab'], [role='switch'] {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+}
+
+@keyframes qa-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qa-sheet-in { from { opacity: 0; transform: translateX(1.5rem); } to { opacity: 1; transform: none; } }
+@keyframes qa-sheet-up { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+@keyframes qa-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes qa-live-pulse { 0% { box-shadow: 0 0 0 0 currentColor; opacity: 1; } 70% { box-shadow: 0 0 0 5px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* Toasts: match the elevated card look. */
+[data-sonner-toaster] { --border-radius: 0.75rem; font-family: var(--font-sans) !important; }
+[data-sonner-toast] { box-shadow: var(--shadow-2) !important; font-size: 13px !important; }
+[data-sonner-toast][data-styled='true']:not([data-type]),
+[data-sonner-toast][data-type='default'] { background: var(--overlay) !important; color: var(--foreground) !important; border-color: var(--border) !important; }
+[data-sonner-toast][data-type='success'] { background: var(--success-bg) !important; color: var(--success) !important; border-color: var(--success-solid) !important; }
+[data-sonner-toast][data-type='error'] { background: var(--danger-bg) !important; color: var(--danger) !important; border-color: var(--danger-solid) !important; }
+[data-sonner-toast][data-type='warning'] { background: var(--warning-bg) !important; color: var(--warning) !important; border-color: var(--warning-solid) !important; }
+[data-sonner-toast][data-type='info'] { background: var(--info-bg) !important; color: var(--info) !important; border-color: var(--info-solid) !important; }
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* WCAG 2.3.3: no non-essential motion when the user asks for less. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Forced-colors / high-contrast: keep the focus ring visible. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight; }
+}
+
+/* The skip link target should not show a ring when focused by the link. */
+main:focus { outline: none; }

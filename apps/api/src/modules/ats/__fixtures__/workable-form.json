@@ -1,0 +1,29 @@
+[
+  { "name": "Personal information", "fields": [
+    { "id": "firstname", "label": "First name", "required": true, "maxLength": 127, "type": "text" },
+    { "id": "lastname", "label": "Last name", "required": true, "maxLength": 127, "type": "text" },
+    { "id": "email", "label": "Email", "required": true, "maxLength": 255, "type": "email" },
+    { "id": "phone", "label": "Phone", "required": false, "maxLength": 255, "type": "phone" }
+  ] },
+  { "name": "Profile", "fields": [
+    { "id": "summary", "label": "Summary", "required": false, "type": "paragraph" },
+    { "id": "resume", "label": "Resume", "required": true, "maxFileSize": 12000000, "supportedFileTypes": [".pdf", ".doc", ".docx"], "type": "file" },
+    { "id": "CA_1001", "label": "Portfolio link", "required": true, "type": "paragraph" }
+  ] },
+  { "name": "Details", "fields": [
+    { "id": "cover_letter", "label": "Cover letter", "required": false, "maxLength": 200000, "type": "paragraph" },
+    { "id": "CA_1002", "label": "Expected salary", "required": false, "maxLength": 127, "type": "text" },
+    { "id": "CA_1003", "label": "Notice period / availability", "required": false, "singleOption": true, "type": "dropdown",
+      "options": [ { "name": "9001", "value": "Available immediately" }, { "name": "9002", "value": " 1 week" }, { "name": "9003", "value": " 1 month" } ] },
+    { "id": "CA_1004", "label": "Are you eligible to work in the country you are applying?", "required": false, "type": "boolean" },
+    { "id": "QA_2001", "label": "Can you confirm that everything in this application is true?", "required": true, "type": "boolean" },
+    { "id": "QA_2002", "label": "Which areas interest you?", "required": false, "type": "multiple",
+      "options": [ { "name": "7001", "value": "Backend" }, { "name": "7002", "value": "Frontend" }, { "name": "7003", "value": "Data" } ] },
+    { "id": "QA_2003", "label": "Why do you want to join?", "required": true, "type": "paragraph" },
+    { "id": "QA_2004", "label": "Education", "required": false, "type": "group",
+      "fields": [ { "id": "school", "label": "School", "required": true, "type": "text" } ] }
+  ] },
+  { "name": "Consent", "fields": [
+    { "id": "gdpr", "onlyTrueAllowed": true, "required": true, "type": "boolean", "url": "https://apply.workable.com/examplecorp/gdpr_policy" }
+  ] }
+]

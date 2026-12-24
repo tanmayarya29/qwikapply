@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Senior Platform Engineer - Example Corp (fixture mimicking Workable)</title>
+<style>
+ [data-ui="cookie-consent"]{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.4);display:flex;align-items:flex-end}
+ [data-ui="cookie-consent"] > div{background:#fff;padding:12px;width:100%}
+ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+ dialog[open]{position:absolute;z-index:5}
+ [data-ui="option"]{display:inline-block;margin-right:8px;cursor:pointer}
+ [data-ui="option"] input{position:absolute;opacity:0;width:1px;height:1px}
+</style></head>
+<body>
+<main>
+<form data-ui="application-form" novalidate>
+  <section data-ui="section"><h2>Personal information</h2><div data-ui="section-fields">
+    <div><label><span><strong>*</strong></span><span id="firstname_label"><strong>First name</strong></span><div data-role="illustrated-input"><input aria-required="true" id="firstname" maxlength="127" data-ui="firstname" name="firstname" aria-labelledby="firstname_label" required type="text" value=""></div></label></div>
+    <div><label><span><strong>*</strong></span><span id="lastname_label"><strong>Last name</strong></span><div data-role="illustrated-input"><input aria-required="true" id="lastname" maxlength="127" data-ui="lastname" name="lastname" aria-labelledby="lastname_label" required type="text" value=""></div></label></div>
+    <div><label><span><strong>*</strong></span><span id="email_label"><strong>Email</strong></span><div data-role="illustrated-input"><input aria-required="true" id="email" maxlength="255" data-ui="email" name="email" aria-labelledby="email_label" required type="email" value=""></div></label></div>
+    <div><span id="phone_label"><strong>Phone</strong></span><span> (Optional)</span><div data-ui="phone"><div data-role="illustrated-input"><button type="button" aria-haspopup="dialog" aria-label="Change country for phone number">+91</button><div role="dialog" aria-modal="true" hidden><input type="search" placeholder="Search"></div><input type="tel" autocomplete="tel" name="phone_national" value=""></div></div></div>
+  </div></section>
+  <section data-ui="section"><h2>Profile</h2><div data-ui="section-fields">
+    <div><label><span id="summary_label"><strong>Summary</strong></span><span> (Optional)</span><div data-role="illustrated-input"><textarea aria-required="false" id="summary" data-ui="summary" name="summary" aria-labelledby="summary_label" rows="5"></textarea></div></label></div>
+    <div><div><span><strong>*</strong></span><span id="resume_label"><strong>Resume</strong></span>
+      <div data-role="dropzone"><label tabindex="0" role="button" for="input_files_resume" id="description_input_files_resume">Choose file</label> <span>or drag and drop here</span><span id="resume-chosen"></span>
+      <input data-ui="resume" tabindex="-1" id="input_files_resume" type="file" accept=".pdf,.doc,.docx" required></div></div></div>
+    <div><label><span><strong>*</strong></span><span id="CA_1001_label"><strong>Portfolio link</strong></span><div data-role="illustrated-input"><textarea aria-required="true" id="CA_1001" data-ui="CA_1001" name="CA_1001" aria-labelledby="CA_1001_label" required rows="5"></textarea></div></label></div>
+  </div></section>
+  <section data-ui="section"><h2>Details</h2><div data-ui="section-fields">
+    <div><label><span id="cover_letter_label"><strong>Cover letter</strong></span><span> (Optional)</span><div data-role="illustrated-input"><textarea id="cover_letter" data-ui="cover_letter" name="cover_letter" aria-labelledby="cover_letter_label" rows="5"></textarea></div></label></div>
+    <div><label><span id="CA_1002_label"><strong>Expected salary</strong></span><div data-role="illustrated-input"><input id="CA_1002" data-ui="CA_1002" name="CA_1002" aria-labelledby="CA_1002_label" type="text" value=""></div></label></div>
+    <div><span id="CA_1003_label"><strong>Notice period / availability</strong></span>
+      <div data-ui="CA_1003" data-open="false" data-input-type="select" style="position:relative">
+        <label><div data-role="illustrated-input"><input id="input_CA_1003_input" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="input_CA_1003_listbox" aria-autocomplete="list" autocomplete="off" aria-labelledby="CA_1003_label" placeholder="Select an option..." type="text" value="" readonly></div></label>
+        <input name="CA_1003" tabindex="-1" aria-hidden="true" value="" type="hidden">
+      </div></div>
+    <div><span id="CA_1004_label"><strong>Are you eligible to work in the country you are applying?</strong></span>
+      <fieldset role="radiogroup" data-ui="CA_1004" aria-labelledby="CA_1004_label">
+        <div data-ui="option" role="radio" aria-checked="false" tabindex="0"><label><input tabindex="-1" aria-hidden="true" type="radio" name="CA_1004" value="true"><span>YES</span></label></div>
+        <div data-ui="option" role="radio" aria-checked="false" tabindex="-1"><label><input tabindex="-1" aria-hidden="true" type="radio" name="CA_1004" value="false"><span>NO</span></label></div>
+      </fieldset></div>
+    <div><span><strong>*</strong></span><span id="QA_2001_label"><strong>Can you confirm that everything in this application is true?</strong></span>
+      <fieldset role="radiogroup" data-ui="QA_2001" aria-labelledby="QA_2001_label">
+        <div data-ui="option" role="radio" aria-checked="false" aria-required="true" tabindex="0"><label><input aria-required="true" required tabindex="-1" aria-hidden="true" type="radio" name="QA_2001" value="true"><span>YES</span></label></div>
+        <div data-ui="option" role="radio" aria-checked="false" aria-required="true" tabindex="-1"><label><input aria-required="true" required tabindex="-1" aria-hidden="true" type="radio" name="QA_2001" value="false"><span>NO</span></label></div>
+      </fieldset></div>
+    <div><span id="QA_2002_label"><strong>Which areas interest you?</strong></span>
+      <div data-ui="QA_2002" role="group" aria-labelledby="QA_2002_label">
+        <label><input type="checkbox" name="QA_2002" value="7001"> Backend</label>
+        <label><input type="checkbox" name="QA_2002" value="7002"> Frontend</label>
+        <label><input type="checkbox" name="QA_2002" value="7003"> Data</label>
+      </div></div>
+    <div><label><span><strong>*</strong></span><span id="QA_2003_label"><strong>Why do you want to join?</strong></span><div data-role="illustrated-input"><textarea aria-required="true" id="QA_2003" data-ui="QA_2003" name="QA_2003" aria-labelledby="QA_2003_label" required rows="5"></textarea></div></label></div>
+  </div></section>
+  <section data-ui="section"><div data-ui="section-fields"><div data-ui="gdpr"><label><label data-ui="gdpr" data-checked="false"><div role="checkbox" aria-checked="false" tabindex="0" id="gdpr-box" style="display:inline-block;width:18px;height:18px;border:1px solid #333;position:relative" aria-labelledby="gdpr-label"><input tabindex="-1" aria-hidden="true" type="checkbox" name="gdpr" style="position:absolute;opacity:0;width:1px;height:1px"></div><span id="gdpr-label"><span>I have read, understand and accept the <a href="#privacy">Privacy Notice</a>.</span></span></label></label></div></div></section>
+  <div id="turnstile-container-1" hidden></div>
+  <button data-ui="apply-button" type="submit">Submit application</button>
+</form>
+</main>
+<div data-ui="cookie-consent" role="dialog" aria-modal="true" aria-label="Cookie Consent"><div>
+  <span>This website uses cookies.</span>
+  <button data-ui="cookie-consent-settings" type="button">Cookies settings</button>
+  <button data-ui="cookie-consent-accept" type="button">Accept all</button>
+  <button data-ui="cookie-consent-decline" type="button">Decline all</button>
+</div></div>
+<script>
+(function(){
+  var form=document.querySelector('form');
+  document.querySelector('[data-ui="cookie-consent-decline"]').addEventListener('click',function(){ document.querySelector('[data-ui="cookie-consent"]').remove(); });
+  // file chooser
+  document.getElementById('input_files_resume').addEventListener('change',function(e){ document.getElementById('resume-chosen').textContent=e.target.files[0]?e.target.files[0].name:''; });
+  // radio wrappers (visible role=radio div drives the hidden input)
+  document.querySelectorAll('[data-ui="option"]').forEach(function(o){ o.addEventListener('click',function(){
+    var fs=o.parentElement; fs.querySelectorAll('[data-ui="option"]').forEach(function(x){ x.setAttribute('aria-checked', x===o?'true':'false'); });
+    o.querySelector('input').checked=true; }); });
+  // consent: the role=checkbox div drives the hidden input
+  var box=document.getElementById('gdpr-box');
+  // (inside <label>, so a click on the box activates the hidden input, whose change event is the single source of truth)
+  box.querySelector('input').addEventListener('change',function(e){ box.setAttribute('aria-checked', e.target.checked?'true':'false'); });
+  box.addEventListener('keydown',function(e){ if(e.key===' ') box.querySelector('input').click(); });
+  // dropdown: readonly combobox opens a <dialog> with a listbox
+  var wrap=document.querySelector('[data-ui="CA_1003"]'), combo=wrap.querySelector('input[role=combobox]'), hidden=wrap.querySelector('input[name=CA_1003]');
+  var opts=[['9001','Available immediately'],['9002',' 1 week'],['9003',' 1 month']];
+  combo.addEventListener('click',function(){
+    if(wrap.querySelector('dialog')) return;
+    var d=document.createElement('dialog'); d.setAttribute('open',''); d.setAttribute('role','presentation');
+    var ul=document.createElement('ul'); ul.setAttribute('role','listbox'); ul.id='input_CA_1003_listbox';
+    opts.forEach(function(p){ var li=document.createElement('li'); li.setAttribute('role','option'); li.setAttribute('value',p[0]); li.innerHTML='<div role="presentation"><span><span data-role="option-label"></span></span></div>'; li.querySelector('[data-role=option-label]').textContent=p[1];
+      li.addEventListener('click',function(){ hidden.value=p[0]; combo.value=p[1].trim(); d.remove(); combo.setAttribute('aria-expanded','false'); }); ul.appendChild(li); });
+    d.appendChild(ul); wrap.appendChild(d); combo.setAttribute('aria-expanded','true'); });
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    form.querySelectorAll('[data-role=error]').forEach(function(x){x.remove();});
+    form.querySelectorAll('[aria-invalid]').forEach(function(x){x.removeAttribute('aria-invalid');});
+    var bad=[];
+    form.querySelectorAll('input[required]:not([type=radio]):not([type=file]), textarea[required]').forEach(function(el){ if(!el.value.trim()) bad.push(el); });
+    if(!document.getElementById('input_files_resume').files.length) bad.push(document.getElementById('input_files_resume'));
+    if(!form.querySelector('input[name=QA_2001]:checked')) bad.push(form.querySelector('input[name=QA_2001]'));
+    if(!form.querySelector('input[name=gdpr]').checked) bad.push(form.querySelector('input[name=gdpr]'));
+    bad.forEach(function(el){ el.setAttribute('aria-invalid','true'); var s=document.createElement('span'); s.setAttribute('data-role','error'); s.textContent='This field is required'; el.closest('div').appendChild(s); });
+    if(bad.length) return;
+    window.__submitted=true;
+    history.pushState({},'','/workable/apply/success');
+    document.body.innerHTML='<main><h1>Thank you for applying!</h1><p>Your application has been submitted.</p></main>';
+  });
+})();
+</script>
+</body></html>

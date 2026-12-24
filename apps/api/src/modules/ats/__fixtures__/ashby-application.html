@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Engineer @ Example Corp (fixture mimicking Ashby)</title></head>
+<body>
+<form id="app" novalidate>
+ <div>
+  <div data-field-path="_systemfield_name" data-field-entry-id="e1__systemfield_name"><label for="_systemfield_name">Name</label><div><input placeholder="Type here..." name="_systemfield_name" required id="_systemfield_name" type="text"></div></div>
+  <div data-field-path="_systemfield_email" data-field-entry-id="e1__systemfield_email"><label for="_systemfield_email">Email</label><div><input placeholder="hello@example.com..." name="_systemfield_email" required id="_systemfield_email" type="email"></div></div>
+  <div data-field-path="_systemfield_resume" data-field-entry-id="e1__systemfield_resume"><label for="_systemfield_resume">Resume</label><div role="presentation"><input type="file" tabindex="-1" id="_systemfield_resume" style="position:absolute;width:1px;height:1px;opacity:0"><div><button type="button">Upload File</button><p>or drag and drop here</p><span id="resume-chosen"></span></div></div></div>
+  <div data-field-path="2f73c135-4c72-40cf-84bc-ba7700192f2f" data-field-entry-id="e1_2f73c135"><label for="2f73c135-4c72-40cf-84bc-ba7700192f2f">LinkedIn Profile</label><div><input placeholder="Type here..." name="2f73c135-4c72-40cf-84bc-ba7700192f2f" id="2f73c135-4c72-40cf-84bc-ba7700192f2f" type="text"></div></div>
+  <div data-field-path="_systemfield_location" data-field-entry-id="e1__systemfield_location"><label for="_systemfield_location">Which country do you intend to work from?</label><div><p>Please list your city and country.</p></div><div><input placeholder="Start typing..." aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" role="combobox" value=""><button type="button">v</button></div></div>
+  <div data-field-path="9dbddae8-2594-40be-b4b9-92420e945f18" data-field-entry-id="e1_9dbddae8"><label for="9dbddae8-2594-40be-b4b9-92420e945f18">Will you now or in the future require sponsorship?</label><div><button type="button" aria-pressed="false" data-option="yes">Yes</button><button type="button" aria-pressed="false" data-option="no">No</button><input type="checkbox" tabindex="-1" name="9dbddae8-2594-40be-b4b9-92420e945f18"></div></div>
+  <div data-field-path="f890254e-5bf6-483d-87cb-a8cb9ec59a83" data-field-entry-id="e1_f890254e"><label for="f890254e-5bf6-483d-87cb-a8cb9ec59a83">Describe something you built</label><div><textarea name="f890254e-5bf6-483d-87cb-a8cb9ec59a83" required id="f890254e-5bf6-483d-87cb-a8cb9ec59a83"></textarea></div></div>
+  <div data-field-path="cf0f1bc7-7ce6-4eb3-aebc-b6562141cb68" data-field-entry-id="e2_cf0f1bc7"><fieldset><label for="cf0f1bc7-7ce6-4eb3-aebc-b6562141cb68">What is your gender identity?</label>
+    <div><span><input type="radio" id="e2_cf0f1bc7-labeled-radio-0" name="e2_cf0f1bc7"></span><label for="e2_cf0f1bc7-labeled-radio-0">Man</label></div>
+    <div><span><input type="radio" id="e2_cf0f1bc7-labeled-radio-1" name="e2_cf0f1bc7"></span><label for="e2_cf0f1bc7-labeled-radio-1">Woman</label></div>
+    <div><span><input type="radio" id="e2_cf0f1bc7-labeled-radio-2" name="e2_cf0f1bc7"></span><label for="e2_cf0f1bc7-labeled-radio-2">I prefer not to answer</label></div></fieldset></div>
+  <div data-field-path="a76e67f9-eeb8-4d06-a9a5-b1596a9726e7" data-field-entry-id="e2_a76e67f9"><fieldset><label for="a76e67f9-eeb8-4d06-a9a5-b1596a9726e7">Do any of these apply?</label>
+    <div><input type="checkbox" id="e2_a76e67f9-labeled-checkbox-0" name="Veteran"><label for="e2_a76e67f9-labeled-checkbox-0">Veteran</label></div>
+    <div><input type="checkbox" id="e2_a76e67f9-labeled-checkbox-1" name="Parent"><label for="e2_a76e67f9-labeled-checkbox-1">Parent</label></div></fieldset></div>
+ </div>
+ <div id="banner" role="alert" hidden></div>
+ <button type="submit">Submit Application</button>
+</form>
+<script>
+(function(){
+  var combo=document.querySelector('input[role=combobox]'), places=['Germany','Spain','United States'], menu=null;
+  function close(){ if(menu){menu.remove();menu=null;} }
+  combo.addEventListener('input',function(){ close(); menu=document.createElement('div'); menu.setAttribute('role','listbox');
+    places.filter(function(p){return p.toLowerCase().indexOf(combo.value.toLowerCase())>-1;}).forEach(function(p){ var o=document.createElement('div'); o.setAttribute('role','option'); o.textContent=p; o.addEventListener('mousedown',function(e){e.preventDefault();}); o.addEventListener('click',function(){ combo.value=p; combo.dataset.picked=p; close(); }); menu.appendChild(o); });
+    combo.parentElement.appendChild(menu); });
+  document.querySelectorAll('button[data-option]').forEach(function(b){ b.addEventListener('click',function(){
+    var wrap=b.parentElement; wrap.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed', x===b?'true':'false');});
+    wrap.querySelector('input[type=checkbox]').checked = b.dataset.option==='yes'; }); });
+  document.getElementById('_systemfield_resume').addEventListener('change',function(e){ document.getElementById('resume-chosen').textContent=e.target.files[0]?e.target.files[0].name:''; });
+  document.getElementById('app').addEventListener('submit',function(e){
+    e.preventDefault();
+    var bad=[]; document.querySelectorAll('[required]').forEach(function(el){ if(!el.value.trim()) bad.push(el); });
+    if(!document.getElementById('_systemfield_resume').files.length) bad.push({id:'resume'});
+    var banner=document.getElementById('banner');
+    document.querySelectorAll('.err').forEach(function(x){x.remove();});
+    if(bad.length){
+      banner.hidden=false; banner.textContent='Your form needs corrections';
+      bad.forEach(function(el){ if(el.parentElement){ var s=document.createElement('span'); s.className='err'; s.setAttribute('role','alert'); s.textContent='Missing entry for required field'; el.parentElement.appendChild(s);} });
+      return;
+    }
+    window.__submitted=true;
+    document.body.innerHTML='<h2>Your application was successfully submitted.</h2><p>We will let you know about next steps.</p>';
+  });
+})();
+</script>
+</body></html>

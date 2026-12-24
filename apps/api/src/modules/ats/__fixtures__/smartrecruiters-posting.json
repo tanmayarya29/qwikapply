@@ -1,0 +1,21 @@
+{
+  "id": "744000100000001",
+  "name": "Senior Backend Engineer",
+  "uuid": "11111111-2222-4333-8444-555555555551",
+  "jobId": "99999999-0000-4000-8000-000000000001",
+  "refNumber": "REF0001",
+  "company": { "identifier": "ExampleCorp", "name": "Example Corp" },
+  "releasedDate": "2026-10-28T15:14:43.941Z",
+  "postingUrl": "https://jobs.smartrecruiters.com/ExampleCorp/744000100000001-senior-backend-engineer",
+  "applyUrl": "https://jobs.smartrecruiters.com/ExampleCorp/744000100000001-senior-backend-engineer?oga=true",
+  "active": true,
+  "visibility": "PUBLIC",
+  "jobAd": {
+    "sections": {
+      "companyDescription": { "title": "Company Description", "text": "<p>Example Corp builds things.</p>" },
+      "jobDescription": { "title": "Job Description", "text": "<p>You will build &amp; run services.</p>" },
+      "qualifications": { "title": "Qualifications", "text": "<ul><li>5 years of experience</li></ul>" },
+      "additionalInformation": { "title": "Additional Information", "text": "<p>Hybrid.</p>" }
+    }
+  }
+}

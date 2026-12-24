@@ -1,0 +1,134 @@
+version: '3.9'
+
+services:
+  # PostgreSQL - Primary Database
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: qwikapply-postgres
+    restart: unless-stopped
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: qwikapply
+      POSTGRES_PASSWORD: qwikapply_dev_2024
+      POSTGRES_DB: qwikapply
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U qwikapply']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis - Queue + Cache (separate logical DBs)
+  redis:
+    image: redis:7-alpine
+    container_name: qwikapply-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MinIO - S3-compatible Object Storage (resumes, screenshots)
+  minio:
+    image: minio/minio:latest
+    container_name: qwikapply-minio
+    restart: unless-stopped
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    environment:
+      MINIO_ROOT_USER: qwikapply
+      MINIO_ROOT_PASSWORD: qwikapply_minio_2024
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Elasticsearch - Job Search Engine
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
+    container_name: qwikapply-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - '9200:9200'
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- Application services (opt-in: `docker compose --profile app up --build`) ----
+  # Plain `docker compose up` still starts infrastructure only.
+  # Both read apps/api/.env for secrets; hosts below point at the compose network.
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: api
+    restart: unless-stopped
+    env_file: apps/api/.env
+    environment: &app-env
+      ROLE: api
+      API_PORT: 4000
+      DATABASE_URL: postgresql://qwikapply:qwikapply_dev_2024@postgres:5432/qwikapply
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      ELASTICSEARCH_NODE: http://elasticsearch:9200
+      TRUST_PROXY: 'true'
+    ports:
+      - '4000:4000'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: worker
+    restart: unless-stopped
+    env_file: apps/api/.env
+    environment:
+      <<: *app-env
+      ROLE: worker
+    # Chromium needs more than Docker's default 64MB /dev/shm.
+    shm_size: '1gb'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  elasticsearch_data:
+

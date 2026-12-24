@@ -1,0 +1,74 @@
+import { describe, it, expect, vi } from 'vitest';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { JobsService } from './jobs.service';
+
+function setup() {
+  const prisma: any = {
+    application: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn(),
+      findFirst: vi.fn(),
+    },
+  };
+  const applications: any = { enqueueApply: vi.fn().mockResolvedValue({ jobId: 'a1', platform: 'greenhouse' }) };
+  return { svc: new JobsService({} as any, prisma, applications), prisma, applications };
+}
+
+describe('JobsService.feed', () => {
+  it('is scoped to the user, sorted by score desc, excludes unscored rows', async () => {
+    const { svc, prisma } = setup();
+    await svc.feed('u1', { minScore: 70 });
+    const a = prisma.application.findMany.mock.calls[0][0];
+    expect(a.where).toEqual({ userId: 'u1', archivedAt: null, status: 'matched', matchScore: { gte: 70 } });
+    expect(a.orderBy).toEqual([{ matchScore: 'desc' }, { id: 'asc' }]);
+    expect(a.take).toBe(21);
+  });
+
+  it('paginates with a cursor and returns nextCursor', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: {} }, { id: 'b', job: {} }, { id: 'c', job: {} }]);
+    const res = await svc.feed('u1', { limit: 2, cursor: 'z', status: 'skipped' });
+    const a = prisma.application.findMany.mock.calls[0][0];
+    expect(a.cursor).toEqual({ id: 'z' });
+    expect(a.skip).toBe(1);
+    expect(a.where.status).toBe('skipped');
+    expect(res.items.map((i: any) => i.id)).toEqual(['a', 'b']);
+    expect(res.nextCursor).toBe('b');
+  });
+});
+
+describe('JobsService.feed job detail', () => {
+  it('selects the full posting fields and normalizes requirements', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.findMany.mockResolvedValue([{ id: 'a', job: { id: 'j', requirements: ['Go', 3, null] } }]);
+    const res = await svc.feed('u1');
+    const sel = prisma.application.findMany.mock.calls[0][0].select.job.select;
+    expect(sel).toMatchObject({ description: true, requirements: true, salary: true, jobType: true });
+    expect(res.items[0].job.requirements).toEqual(['Go']);
+  });
+});
+
+describe('JobsService.skip', () => {
+  it('only transitions the caller\'s matched applications', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.updateMany.mockResolvedValue({ count: 1 });
+    await svc.skip('u1', 'a1');
+    expect(prisma.application.updateMany).toHaveBeenCalledWith({ where: { id: 'a1', userId: 'u1', status: 'matched' }, data: { status: 'skipped', stateMachineState: 'skipped', lastError: 'skipped_by_user', nextRetryAt: null } });
+  });
+  it('404s another user\'s application and 409s a non-matched one', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.updateMany.mockResolvedValue({ count: 0 });
+    prisma.application.findFirst.mockResolvedValueOnce(null);
+    await expect(svc.skip('u1', 'other')).rejects.toBeInstanceOf(NotFoundException);
+    prisma.application.findFirst.mockResolvedValueOnce({ status: 'applying' });
+    await expect(svc.skip('u1', 'a2')).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('JobsService.apply', () => {
+  it('delegates to enqueueApply scoped by user', async () => {
+    const { svc, applications } = setup();
+    await svc.apply('u1', 'a1');
+    expect(applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: true });
+  });
+});

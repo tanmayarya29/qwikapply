@@ -1,0 +1,69 @@
+'use client';
+import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { CheckCheck } from 'lucide-react';
+import { api, type InboxKind } from '@/lib/api';
+import { errorMessage, keys } from '@/lib/queries';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
+import { InboxItemCard } from '@/components/app/inbox-item-card';
+
+const FILTERS: { id: InboxKind | 'all'; label: string }[] = [
+  { id: 'all', label: 'Everything' },
+  { id: 'question', label: 'Questions' },
+  { id: 'approval', label: 'Approvals' },
+  { id: 'info', label: 'Updates' },
+];
+
+export default function InboxPage() {
+  const [kind, setKind] = useState<InboxKind | 'all'>('all');
+  const q = useInfiniteQuery({
+    queryKey: [...keys.inbox, 'list', kind],
+    queryFn: ({ pageParam }) => api.inbox.list({ status: 'open', kind: kind === 'all' ? undefined : kind, cursor: pageParam, limit: 20 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+
+  return (
+    <>
+      <PageHeader title="Inbox" description="Everything that needs you, in one place." />
+      <div role="group" aria-label="Filter" className="mb-4 flex gap-2 overflow-x-auto">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            aria-pressed={kind === f.id}
+            onClick={() => setKind(f.id)}
+            className={cn(
+              'min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium',
+              kind === f.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {q.isLoading ? (
+        <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+      ) : q.isError ? (
+        <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyState icon={CheckCheck} title="You’re all caught up" description="When we need an answer or your approval, it will show up here." />
+      ) : (
+        <>
+          <ul className="space-y-3" aria-live="polite">
+            {items.map((it) => (
+              <li key={it.id}><InboxItemCard item={it} /></li>
+            ))}
+          </ul>
+          {q.hasNextPage && (
+            <div className="mt-4 text-center">
+              <Button variant="outline" onClick={() => q.fetchNextPage()} loading={q.isFetchingNextPage}>Show more</Button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

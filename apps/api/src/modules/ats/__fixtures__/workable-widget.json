@@ -1,0 +1,40 @@
+{
+  "name": "Example Corp",
+  "description": "We build things.",
+  "jobs": [
+    {
+      "title": "Senior Platform Engineer",
+      "shortcode": "AB12CD34EF",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": true,
+      "department": "Engineering",
+      "url": "https://apply.workable.com/j/AB12CD34EF",
+      "shortlink": "https://apply.workable.com/j/AB12CD34EF",
+      "application_url": "https://apply.workable.com/j/AB12CD34EF/apply",
+      "published_on": "2026-05-29",
+      "created_at": "2026-05-29",
+      "country": "France",
+      "city": "Paris",
+      "state": "Ile-de-France",
+      "education": "",
+      "experience": "",
+      "function": "Engineering",
+      "industry": "Computer Software",
+      "locations": [{ "country": "France", "countryCode": "FR", "city": "Paris", "region": "Ile-de-France", "hidden": false }],
+      "description": "<p>We are hiring &amp; growing.</p>"
+    },
+    {
+      "title": "Office Manager",
+      "shortcode": "0123456789",
+      "employment_type": "Part-time",
+      "telecommuting": false,
+      "department": "",
+      "published_on": "2026-06-01",
+      "country": "Spain",
+      "city": "Madrid",
+      "state": "",
+      "description": "<p>Keep the office running.</p>"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { ResumesService } from './resumes.service';
+import { ResumesController } from './resumes.controller';
+import { ResumeRenderService } from './resume-render.service';
+import { ResumeRenderProcessor } from './resume-render.processor';
+import { BrowserModule } from '../browser/browser.module';
+import { QueueModule } from '../queue/queue.module';
+
+@Module({
+  imports: [BrowserModule, QueueModule],
+  providers: [ResumesService, ResumeRenderService, ResumeRenderProcessor],
+  controllers: [ResumesController],
+  exports: [ResumesService, ResumeRenderService],
+})
+export class ResumesModule {}

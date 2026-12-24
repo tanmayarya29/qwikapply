@@ -1,0 +1,80 @@
+# QwikApply
+
+Applies to jobs for you from your resume, in the background, within limits you set.
+
+| Part | Where | Runs on |
+|---|---|---|
+| API + background worker | `apps/api` (NestJS, Prisma/Postgres, BullMQ/Redis, MinIO) | http://localhost:3001/api/v1 |
+| Web app | `apps/web` (Next.js) | http://localhost:3000 |
+| Chrome extension | `apps/extension` (Manifest V3) | loaded unpacked from `apps/extension/dist` |
+| Shared API types | `packages/shared` (generated from the API's OpenAPI spec) | |
+
+## First-time setup
+
+Needs Node 22+ and Docker.
+
+```bash
+npm install
+cp .env.example .env            # then fill in the values marked below
+cp .env apps/api/.env
+npm run setup                   # starts Postgres/Redis/MinIO in Docker, applies migrations, seeds a demo user
+```
+
+In `.env`, set at least:
+
+- `JWT_SECRET` and `ENCRYPTION_KEY` (the API refuses to start without them; `ENCRYPTION_KEY` is 64 hex characters: `openssl rand -hex 32`)
+- one AI key: `GEMINI_API_KEY` (or `GEMINI_API_KEYS`, comma-separated), `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
+- `SEED_USER_PASSWORD` for the demo user (`demo@qwikapply.local`)
+
+If something on your machine already uses port 5432 or 6379, change the port in `docker-compose.yml` and in `DATABASE_URL` / `REDIS_PORT`.
+
+## Run it
+
+```bash
+npm run dev
+```
+
+Starts the API (with the background worker in the same process) on **3001** and the web app on **3000**. Open http://localhost:3000, sign up or sign in as the demo user. The API reloads when its source changes.
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `npm run dev:worker` | Run the background worker as its own process (set `ROLE=api` for the API then) |
+| `npm run build` then `npm start` | Production build of the API and web app, then run both |
+| `npm run build:extension` | Build the extension into `apps/extension/dist` |
+| `npm test` | API, web and extension tests |
+| `npm run lint` | Lint every workspace |
+| `npm run gen:types` | Regenerate `apps/api/openapi.json` and the shared TypeScript types after changing an API response |
+| `npm run a11y --workspace=apps/web` | Accessibility audit of the web app (needs the app and API running; see `apps/web/AGENTS.md`) |
+| `docker compose --profile app up --build` | API and worker as containers (API on 4000) |
+
+API docs (outside production): http://localhost:3001/api/v1/docs
+
+## Chrome extension
+
+```bash
+npm run build:extension
+```
+
+Chrome → `chrome://extensions` → Developer mode → Load unpacked → `apps/extension/dist`. In the web app, Settings → Connections → create a link code, paste it into the extension popup and tick the consent box. Details: `apps/extension/README.md`.
+
+## Making yourself an admin
+
+The admin console (`/admin`) is for users with the `admin` role. Promote an account directly in the database:
+
+```sql
+update users set role = 'admin' where email = 'you@example.com';
+```
+
+## Setting someone's password
+
+There is no self-service password reset yet. An admin can set one from the terminal (hidden prompt, typed twice; the change is audit-logged):
+
+```bash
+npm run user:set-password --workspace=apps/api -- someone@example.com
+```
+
+## Optional services
+
+All off unless configured in `.env`: Stripe billing (`STRIPE_*`), browser push (`VAPID_*`), Telegram (`TELEGRAM_BOT_TOKEN`), Gmail (`GOOGLE_*`), Sentry (`SENTRY_DSN`), OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`), Bedrock (`AWS_*`).

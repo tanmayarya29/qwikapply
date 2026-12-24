@@ -1,0 +1,170 @@
+import { describe, it, expect } from 'vitest';
+import type { ApplyField } from '../ats/ats.types';
+import { acceptLlmAnswers, buildFieldDecisionPrompt, formatQa, fileRole, isLlmEligible, pendingToInboxQuestion, resolveFields, toInboxQuestion, describeQuestion } from './field-values';
+
+const f = (over: Partial<ApplyField> & { key: string }): ApplyField => ({ label: over.key, fieldType: 'text', required: true, ...over });
+
+describe('fileRole', () => {
+  it.each([
+    ['resume', 'Resume/CV', 'resume'],
+    ['_systemfield_resume', 'Resume', 'resume'],
+    ['cover_letter', 'Cover Letter', 'cover_letter'],
+    ['portfolio', 'Portfolio PDF', 'other'],
+  ])('%s / %s -> %s', (key, label, role) => {
+    expect(fileRole({ key, label })).toBe(role);
+  });
+});
+
+describe('resolveFields', () => {
+  it('multiselect answers are wrapped in an array and asked as a single choice', () => {
+    const field = f({ key: 'langs', label: 'Do you require sponsorship', fieldType: 'multiselect', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
+    const r = resolveFields([field], { requiresSponsorship: false }, [], null);
+    expect(r.values).toEqual([{ key: 'langs', value: ['No'] }]);
+    expect(toInboxQuestion(field).fieldType).toBe('select');
+  });
+
+  it('only the resume is uploaded; missing required files are reported', () => {
+    const r = resolveFields([f({ key: 'resume', fieldType: 'file' }), f({ key: 'transcript', label: 'Transcript', fieldType: 'file' })], {}, [], '/tmp/cv.pdf');
+    expect(r.values).toEqual([{ key: 'resume', value: { filePath: '/tmp/cv.pdf' } }]);
+    expect(r.missingFiles.map((x) => x.key)).toEqual(['transcript']);
+  });
+
+  it('routes required unknowns by sensitivity and leaves optional unknowns empty', () => {
+    const r = resolveFields(
+      [
+        f({ key: 'a', label: 'Describe a hard project' }),
+        f({ key: 'b', label: 'Do you agree to the terms?', fieldType: 'checkbox' }),
+        f({ key: 'c', label: 'Anything else?', required: false }),
+      ],
+      {},
+      [],
+      null,
+    );
+    expect(r.needsLlm.map((x) => x.key)).toEqual(['a']);
+    expect(r.mustAsk.map((x) => x.key)).toEqual(['b']);
+    expect(r.values).toEqual([]);
+  });
+
+  it('isLlmEligible excludes sensitive labels and consent checkboxes', () => {
+    expect(isLlmEligible(f({ key: 'x', label: 'Expected salary' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Gender' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Tell us about yourself', fieldType: 'textarea' }))).toBe(true);
+  });
+});
+
+describe('acceptLlmAnswers', () => {
+  const field = f({ key: 'q', label: 'Tell us about yourself', fieldType: 'textarea' });
+  const corpus = 'Senior engineer who built a payments platform in Rust.';
+
+  it('requires a verbatim (normalised) evidence quote of 8+ chars from the corpus', () => {
+    const ok = acceptLlmAnswers([field], [{ key: 'q', answer: 'I build payments systems.', evidence: 'built a payments platform in Rust' }], corpus);
+    expect(ok.accepted).toEqual([{ key: 'q', value: 'I build payments systems.' }]);
+    for (const evidence of ['made up quote here', 'Rust', null]) {
+      const bad = acceptLlmAnswers([field], [{ key: 'q', answer: 'x', evidence: evidence as any }], corpus);
+      expect(bad.accepted).toEqual([]);
+      expect(bad.rejectedKeys).toEqual(['q']);
+    }
+  });
+
+  it('ignores answers for keys we did not ask about and empty answers', () => {
+    expect(acceptLlmAnswers([field], [{ key: 'other', answer: 'x', evidence: 'built a payments platform' }], corpus).rejectedKeys).toEqual(['q']);
+    expect(acceptLlmAnswers([field], [{ key: 'q', answer: '  ', evidence: 'built a payments platform' }], corpus).accepted).toEqual([]);
+  });
+
+  it('a choice field with no known options can never be answered by the model', () => {
+    const sel = f({ key: 's', label: 'Level', fieldType: 'select' });
+    expect(acceptLlmAnswers([sel], [{ key: 's', answer: 'Senior', evidence: 'Senior engineer who built' }], corpus).accepted).toEqual([]);
+  });
+});
+
+describe('pendingToInboxQuestion', () => {
+  it('keys by selector, falls back to the normalised text, keeps options', () => {
+    expect(pendingToInboxQuestion({ question: 'Why us?', selector: '#why', fieldType: 'textarea', required: true })).toEqual({ key: '#why', label: 'Why us?', fieldType: 'textarea', required: true });
+    const q = pendingToInboxQuestion({ question: 'Pick one!', options: ['A', 'B'] });
+    expect(q).toMatchObject({ key: 'pick_one', options: ['A', 'B'], fieldType: 'text', required: true });
+  });
+});
+
+describe('derived answers in resolveFields', () => {
+  const opt = (label: string) => ({ label, value: label });
+  it('passes the context through and records the basis', () => {
+    const field = f({ key: 'e', label: 'Have you previously worked at or consulted for GitLab?', fieldType: 'radio', options: [opt('Yes'), opt('No')] });
+    const r = resolveFields([field], { city: 'Mumbai', country: 'India' }, [], null, { companyName: 'GitLab', resumeCompanies: ['Initech'], resumeText: 'Initech' });
+    expect(r.values).toEqual([{ key: 'e', value: 'No' }]);
+    expect(r.bases.e).toBe('GitLab not in your work history');
+  });
+  it('without context nothing is derived and the field goes to the user', () => {
+    const field = f({ key: 'e', label: 'Have you previously worked at or consulted for GitLab?', fieldType: 'radio', options: [opt('Yes'), opt('No')] });
+    const r = resolveFields([field], {}, [], null);
+    expect(r.values).toEqual([]);
+    expect(r.mustAsk.length + r.needsLlm.length).toBe(1);
+  });
+  it('a technology-years question with the tech on the resume is not answered with total years', () => {
+    const field = f({ key: 'g', label: 'How many years of experience do you have writing Go or Ruby?', fieldType: 'radio', options: [opt('None'), opt('1-3 Years'), opt('3-6 Years')] });
+    const r = resolveFields([field], { yearsExperience: 4 }, [], null, { resumeText: 'Backend in Go', resumeCompanies: [] });
+    expect(r.values).toEqual([]);
+  });
+});
+
+describe('QA bank as grounding', () => {
+  const field = f({ key: 'q', label: 'Preferred stack?' });
+  const qa = [{ question: 'Favourite tool?', answer: 'I mostly use Kafka for streaming' }];
+  it('formatQa and the prompt include previous answers', () => {
+    expect(formatQa(qa)).toBe('Q: Favourite tool?\nA: I mostly use Kafka for streaming');
+    const prompt = buildFieldDecisionPrompt({ jobTitle: 'J', company: 'C', jobDescription: '', resumeText: 'r', profile: {}, fields: [field], qa });
+    expect(prompt).toContain('PREVIOUS ANSWERS');
+    expect(prompt).toContain('I mostly use Kafka for streaming');
+  });
+  it('an evidence quote from a previous answer is accepted', () => {
+    const res = acceptLlmAnswers([field], [{ key: 'q', answer: 'Kafka', evidence: 'I mostly use Kafka for streaming' }], `resume text\n${formatQa(qa)}`);
+    expect(res.accepted).toEqual([{ key: 'q', value: 'Kafka' }]);
+  });
+});
+
+describe('acceptLlmAnswers: multiselect', () => {
+  const field: any = {
+    key: 'langs', label: 'Which languages have you used? Select all that apply.', fieldType: 'multiselect', required: true,
+    options: ['Ruby', 'Python', 'JavaScript or TypeScript', 'Another language', 'None'].map((l) => ({ label: l, value: l })),
+  };
+  const corpus = 'Skills: Python, SQL, JavaScript, HTML, CSS. Built Flask APIs in Python.';
+
+  it('keeps every grounded option, not just one', () => {
+    const r = acceptLlmAnswers([field], [{ key: 'langs', answer: null, choices: ['Python', 'JavaScript or TypeScript'], evidence: 'Skills: Python, SQL, JavaScript' }], corpus);
+    expect(r.accepted).toEqual([{ key: 'langs', value: ['Python', 'JavaScript or TypeScript'] }]);
+  });
+
+  it('drops options not in the resume, invented labels and catch-alls', () => {
+    const r = acceptLlmAnswers([field], [{ key: 'langs', answer: null, choices: ['Python', 'Ruby', 'Go', 'Another language'], evidence: 'Skills: Python, SQL, JavaScript' }], corpus);
+    expect(r.accepted).toEqual([{ key: 'langs', value: ['Python'] }]);
+  });
+
+  it('rejects when nothing grounded remains or the evidence quote is missing', () => {
+    expect(acceptLlmAnswers([field], [{ key: 'langs', answer: null, choices: ['Ruby'], evidence: 'Skills: Python, SQL, JavaScript' }], corpus).rejectedKeys).toEqual(['langs']);
+    expect(acceptLlmAnswers([field], [{ key: 'langs', answer: null, choices: ['Python'], evidence: null }], corpus).rejectedKeys).toEqual(['langs']);
+  });
+});
+
+describe('signature fields', () => {
+  const nda = f({ key: 'q1', label: 'Please Review the NDA and indicate your agreement by typing your full name below' });
+  it('are never filled from the Q&A bank but are from this application one-time answers', () => {
+    const bank = [{ question: nda.label, answer: 'Someone Else' }];
+    expect(resolveFields([nda], {}, bank, null).mustAsk.map((x) => x.key)).toEqual(['q1']);
+    expect(resolveFields([nda], {}, bank, null, undefined, { q1: 'Jane Example' }).values).toEqual([{ key: 'q1', value: 'Jane Example' }]);
+  });
+  it('pending (generic path) questions are flagged', () => {
+    expect(pendingToInboxQuestion({ question: nda.label, fieldType: 'text', required: true, selector: '#q1' }).signature).toBe(true);
+  });
+});
+
+describe('describeQuestion entity decoding', () => {
+  it('decodes double-escaped HTML so no &ldquo; codes reach the user', () => {
+    const html = '&lt;p&gt;Rubrik (the &amp;ldquo;Company&amp;rdquo;) &amp;amp; you&amp;#8217;re bound. &lt;a href=&quot;https://example.com/nda&quot;&gt;Read it&lt;/a&gt;&lt;/p&gt;';
+    const { description, links } = describeQuestion(html);
+    expect(description).toBe('Rubrik (the “Company”) & you’re bound. Read it');
+    expect(links).toEqual([{ text: 'Read it', url: 'https://example.com/nda' }]);
+  });
+
+  it('keeps literal angle brackets in plain text and decodes normal HTML', () => {
+    expect(describeQuestion('<p>Salary &gt; 10 &amp; &lsquo;ok&rsquo;</p>').description).toBe('Salary > 10 & ‘ok’');
+  });
+});

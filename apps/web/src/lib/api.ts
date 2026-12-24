@@ -1,0 +1,352 @@
+/**
+ * Typed client for the QwikApply API. Everything goes through the same-origin `/backend/*` proxy,
+ * which attaches the session token from an httpOnly cookie, so no token lives in the browser.
+ * Types are aliases of the generated OpenAPI schemas (`@qwikapply/shared`, regenerate with `npm run gen:types`).
+ */
+import type { ApiComponents } from '@qwikapply/shared';
+
+// ---------- errors ----------
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function readError(res: Response): Promise<string> {
+  const data = await res.json().catch(() => null);
+  const m = data?.message ?? data?.error;
+  if (Array.isArray(m)) return m.join(' ');
+  if (typeof m === 'string' && m) return m;
+  if (res.status === 429) return 'Please wait a moment and try again.';
+  if (res.status >= 500) return 'Something went wrong on our side. Please try again.';
+  return 'Something went wrong. Please try again.';
+}
+
+export async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, headers, ...rest } = init;
+  const res = await fetch(`/backend/${path.replace(/^\//, '')}`, {
+    ...rest,
+    headers: {
+      accept: 'application/json',
+      ...(json !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...headers,
+    },
+    body: json !== undefined ? JSON.stringify(json) : rest.body,
+    credentials: 'same-origin',
+  });
+  if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('auth/')) {
+    window.location.assign('/login');
+    throw new ApiError(401, 'Please sign in again.');
+  }
+  if (!res.ok) throw new ApiError(res.status, await readError(res));
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+const qs = (params: Record<string, string | number | boolean | undefined | null>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+// ---------- types (aliases of the generated OpenAPI schemas; `npm run gen:types`) ----------
+
+type Schemas = ApiComponents['schemas'];
+
+export type User = Schemas['UserDto'];
+
+// admin
+export type AdminOverview = Schemas['AdminOverviewDto'];
+export type AdminUser = Schemas['AdminUserDto'];
+export type AdminUsersPage = Schemas['AdminUsersPageDto'];
+export type RouteEntry = Schemas['RouteEntryDto'];
+export type AiModel = Schemas['AiModelDto'];
+export type AiProviderModels = Schemas['AiProviderModelsDto'];
+export type AiRouting = Schemas['AiRoutingDto'];
+export type AiTestResult = Schemas['AiTestOkDto'] | Schemas['AiTestFailedDto'];
+export type AuditEntry = Schemas['AuditEntryDto'];
+
+// autopilot
+export type AutopilotSettings = Schemas['AutopilotSettingsWithLimitsDto'];
+/** The per-field {min,max} ranges (the response also carries `workerConcurrency`, a plain number). */
+export type AutomationLimits = Omit<Schemas['AutomationLimitsDto'], 'workerConcurrency'>;
+export type AutomationFields = Pick<
+  AutopilotSettings,
+  | 'scanMaxPerDay' | 'scanMinGapMinutes' | 'scanMaxPages' | 'scanSearches'
+  | 'serverApplyEnabled' | 'linkedinApplyEnabled' | 'linkedinDailyCap' | 'linkedinMinGapSeconds'
+  | 'serverParallel' | 'extensionTabs' | 'scanParallel'
+>;
+export interface AutomationRange { min: number; max: number }
+export type AutopilotMode = AutopilotSettings['mode'];
+export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits'>>;
+
+// profile
+export type ApplicationProfile = Schemas['ApplicationProfileDto'];
+export type ProfileUpdate = Partial<
+  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string; acknowledgePrivacyNotices: boolean }
+>;
+
+// resumes
+export type Resume = Schemas['ResumeDto'];
+export type StructuredResume = Schemas['StructuredResumeDto'];
+export type StructuredResumeResponse = Schemas['StructuredResumeResponseDto'];
+export type ResumeFileLink = Schemas['ResumeFileLinkDto'];
+export type QAEntry = Schemas['QAEntryDto'];
+export type ExperienceLevelId = 'internship' | 'entry' | 'associate' | 'mid_senior' | 'director' | 'executive';
+export type PostedWithin = 'day' | 'week' | 'month' | 'any';
+export type JobPreferences = Schemas['JobPreferencesDto'];
+export type TelegramStatus = Schemas['TelegramStatusDto'];
+export type FollowDetail = Schemas['FollowDetailDto'];
+export type OpenRole = Schemas['OpenRoleDto'];
+export type CheckNowResult = Schemas['CheckNowResultDto'];
+
+// applications
+export type ApplicationScreenshot = Schemas['ApplicationScreenshotDto'];
+export type TimelineEntry = Schemas['TimelineEntryDto'];
+export type Application = Schemas['ApplicationDto'];
+export type TailorResult = Schemas['TailorResultDto'];
+export type AppStats = Schemas['ApplicationStatsDto'];
+export type InterviewPrep = Schemas['InterviewPrepDto'];
+export type FollowUpDraft = Schemas['FollowUpDraftDto'];
+export type Insights = Schemas['InsightsDto'];
+export type Referrals = Schemas['ReferralsDto'];
+
+// discovery and the job feed
+export type Company = Schemas['CompanyRefDto'];
+export type Follow = Schemas['FollowDto'];
+export type FeedItem = Schemas['FeedItemDto'];
+
+// inbox
+export type InboxItem = Schemas['InboxItemDto'];
+export type InboxKind = InboxItem['kind'];
+export type InboxStatus = InboxItem['status'];
+export type InboxQuestion = Schemas['InboxQuestionDto'];
+export type PreviewRow = Schemas['InboxPreviewRowDto'];
+export type InboxPayload = Schemas['InboxPayloadDto'];
+export type InboxCounts = Schemas['InboxCountsDto'];
+
+// notifications
+export type AppNotification = Schemas['AppNotificationDto'];
+export type NotificationKind = AppNotification['kind'];
+export type NotificationSettings = Schemas['NotificationSettingsDto'];
+
+export type GmailStatus = Schemas['GmailStatusDto'];
+
+// Client-only types: the API has no schema for these.
+/** Generic cursor page; the API declares one concrete page schema per resource, this is their shared shape. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+/** Statuses a user may set by hand (a subset of the free-form status string). */
+export type ManualStatus = 'interviewing' | 'offered' | 'rejected' | 'withdrawn';
+
+/** Typed view of Resume.contentJson (the API leaves it a free-form object). */
+export interface ParsedResume {
+  personalInfo: { name?: string; email?: string; phone?: string; location?: string; linkedin?: string; github?: string; website?: string };
+  summary?: string;
+  experience?: { title?: string; company?: string }[];
+  skills?: string[];
+  parseStatus?: string;
+}
+
+export function parseResume(r: Resume): ParsedResume {
+  try {
+    const raw: unknown = r.contentJson;
+    const c = (typeof raw === 'string' ? JSON.parse(raw) : raw ?? {}) as Record<string, unknown>;
+    return { personalInfo: {}, ...c, parseStatus: c._parseStatus as string | undefined };
+  } catch {
+    return { personalInfo: {} };
+  }
+}
+
+// ---------- endpoints ----------
+
+export const api = {
+  me: () => request<User>('auth/me'),
+  acceptTerms: () => request<unknown>('auth/accept-terms', { method: 'POST', json: {} }),
+
+  admin: {
+    overview: () => request<AdminOverview>('admin/overview'),
+    users: (p: { search?: string; page?: number; pageSize?: number }) => request<AdminUsersPage>(`admin/users${qs(p)}`),
+    updateUser: (id: string, data: { role?: 'user' | 'admin'; suspended?: boolean }) =>
+      request<unknown>(`admin/users/${id}`, { method: 'PATCH', json: data }),
+    models: () => request<AiProviderModels[]>('ai/models'),
+    routing: () => request<AiRouting>('ai/routing'),
+    saveRouting: (data: AiRouting) => request<AiRouting>('ai/routing', { method: 'PUT', json: data }),
+    testModel: (provider: string, model: string) => request<AiTestResult>('ai/test', { method: 'POST', json: { provider, model } }),
+    audit: (p: { limit?: number; before?: string }) => request<AuditEntry[]>(`audit${qs(p)}`),
+  },
+
+  resumes: {
+    list: () => request<Resume[]>('resumes'),
+    upload: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return request<Resume>('resumes/upload', { method: 'POST', body: form });
+    },
+    remove: (id: string) => request<unknown>(`resumes/${id}`, { method: 'DELETE' }),
+    rename: (id: string, name: string) => request<Resume>(`resumes/${id}`, { method: 'PATCH', json: { name } }),
+    structured: (id: string) => request<StructuredResumeResponse>(`resumes/${id}/structured`),
+    saveStructured: (id: string, data: StructuredResume) =>
+      request<{ id: string; structured: StructuredResume; rendered: boolean; renderQueued: boolean }>(`resumes/${id}/structured`, { method: 'PUT', json: data }),
+    file: (id: string) => request<ResumeFileLink>(`resumes/${id}/file`),
+  },
+
+  profile: {
+    get: () => request<ApplicationProfile>('profile'),
+    update: (data: ProfileUpdate) => request<ApplicationProfile>('profile', { method: 'PUT', json: data }),
+    prefill: () => request<ApplicationProfile>('profile/prefill', { method: 'POST' }),
+  },
+
+  preferences: {
+    get: () => request<JobPreferences>('users/preferences'),
+    /** roles and locations are comma-separated lists; the rest are plain lists. */
+    update: (data: {
+      roles?: string; locations?: string; remoteOnly?: boolean; experienceLevel?: string; salaryMin?: number;
+      workModes?: string[]; employmentTypes?: string[]; includeKeywords?: string[]; excludeKeywords?: string[];
+      experienceLevels?: ExperienceLevelId[]; maxYearsRequired?: number | null; graduationYears?: number[];
+      postedWithin?: PostedWithin; searchAllCombinations?: boolean; sendLevelFilter?: boolean;
+    }) => request<JobPreferences>('users/preferences', { method: 'PATCH', json: data }),
+  },
+
+  qa: {
+    list: () => request<QAEntry[]>('agents/qa'),
+    update: (id: string, data: { answer: string; category?: string }) => request<QAEntry>(`agents/qa/${id}`, { method: 'PATCH', json: data }),
+    remove: (id: string) => request<{ deleted: boolean }>(`agents/qa/${id}`, { method: 'DELETE' }),
+  },
+
+  telegram: {
+    status: () => request<TelegramStatus>('telegram/status'),
+    /** Status only; never issues a new link token. */
+    poll: () => request<TelegramStatus>('telegram/status?poll=1'),
+    unlink: () => request<{ success: boolean }>('telegram/unlink', { method: 'POST' }),
+  },
+
+  autopilot: {
+    get: () => request<AutopilotSettings>('autopilot'),
+    update: (data: AutopilotUpdate) => request<AutopilotSettings>('autopilot', { method: 'PUT', json: data }),
+    pause: () => request<AutopilotSettings>('autopilot/pause', { method: 'POST' }),
+    resume: () => request<AutopilotSettings>('autopilot/resume', { method: 'POST' }),
+  },
+
+  discovery: {
+    follow: (data: { careersUrl: string; companyName?: string; keywords?: string[] }) =>
+      request<Follow>('discovery/follow', { method: 'POST', json: data }),
+    follows: () => request<Follow[]>('discovery/follows'),
+    followDetail: (id: string) => request<FollowDetail>(`discovery/follows/${id}`),
+    checkNow: (id: string) => request<CheckNowResult>(`discovery/follows/${id}/check`, { method: 'POST' }),
+    unfollow: (id: string) => request<{ deleted: boolean }>(`discovery/follows/${id}`, { method: 'DELETE' }),
+  },
+
+  matching: {
+    run: () => request<{ started: boolean }>('matching/run', { method: 'POST' }),
+  },
+
+  jobs: {
+    feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; cursor?: string; limit?: number } = {}) =>
+      request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
+    apply: (applicationId: string) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST' }),
+    skip: (applicationId: string) => request<unknown>(`jobs/${applicationId}/skip`, { method: 'POST' }),
+  },
+
+  applications: {
+    list: (status?: string) => request<Application[]>(`applications${qs({ status })}`),
+    get: (id: string) => request<Application>(`applications/${id}`),
+    screenshots: (id: string) => request<ApplicationScreenshot[]>(`applications/${id}/screenshots`),
+    stats: () => request<AppStats>('applications/stats'),
+    tailor: (id: string) => request<TailorResult>(`applications/${id}/tailor`, { method: 'POST' }),
+    /** archived: true removes (hides) the applications, false restores them (undo). */
+    archive: (ids: string[], archived: boolean) =>
+      request<{ processed: number; results: { id: string; success: boolean; error?: string }[] }>('applications/archive', { method: 'POST', json: { ids, archived } }),
+    setStatus: (id: string, status: ManualStatus) =>
+      request<unknown>(`applications/${id}/status`, { method: 'PATCH', json: { status } }),
+    interviewPrep: {
+      get: (id: string) => request<InterviewPrep>(`applications/${id}/interview-prep`),
+      generate: (id: string, refresh = false) =>
+        request<InterviewPrep>(`applications/${id}/interview-prep${refresh ? '?refresh=1' : ''}`, { method: 'POST' }),
+    },
+    followUp: {
+      get: (id: string) => request<FollowUpDraft>(`applications/${id}/follow-up`),
+      generate: (id: string, refresh = false) =>
+        request<FollowUpDraft>(`applications/${id}/follow-up${refresh ? '?refresh=1' : ''}`, { method: 'POST' }),
+    },
+  },
+
+  insights: () => request<Insights>('insights'),
+  referrals: () => request<Referrals>('referrals'),
+
+  inbox: {
+    list: (p: { status?: InboxStatus; kind?: InboxKind; cursor?: string; limit?: number } = {}) =>
+      request<Page<InboxItem>>(`inbox${qs(p)}`),
+    counts: () => request<InboxCounts>('inbox/counts'),
+    answer: (id: string, body: { answers?: Record<string, string>; approved?: boolean }) =>
+      request<{ item: InboxItem; resolvedApplicationIds: string[] }>(`inbox/${id}/answer`, { method: 'POST', json: body }),
+    dismiss: (id: string) => request<unknown>(`inbox/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  notifications: {
+    list: (p: { cursor?: string; limit?: number } = {}) => request<Page<AppNotification>>(`notifications${qs(p)}`),
+    unreadCount: () => request<{ count: number }>('notifications/unread-count'),
+    markRead: (body: ApiComponents['schemas']['MarkReadDto']) =>
+      request<{ updated: number }>('notifications/read', { method: 'POST', json: body }),
+    settings: () => request<NotificationSettings>('notifications/settings'),
+    updateSettings: (data: Partial<NotificationSettings>) =>
+      request<NotificationSettings>('notifications/settings', { method: 'PUT', json: data }),
+    pushPublicKey: () => request<{ publicKey: string | null }>('notifications/push/public-key'),
+    pushSubscribe: (sub: ApiComponents['schemas']['PushSubscribeDto']) =>
+      request<{ ok: boolean }>('notifications/push/subscribe', { method: 'POST', json: sub }),
+    pushUnsubscribe: (endpoint: string) =>
+      request<{ removed: number }>('notifications/push/subscribe', { method: 'DELETE', json: { endpoint } }),
+  },
+
+  gmail: {
+    status: () => request<GmailStatus>('gmail/status'),
+    auth: () => request<{ url: string }>('gmail/auth'),
+  },
+
+  // Optional sections: another service may not be deployed. Callers treat a 404 as "hide this".
+  optional: {
+    get: <T>(path: string) => request<T>(path),
+    send: <T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', json?: unknown) =>
+      request<T>(path, { method, json }),
+  },
+};
+
+// ---------- optional sections (other services; hidden when the endpoint 404s) ----------
+
+export type BillingOverview = Schemas['BillingOverviewDto'];
+export type AiKey = Schemas['AiKeyDto'];
+export type ExtensionDevice = Schemas['ExtensionDeviceDto'] & {
+  /** Present once the generated API types include the LinkedIn scan fields. */
+  lastScanAt?: string | null;
+  lastScanCounts?: { received: number; created: number; duplicates: number; skipped: number } | null;
+};
+export const BYOK_PROVIDERS = ['gemini', 'anthropic', 'openai'] as const;
+export const optionalApi = {
+  billing: {
+    get: () => request<BillingOverview>('billing'),
+    checkout: (plan: 'pro' | 'team') => request<{ url: string }>('billing/checkout', { method: 'POST', json: { plan } }),
+    portal: () => request<{ url: string }>('billing/portal', { method: 'POST' }),
+  },
+  aiKeys: {
+    list: () => request<AiKey[]>('ai-keys'),
+    set: (provider: string, key: string) => request<unknown>(`ai-keys/${provider}`, { method: 'PUT', json: { key } }),
+    remove: (provider: string) => request<unknown>(`ai-keys/${provider}`, { method: 'DELETE' }),
+  },
+  extension: {
+    linkCode: () => request<{ code: string; expiresInSeconds: number }>('extension/link-code', { method: 'POST' }),
+    devices: () => request<ExtensionDevice[]>('extension/devices'),
+    revoke: (id: string) => request<unknown>(`extension/devices/${id}`, { method: 'DELETE' }),
+  },
+  account: {
+    delete: () => request<unknown>('account', { method: 'DELETE', json: { confirm: 'DELETE' } }),
+  },
+};

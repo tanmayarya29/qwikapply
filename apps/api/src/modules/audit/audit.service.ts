@@ -1,0 +1,118 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+
+/** Canonical action names. Keep them stable: they are queried and shown to users. */
+export const AuditAction = {
+  Register: 'auth.register',
+  LoginSuccess: 'auth.login.success',
+  LoginFailure: 'auth.login.failure',
+  AiKeySet: 'ai_key.set',
+  AiKeyDelete: 'ai_key.delete',
+  AccountExport: 'account.export',
+  AccountDelete: 'account.delete',
+  PlanChanged: 'billing.plan_changed',
+  CheckoutStarted: 'billing.checkout_started',
+  AdminRoutingChanged: 'admin.llm_routing_changed',
+  TermsAccepted: 'auth.terms_accepted',
+  ExtensionConsent: 'extension.consent',
+  ExtensionAutoApplyOn: 'extension.auto_apply_on',
+  ExtensionAutoApplyOff: 'extension.auto_apply_off',
+  ExtensionLinkedInScan: 'extension.linkedin_scan',
+  AutopilotControlsChanged: 'autopilot.controls_changed',
+  UserSuspended: 'admin.user_suspended',
+  UserUnsuspended: 'admin.user_unsuspended',
+  UserRoleChanged: 'admin.user_role_changed',
+  RetentionRun: 'system.retention_run',
+} as const;
+
+export interface AuditEntry {
+  /** Subject user, or null for system-wide actions. */
+  userId?: string | null;
+  /** user id, "system", or "admin:<id>". */
+  actor: string;
+  action: string;
+  target?: string | null;
+  meta?: Record<string, unknown>;
+  ip?: string | null;
+}
+
+export interface AuditQuery {
+  userId?: string;
+  action?: string;
+  limit?: number;
+  before?: Date;
+}
+
+/** Meta keys that must never be persisted, even if a caller passes them by mistake. */
+const FORBIDDEN_META = /pass(word)?|secret|token|api[-_]?key|^key$|encrypted|authorization|cookie/i;
+
+export function sanitizeMeta(meta: Record<string, unknown> | undefined): Prisma.InputJsonObject {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(meta ?? {})) {
+    if (FORBIDDEN_META.test(k)) continue;
+    out[k] = v;
+  }
+  return out as Prisma.InputJsonObject;
+}
+
+@Injectable()
+export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Best-effort: an audit write failure must never break the audited action. */
+  async record(entry: AuditEntry): Promise<void> {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: entry.userId ?? null,
+          actor: entry.actor,
+          action: entry.action,
+          target: entry.target ?? null,
+          meta: sanitizeMeta(entry.meta),
+          ip: entry.ip ?? null,
+        },
+      });
+    } catch (err) {
+      this.logger.error(`Failed to write audit log (${entry.action}): ${(err as Error).message}`);
+    }
+  }
+
+  /** Admin list, with acting and target user ids resolved to emails for display. */
+  async list(query: AuditQuery) {
+    const rows = await this.listRaw(query);
+    const idOf = (v: string | null | undefined) => (v ? v.replace(/^admin:/, '') : null);
+    const ids = new Set<string>();
+    for (const r of rows) for (const v of [idOf(r.actor), idOf(r.target)]) if (v && v !== 'system') ids.add(v);
+    const users = ids.size
+      ? await this.prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, email: true } })
+      : [];
+    const email = new Map(users.map((u) => [u.id, u.email]));
+    return rows.map((r) => ({
+      ...r,
+      actorEmail: email.get(idOf(r.actor) ?? '') ?? null,
+      targetEmail: email.get(idOf(r.target) ?? '') ?? null,
+    }));
+  }
+
+  /** Plain rows (no email lookup): used for a user's own activity, so admin emails never reach users. */
+  listRaw(query: AuditQuery) {
+    const take = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
+    return this.prisma.auditLog.findMany({
+      where: {
+        ...(query.userId ? { userId: query.userId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.before ? { createdAt: { lt: query.before } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+  }
+}
+
+/** Best-effort client IP (works behind one proxy when `trust proxy` is set). */
+export function clientIp(req: { ip?: string; headers?: Record<string, unknown> } | undefined): string | undefined {
+  return req?.ip || undefined;
+}

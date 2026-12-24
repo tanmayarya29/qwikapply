@@ -1,0 +1,521 @@
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import type { Page } from 'patchright';
+import { PrismaService } from '../prisma/prisma.service';
+import { asJsonObject, parseJsonArray } from '../matching/matching.logic';
+import { StorageService } from '../storage/storage.service';
+import { screenshotKey } from '../storage/storage-keys';
+import { LlmService } from '../llm/llm.service';
+import { LlmError } from '../llm/llm.types';
+import type { ResolverQAEntry } from '../profile/answer-resolver';
+import { ApplicationProfileService } from '../profile/application-profile.service';
+import type { ApplyField, ApplyPlan, AtsAdapter, AtsJobRef, FilledValue } from '../ats/ats.types';
+import type { ConfirmResult } from '../ats/ats.types';
+import { AtsRegistry } from '../ats/ats.registry';
+import { GmailService } from '../gmail/gmail.service';
+import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-outcome';
+import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
+import { SubmitGateService } from './submit-gate.service';
+import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
+import {
+  FIELD_DECISION_SCHEMA,
+  FIELD_DECISION_SYSTEM,
+  LlmAnswer,
+  acceptLlmAnswers,
+  buildFieldDecisionPrompt,
+  fileRole,
+  formatQa,
+  resolveFields,
+  toInboxQuestion,
+} from './field-values';
+
+export interface AtsApplication extends ParkApp {
+  userId: string;
+  resumeId?: string | null;
+  job: ParkApp['job'] & { description: string; externalId?: string | null };
+}
+
+export interface AtsRunInput {
+  application: AtsApplication;
+  adapter: AtsAdapter;
+  ref: AtsJobRef;
+  /** Started explicitly by the user ("apply now"): skips the approval gate, still honors dryRun. */
+  userInitiated: boolean;
+  /** Opens a fresh page in the run's browser context; the caller tracks it and closes it in `finally`. */
+  newPage: () => Promise<Page>;
+  /** Records the attempt in the DB BEFORE the irreversible submit click (same hook the generic path uses). */
+  markSubmitAttempt: () => Promise<void>;
+  timeline: (status: string, details?: string, metadata?: Record<string, unknown>) => Promise<unknown>;
+  emit: (status: string, message: string) => void;
+  /** Wall-clock budget for the whole run (ms) and when the run started (epoch ms). Checked between steps. */
+  budgetMs?: number;
+  startedAt?: number;
+  /** Filled in by the runner for the run summary. */
+  stats: { fieldsTotal: number; fieldsFilled: number };
+}
+
+/** How long a run waits for the emailed security code (further bounded by the run budget). */
+export const SECURITY_CODE_WAIT_MS = 3 * 60_000;
+/** Reason recorded on the Inbox item. The run itself parks as submit_unconfirmed (see parkSecurityCode). */
+export const SECURITY_CODE_REASON = 'security_code';
+export const SECURITY_CODE_TITLE = 'Enter the security code Greenhouse emailed you';
+
+const isDocumentKey = (key?: string | null): key is string =>
+  !!key && !/^https?:/i.test(key) && /\.(pdf|docx?)$/i.test(key);
+
+/**
+ * ServerRunner: applies through a known ATS adapter (Greenhouse / Lever / Ashby) using a deterministic
+ * plan -> decide -> fill -> approve -> submit -> confirm flow. Nothing is typed before every required
+ * field has a decided value, so a parked run never leaves a half-filled form. It NEVER waits for a
+ * person: anything needing the user becomes an Inbox item (via ParkingService) and the run ends.
+ * Every park is a thrown RunAbort; success returns `{ kind: 'submitted' }`.
+ */
+@Injectable()
+export class AtsRunnerService {
+  private readonly logger = new Logger('AtsRunner');
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly registry: AtsRegistry,
+    private readonly profiles: ApplicationProfileService,
+    private readonly llm: LlmService,
+    private readonly storage: StorageService,
+    private readonly parking: ParkingService,
+    private readonly gate: SubmitGateService,
+    @Optional() private readonly gmail?: GmailService,
+  ) {}
+
+  /** The adapter + posting reference for a job URL, or null when the generic page loop must handle it. */
+  resolveTarget(
+    url: string,
+    externalId?: string | null,
+    known?: { platform?: string | null; atsProvider?: string | null; atsBoardToken?: string | null },
+  ): { adapter: AtsAdapter; ref: AtsJobRef } | null {
+    const adapter = this.registry.forUrl(url);
+    if (adapter) {
+      const parsed = adapter.parseUrl(url);
+      const jobId = parsed?.jobId ?? externalId ?? undefined;
+      if (parsed && jobId) return { adapter, ref: { ats: adapter.id, boardToken: parsed.boardToken, jobId } };
+    }
+    // Custom career domains (e.g. rubrik.com/...?gh_jid=123) hide the ATS in the URL, but discovery
+    // already recorded the company's board and the posting id: use those.
+    const ats = known?.atsProvider ?? known?.platform ?? null;
+    if (ats && known?.atsBoardToken && externalId) {
+      const byId = this.registry.all().find((a) => a.id === ats);
+      if (byId) return { adapter: byId, ref: { ats: byId.id, boardToken: known.atsBoardToken, jobId: externalId } };
+    }
+    return null;
+  }
+
+  async run(input: AtsRunInput): Promise<RunOutcome> {
+    const { application: app, adapter, ref } = input;
+    const userId = app.userId;
+    const label = `${app.job.title} at ${app.job.company.name}`;
+    let cleanupResume: (() => Promise<void>) | null = null;
+    let page: Page | undefined;
+
+    /** Between-step budget check: over budget parks needs_input/timeout (finalizeOutcome makes it submit_unconfirmed if the marker is set). */
+    const checkBudget = () => {
+      if (input.budgetMs === undefined || input.startedAt === undefined) return;
+      if (Date.now() - input.startedAt > input.budgetMs) {
+        this.logger.warn(`Run budget (${input.budgetMs}ms) exceeded for ${app.id}`);
+        throw new RunAbort({ kind: 'needs_input', reason: 'timeout' });
+      }
+    };
+
+    try {
+      // a. plan, open the apply page, complete the field list from the DOM when the adapter needs it
+      input.emit('NAVIGATING', `Opening the ${adapter.id} application form...`);
+      checkBudget();
+      let plan: ApplyPlan = await adapter.plan(ref);
+      await input.timeline('NAVIGATING', `Planned ${plan.fields.length} fields on ${adapter.id}; opening ${plan.applyUrl}`);
+
+      checkBudget();
+      page = await input.newPage();
+      await page.goto(plan.applyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      // ATS forms are client-side apps: widgets (e.g. Greenhouse's resume uploader) only work once their
+      // scripts have loaded. Bounded: some pages never go fully idle.
+      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+
+      if (await detectLoginWall(page)) throw await this.parking.parkRequiresExtension(userId, app);
+      if (await detectCaptchaChallenge(page)) throw await this.parking.parkCaptcha(userId, app);
+
+      if (adapter.discoverFields) plan = await adapter.discoverFields(page, plan);
+      input.stats.fieldsTotal = plan.fields.length;
+      if (plan.fields.length === 0) {
+        throw new RunAbort({ kind: 'failed', reason: 'form_not_found' });
+      }
+
+      checkBudget();
+      // b. decide every value BEFORE touching the form
+      input.emit('FILLING', 'Deciding answers...');
+      const { values, resumeCleanup } = await this.decideValues(input, plan);
+      cleanupResume = resumeCleanup;
+
+      // c. fill
+      checkBudget();
+      input.emit('FILLING', 'Filling the application form...');
+      const report = await adapter.fill(page, plan, values);
+      input.stats.fieldsFilled = report.filled.length;
+      await input.timeline(
+        'FILLING',
+        JSON.stringify({ message: `Filled ${report.filled.length}/${values.length} fields`, filled: report.filled, failed: report.failed }),
+      );
+      const requiredByKey = new Map(plan.fields.filter((f) => f.required).map((f) => [f.key, f]));
+      const requiredFailed = report.failed.filter((x) => requiredByKey.has(x.key));
+      if (requiredFailed.length > 0) {
+        const labels = requiredFailed.map((x) => requiredByKey.get(x.key)!.label);
+        throw await this.parking.parkInfo(userId, app, 'fill_failed', {
+          title: `Couldn't fill ${labels.length} required field${labels.length === 1 ? '' : 's'}: ${labels.slice(0, 4).join(', ')}${labels.length > 4 ? '...' : ''}`,
+          body: `We could not fill: ${labels.join(', ')}. Nothing was submitted.`,
+          payload: { fields: requiredFailed.map((x) => ({ key: x.key, label: requiredByKey.get(x.key)!.label, error: shortReason(x.error) })) },
+        });
+      }
+
+      checkBudget();
+      // d. dry run / approval gate: never click submit unless allowed (parks, never waits)
+      const preview = buildSubmissionPreview(plan, values, report.filled);
+      await this.gate.assertMaySubmit(app, { userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
+
+      // e. submit. A captcha is never solved; a visible challenge parks the run.
+      checkBudget(); // last chance: after the marker is set the click and confirm always run to completion
+      if (await detectCaptchaChallenge(page)) throw await this.parking.parkCaptcha(userId, app);
+
+      input.emit('SUBMITTING', 'Submitting the application...');
+      await input.markSubmitAttempt(); // persisted BEFORE the irreversible click
+      const submitStartedAt = new Date();
+      try {
+        await adapter.submit(page);
+      } catch (err: any) {
+        // We cannot know whether the click landed: never re-click; the attempt marker stays set.
+        this.logger.warn(`Submit threw for ${app.id}: ${err?.message ?? err}`);
+        throw await this.parking.parkInfo(userId, app, 'submit_unconfirmed', {
+          title: SUBMIT_UNCONFIRMED_TEXT,
+          payload: { error: shortReason(err) },
+        });
+      }
+      await input.timeline('SUBMITTING', 'Final submission button clicked');
+
+      if (await detectCaptchaChallenge(page)) {
+        // The challenge blocks the submission: it did not go through.
+        throw await this.parking.parkCaptcha(userId, app, { submitNotSent: true });
+      }
+
+      let result = await adapter.confirm(page);
+      if (result.status === 'security_code') {
+        // The site emailed a code and the application is NOT complete until it is entered. The submit click is
+        // already in flight (marker set): never click it again; only enter the code in the challenge.
+        result = await this.resolveSecurityCode(input, page, submitStartedAt, label);
+      }
+      if (result.status === 'submitted') {
+        // The submit is confirmed: a failing bookkeeping write must never undo it.
+        try {
+          await input.timeline('SUBMITTED', `Application submitted via ${adapter.id}`, { submittedAnswers: preview });
+          input.emit('SUCCESS', 'Application submitted successfully!');
+        } catch (err: any) {
+          this.logger.warn(`Post-confirm bookkeeping failed for ${app.id} (${err?.message ?? err}); keeping the submitted outcome`);
+        }
+        return { kind: 'submitted' };
+      }
+      if (result.status === 'error') {
+        // Field-level validation errors were still showing after the deadline. We still cannot PROVE the POST
+        // never went out, so submitAttemptedAt is KEPT (no submitNotSent): a later retry needs an explicit
+        // user "apply now" with force (allowed only for rows parked as submit_rejected / submit_unconfirmed).
+        const messages = (result.messages ?? []).map((m) => shortReason(m, 160)).filter(Boolean);
+        throw await this.parking.parkInfo(userId, app, 'submit_rejected', {
+          title: `The site rejected the application: ${label}`,
+          body: messages.length ? messages.join('; ') : 'The site reported errors on the form.',
+          payload: { messages },
+        });
+      }
+      throw await this.parking.parkInfo(userId, app, 'submit_unconfirmed', {
+        title: SUBMIT_UNCONFIRMED_TEXT,
+        payload: { messages: result.messages ?? [] },
+      });
+    } catch (err) {
+      // Every throw out of the run body is a failure or a park (success returns above), so the page is
+      // captured here, before the caller closes it. Never after a confirmed submission.
+      if (page) await this.captureFailureScreenshot(input, page);
+      throw err;
+    } finally {
+      await cleanupResume?.().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Full-page screenshot of where the run stopped, stored at screenshots/<userId>/<applicationId>/<timestamp>.png
+   * and recorded on a timeline entry. Best effort: it never changes the run's outcome.
+   */
+  private async captureFailureScreenshot(input: AtsRunInput, page: Page): Promise<void> {
+    const app = input.application;
+    try {
+      if (page.isClosed?.()) return;
+      const png = await page.screenshot({ fullPage: true, type: 'png', timeout: 10_000 });
+      const key = screenshotKey(app.userId, app.id);
+      await this.storage.uploadFile(key, png, 'image/png');
+      await this.prisma.applicationTimeline.create({
+        data: { applicationId: app.id, status: 'SCREENSHOT', details: 'Saved a screenshot of the page where the run stopped', metadata: { screenshotKey: key } },
+      });
+    } catch (err: any) {
+      this.logger.warn(`Could not save a failure screenshot for ${app.id}: ${shortReason(err, 120)}`);
+    }
+  }
+
+  /**
+   * Tries to finish a security-code challenge from the user's connected mailbox. Returns the re-confirmed result,
+   * or throws the park when the code cannot be obtained / entered. Never logs the code.
+   */
+  private async resolveSecurityCode(input: AtsRunInput, page: Page, sinceDate: Date, label: string): Promise<ConfirmResult> {
+    const { application: app, adapter } = input;
+    const userId = app.userId;
+    let connected = false;
+    try {
+      const st = await this.gmail?.getStatus(userId);
+      connected = !!st && st.configured && st.mode !== 'none';
+    } catch {
+      connected = false;
+    }
+    if (connected && adapter.enterSecurityCode) {
+      const remaining = input.budgetMs !== undefined && input.startedAt !== undefined
+        ? input.budgetMs - (Date.now() - input.startedAt)
+        : Infinity;
+      const timeoutMs = Math.min(SECURITY_CODE_WAIT_MS, remaining);
+      if (timeoutMs > 0) {
+        input.emit('SUBMITTING', 'Waiting for the security code email...');
+        let code: string | null = null;
+        try {
+          code = (await this.gmail!.waitForSecurityCode(userId, { sinceDate, from: /greenhouse/i, timeoutMs })) ?? null;
+        } catch (err: any) {
+          this.logger.warn(`Security code lookup failed for ${app.id}: ${shortReason(err, 120)}`);
+        }
+        if (code) {
+          let res: ConfirmResult;
+          try {
+            res = await adapter.enterSecurityCode(page, code);
+          } catch (err: any) {
+            this.logger.warn(`Entering the security code failed for ${app.id}: ${shortReason(err, 120)}`);
+            throw await this.parkSecurityCode(userId, app, label, connected);
+          }
+          await input.timeline('SUBMITTING', 'Security code entered');
+          if (res.status !== 'security_code') return res;
+        }
+      }
+    }
+    throw await this.parkSecurityCode(userId, app, label, connected);
+  }
+
+  /**
+   * Parks the run for a security code. The outcome reason stays submit_unconfirmed (marker set, finalizeOutcome
+   * keeps it and the Inbox item we create here, so no duplicate item); the item's payload.reason is 'security_code'.
+   */
+  private parkSecurityCode(userId: string, app: AtsApplication, label: string, gmailConnected: boolean) {
+    const body =
+      `${label}: the site emailed you a security code and the application is not complete until it is entered. ` +
+      'Open the job link, enter the code from your email and submit again. ' +
+      (gmailConnected
+        ? "We couldn't read the code from your connected Gmail in time."
+        : 'Connect Gmail in Settings so we can read these codes and finish automatically next time.');
+    return this.parking.parkInfo(
+      userId,
+      app,
+      SUBMIT_UNCONFIRMED,
+      { title: SECURITY_CODE_TITLE, body, payload: { reason: SECURITY_CODE_REASON, gmailConnected } },
+    );
+  }
+
+  /** Resolve every field; ask the model once for grounded answers; park on whatever is still unknown. */
+  private async decideValues(
+    input: AtsRunInput,
+    plan: ApplyPlan,
+  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null }> {
+    const { application: app } = input;
+    const userId = app.userId;
+
+    const [profile, qaRows, oneTime] = await Promise.all([
+      this.profiles.get(userId),
+      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' } }, select: { question: true, answer: true } }),
+      this.prisma.application.findUnique({ where: { id: app.id }, select: { oneTimeAnswers: true } }),
+    ]);
+
+    // The resume file is only fetched when the form actually has a resume upload.
+    const wantsResume = plan.fields.some((f) => f.fieldType === 'file' && fileRole(f) === 'resume');
+    const resume = await this.loadResume(userId, app.resumeId);
+    let resumePath: string | null = null;
+    let resumeCleanup: (() => Promise<void>) | null = null;
+    if (wantsResume && resume.fileKey) {
+      try {
+        const ext = /\.[a-z0-9]+$/i.exec(resume.fileKey)?.[0] ?? '.pdf';
+        const tmp = await this.storage.downloadToTempFile(resume.fileKey, resumeFileName(profile, ext));
+        resumePath = tmp.path;
+        resumeCleanup = tmp.cleanup;
+        await input
+          .timeline('RESUME', resume.source === 'tailored' ? `Resume sent: tailored version "${resume.resumeName ?? 'Tailored resume'}" (PDF)` : `Resume sent: your original file${resume.resumeName ? ` "${resume.resumeName}"` : ''}`)
+          .catch(() => undefined);
+      } catch (err: any) {
+        this.logger.warn(`Could not download resume ${resume.fileKey}: ${err?.message ?? err}`);
+      }
+    }
+
+    try {
+      const derivedCtx = {
+        companyName: app.job.company?.name ?? null,
+        resumeText: resume.text,
+        resumeCompanies: resume.companies,
+        preferredLocations: await this.loadPreferredLocations(userId),
+      };
+      const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, oneTime?.oneTimeAnswers);
+
+      if (resolved.missingFiles.length > 0) {
+        const missingResume = resolved.missingFiles.some((f) => fileRole(f) === 'resume');
+        const names = resolved.missingFiles.map((f) => f.label || f.key);
+        throw await this.parking.parkInfo(userId, app, missingResume ? 'resume_missing' : 'document_required', {
+          title: missingResume ? 'Upload your resume to apply' : `This job needs a file we don't have: ${names.join(', ')}`,
+          body: missingResume
+            ? 'We need your resume as a PDF or DOCX file. Upload it under Resumes, then apply again.'
+            : `Required upload: ${names.join(', ')}. Add it on the job site, or apply from your browser.`,
+          payload: { fields: names },
+        });
+      }
+
+      const values = [...resolved.values];
+      let stillUnknown: ApplyField[] = [...resolved.mustAsk];
+
+      // One grounded model call for the whole batch of required, non-sensitive unknowns.
+      if (resolved.needsLlm.length > 0) {
+        const accepted = await this.askModel(app, resolved.needsLlm, resume.text, profile, qaRows);
+        values.push(...accepted.accepted);
+        const rejected = new Set(accepted.rejectedKeys);
+        stillUnknown = [...stillUnknown, ...resolved.needsLlm.filter((f) => rejected.has(f.key))];
+      }
+
+      if (stillUnknown.length > 0) {
+        throw await this.parking.parkQuestions(userId, app, stillUnknown.map(toInboxQuestion));
+      }
+      return { values, resumeCleanup };
+    } catch (err) {
+      await resumeCleanup?.().catch(() => undefined);
+      throw err;
+    }
+  }
+
+  private async askModel(app: AtsApplication, fields: ApplyField[], resumeText: string, profile: unknown, qa: ResolverQAEntry[] = []) {
+    try {
+      const profileJson = JSON.parse(JSON.stringify(profile ?? {}));
+      const res = await this.llm.generateJSON<{ answers: LlmAnswer[] }>(
+        'field_decision',
+        FIELD_DECISION_SYSTEM,
+        buildFieldDecisionPrompt({
+          jobTitle: app.job.title,
+          company: app.job.company.name,
+          jobDescription: app.job.description ?? '',
+          resumeText,
+          profile: profileJson,
+          fields,
+          qa,
+        }),
+        FIELD_DECISION_SCHEMA,
+        { userId: app.userId },
+      );
+      return acceptLlmAnswers(fields, res?.answers, `${resumeText}\n${JSON.stringify(profileJson)}\n${formatQa(qa)}`);
+    } catch (err: any) {
+      // Provider outage: the orchestrator reschedules the run instead of asking the user.
+      if (err instanceof LlmError && err.kind === 'rate_limit') throw err;
+      this.logger.warn(`field_decision failed (${err?.message ?? err}); falling back to asking the user`);
+      return { accepted: [] as FilledValue[], rejectedKeys: fields.map((f) => f.key) };
+    }
+  }
+
+  /** JobPreference.locations is a Json column (tolerates a legacy string). A read failure just means "no evidence". */
+  private async loadPreferredLocations(userId: string): Promise<string[]> {
+    try {
+      const row = await this.prisma.jobPreference?.findUnique({ where: { userId }, select: { locations: true } });
+      return parseLocations(row?.locations);
+    } catch (err: any) {
+      this.logger.warn(`Could not load preferred locations: ${err?.message ?? err}`);
+      return [];
+    }
+  }
+
+  /**
+   * The resume to upload and the text the model may ground answers in. When the application points at a
+   * tailored resume that has a rendered PDF, that PDF is uploaded; otherwise the original master file.
+   */
+  private async loadResume(
+    userId: string,
+    resumeId?: string | null,
+  ): Promise<{ fileKey: string | null; text: string; companies: string[]; source: ResumeSource; resumeName: string | null }> {
+    const applicationResume = resumeId
+      ? await this.prisma.resume.findFirst({ where: { id: resumeId, userId } })
+      : null;
+    const masters = await this.prisma.resume.findMany({
+      where: { userId, type: 'master' },
+      orderBy: { updatedAt: 'desc' },
+      take: 5,
+    });
+    const picked = pickResumeFile(applicationResume, masters);
+    const master = masters[0] ?? applicationResume;
+    const companies = [...new Set([master, applicationResume].flatMap((r) => (r ? resumeCompanies(r.contentJson) : [])))];
+    return {
+      companies,
+      fileKey: picked.fileKey,
+      source: picked.source,
+      resumeName: picked.name,
+      text: master ? (master.rawText?.trim() ? `${master.rawText}\n${JSON.stringify(master.contentJson)}` : JSON.stringify(master.contentJson)) : '',
+    };
+  }
+}
+
+export type ResumeSource = 'tailored' | 'original' | null;
+interface ResumeFileRow { type?: string | null; name?: string | null; fileUrl?: string | null; renderedFileKey?: string | null }
+
+/**
+ * Which stored file to upload. A tailored resume the application points at wins when it has a rendered PDF;
+ * otherwise the application's own original file, then the newest master that has one.
+ */
+export function pickResumeFile(
+  applicationResume: ResumeFileRow | null | undefined,
+  masters: ResumeFileRow[],
+): { fileKey: string | null; source: ResumeSource; name: string | null } {
+  if (applicationResume?.type === 'tailored' && isDocumentKey(applicationResume.renderedFileKey)) {
+    return { fileKey: applicationResume.renderedFileKey, source: 'tailored', name: applicationResume.name ?? null };
+  }
+  const holder = [applicationResume, ...masters].find((r) => r && isDocumentKey(r.fileUrl));
+  return { fileKey: holder?.fileUrl ?? null, source: holder ? 'original' : null, name: holder?.name ?? null };
+}
+
+/** experience[].company from a resume's contentJson. */
+export function resumeCompanies(contentJson: unknown): string[] {
+  const exp = asJsonObject(contentJson)?.experience;
+  if (!Array.isArray(exp)) return [];
+  return exp.map((e) => (typeof e?.company === 'string' ? e.company.trim() : '')).filter(Boolean);
+}
+
+/** JobPreference.locations: a JSON array string, or (legacy) a comma-separated list. */
+export function parseLocations(raw: unknown): string[] {
+  return parseJsonArray(raw);
+}
+
+/** One line per filled field, exactly as it will be submitted, for the dry-run / approval Inbox item. */
+export interface SubmissionPreviewRow { label: string; value: string; required: boolean }
+
+export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], filledKeys: string[]): SubmissionPreviewRow[] {
+  const filled = new Set(filledKeys);
+  const byKey = new Map(plan.fields.map((f) => [f.key, f]));
+  return values
+    .filter((v) => filled.has(v.key))
+    .map((v) => {
+      const f = byKey.get(v.key);
+      const raw = v.value;
+      const value = typeof raw === 'string' ? raw
+        : Array.isArray(raw) ? raw.join(', ')
+        : `file: ${(raw.filePath.split('/').pop() ?? 'upload').replace(/^[0-9a-f-]{36}-/, '')}`;
+      return { label: f?.label ?? v.key, value: value.length > 500 ? `${value.slice(0, 500)}…` : value, required: !!f?.required };
+    });
+}
+
+/** The file name the employer sees, e.g. "Priya_Kapoor_Resume.pdf" (falls back to "Resume.pdf"). */
+export function resumeFileName(profile: { firstName?: string | null; lastName?: string | null } | null, ext: string): string {
+  const parts = [profile?.firstName, profile?.lastName]
+    .map((p) => (p ?? '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '').trim())
+    .filter(Boolean);
+  return `${[...parts, 'Resume'].join('_')}${ext}`;
+}

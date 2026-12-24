@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    env:
+      # Dummy values; only needed so Prisma generate and env-validation tests can run.
+      JWT_SECRET: ci-dummy-jwt-secret-0123456789abcdef0123456789
+      ENCRYPTION_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      DATABASE_URL: postgresql://x:x@localhost:5432/x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate --workspace=apps/api
+      - run: npx tsc --noEmit -p apps/api/tsconfig.json
+      - run: npm run lint --workspace=apps/api
+      - run: npm test --workspace=apps/api
+      - name: OpenAPI spec and generated types are up to date
+        run: |
+          npm run gen:types
+          git diff --exit-code -- apps/api/openapi.json packages/shared/src/api-types.ts || {
+            echo "::error::OpenAPI spec or generated types are stale. Run 'npm run gen:types' and commit apps/api/openapi.json and packages/shared/src/api-types.ts"
+            exit 1
+          }
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint --workspace=apps/web
+      - run: npm test --workspace=apps/web
+      - run: npm run build --workspace=apps/web
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The extension has no package.json of its own; it uses the workspace's hoisted tooling.
+      - run: npx tsc --noEmit -p apps/extension/tsconfig.json
+      - run: npx vitest run --root apps/extension
+      - run: node apps/extension/build.mjs

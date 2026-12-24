@@ -1,0 +1,37 @@
+{
+  "name": "qwikapply",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-Powered Autonomous Job Application Agent",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "docker compose up -d postgres redis minio && npm run db:generate && npm run db:migrate:deploy --workspace=apps/api && npm run db:seed --workspace=apps/api",
+    "predev": "kill-port 3000 3001 || true",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:worker": "npm run dev:worker --workspace=apps/api",
+    "build": "npm run build --workspaces",
+    "build:extension": "node apps/extension/build.mjs",
+    "start": "concurrently -k -n api,web -c blue,magenta \"npm run start --workspace=apps/api\" \"npm run start --workspace=apps/web\"",
+    "test": "npm test --workspace=apps/api && npm test --workspace=apps/web && npx vitest run --root apps/extension",
+    "lint": "npm run lint --workspaces",
+    "db:generate": "npm run db:generate --workspace=apps/api",
+    "db:push": "npm run db:push --workspace=apps/api",
+    "db:migrate": "npm run db:migrate --workspace=apps/api",
+    "db:studio": "npm run db:studio --workspace=apps/api",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "gen:types": "npm run openapi --workspace=apps/api && openapi-typescript apps/api/openapi.json -o packages/shared/src/api-types.ts"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "kill-port": "^2.0.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,220 @@
+/**
+ * Pure helpers for matching: candidate filtering, text building, vector literals, rerank validation.
+ * No I/O so everything here is unit-testable.
+ */
+
+import { checkEligibility } from '../../common/eligibility';
+
+export interface CandidateJob {
+  id: string;
+  companyId: string;
+  title: string;
+  location: string | null;
+  description: string;
+  postedAt: Date | null;
+  company: { name: string };
+}
+
+export interface FollowedCompany {
+  companyId: string;
+  /** Title keywords from the user's CareerMonitor; empty = no filter. */
+  keywords: string[];
+}
+
+export interface HardPreferences {
+  excludeCompanies: string[];
+  remoteOnly: boolean;
+  locations: string[];
+  /** Jobs whose title or opening description mention any of these are dropped. */
+  excludeKeywords?: string[];
+  /** Jobs asking for more years than this never become applications (null/undefined = no limit). */
+  maxYearsRequired?: number | null;
+  /** Jobs that state a graduation year/batch outside this list never become applications. */
+  graduationYears?: number[];
+}
+
+export const MAX_POST_AGE_DAYS = 60;
+// ~1500 chars keeps a 20-job batch well under free-tier per-minute token limits; the start of a
+// posting (title, summary, core requirements) carries most of the matching signal.
+export const JOB_EMBED_DESCRIPTION_CHARS = 1500;
+export const RERANK_DESCRIPTION_CHARS = 1800;
+
+/**
+ * Tolerant reader for a Json column that should hold a string array. Accepts the native array, and
+ * (legacy rows / hand-edited data) a JSON-array string or a comma-separated string.
+ */
+export function parseJsonArray(raw: unknown): string[] {
+  if (raw == null || raw === '') return [];
+  if (typeof raw === 'string') {
+    try {
+      return parseJsonArray(JSON.parse(raw));
+    } catch {
+      return raw.split(',').map((x) => x.trim()).filter(Boolean);
+    }
+  }
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : [];
+}
+
+/** Tolerant reader for a Json column that should hold an object; anything else yields null. */
+export function asJsonObject(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw === 'string') {
+    try {
+      return asJsonObject(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+}
+
+const REMOTE_RE = /\b(remote|anywhere|distributed|work from home|wfh)\b/i;
+
+export function looksRemote(job: Pick<CandidateJob, 'title' | 'location' | 'description'>): boolean {
+  return (
+    REMOTE_RE.test(job.location ?? '') ||
+    REMOTE_RE.test(job.title) ||
+    REMOTE_RE.test(job.description.slice(0, 400))
+  );
+}
+
+/** Lenient location check: unknown location or remote roles pass; otherwise any preference token must overlap. */
+export function locationMatches(job: Pick<CandidateJob, 'title' | 'location' | 'description'>, preferred: string[]): boolean {
+  if (!preferred.length) return true;
+  const loc = (job.location ?? '').trim().toLowerCase();
+  if (!loc) return true;
+  if (looksRemote(job)) return true;
+  for (const pref of preferred) {
+    const p = pref.toLowerCase();
+    if (loc.includes(p) || p.includes(loc)) return true;
+    const tokens = p.split(/[,/;|-]+/).map((t) => t.trim()).filter((t) => t.length >= 3);
+    if (tokens.some((t) => loc.includes(t))) return true;
+  }
+  return false;
+}
+
+export function titleMatchesKeywords(title: string, keywords: string[]): boolean {
+  if (!keywords.length) return true;
+  const t = title.toLowerCase();
+  return keywords.some((k) => k.trim() && t.includes(k.trim().toLowerCase()));
+}
+
+export function excludedByKeyword(job: Pick<CandidateJob, 'title' | 'description'>, keywords: string[]): boolean {
+  const hay = `${job.title}\n${job.description.slice(0, 600)}`.toLowerCase();
+  return keywords.some((k) => k.trim() && hay.includes(k.trim().toLowerCase()));
+}
+
+export function filterCandidates(
+  jobs: CandidateJob[],
+  follows: FollowedCompany[],
+  prefs: HardPreferences,
+  now: Date = new Date(),
+): CandidateJob[] {
+  const kwByCompany = new Map(follows.map((f) => [f.companyId, f.keywords]));
+  const excluded = prefs.excludeCompanies.map((c) => c.toLowerCase());
+  const cutoff = now.getTime() - MAX_POST_AGE_DAYS * 24 * 3600 * 1000;
+  return jobs.filter((j) => {
+    const keywords = kwByCompany.get(j.companyId);
+    if (!keywords) return false; // not followed
+    if (!titleMatchesKeywords(j.title, keywords)) return false;
+    const company = j.company.name.toLowerCase();
+    if (excluded.some((e) => company === e || company.includes(e))) return false;
+    if (excludedByKeyword(j, prefs.excludeKeywords ?? [])) return false;
+    if (prefs.remoteOnly && !looksRemote(j)) return false;
+    if (!prefs.remoteOnly && !locationMatches(j, prefs.locations)) return false;
+    if (j.postedAt && j.postedAt.getTime() < cutoff) return false;
+    if ((prefs.maxYearsRequired != null || prefs.graduationYears?.length) && !checkEligibility(j, prefs).eligible) return false;
+    return true;
+  });
+}
+
+export function jobEmbeddingText(job: { title: string; location: string | null; description: string }): string {
+  return `${job.title}\n${job.location ?? ''}\n${(job.description ?? '').slice(0, JOB_EMBED_DESCRIPTION_CHARS)}`.trim();
+}
+
+/** pgvector text literal: `[v1,v2,...]`. Only ever passed as a bound parameter. */
+export function vectorLiteral(v: number[]): string {
+  if (!v.length || v.some((x) => typeof x !== 'number' || !Number.isFinite(x))) {
+    throw new Error('Invalid embedding vector');
+  }
+  return `[${v.join(',')}]`;
+}
+
+/** Compact candidate text: summary + skills + recent experience titles/bullets. */
+export function resumeEmbeddingText(content: any): string {
+  if (!content || typeof content !== 'object') return '';
+  const parts: string[] = [];
+  if (typeof content.summary === 'string' && content.summary.trim()) parts.push(content.summary.trim());
+  if (Array.isArray(content.skills)) {
+    const skills = content.skills
+      .map((s: any) => (typeof s === 'string' ? s : s?.name ?? ''))
+      .filter(Boolean)
+      .slice(0, 60);
+    if (skills.length) parts.push(`Skills: ${skills.join(', ')}`);
+  }
+  if (Array.isArray(content.experience)) {
+    for (const e of content.experience.slice(0, 4)) {
+      const head = [e?.role ?? e?.title, e?.company].filter(Boolean).join(' at ');
+      const bullets: string[] = Array.isArray(e?.bullets) ? e.bullets.filter((b: any) => typeof b === 'string').slice(0, 3) : [];
+      if (head || bullets.length) parts.push([head, ...bullets.map((b) => `- ${b}`)].join('\n'));
+    }
+  }
+  return parts.join('\n\n').slice(0, 5000);
+}
+
+export interface RerankItem {
+  jobId: string;
+  score: number;
+  reason: string;
+}
+
+/**
+ * Validates a model's rerank output against the batch: drops unknown/foreign/duplicate ids and
+ * malformed entries, rounds + clamps score to 0..100, truncates reason to 140 chars.
+ */
+export function validateRerank(raw: unknown, batchIds: Set<string>): RerankItem[] {
+  const list = Array.isArray(raw) ? raw : Array.isArray((raw as any)?.matches) ? (raw as any).matches : [];
+  const seen = new Set<string>();
+  const out: RerankItem[] = [];
+  for (const it of list) {
+    if (!it || typeof it !== 'object') continue;
+    const jobId = (it as any).jobId;
+    const scoreRaw = Number((it as any).score);
+    if (typeof jobId !== 'string' || !batchIds.has(jobId) || seen.has(jobId)) continue;
+    if (!Number.isFinite(scoreRaw)) continue;
+    const reason = typeof (it as any).reason === 'string' ? (it as any).reason.trim().slice(0, 140) : '';
+    seen.add(jobId);
+    out.push({ jobId, score: Math.max(0, Math.min(100, Math.round(scoreRaw))), reason });
+  }
+  return out;
+}
+
+export const RERANK_SCHEMA = {
+  type: 'object',
+  properties: {
+    matches: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          jobId: { type: 'string' },
+          score: { type: 'integer', description: 'Fit 0-100' },
+          reason: { type: 'string', description: 'One concrete sentence, max 140 characters' },
+        },
+        required: ['jobId', 'score', 'reason'],
+      },
+    },
+  },
+  required: ['matches'],
+} as const;
+
+export const RERANK_SYSTEM = `You score how well a job candidate fits job postings.
+Score the fit of the candidate's ACTUAL experience (from their resume) against each role's REAL requirements, 0-100.
+- Penalize seniority mismatch (too junior or too senior) and location/remote mismatch with the candidate's preferences.
+- Do not reward keyword stuffing or generic buzzwords; require demonstrated experience.
+- 80+ = strong fit they should apply to; 60-79 = plausible; below 50 = poor fit.
+- "reason" is ONE plain sentence (max 140 chars) the candidate will read, naming concrete overlaps and gaps, e.g. "Strong TypeScript/NestJS overlap; role is onsite in Berlin, you prefer remote".
+Return one entry per job, using the exact jobId given. Never invent jobIds.`;
+
+/** Similarity floor for the no-LLM fallback. */
+export const FALLBACK_MIN_SIM = 0.75;
+export const FALLBACK_REASON = 'Similarity match (AI review pending)';
