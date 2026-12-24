@@ -97,6 +97,7 @@ describe('AutopilotSchedulerService', () => {
     await t.svc.runOnce(WED);
     const where = t.prisma.application.findMany.mock.calls[0][0].where;
     expect(where).toMatchObject({ userId: 'u1', status: 'matched', matchScore: { not: null }, submitAttemptedAt: null });
+    expect(where.job).toEqual({ isActive: true, platform: { notIn: ['himalayas', 'jobicy'] } });
   });
 
   it('review mode creates an approval request once (open approvals are excluded next tick)', async () => {
