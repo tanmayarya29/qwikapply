@@ -28,6 +28,7 @@ interface Setup {
   approvedItem?: boolean;
   userInitiated?: boolean;
   matchScore?: number | null;
+  matchSource?: string;
   qa?: { question: string; answer: string }[];
   adapter?: Partial<AtsAdapter>;
   llm?: any;
@@ -118,6 +119,7 @@ function build(o: Setup = {}) {
       userId: 'u1',
       resumeId: o.applicationResumeId ?? null,
       matchScore: o.matchScore === undefined ? 90 : o.matchScore,
+      matchSource: o.matchSource ?? 'ai',
       matchReason: 'Strong Rust match',
       job: { title: 'Rust Engineer', url: 'https://job-boards.greenhouse.io/acme/jobs/1', platform: 'greenhouse', description: 'Build payments in Rust', company: { name: 'Acme' } },
     } as any,
@@ -403,6 +405,13 @@ describe('AtsRunner: approval gate and dry run', () => {
     expect(outcomeOf(await build({ settings, matchScore: 70 }).run()).reason).toBe('awaiting_approval');
     expect(outcomeOf(await build({ settings, matchScore: null }).run()).reason).toBe('awaiting_approval');
     expect((await build({ settings, matchScore: 70, userInitiated: true }).run()).outcome).toEqual({ kind: 'submitted' });
+    // A score AI did not make never submits unattended, however high it is; the user starting the run is their approval.
+    for (const matchSource of ['rules', 'similarity']) {
+      for (const mode of ['auto_threshold', 'full_auto']) {
+        expect(outcomeOf(await build({ settings: { ...settings, mode }, matchScore: 95, matchSource }).run()).reason).toBe('awaiting_approval');
+      }
+    }
+    expect((await build({ settings, matchScore: 95, matchSource: 'rules', userInitiated: true }).run()).outcome).toEqual({ kind: 'submitted' });
   });
 
   it('no autopilot settings row behaves like review mode', async () => {

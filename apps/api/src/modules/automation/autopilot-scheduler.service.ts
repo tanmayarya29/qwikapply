@@ -111,6 +111,7 @@ export class AutopilotSchedulerService {
     const candidates: ScheduleCandidate[] = rows.map((r) => ({
       applicationId: r.id,
       matchScore: r.matchScore as number,
+      matchSource: r.matchSource,
       companyId: r.job.companyId,
       companyName: r.job.company.name,
       title: r.job.title,
@@ -215,6 +216,7 @@ export class AutopilotSchedulerService {
         settings,
         {
           matchScore: r.matchScore as number,
+          matchSource: r.matchSource,
           companyName: r.job.company.name,
           companyId: r.job.companyId,
           title: r.job.title,

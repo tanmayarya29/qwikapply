@@ -30,6 +30,7 @@ const settings = (o: Partial<PolicySettings> = {}): PolicySettings => ({
 });
 const cand = (o: Partial<PolicyCandidate> = {}): PolicyCandidate => ({
   matchScore: 90,
+  matchSource: 'ai',
   companyName: 'Acme',
   companyId: 'c1',
   title: 'Software Engineer',
@@ -181,6 +182,11 @@ describe('evaluateCandidate', () => {
 
   it('full_auto applies', () => {
     expect(evaluateCandidate(settings({ mode: 'full_auto' }), cand({ matchScore: 61 }), counters(), WED_NOON).decision).toBe('apply');
+    for (const matchSource of ['rules', 'similarity', '']) {
+      for (const mode of ['full_auto', 'auto_threshold']) {
+        expect(evaluateCandidate(settings({ mode }), cand({ matchScore: 95, matchSource }), counters(), WED_NOON).decision).toBe('ask_approval');
+      }
+    }
   });
 
   it('unknown mode falls back to ask_approval', () => {

@@ -23,6 +23,8 @@ export class FeedItemDto {
   status: string;
   matchScore: number | null;
   matchReason: string | null;
+  /** How the score was made: ai, similarity or rules. */
+  matchSource: string;
   createdAt: Date;
   job: FeedJobDto;
 }

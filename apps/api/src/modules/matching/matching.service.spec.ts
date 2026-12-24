@@ -17,7 +17,7 @@ function setup(opts: { jobs?: any[]; rankedIds?: string[]; sims?: number[]; minS
     jobListing: { findMany: vi.fn().mockResolvedValue(jobs) },
     resume: { findFirst: vi.fn().mockResolvedValue({ id: 'r1', contentJson: resumeContent }) },
     autopilotSettings: { findUnique: vi.fn().mockResolvedValue(opts.minScore === null ? null : { minMatchScore: opts.minScore ?? 60 }) },
-    application: { createMany: vi.fn().mockImplementation(async ({ data }: any) => ({ count: data.length })) },
+    application: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 1 }), createMany: vi.fn().mockImplementation(async ({ data }: any) => ({ count: data.length })) },
     $executeRaw: vi.fn().mockResolvedValue(1),
     $queryRaw: vi.fn().mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?');
@@ -134,14 +134,41 @@ describe('MatchingService.matchForUser', () => {
     expect(prisma.application.createMany).not.toHaveBeenCalled();
   });
 
-  it('skips when the user has no master resume or embeddings are unavailable', async () => {
+  it('skips when the user has no master resume', async () => {
     const a = setup();
     a.prisma.resume.findFirst.mockResolvedValue(null);
     expect((await a.svc.matchForUser('u1')).skipped).toBe('no_resume');
-    const b = setup();
-    b.llm.embed.mockRejectedValue(new LlmError('rate_limit', 'cooling down'));
-    expect((await b.svc.matchForUser('u1')).skipped).toBe('embedding_unavailable');
+  });
+
+  it('matches by rules when no embedding provider is usable, and marks those matches', async () => {
+    const jobs = [
+      jobRow('fit', { title: 'Backend Engineer', description: 'TypeScript and NestJS. Nothing else.' }),
+      jobRow('poor', { title: 'iOS Developer', description: 'Swift and Flutter.' }),
+    ];
+    const b = setup({ jobs });
+    b.prisma.jobPreference.findUnique.mockResolvedValue({ keywords: ['Backend Engineer'] });
+    b.llm.embed.mockRejectedValue(new LlmError('auth', 'no provider'));
+    const res = await b.svc.matchForUser('u1');
+    expect(res).toMatchObject({ byRules: true, created: 1 });
     expect(b.llm.generateJSON).not.toHaveBeenCalled();
+    const { data } = b.prisma.application.createMany.mock.calls[0][0];
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({ jobId: 'fit', status: 'matched', matchSource: 'rules' });
+    expect(data[0].matchReason).toContain('TypeScript');
+  });
+
+  it('offers jobs from companies the user does not follow only when the title fits a role they want', async () => {
+    const jobs = [
+      jobRow('followed', { title: 'Data Engineer' }),
+      jobRow('wanted', { companyId: 'other', title: 'Senior Back-end Developer' }),
+      jobRow('unwanted', { companyId: 'other', title: 'Account Executive' }),
+    ];
+    const b = setup({ jobs });
+    expect((await b.svc.findCandidates('u1')).map((j) => j.id)).toEqual(['followed']);
+    b.prisma.jobPreference.findUnique.mockResolvedValue({ keywords: ['Backend Engineer'] });
+    expect((await b.svc.findCandidates('u1')).map((j) => j.id)).toEqual(['followed', 'wanted']);
+    b.prisma.careerMonitor.findMany.mockResolvedValue([]);
+    expect((await b.svc.findCandidates('u1')).map((j) => j.id)).toEqual(['wanted']);
   });
 
   it('never updates existing applications', async () => {
@@ -220,14 +247,14 @@ describe('MatchingService.scoreUnscoredApplications', () => {
     return s;
   }
 
-  it('writes only matchScore and matchReason, guarded to the user, matched and still-unscored rows', async () => {
+  it('writes only the score, reason and source, guarded to the user and to matched rows AI has not scored', async () => {
     const { svc, prisma } = scoreSetup();
     const res = await svc.scoreUnscoredApplications('u1');
     expect(res.scored).toBe(2);
     const calls = prisma.application.updateMany.mock.calls.map((c: any[]) => c[0]);
-    expect(calls[0].where).toMatchObject({ id: 'a1', userId: 'u1', status: 'matched', matchScore: null });
-    expect(Object.keys(calls[0].data).sort()).toEqual(['matchReason', 'matchScore']);
-    expect(calls[0].data).toMatchObject({ matchScore: 82, matchReason: 'Strong fit' });
+    expect(calls[0].where).toMatchObject({ id: 'a1', userId: 'u1', status: 'matched', OR: [{ matchScore: null }, { matchSource: { in: ['rules', 'similarity'] } }] });
+    expect(Object.keys(calls[0].data).sort()).toEqual(['matchReason', 'matchScore', 'matchSource']);
+    expect(calls[0].data).toMatchObject({ matchScore: 82, matchReason: 'Strong fit', matchSource: 'ai' });
     expect(prisma.application.createMany).not.toHaveBeenCalled();
   });
 

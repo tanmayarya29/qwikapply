@@ -72,6 +72,7 @@ export class ExtensionTasksService {
       select: {
         id: true,
         matchScore: true,
+        matchSource: true,
         job: {
           select: {
             title: true,
@@ -97,6 +98,7 @@ export class ExtensionTasksService {
         settings,
         candidate: {
           matchScore: a.matchScore ?? 0,
+          matchSource: a.matchSource,
           companyName: a.job.company?.name ?? '',
           companyId: a.job.companyId,
           title: a.job.title,
@@ -165,6 +167,7 @@ export class ExtensionTasksService {
       settings,
       candidate: {
         matchScore: app.matchScore ?? 0,
+        matchSource: app.matchSource,
         companyName: app.job.company?.name ?? '',
         companyId: app.job.companyId,
         title: app.job.title,
@@ -192,6 +195,7 @@ export class ExtensionTasksService {
         status: true,
         lastError: true,
         matchScore: true,
+        matchSource: true,
         submitAttemptedAt: true,
         job: { select: { title: true, url: true, platform: true, description: true, companyId: true, company: { select: { name: true } } } },
         inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true } },
@@ -300,6 +304,7 @@ export class ExtensionTasksService {
         id: true,
         status: true,
         matchScore: true,
+        matchSource: true,
         matchReason: true,
         submitAttemptedAt: true,
         job: { select: { title: true, url: true, platform: true, company: { select: { name: true } } } },

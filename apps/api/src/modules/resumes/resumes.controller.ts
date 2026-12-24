@@ -6,12 +6,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ResumesService } from './resumes.service';
+import { MatchingService } from '../matching/matching.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CloneResumeDto, StructuredResumeDto, UpdateResumeDto } from './dto/resume.dto';
 
 @Controller('resumes')
 export class ResumesController {
-  constructor(private readonly resumesService: ResumesService) {}
+  constructor(private readonly resumesService: ResumesService, private readonly matching: MatchingService) {}
 
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', {
@@ -27,7 +28,9 @@ export class ResumesController {
   }))
   @ApiCreatedResponse({ type: ResumeDto })
   async upload(@CurrentUser('sub') userId: string, @UploadedFile() file: Express.Multer.File) {
-    return this.resumesService.uploadAndParse(userId, file);
+    const resume = await this.resumesService.uploadAndParse(userId, file);
+    this.matching.matchSoon(userId);
+    return resume;
   }
 
   @Get()

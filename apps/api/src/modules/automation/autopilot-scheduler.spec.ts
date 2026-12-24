@@ -8,7 +8,7 @@ const baseSettings = {
   timezone: 'UTC', includeCompanies: [], excludeCompanies: [], includeKeywords: [], excludeKeywords: [],
 };
 const row = (id: string, score: number, over: any = {}) => ({
-  id, matchScore: score,
+  id, matchScore: score, matchSource: 'ai',
   job: { companyId: `c-${id}`, company: { name: `Co ${id}` }, title: 'Eng', description: 'd', platform: 'greenhouse', url: 'https://x', ...over.job },
   inboxItems: over.inboxItems ?? [],
   updatedAt: over.updatedAt ?? new Date('2026-11-18T08:00:00Z'),
@@ -80,7 +80,7 @@ describe('AutopilotSchedulerService', () => {
   });
   it('serverApplyEnabled=false does not resume parked ATS runs; true (or unset) does', async () => {
     const parked = [{
-      id: 'p1', matchScore: 90, updatedAt: new Date('2026-11-18T08:00:00Z'),
+      id: 'p1', matchScore: 90, matchSource: 'ai', updatedAt: new Date('2026-11-18T08:00:00Z'),
       job: { companyId: 'c1', company: { name: 'Co' }, title: 'Eng', description: 'd', platform: 'greenhouse' },
       inboxItems: [{ kind: 'question', status: 'answered', response: {}, resolvedAt: new Date('2026-11-18T09:00:00Z') }],
     }];

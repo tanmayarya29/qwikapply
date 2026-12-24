@@ -23,6 +23,8 @@ export interface PolicySettings {
 
 export interface PolicyCandidate {
   matchScore: number;
+  /** How the score was made. Anything but 'ai' always needs the user's approval. */
+  matchSource: string;
   companyName: string;
   companyId?: string;
   title: string;
@@ -194,7 +196,8 @@ function sameCompany(list: string[], name: string): boolean {
  *  7. company cooldown not elapsed   -> skip
  *  8. outside activeDays/Hours       -> defer until next window start
  *  9. dailyCap / per-platform cap    -> defer until next local midnight
- * 10. mode: review -> ask_approval; auto_threshold -> apply if score >= autoApplyThreshold else ask_approval;
+ * 10. score not made by AI           -> ask_approval, whatever the mode
+ * 11. mode: review -> ask_approval; auto_threshold -> apply if score >= autoApplyThreshold else ask_approval;
  *     full_auto -> apply; unknown modes fall back to ask_approval (safest).
  */
 export function evaluateCandidate(
@@ -267,6 +270,10 @@ export function evaluateCandidate(
       reason: `Daily cap of ${platformCap} for ${candidate.platform} reached`,
       deferUntil: nextLocalMidnight(settings.timezone, now),
     };
+  }
+
+  if (candidate.matchSource !== 'ai') {
+    return { decision: 'ask_approval', reason: 'This match was not reviewed by AI, so you approve it first' };
   }
 
   switch (settings.mode) {

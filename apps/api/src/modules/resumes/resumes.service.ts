@@ -7,6 +7,7 @@ import { StorageService } from '../storage/storage.service';
 import * as path from 'path';
 import { ResumeRenderService } from './resume-render.service';
 import { StructuredResumeDto } from './dto/resume.dto';
+import { parseResumeText } from './resume-text-parser';
 import { fromStructured, StructuredResume, toStructured } from './resume-structured';
 
 const ns = { type: ['string', 'null'] };
@@ -77,23 +78,15 @@ export class ResumesService {
       rawText = file.buffer.toString('utf-8');
     }
 
-    // Initial basic structure
-    const contentJson = {
-      personalInfo: { name: '', email: '', phone: '', location: '' },
-      summary: '',
-      experience: [],
-      education: [],
-      skills: [],
-      _rawText: rawText,
-      _parseStatus: 'pending_ai',
-    };
+    // Read by plain rules first, so the resume is usable even when no AI provider is set up.
+    const contentJson = { ...parseResumeText(rawText), _rawText: rawText, _parseStatus: 'rules' };
 
     const resume = await this.prisma.resume.create({
       data: {
         userId,
         type: 'master',
         name: file.originalname,
-        contentJson,
+        contentJson: contentJson as unknown as Prisma.InputJsonObject,
         rawText,
       },
     });
@@ -112,8 +105,8 @@ export class ResumesService {
     try {
       return await this.enrich(userId, resume.id);
     } catch (err) {
-      this.logger.error(`Initial enrichment failed: ${err.message}`);
-      return resume;
+      this.logger.warn(`AI could not read the resume, keeping the rules result: ${(err as Error).message}`);
+      return this.findOwned(userId, resume.id);
     }
   }
 

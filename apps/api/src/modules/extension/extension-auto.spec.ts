@@ -10,7 +10,7 @@ const settings = (over: any = {}) => ({
   perPlatformDailyCap: {}, companyCooldownDays: 0, activeHoursStart: 9, activeHoursEnd: 18, activeDays: [1, 2, 3, 4, 5],
   timezone: 'UTC', includeCompanies: [], excludeCompanies: [], includeKeywords: [], excludeKeywords: [], dryRun: false, ...over,
 });
-const cand = (over: any = {}) => ({ matchScore: 90, companyName: 'Acme', title: 'Engineer', description: '', platform: 'linkedin', ...over });
+const cand = (over: any = {}) => ({ matchScore: 90, matchSource: 'ai', companyName: 'Acme', title: 'Engineer', description: '', platform: 'linkedin', ...over });
 const counters = (n = 0, li = n) => ({ appliedToday: n, appliedTodayByPlatform: { linkedin: li } });
 const decide = (o: { s?: any; c?: any; k?: any; approved?: boolean; now?: Date; consent?: boolean } = {}) =>
   decideAutoSubmit({ settings: o.s ?? settings(), candidate: o.c ?? cand(), counters: o.k ?? counters(), approved: o.approved ?? false, now: o.now ?? NOW, autoApplyConsented: o.consent ?? true });
@@ -20,6 +20,7 @@ describe('decideAutoSubmit', () => {
   it('refuses without the device auto-apply opt-in', () => expect(decide({ consent: false })).toMatchObject({ allowed: false, code: 'no_auto_consent' }));
   it('only linkedin', () => expect(decide({ c: cand({ platform: 'workday' }) })).toMatchObject({ allowed: false, code: 'not_supported' }));
   it('paused', () => expect(decide({ s: settings({ paused: true }) })).toMatchObject({ allowed: false, code: 'paused' }));
+  it('a score AI did not make needs approval', () => expect(decide({ c: cand({ matchScore: 95, matchSource: 'rules' }) })).toMatchObject({ allowed: false, code: 'needs_approval' }));
   it('below min score is skipped', () => expect(decide({ c: cand({ matchScore: 40 }) })).toMatchObject({ allowed: false, code: 'skip' }));
   it('outside active hours defers with a retry time', () => {
     const r = decide({ now: new Date('2026-03-04T22:00:00Z') });
@@ -90,7 +91,7 @@ describe('ExtensionTasksService auto flow', () => {
   let parking: any;
   let svc: ExtensionTasksService;
   const linkedinApp = (over: any = {}) => ({
-    id: 'a1', status: 'needs_input', lastError: 'requires_extension', matchScore: 90, matchReason: null, submitAttemptedAt: null,
+    id: 'a1', status: 'needs_input', lastError: 'requires_extension', matchScore: 90, matchSource: 'ai', matchReason: null, submitAttemptedAt: null,
     inboxItems: [],
     job: { title: 'SWE', url: 'https://www.linkedin.com/jobs/view/1', platform: 'linkedin', description: '', companyId: 'c1', company: { name: 'Acme' } },
     ...over,

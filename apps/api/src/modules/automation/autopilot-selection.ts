@@ -4,6 +4,7 @@ import { PolicyCounters, PolicySettings, evaluateCandidate } from '../autopilot/
 export interface ScheduleCandidate {
   applicationId: string;
   matchScore: number;
+  matchSource: string;
   companyId: string;
   companyName: string;
   title: string;
@@ -61,6 +62,7 @@ export function selectActions(
       settings,
       {
         matchScore: c.matchScore,
+        matchSource: c.matchSource,
         companyName: c.companyName,
         companyId: c.companyId,
         title: c.title,

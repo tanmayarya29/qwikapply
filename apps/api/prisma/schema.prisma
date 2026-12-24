@@ -153,6 +153,8 @@ model JobListing {
   postedAt       DateTime?
   scrapedAt      DateTime               @default(now())
   isActive       Boolean                @default(true)
+  /// Complete syncs in a row that no longer listed this job; it closes at the second one.
+  missedSyncs    Int                    @default(0)
   /// Id of the posting on its ATS (stable across re-discovery)
   externalId     String?
   /// Embedding of title + description for matching; written via raw SQL (pgvector)
@@ -177,6 +179,8 @@ model Application {
   matchScore        Int?
   /// One-line, user-facing reason for the match score
   matchReason       String?
+  /// How the score was made: ai | similarity | rules. Only 'ai' may lead to an unattended application.
+  matchSource       String                @default("ai")
   stateMachineState String                @default("idle")
   notes             String?
   appliedAt         DateTime?

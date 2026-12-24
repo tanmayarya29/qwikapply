@@ -30,6 +30,7 @@ const cand = (over: Partial<ScheduleCandidate> = {}): ScheduleCandidate => {
   return {
     applicationId: `a${n}`,
     matchScore: 90,
+    matchSource: 'ai',
     companyId: `c${n}`,
     companyName: `Co${n}`,
     title: 'Engineer',

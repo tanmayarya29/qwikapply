@@ -11,6 +11,7 @@ import {
   CandidateJob, FALLBACK_MIN_SIM, FALLBACK_REASON, RERANK_DESCRIPTION_CHARS, RERANK_SCHEMA, RERANK_SYSTEM,
   RerankItem, filterCandidates, jobEmbeddingText, parseJsonArray, resumeEmbeddingText, validateRerank, vectorLiteral,
 } from './matching.logic';
+import { buildRulesProfile, roleFit, RulesProfile, scoreByRules } from './rules-match';
 
 export const VECTOR_PREFILTER_LIMIT = 40;
 export const RERANK_BATCH_SIZE = 8;
@@ -18,7 +19,11 @@ const EMBED_CHUNK = 20;
 /** Longest provider-requested pause we wait out inside one run before stopping with partial progress. */
 const MAX_EMBED_RATE_WAIT_MS = 65_000;
 const MAX_EMBED_PER_RUN = 200;
-const MAX_CANDIDATES = 2000;
+const MAX_CANDIDATES = 5000;
+/** Most matches one rules-only run adds, so a first run does not bury the best ones. */
+const MAX_RULES_MATCHES = 100;
+/** Sources whose score AI replaces as soon as it is available. */
+const PROVISIONAL_SOURCES = ['rules', 'similarity'];
 const DEFAULT_MIN_SCORE = 60;
 const SEEN_TTL_SECONDS = 14 * 24 * 3600;
 const RUN_COOLDOWN_SECONDS = 10 * 60;
@@ -31,6 +36,8 @@ export interface MatchSummary {
   created: number;
   skipped?: 'locked' | 'no_follows' | 'no_resume' | 'embedding_unavailable' | 'nothing_new';
   llmUnavailable?: boolean;
+  /** True when no embedding provider was usable and plain rules scored the jobs instead. */
+  byRules?: boolean;
 }
 
 export interface ResumeEmbedding {
@@ -66,12 +73,12 @@ export class MatchingService {
     // Intentionally NOT released: the TTL (shorter than the interval) stops a slower instance re-running the tick.
   }
 
-  /** Cron: match every user that follows at least one company. Hourly. */
+  /** Cron: match every user that has a resume. Hourly. */
   @Cron(CronExpression.EVERY_HOUR)
   async runScheduledMatching() {
     await this.runLocked('matching-hourly', 50 * 60, async () => {
-      const rows = await this.prisma.careerMonitor.findMany({
-        where: { isActive: true },
+      const rows = await this.prisma.resume.findMany({
+        where: { type: 'master' },
         distinct: ['userId'],
         select: { userId: true },
       });
@@ -84,12 +91,19 @@ export class MatchingService {
     const out: MatchSummary[] = [];
     for (const userId of [...new Set(userIds)]) {
       try {
-        out.push(await this.matchForUser(userId));
+        const result = await this.matchForUser(userId);
+        out.push(result);
+        if (!result.byRules && !result.llmUnavailable) await this.scoreUnscoredApplications(userId);
       } catch (err: any) {
         this.logger.error(`Matching failed for user ${userId}: ${err.message}`);
       }
     }
     return out;
+  }
+
+  /** Starts matching in the background after the user changes what they are matched on. */
+  matchSoon(userId: string): void {
+    void this.matchForUser(userId).catch((err: any) => this.logger.error(`Matching failed for user ${userId}: ${err.message}`));
   }
 
   /** On-demand trigger. Returns false when the user already ran it within the last 10 minutes. */
@@ -205,32 +219,49 @@ export class MatchingService {
     }
   }
 
-  /** Candidate jobs: active listings of followed companies, no application yet, passing keyword + hard preference filters. */
+  /**
+   * Candidate jobs: active listings with no application yet that pass the hard preference filters. A followed company's
+   * jobs pass on the follow's own keywords; any other company's only when the title fully fits a role the user wants.
+   */
   async findCandidates(userId: string): Promise<CandidateJob[]> {
     const monitors = await this.prisma.careerMonitor.findMany({
       where: { userId, isActive: true },
       select: { companyId: true, keywords: true },
     });
-    if (!monitors.length) return [];
     const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
+    const wantedRoles = parseJsonArray(prefs?.keywords);
+    if (!monitors.length && !wantedRoles.length) return [];
     const since = new Date(Date.now() - 60 * 24 * 3600 * 1000);
-    const jobs = await this.prisma.jobListing.findMany({
+    // Titles first: the table holds far more jobs than any user wants, and descriptions are large.
+    const followed = new Set(monitors.map((m) => m.companyId));
+    const titles = await this.prisma.jobListing.findMany({
       where: {
         isActive: true,
-        companyId: { in: monitors.map((m) => m.companyId) },
+        ...(wantedRoles.length ? {} : { companyId: { in: monitors.map((m) => m.companyId) } }),
         applications: { none: { userId } },
         OR: [{ postedAt: null }, { postedAt: { gte: since } }],
       },
+      select: { id: true, companyId: true, title: true },
+      orderBy: { postedAt: { sort: 'desc', nulls: 'last' } },
+    });
+    const ids = titles.filter((j) => followed.has(j.companyId) || roleFit(j.title, wantedRoles) === 1).slice(0, MAX_CANDIDATES).map((j) => j.id);
+    if (!ids.length) return [];
+    const jobs = await this.prisma.jobListing.findMany({
+      where: { id: { in: ids } },
       select: {
         id: true, companyId: true, title: true, location: true, description: true, postedAt: true,
         company: { select: { name: true } },
       },
       orderBy: { postedAt: { sort: 'desc', nulls: 'last' } },
-      take: MAX_CANDIDATES,
     });
+    const wanted = new Set(ids);
+    const inScope = (jobs as CandidateJob[]).filter((j) => wanted.has(j.id));
     return filterCandidates(
-      jobs as CandidateJob[],
-      monitors.map((m) => ({ companyId: m.companyId, keywords: parseJsonArray(m.keywords) })),
+      inScope,
+      [
+        ...monitors.map((m) => ({ companyId: m.companyId, keywords: parseJsonArray(m.keywords) })),
+        ...[...new Set(inScope.map((j) => j.companyId))].filter((id) => !followed.has(id)).map((companyId) => ({ companyId, keywords: [] })),
+      ],
       {
         excludeCompanies: parseJsonArray(prefs?.excludeCompanies),
         remoteOnly: !!prefs?.remoteOnly,
@@ -255,8 +286,8 @@ export class MatchingService {
     try {
       resume = await this.ensureResumeEmbedding(userId);
     } catch (err: any) {
-      this.logger.warn(`Resume embedding unavailable for ${userId}: ${err.message}`);
-      return { ...summary, skipped: 'embedding_unavailable' };
+      this.logger.warn(`Resume embedding unavailable for ${userId}: ${err.message}; matching by rules`);
+      return this.matchByRules(userId, candidates, summary);
     }
     if (!resume) return { ...summary, skipped: 'no_resume' };
 
@@ -269,8 +300,8 @@ export class MatchingService {
     try {
       await this.ensureJobEmbeddings(fresh.map((j) => j.id));
     } catch (err: any) {
-      this.logger.warn(`Job embeddings unavailable: ${err.message}`);
-      return { ...summary, skipped: 'embedding_unavailable' };
+      this.logger.warn(`Job embeddings unavailable: ${err.message}; matching by rules`);
+      return this.matchByRules(userId, fresh, summary);
     }
 
     const ids = fresh.map((j) => j.id);
@@ -288,7 +319,7 @@ export class MatchingService {
     const threshold = settings?.minMatchScore ?? DEFAULT_MIN_SCORE;
     const prefsText = this.prefsText(prefs);
 
-    const toCreate: { userId: string; jobId: string; status: string; matchScore: number; matchReason: string }[] = [];
+    const toCreate: { userId: string; jobId: string; status: string; matchScore: number; matchReason: string; matchSource: string }[] = [];
     const belowThreshold: string[] = [];
 
     for (let i = 0; i < ranked.length; i += RERANK_BATCH_SIZE) {
@@ -305,7 +336,7 @@ export class MatchingService {
         for (const r of results) {
           summary.scored++;
           if (r.score >= threshold) {
-            toCreate.push({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason || 'Matches your resume' });
+            toCreate.push({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: 'ai' });
           } else {
             belowThreshold.push(r.jobId);
           }
@@ -314,7 +345,7 @@ export class MatchingService {
         for (const row of batch) {
           // Honest fallback: only strong semantic matches, clearly labelled; the rest retry next cycle.
           if (row.sim >= FALLBACK_MIN_SIM) {
-            toCreate.push({ userId, jobId: row.id, status: AppStatus.MATCHED, matchScore: Math.round(row.sim * 100), matchReason: FALLBACK_REASON });
+            toCreate.push({ userId, jobId: row.id, status: AppStatus.MATCHED, matchScore: Math.round(row.sim * 100), matchReason: FALLBACK_REASON, matchSource: 'similarity' });
           }
         }
       }
@@ -328,6 +359,52 @@ export class MatchingService {
       this.ephemeral.set(this.seenKey(userId, resume!.hash, jobId), '1', SEEN_TTL_SECONDS).catch(() => undefined));
     this.logger.log(`Matching ${userId}: ${candidates.length} candidates, ${summary.scored} scored, ${summary.created} matched`);
     return summary;
+  }
+
+  /** Scores candidates without any AI. These matches are marked 'rules': they always need the user's approval. */
+  /** Suggestions scored by rules follow the user's current resume and wishes; ones AI scored are left alone. */
+  private async refreshRulesMatches(userId: string, profile: RulesProfile): Promise<void> {
+    const rows = await this.prisma.application.findMany({
+      where: { userId, status: AppStatus.MATCHED, matchSource: 'rules' },
+      select: { id: true, matchScore: true, matchReason: true, job: { select: { title: true, description: true } } },
+    });
+    for (const row of rows) {
+      const { score, reason } = scoreByRules(row.job, profile) ?? { score: 0, reason: 'Nothing in this job matches your resume.' };
+      if (score === row.matchScore && reason === row.matchReason) continue;
+      await this.prisma.application.updateMany({
+        where: { id: row.id, userId, status: AppStatus.MATCHED, matchSource: 'rules' },
+        data: { matchScore: score, matchReason: reason },
+      });
+    }
+  }
+
+  private async matchByRules(userId: string, candidates: CandidateJob[], summary: MatchSummary): Promise<MatchSummary> {
+    const resume = await this.prisma.resume.findFirst({
+      where: { userId, type: 'master' },
+      orderBy: { updatedAt: 'desc' },
+      select: { contentJson: true, rawText: true },
+    });
+    if (!resume) return { ...summary, skipped: 'no_resume' };
+    const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
+    const settings = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { minMatchScore: true } });
+    const threshold = settings?.minMatchScore ?? DEFAULT_MIN_SCORE;
+    const profile = buildRulesProfile(resume.contentJson, resume.rawText, parseJsonArray(prefs?.keywords), new Date());
+    if (!profile.skills.size && !profile.roles.length) return { ...summary, byRules: true, skipped: 'no_resume' };
+    await this.refreshRulesMatches(userId, profile);
+
+    const scored = candidates.flatMap((j) => {
+      const r = scoreByRules(j, profile);
+      return r ? [{ jobId: j.id, ...r }] : [];
+    });
+    const best = scored.filter((r) => r.score >= threshold).sort((a, b) => b.score - a.score).slice(0, MAX_RULES_MATCHES);
+    const res = best.length
+      ? await this.prisma.application.createMany({
+          data: best.map((r) => ({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason, matchSource: 'rules' })),
+          skipDuplicates: true,
+        })
+      : { count: 0 };
+    this.logger.log(`Matching ${userId} by rules: ${candidates.length} candidates, ${scored.length} scored, ${res.count} matched`);
+    return { ...summary, scored: scored.length, created: res.count, byRules: true };
   }
 
   private prefsText(prefs: any): string {
@@ -345,8 +422,8 @@ export class MatchingService {
   }
 
   /**
-   * Scores the user's matched applications that have no score yet (jobs saved or found in the browser rather than
-   * discovered through a followed company). Writes only the score and reason; nothing is created or removed, and a
+   * Scores the user's matched applications that AI has not scored yet: jobs saved or found in the browser rather than
+   * discovered through a followed company, and ones scored by rules or similarity while AI was unavailable. Writes only the score and reason; nothing is created or removed, and a
    * job that cannot be scored (no resume, no embedding/LLM provider) stays unscored rather than getting a made-up number.
    */
   async scoreUnscoredApplications(userId: string, limit = 40): Promise<{ scored: number }> {
@@ -354,7 +431,7 @@ export class MatchingService {
     if (!(await this.ephemeral.acquireLock(lockKey, 5 * 60))) return { scored: 0 };
     try {
       const apps = await this.prisma.application.findMany({
-        where: { userId, status: AppStatus.MATCHED, matchScore: null, job: { isActive: true } },
+        where: { userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
         orderBy: { createdAt: 'desc' },
         take: limit,
         select: {
@@ -387,8 +464,8 @@ export class MatchingService {
           const applicationId = byJob.get(r.jobId);
           if (!applicationId) continue;
           const res = await this.prisma.application.updateMany({
-            where: { id: applicationId, userId, status: AppStatus.MATCHED, matchScore: null },
-            data: { matchScore: r.score, matchReason: r.reason || 'Matches your resume' },
+            where: { id: applicationId, userId, status: AppStatus.MATCHED, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
+            data: { matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: 'ai' },
           });
           scored += res.count;
         }

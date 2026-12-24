@@ -8,6 +8,7 @@ import { RunAbort, RunOutcome } from './run-outcome';
 export interface ParkApp {
   id: string;
   matchScore?: number | null;
+  matchSource?: string | null;
   matchReason?: string | null;
   job: { title: string; url: string; platform: string; company: { name: string } };
 }

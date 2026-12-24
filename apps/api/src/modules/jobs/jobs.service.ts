@@ -42,6 +42,7 @@ export class JobsService {
         status: true,
         matchScore: true,
         matchReason: true,
+        matchSource: true,
         createdAt: true,
         job: {
           select: {

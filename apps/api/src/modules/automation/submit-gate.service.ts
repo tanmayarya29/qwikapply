@@ -12,14 +12,16 @@ export interface ApprovalSettings {
 }
 
 /**
- * "Requires approval" = review mode, or auto_threshold with a score below the threshold (or no score).
+ * "Requires approval" = review mode, auto_threshold with a score below the threshold (or no score), or a score
+ * that AI did not make (rules, similarity, or unknown: a missing source fails closed).
  * Unknown modes and a missing settings row are treated as review (the safest default).
  */
 export function requiresApproval(
   settings: ApprovalSettings | null | undefined,
   matchScore: number | null | undefined,
+  matchSource: string | null | undefined,
 ): boolean {
-  if (!settings) return true;
+  if (!settings || matchSource !== 'ai') return true;
   switch (settings.mode) {
     case 'full_auto':
       return false;
@@ -61,7 +63,7 @@ export class SubmitGateService {
         ...(opts.preview ? { payload: { preview: opts.preview } } : {}),
       });
     }
-    if (!opts.userInitiated && requiresApproval(settings, app.matchScore)) {
+    if (!opts.userInitiated && requiresApproval(settings, app.matchScore, app.matchSource)) {
       if (!(await this.hasApprovedApproval(userId, app.id))) throw await this.parking.parkApproval(userId, app, opts.preview);
     }
   }
