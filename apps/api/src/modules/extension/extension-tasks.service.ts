@@ -9,6 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppStatus } from '../applications/statuses';
+import { isUserOnly } from '../../common/form-rules/user-only';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
@@ -110,7 +111,7 @@ export class ExtensionTasksService {
         ...(f.options?.length ? { options: f.options } : {}),
       };
       const r = resolveAnswer(field, rp, qa, ctx);
-      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null };
+      return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) };
     });
 
     return {

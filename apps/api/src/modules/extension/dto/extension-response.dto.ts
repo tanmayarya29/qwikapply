@@ -46,3 +46,11 @@ export class EasyApplySwitchDto {
   enabled: boolean;
   updatedAt: Date | null;
 }
+
+export class PageStartedDto {
+  applicationId: string;
+  /** Whether the extension may press the site's Submit button when the user asks for it. */
+  maySubmit: boolean;
+  /** Plain words on why it only fills here; null when it may submit. */
+  fillOnlyReason: string | null;
+}

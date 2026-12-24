@@ -3273,6 +3273,119 @@
         ]
       }
     },
+    "/api/v1/extension/page/start": {
+      "post": {
+        "operationId": "ExtensionController_pageStart",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageStartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageStartedDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The user asked for the form on the page they have open to be filled.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/page/{applicationId}/submit": {
+      "post": {
+        "operationId": "ExtensionController_pageSubmit",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageSubmitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The user checked the form and pressed \"Submit for me\". Allowed once, and only on listed sites.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/page/{applicationId}/result": {
+      "post": {
+        "operationId": "ExtensionController_pageResult",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/easy-apply": {
       "get": {
         "operationId": "ExtensionController_easyApplyStatus",
@@ -8251,6 +8364,84 @@
         },
         "required": [
           "url"
+        ]
+      },
+      "PageStartDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The application page the user has open.",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "PageStartedDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "maySubmit": {
+            "type": "boolean",
+            "description": "Whether the extension may press the site's Submit button when the user asks for it."
+          },
+          "fillOnlyReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Plain words on why it only fills here; null when it may submit."
+          }
+        },
+        "required": [
+          "applicationId",
+          "maySubmit",
+          "fillOnlyReason"
+        ]
+      },
+      "PageSubmitDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "PageResultDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed.",
+            "enum": [
+              "submitted",
+              "not_sent",
+              "unconfirmed"
+            ]
+          },
+          "pageUrl": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "outcome"
         ]
       },
       "EasyApplyRulesDto": {

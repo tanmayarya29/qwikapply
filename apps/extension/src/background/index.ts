@@ -1,5 +1,6 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, ResumeFile } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
+import { Pending, afterLoad } from './after-submit';
 
 const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
@@ -57,7 +58,17 @@ async function fetchResume(applicationId: string): Promise<ResumeFile | null> {
   return { name, type: res.headers.get('content-type')?.split(';')[0] || 'application/pdf', base64: toBase64(buf) };
 }
 
-async function handle(req: BgRequest): Promise<unknown> {
+const pendingKey = (tabId: number) => `pending:${tabId}`;
+async function pendingFor(tabId: number): Promise<Pending | undefined> {
+  return (await chrome.storage.session.get(pendingKey(tabId)))[pendingKey(tabId)];
+}
+const setPending = (tabId: number, p: Pending) => chrome.storage.session.set({ [pendingKey(tabId)]: p });
+const clearPending = (tabId: number) => chrome.storage.session.remove(pendingKey(tabId));
+
+const reportPage = (applicationId: string, outcome: PageOutcome, pageUrl?: string) =>
+  api(`/extension/page/${encodeURIComponent(applicationId)}/result`, { method: 'POST', body: { outcome, pageUrl } });
+
+async function handle(req: BgRequest, tabId?: number): Promise<unknown> {
   switch (req.type) {
     case 'state': {
       const { token, apiBase } = await store();
@@ -76,6 +87,22 @@ async function handle(req: BgRequest): Promise<unknown> {
       return { ok: true };
     case 'tasks':
       return api('/extension/tasks');
+    case 'pageStart': {
+      const r = await api('/extension/page/start', { method: 'POST', body: { url: req.url, title: req.title, company: req.company } });
+      if (tabId !== undefined) await setPending(tabId, { applicationId: r.applicationId, pressed: false, at: Date.now() });
+      return r;
+    }
+    case 'pageSubmit': {
+      const r = await api(`/extension/page/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST', body: { url: req.url } });
+      if (tabId !== undefined) await setPending(tabId, { applicationId: req.applicationId, pressed: true, at: Date.now() });
+      return r;
+    }
+    case 'pageResult':
+      if (tabId !== undefined) {
+        if (req.outcome === 'not_sent') await setPending(tabId, { applicationId: req.applicationId, pressed: false, at: Date.now() });
+        else await clearPending(tabId);
+      }
+      return reportPage(req.applicationId, req.outcome, req.pageUrl);
     case 'easyStatus':
       return api('/extension/easy-apply');
     case 'easyStart':
@@ -99,10 +126,33 @@ async function handle(req: BgRequest): Promise<unknown> {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: BgRequest, _sender: unknown, sendResponse: (r: BgResponse) => void) => {
-  handle(msg).then(
+chrome.runtime.onMessage.addListener((msg: BgRequest, sender: { tab?: { id?: number } }, sendResponse: (r: BgResponse) => void) => {
+  handle(msg, sender.tab?.id).then(
     (data) => sendResponse({ ok: true, data }),
     (err: Error) => sendResponse({ ok: false, error: err.message }),
   );
   return true;
 });
+
+/** The tab of an application moved on: only then, and only that tab, is looked at again. */
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) => {
+  if (change.status !== 'complete') return;
+  void (async () => {
+    const pending = await pendingFor(tabId);
+    if (!pending) return;
+    let page: { sent: boolean } | null = null;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+      page = await chrome.tabs.sendMessage(tabId, { type: 'qwik:sent?' });
+    } catch {
+      /* the tab went to a site we have no access to */
+    }
+    const { report, forget } = afterLoad(pending, page);
+    if (forget) await clearPending(tabId);
+    if (!report) return;
+    await reportPage(pending.applicationId, report);
+    const text = report === 'submitted' ? 'Sent, and recorded in QwikApply.' : 'Submit was pressed, but the site showed no confirmation. Check your email or the company’s site before trying again.';
+    await chrome.tabs.sendMessage(tabId, { type: 'qwik:notice', text }).catch(() => undefined);
+  })().catch(() => undefined);
+});
+chrome.tabs.onRemoved.addListener((tabId: number) => void clearPending(tabId));

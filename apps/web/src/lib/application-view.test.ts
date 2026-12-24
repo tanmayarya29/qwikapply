@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyingNowText, canRemove, canResume, canRetry, descriptionBlocks, platformLabel,
+  applyingNowText, canRemove, canResume, canRetry, maybeSent, descriptionBlocks, platformLabel,
   searchApplications, shortLocation, sortApplications, submittedAnswers,
 } from './application-view';
 
@@ -89,5 +89,14 @@ describe('shortLocation', () => {
     const many = Array.from({ length: 150 }, (_, i) => `Country ${i}`).join(', ');
     expect(shortLocation(many)).toBe('Country 0, Country 1, Country 2, Country 3, Country 4 and 145 more');
     expect(shortLocation('x'.repeat(300)).length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('maybeSent', () => {
+  it('is true only when a pressed Submit was never confirmed', () => {
+    const app = { status: 'needs_input', lastError: 'submit_unconfirmed', submitAttemptedAt: '2026-01-01T00:00:00Z' };
+    expect(maybeSent(app)).toBe(true);
+    expect(maybeSent({ ...app, submitAttemptedAt: null })).toBe(false);
+    expect(maybeSent({ ...app, status: 'submitted' })).toBe(false);
   });
 });

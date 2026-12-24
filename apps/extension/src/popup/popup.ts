@@ -1,5 +1,5 @@
 import { linkedInJobUrl } from '../shared/linkedin';
-import type { AutofillSummary, BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
+import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -47,6 +47,7 @@ async function activeTab(): Promise<{ id: number; url: string; title: string }> 
 async function renderEasy(tabUrl: string | undefined) {
   const onJob = !!tabUrl && !!linkedInJobUrl(tabUrl);
   show('easy', onJob);
+  show('page', !onJob);
   if (!onJob) return;
   const s = await bg<EasyApplyStatus>({ type: 'easyStatus' });
   const at = s.nextAllowedAt && new Date(s.nextAllowedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -123,12 +124,9 @@ $('link').onclick = guard(async () => {
 $('autofill').onclick = guard(async () => {
   const tab = await activeTab();
   if (!/^https?:/.test(tab.url)) throw new Error('Open a job application page first.');
-  msg('Autofilling...');
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-  const res: BgResponse<AutofillSummary> = await chrome.tabs.sendMessage(tab.id, { type: 'qwik:autofill' });
-  if (!res?.ok) throw new Error(res && 'error' in res ? res.error : 'Autofill failed');
-  const s = res.data;
-  msg(`Filled ${s.filled}. ${s.needsYou} need you.${s.files ? ' Attach your resume yourself.' : ''} Review, then submit on the site.`);
+  await chrome.tabs.sendMessage(tab.id, { type: 'qwik:fill' });
+  window.close(); // the review panel shows on the page
 });
 
 $('save').onclick = guard(async () => {

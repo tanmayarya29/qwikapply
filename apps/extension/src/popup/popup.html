@@ -37,16 +37,15 @@
   <section id="unlinked" class="hidden">
     <p>Link this browser to your account. In the QwikApply web app, open Settings, Browser extension, and generate a code.</p>
     <input id="code" placeholder="Link code (8 characters)" maxlength="12" autocomplete="off" />
-    <label class="consent"><input type="checkbox" id="consent" /> <span>Allow QwikApply to fill application forms in this browser using my profile. I check and submit every application myself.</span></label>
+    <label class="consent"><input type="checkbox" id="consent" /> <span>Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one.</span></label>
     <div class="row"><button id="link" class="primary" disabled>Link</button></div>
   </section>
 
   <section id="linked" class="hidden">
-    <div class="row" style="margin-top:0">
-      <button id="autofill" class="primary">Autofill this page</button>
-      <button id="save">Save this job</button>
+    <div id="page">
+      <button id="autofill" class="primary" style="width:100%">Fill this application</button>
+      <p style="color:var(--mut);margin:6px 0 0">You see every answer on the page before anything is sent.</p>
     </div>
-    <p style="color:var(--mut);margin:6px 0 0">QwikApply fills the form. You review it and click the site's own Submit.</p>
 
     <div id="easy" class="auto hidden">
       <h2 style="margin-top:0">LinkedIn Easy Apply</h2>
@@ -59,6 +58,8 @@
       <div class="task current"><b id="curTitle"></b><span id="curCompany"></span></div>
       <div class="row"><button id="submitted">Mark as submitted</button><button id="skip">Skip</button></div>
     </div>
+
+    <div class="row"><button id="save">Save this job for later</button></div>
 
     <h2>To apply in your browser</h2>
     <div id="tasks"></div>

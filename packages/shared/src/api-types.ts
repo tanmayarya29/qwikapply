@@ -1667,6 +1667,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/page/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user asked for the form on the page they have open to be filled. */
+        post: operations["ExtensionController_pageStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user checked the form and pressed "Submit for me". Allowed once, and only on listed sites. */
+        post: operations["ExtensionController_pageSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/page/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_pageResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/easy-apply": {
         parameters: {
             query?: never;
@@ -3184,6 +3234,34 @@ export interface components {
             url: string;
             title?: string;
             company?: string;
+        };
+        PageStartDto: {
+            /**
+             * Format: uri
+             * @description The application page the user has open.
+             */
+            url: string;
+            title?: string;
+            company?: string;
+        };
+        PageStartedDto: {
+            applicationId: string;
+            /** @description Whether the extension may press the site's Submit button when the user asks for it. */
+            maySubmit: boolean;
+            /** @description Plain words on why it only fills here; null when it may submit. */
+            fillOnlyReason: string | null;
+        };
+        PageSubmitDto: {
+            /** Format: uri */
+            url: string;
+        };
+        PageResultDto: {
+            /**
+             * @description not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed.
+             * @enum {string}
+             */
+            outcome: "submitted" | "not_sent" | "unconfirmed";
+            pageUrl?: string;
         };
         EasyApplyRulesDto: {
             excludeKeywords: string[];
@@ -6021,6 +6099,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ExtensionController_pageStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageStartDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageSubmitDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
             };
         };
     };

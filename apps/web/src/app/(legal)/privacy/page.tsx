@@ -19,8 +19,8 @@ export default function PrivacyPage() {
           To find jobs and submit applications on your behalf, only within the autopilot settings you choose.
         </li>
         <li>
-          To fill in forms in your own browser when you use the extension. It acts in your own browser session and you
-          submit each application yourself.
+          To fill in forms in your own browser when you use the extension. It acts in your own browser session, on the
+          page you ask it to fill. Nothing is sent until you press Submit or tell us to submit that application.
         </li>
         <li>
           Parts of your resume and the job description may be sent to AI services so we can match jobs and write answers.

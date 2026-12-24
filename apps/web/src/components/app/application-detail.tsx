@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Eye, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, type Application } from '@/lib/api';
-import { canRemove, canResume, canRetry, submittedAnswers } from '@/lib/application-view';
+import { canRemove, canResume, canRetry, maybeSent, submittedAnswers } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { useLiveSteps } from '@/lib/realtime';
 import { applicationSkipReason, hasScreenshots, plainFailureReason, plainTimeline, resumeSentLine, stageOf } from '@/lib/status';
@@ -72,6 +72,22 @@ function ResumeSection({ app }: { app: Application }) {
   );
 }
 
+/** Submit was pressed and the site never confirmed it. Only the user can find out, so ask rather than guess. */
+function MaybeSent({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const mark = useMutation({
+    mutationFn: () => api.applications.setStatus(id, 'submitted'),
+    onSuccess: () => { toast.success('Marked as sent.'); qc.invalidateQueries({ queryKey: keys.applications }); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div role="note" className="space-y-3 rounded-lg bg-warning-bg p-3 text-sm">
+      <p>Submit was pressed, but the site didn’t confirm it. Look for a confirmation email, or check the company’s site before you apply again.</p>
+      <Button variant="outline" size="sm" onClick={() => mark.mutate()} loading={mark.isPending}>It was sent</Button>
+    </div>
+  );
+}
+
 export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [tab, setTab] = useState<'timeline' | 'referral' | 'prep' | 'follow'>('timeline');
   const q = useQuery({ queryKey: [...keys.applications, id], queryFn: () => api.applications.get(id) });
@@ -100,6 +116,7 @@ export function ApplicationDetail({ id, onClose }: { id: string; onClose: () => 
       {stage === 'failed' && app.submitAttemptedAt && (
         <p role="note" className="rounded-lg bg-warning-bg p-3 text-sm">We may already have sent this one. Check the company’s site before applying again.</p>
       )}
+      {maybeSent(app) && <MaybeSent id={id} />}
       <div className="flex flex-wrap gap-2">
         {stage === 'needs_you' && (app.openInboxItems ?? 0) > 0 && <Link href="/inbox"><Button>Open your Inbox</Button></Link>}
         {canRetry(app) && (
