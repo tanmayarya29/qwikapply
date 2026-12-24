@@ -55,6 +55,13 @@ describe('ApplicationsService.enqueueApply', () => {
     expect(prisma.application.findFirst.mock.calls[0][0].where).toEqual({ id: 'app-1', userId: 'u1' });
   });
 
+  it.each([['himalayas', 'Himalayas'], ['jobicy', 'Jobicy']])('refuses a %s job, whose terms want the user to apply there', async (platform, name) => {
+    const { svc, queue, prisma } = setup(baseApp({ job: { platform, title: 'Eng' } }));
+    await expect(svc.enqueueApply('app-1', 'u1')).rejects.toThrow(`This job came from ${name}`);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(prisma.application.updateMany).not.toHaveBeenCalled();
+  });
+
   it('404s for an application the user does not own', async () => {
     const { svc, queue } = setup(null);
     await expect(svc.enqueueApply('app-1', 'someone-else')).rejects.toBeInstanceOf(NotFoundException);

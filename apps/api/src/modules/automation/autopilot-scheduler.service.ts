@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { MANUAL_APPLY_PLATFORMS } from '../../common/manual-apply';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -96,7 +97,7 @@ export class AutopilotSchedulerService {
         matchScore: { not: null },
         submitAttemptedAt: null,
         ...(room ? {} : { needsYouCheckedAt: null }),
-        job: { isActive: true, ...(resting.length ? { companyId: { notIn: resting } } : {}) },
+        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(resting.length ? { companyId: { notIn: resting } } : {}) },
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },
