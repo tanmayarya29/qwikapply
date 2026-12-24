@@ -75,6 +75,21 @@ export interface PageStarted {
 /** not_sent: the site rejected the form. unconfirmed: Submit was pressed but no confirmation showed. */
 export type PageOutcome = 'submitted' | 'not_sent' | 'unconfirmed';
 
+export interface GovFile {
+  id: string;
+  kind: string;
+  fileName: string;
+  mimeType: string;
+  /** Prepared for this site's own photo and signature rules. */
+  fits: boolean;
+}
+
+/** From POST /extension/gov/form. */
+export interface GovHelp {
+  answers: { key: string; value: string | null; userOnly: boolean }[];
+  files: GovFile[];
+}
+
 export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
 /** Messages: popup/content -> background. */
@@ -96,6 +111,9 @@ export type BgRequest =
   | { type: 'easyStart'; url: string; title?: string; company?: string }
   | { type: 'resumeFile'; applicationId: string }
   | { type: 'easyResult'; applicationId: string; outcome: 'ready' | 'submitted' | 'stopped'; reason?: StopReason }
+  /** From the government form script. The page's address comes from Chrome, not from the page. */
+  | { type: 'govForm'; fields: { key: string; label: string }[] }
+  | { type: 'govFile'; id: string }
   | { type: 'setApiBase'; apiBase: string };
 
 export type BgResponse<T = any> = { ok: true; data: T } | { ok: false; error: string };

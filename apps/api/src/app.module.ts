@@ -47,6 +47,8 @@ import { AiKeysModule } from './modules/ai-keys/ai-keys.module';
 import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { JobLeadsModule } from './modules/job-leads/job-leads.module';
+import { GovJobsModule } from './modules/gov-jobs/gov-jobs.module';
+import { GovDocumentsModule } from './modules/gov-documents/gov-documents.module';
 import { RecruiterEmailsModule } from './modules/recruiter-emails/recruiter-emails.module';
 import { OutreachModule } from './modules/outreach/outreach.module';
 import { LinkedInConnectionsModule } from './modules/linkedin-connections/linkedin-connections.module';
@@ -126,6 +128,8 @@ import { RetentionModule } from './modules/retention/retention.module';
     OutreachModule,
     LinkedInConnectionsModule,
     JobLeadsModule,
+    GovJobsModule,
+    GovDocumentsModule,
     RecruiterEmailsModule,
     ReferralsModule,
     AdminModule,

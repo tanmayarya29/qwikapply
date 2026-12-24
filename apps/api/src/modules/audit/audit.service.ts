@@ -33,6 +33,11 @@ export const AuditAction = {
   ConnectionsImported: 'linkedin_connections.imported',
   ConnectionsDeleted: 'linkedin_connections.deleted',
   RetentionRun: 'system.retention_run',
+  GovDocumentAdded: 'gov_document.added',
+  GovDocumentUsed: 'gov_document.used',
+  GovDocumentDeleted: 'gov_document.deleted',
+  GovPersonalAllowed: 'gov_personal.allowed',
+  GovPersonalForgotten: 'gov_personal.forgotten',
 } as const;
 
 export interface AuditEntry {

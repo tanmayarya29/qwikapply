@@ -15,6 +15,10 @@ export default function PrivacyPage() {
           If you upload it, the list of people in your LinkedIn connections file: name, company, position, profile link and
           the date you connected. We don’t keep the email addresses in that file. You can delete the list at any time.
         </li>
+        <li>
+          If you use Government jobs: the documents and form details you save there, encrypted and never sent to AI services. Your birth date, category and disability are
+          saved only if you turn that on, and wiped when you turn it off.
+        </li>
         <li>A record of the jobs we found and the applications we sent for you.</li>
       </ul>
       <h2>How we use it</h2>

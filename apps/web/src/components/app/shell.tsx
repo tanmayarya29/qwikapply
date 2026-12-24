@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, LogOut, Network, Plug, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { BarChart3, Briefcase, Building2, Home, Inbox, KanbanSquare, Landmark, LogOut, Network, Plug, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { keys, useInboxCounts } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime';
@@ -17,6 +17,7 @@ import { useAutoSetup } from './auto-setup';
 const NAV = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/jobs', label: 'Jobs', icon: Briefcase },
+  { href: '/gov-jobs', label: 'Government jobs', icon: Landmark },
   { href: '/applications', label: 'Applications', icon: KanbanSquare },
   { href: '/inbox', label: 'Inbox', icon: Inbox },
   { href: '/linkedin', label: 'LinkedIn', icon: Network },
@@ -33,7 +34,7 @@ const PHONE_BAR = ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/profi
 
 /** Sidebar grouping. */
 const GROUPS: { label: string; hrefs: string[] }[] = [
-  { label: 'Workspace', hrefs: ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/outreach', '/companies'] },
+  { label: 'Workspace', hrefs: ['/', '/jobs', '/gov-jobs', '/applications', '/inbox', '/linkedin', '/outreach', '/companies'] },
   { label: 'Insight', hrefs: ['/insights'] },
   { label: 'Account', hrefs: ['/profile', '/connections', '/settings', '/admin'] },
 ];

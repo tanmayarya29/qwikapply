@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EncryptionService } from '../../common/crypto/encryption.service';
 import { StorageService } from '../storage/storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditService } from '../audit/audit.service';
@@ -14,6 +15,7 @@ export class AccountService {
     private readonly audit: AuditService,
     private readonly billing: BillingService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly encryption?: EncryptionService,
   ) {}
 
   /** Everything we hold about the user, minus secrets (passwords, tokens, encrypted blobs, key material). */
@@ -30,6 +32,7 @@ export class AccountService {
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
       usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
       linkedInConnections, connectionAsks,
+      govJobs, govDocuments, govDetails,
     ] = await Promise.all([
       p.resume.findMany({
         where: { userId },
@@ -73,6 +76,9 @@ export class AccountService {
       p.recruiterEmailBlock.findMany({ where: { userId }, select: { email: true, reason: true, createdAt: true } }),
       p.linkedInConnection.findMany({ where: { userId }, select: { name: true, profileUrl: true, company: true, position: true, connectedOn: true, importedAt: true } }),
       p.connectionAsk.findMany({ where: { userId }, select: { applicationId: true, profileUrl: true, askedAt: true } }),
+      p.govJobSave.findMany({ where: { userId }, select: { status: true, createdAt: true, govJob: { select: { title: true, noticeUrl: true, closesAt: true } } } }),
+      p.govDocument.findMany({ where: { userId }, select: { kind: true, name: true, mimeType: true, size: true, createdAt: true } }),
+      p.govDetails.findUnique({ where: { userId }, select: { data: true, personal: true } }),
     ]);
 
     await this.audit.record({ userId, actor: userId, action: AuditAction.AccountExport, ip });
@@ -90,6 +96,10 @@ export class AccountService {
       recruiterEmailBlocks,
       linkedInConnections,
       connectionAsks,
+      governmentJobs: govJobs,
+      governmentDocuments: govDocuments,
+      governmentFormDetails: this.openDetails(govDetails?.data),
+      governmentPersonalDetails: this.openDetails(govDetails?.personal),
       notifications,
       notificationSettings,
       autopilot,
@@ -115,6 +125,10 @@ export class AccountService {
     });
   }
 
+  private openDetails(sealed: string | null | undefined): unknown {
+    return sealed && this.encryption ? this.encryption.decryptJson(sealed) : null;
+  }
+
   /**
    * Permanently deletes the user and everything cascading from them. The audit entry is written first
    * and deliberately survives (no FK): it records that, and when, the deletion happened.
@@ -129,7 +143,8 @@ export class AccountService {
     }
 
     const files = await this.prisma.resume.findMany({ where: { userId, fileUrl: { not: null } }, select: { fileUrl: true } });
-    const objectKeys = files.map((f) => f.fileUrl as string);
+    const govFiles = await this.prisma.govDocument.findMany({ where: { userId }, select: { objectKey: true } });
+    const objectKeys = [...files.map((f) => f.fileUrl as string), ...govFiles.map((f) => f.objectKey)];
     const stripeCancelled = await this.billing.cancelForUser(userId);
 
     await this.audit.record({
@@ -146,7 +161,7 @@ export class AccountService {
       this.prisma.user.delete({ where: { id: userId } }),
     ]);
 
-    // Uploaded files (resumes) are removed after the rows; failures are reported, never fatal.
+    // Uploaded files (resumes, government documents) are removed after the rows; failures are reported, never fatal.
     let pending = objectKeys.length;
     if (objectKeys.length && this.storage) pending = await this.storage.deleteObjects(objectKeys);
     if (pending) this.logger.warn(`Account ${userId} deleted; ${pending} storage object(s) could not be removed`);

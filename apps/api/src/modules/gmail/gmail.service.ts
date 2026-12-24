@@ -84,6 +84,26 @@ export interface GmailMessage {
  * - Parse application confirmation emails
  * - Extract verification links
  */
+/** What went wrong while signing in to the mail server. `reason` is for the log and never holds the address or password. */
+export function signInProblem(err: any): { refused: boolean; reason: string; message: string } {
+  const text = String(err?.message ?? '');
+  const code = String(err?.code ?? '');
+  if (err?.source === 'authentication' || err?.textCode === 'AUTHENTICATIONFAILED' || /invalid credentials|authentication/i.test(text)) {
+    const message = /imap/i.test(text) && /disabled|not enabled/i.test(text)
+      ? 'Reading mail by IMAP is turned off for this account. Turn it on in Gmail’s settings, or ask your work or school admin.'
+      : 'Google didn’t accept that. Check the email address and paste the app password again.';
+    return { refused: true, reason: 'refused', message };
+  }
+  if (/CERT|SELF_SIGNED|UNABLE_TO|ALTNAME/i.test(code)) {
+    return { refused: false, reason: code, message: 'The connection to Gmail wasn’t secure, so we didn’t send your password. A VPN or antivirus that scans mail can cause this.' };
+  }
+  if (/ENOTFOUND|EAI_AGAIN/.test(code)) return { refused: false, reason: code, message: 'We couldn’t find Gmail’s mail server. Check that this computer is online, then try again.' };
+  if (/ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ECONNRESET/.test(code) || err?.source === 'timeout' || /timed out/i.test(text)) {
+    return { refused: false, reason: code || 'timeout', message: 'Gmail’s mail server didn’t answer. A firewall, VPN or office network may be blocking mail (port 993).' };
+  }
+  return { refused: false, reason: code || err?.source || 'connection closed', message: 'Gmail closed the connection. Wait a minute and try again.' };
+}
+
 @Injectable()
 export class GmailService implements OnModuleInit {
   private readonly logger = new Logger(GmailService.name);
@@ -119,12 +139,15 @@ export class GmailService implements OnModuleInit {
   }
 
   private imapFor(email: string, password: string) {
+    const host = this.config.get<string>('GMAIL_IMAP_HOST') || 'imap.gmail.com';
     return {
       user: email,
       password,
-      host: this.config.get<string>('GMAIL_IMAP_HOST') || 'imap.gmail.com',
+      host,
       port: Number(this.config.get('GMAIL_IMAP_PORT') || 993),
       tls: true,
+      // The library doesn't name the server on its own, and Google answers a nameless connection with an invalid certificate.
+      tlsOptions: { servername: host },
       authTimeout: 10000,
     };
   }
@@ -250,7 +273,7 @@ export class GmailService implements OnModuleInit {
 
   /** Connects a Gmail account with an app password. It works without a Google client, for reading and for sending. */
   async configureIMAP(userId: string, email: string, appPassword: string): Promise<void> {
-    const password = appPassword.replace(/\s+/g, ''); // Google shows it in four groups
+    const password = appPassword.replace(/[\s\u200b-\u200d\ufeff-]+/g, ''); // Google shows it in four groups
     if (password.length !== 16) {
       throw new BadRequestException('An app password has 16 letters. Your normal Google password doesn’t work here.');
     }
@@ -258,10 +281,9 @@ export class GmailService implements OnModuleInit {
       const conn = await imaps.connect({ imap: this.imapFor(email, password) });
       await conn.end();
     } catch (err: any) {
-      const refused = err?.source === 'authentication' || err?.textCode === 'AUTHENTICATIONFAILED' || /invalid credentials|authentication/i.test(err?.message ?? '');
-      this.logger.warn(`Gmail app password sign-in failed: ${refused ? 'refused' : (err?.code ?? err?.source ?? 'no connection')}`);
-      if (refused) throw new BadRequestException('Google didn’t accept that. Check the email address and paste the app password again.');
-      throw new ServiceUnavailableException('We couldn’t reach Gmail. Check your connection and try again.');
+      const { refused, reason, message } = signInProblem(err);
+      this.logger.warn(`Gmail app password sign-in failed: ${reason}`);
+      throw refused ? new BadRequestException(message) : new ServiceUnavailableException(message);
     }
     // One way in at a time: an older Google sign-in would otherwise be used first.
     const data = { email, imapPassword: this.encryptField(password), status: 'active', accessToken: null, refreshToken: null, scopes: null };
