@@ -8,10 +8,11 @@ function build(opts: { paused?: boolean; status?: string } = {}) {
   const applications: any = { enqueueApply: vi.fn(async () => ({})) };
   const prisma: any = {
     application: {
+      findMany: vi.fn(async (): Promise<any[]> => []),
       updateMany: vi.fn(async () => ({ count: 1 })),
       findFirst: vi.fn(async () => ({ status: opts.status ?? 'needs_input' })),
     },
-    applicationTimeline: { create: vi.fn(async () => ({})) },
+    applicationTimeline: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0) },
     jobPreference: { findUnique: vi.fn(async (): Promise<any> => null) },
     autopilotSettings: { findUnique: vi.fn(async () => (opts.paused === undefined ? null : { paused: opts.paused })) },
   };
@@ -44,6 +45,20 @@ describe('InboxResumeService', () => {
     t.prisma.application.count = vi.fn(async (a: any) => (a.where.id === 'unknown' && a.where.job.countries.isEmpty ? 1 : 0));
     await t.emit({ userId: 'u1', applicationIds: ['unknown', 'known'], kind: 'question' });
     expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['known']);
+  });
+
+  it('holds a second application at one company after an answer, unless the user chose to apply anyway', async () => {
+    const t = build({ paused: false });
+    const job = { companyId: 'c1', title: 'Backend Engineer', location: 'Pune', countries: ['india'], company: { name: 'Example Corp' } };
+    t.prisma.autopilotSettings.findUnique.mockResolvedValue({ paused: false, companyCooldownDays: 30 });
+    t.prisma.application.findMany.mockImplementation(async (a: any) =>
+      a.where.id ? [{ id: a.where.id.in[0], job }] : [{ id: 'sent', status: 'submitted', appliedAt: new Date(), job: { ...job, title: 'Data Engineer' } }],
+    );
+    await t.emit({ userId: 'u1', applicationIds: ['a1'], kind: 'question' });
+    expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+    t.prisma.applicationTimeline.count.mockResolvedValue(1);
+    await t.emit({ userId: 'u1', applicationIds: ['a1'], kind: 'question' });
+    expect(t.applications.enqueueApply).toHaveBeenCalledWith('a1', 'u1', { userInitiated: false, anyway: true });
   });
 
   it.each(['login', 'captcha'])('a resolved %s item does not re-enqueue (the user re-runs via "apply now")', async (kind) => {

@@ -3,7 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InboxService } from '../inbox/inbox.service';
 import type { InboxResolvedEvent } from '../inbox/inbox.types';
 import { ApplicationsService } from '../applications/applications.service';
+import { applyConcerns } from '../jobs/apply-rules';
 import { awaitsCountry } from '../jobs/only-sponsored';
+import { choseAnyway } from '../jobs/same-job';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 
 /**
@@ -17,7 +19,8 @@ import { AppStatus, skippedUpdate } from '../applications/statuses';
  *  - approved approval on a parked (needs_input) row, or an answered question: enqueued as a system-initiated
  *    run, but ONLY while autopilot is not paused. When paused the row stays parked; the scheduler's resume step
  *    (AutopilotSchedulerService.resumeParked) picks it up once autopilot is unpaused, and the user can always
- *    use "apply now". The same goes for a job whose country is still unknown when they want sponsored jobs only.
+ *    use "apply now". The same goes for a job whose country is still unknown when they want sponsored jobs only, or that breaks
+ *    their one-per-company or visa rule, unless they chose to apply anyway.
  */
 @Injectable()
 export class InboxResumeService implements OnModuleInit, OnModuleDestroy {
@@ -70,7 +73,12 @@ export class InboxResumeService implements OnModuleInit, OnModuleDestroy {
             this.logger.log(`The job's country is not known yet: leaving ${applicationId} parked for the scheduler`);
             continue;
           }
-          await this.applications.enqueueApply(applicationId, e.userId, { userInitiated: false });
+          const anyway = await choseAnyway(this.prisma, applicationId);
+          if (!anyway && (await applyConcerns(this.prisma, e.userId, [applicationId])).has(applicationId)) {
+            this.logger.log(`One of the user's rules holds ${applicationId} back: leaving it parked for the scheduler`);
+            continue;
+          }
+          await this.applications.enqueueApply(applicationId, e.userId, { userInitiated: false, ...(anyway ? { anyway } : {}) });
         }
       } catch (err: any) {
         if (err instanceof ConflictException || err instanceof NotFoundException) {

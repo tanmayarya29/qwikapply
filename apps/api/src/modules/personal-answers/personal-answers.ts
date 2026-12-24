@@ -49,9 +49,11 @@ export interface PersonalUse {
   legal: boolean;
   traits: boolean;
   privacyNotices: boolean;
+  /** Tick the box that lets an employer keep the answers to its gender and race survey. */
+  surveyConsent: boolean;
 }
 
-export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false };
+export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false };
 
 export interface PersonalContext {
   saved: SavedPersonal;
@@ -227,12 +229,16 @@ function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): stri
 // ------------------------------------------------------------------ privacy notices
 
 const PRIVACY = /\bprivacy\b|\bgdpr\b|\bdata protection\b|\bpersonal (?:data|information)\b|개인정보/;
+/** The box under a survey the user's own answers go into: "I consent to X collecting, storing, and processing my responses". */
+const SURVEY_CONSENT = /\bconsent to\b.*\bcollecting storing and processing my responses to the demographic data surveys?\b/;
 /** Anything that binds the user to more than having seen how their data is used. */
 const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b/;
 const AGREES = /^(?:yes|(?:i )?(?:have read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand))\b/;
 
 const isPrivacyNotice = (f: PersonalField, text: string) =>
   PRIVACY.test(text) && !MORE_THAN_PRIVACY.test(`${text} ${plain((f.options ?? []).join(' '))} ${plain(f.description ?? '')}`);
+
+const isSurveyConsent = (text: string) => SURVEY_CONSENT.test(text) && !MORE_THAN_PRIVACY.test(text);
 
 function privacyAnswer(f: PersonalField, text: string): string | null {
   if (!isPrivacyNotice(f, text)) return null;
@@ -274,6 +280,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   const kind = personalKind(f);
   if (!kind || kind === 'signature' || f.fieldType === 'file') return null;
   const text = textOf(f);
+  if (kind === 'terms' && isSurveyConsent(text)) return ctx.use.surveyConsent && f.fieldType === 'checkbox' ? 'true' : null;
   if (kind === 'terms' && ctx.use.privacyNotices) {
     const agreed = privacyAnswer(f, text);
     if (agreed) return agreed;
@@ -294,5 +301,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
  */
 export function canSettle(label: string, use: PersonalUse): boolean {
   const f: PersonalField = { key: '', label, fieldType: 'select', required: true };
-  return mayUse(f, use) || (use.privacyNotices && personalKind(f) === 'terms' && isPrivacyNotice(f, textOf(f)));
+  if (mayUse(f, use)) return true;
+  if (personalKind(f) !== 'terms') return false;
+  return isSurveyConsent(textOf(f)) ? use.surveyConsent : use.privacyNotices && isPrivacyNotice(f, textOf(f));
 }

@@ -138,9 +138,10 @@ export async function pickFromCombobox(
   let idx = bestMatch(texts, desired);
   if (idx < 0 && opts.allowFirst && texts.length > 0) idx = 0;
   if (idx < 0) {
-    await input.press('Escape').catch(() => undefined);
-    // clear what we typed so we don't leave junk behind
+    // Clear what we typed first: clearing opens the list again, and an open list covers the fields below it.
     await input.fill('').catch(() => undefined);
+    await input.press('Escape').catch(() => undefined);
+    await input.blur().catch(() => undefined);
     throw new Error(`No option matching "${desired}" (saw ${texts.length ? texts.slice(0, 8).join(' | ') : 'none'})`);
   }
   await options.nth(idx).click({ timeout: pacer.stepTimeout });

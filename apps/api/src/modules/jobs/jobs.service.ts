@@ -2,9 +2,12 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
+import { applyConcerns, type Concern } from './apply-rules';
+import type { ApplyManyDto } from './dto/jobs-response.dto';
 import { homeOf, onlySponsoredAbroad } from './only-sponsored';
 import { remoteWhere, toRemote, toVisa, visaWhere } from './who-can-apply';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 
 const DEFAULT_LIMIT = 20;
 const DAY = 86_400_000;
@@ -15,6 +18,7 @@ export class JobsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly applications: ApplicationsService,
+    private readonly personal: PersonalAnswersService,
   ) {}
 
   /** Open jobs whose title, company or place contains every word asked for, newest first. */
@@ -131,9 +135,40 @@ export class JobsService {
   }
 
   /**
-   * User clicked "Apply" on a feed item. ApplicationsService.enqueueApply checks ownership and status.
+   * User clicked "Apply" on one job. ApplicationsService.enqueueApply checks ownership and status. A job that breaks one
+   * of the user's own rules is refused once with the reason, and goes ahead when they say so.
    */
-  apply(userId: string, applicationId: string) {
-    return this.applications.enqueueApply(applicationId, userId, { userInitiated: true });
+  async apply(userId: string, applicationId: string, anyway = false) {
+    if (!anyway) {
+      const concern = (await this.concerns(userId, [applicationId])).get(applicationId);
+      if (concern) throw new ConflictException({ message: concern.message, code: 'apply_rule' });
+    }
+    return this.applications.enqueueApply(applicationId, userId, { userInitiated: true, anyway });
+  }
+
+  /** Apply to several jobs under the rules autopilot follows. What breaks one is left out and reported, not applied to. */
+  async applyMany(userId: string, applicationIds: string[], anyway = false): Promise<ApplyManyDto> {
+    const ids = [...new Set(applicationIds)];
+    const concerns = anyway ? new Map<string, Concern>() : await this.concerns(userId, ids);
+    const result: ApplyManyDto = { started: 0, leftOut: [], failed: 0 };
+    for (const id of ids) {
+      const concern = concerns.get(id);
+      if (concern) {
+        result.leftOut.push({ applicationId: id, ...concern });
+        continue;
+      }
+      try {
+        await this.applications.enqueueApply(id, userId, { userInitiated: true, anyway });
+        result.started++;
+      } catch (err) {
+        if (!(err instanceof ConflictException || err instanceof NotFoundException)) throw err;
+        result.failed++;
+      }
+    }
+    return result;
+  }
+
+  private async concerns(userId: string, ids: string[]) {
+    return applyConcerns(this.prisma, userId, ids, await this.personal.sponsorshipCheck(userId));
   }
 }

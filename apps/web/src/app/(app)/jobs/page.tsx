@@ -6,13 +6,15 @@ import { ExternalLink, MapPin, Search } from 'lucide-react';
 import { appliesAtSource, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
+import { ApplyMany } from '@/components/app/apply-many';
+import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { AlertLeads } from '@/components/app/alert-leads';
 import { JobSearchLinks } from '@/components/app/job-search-links';
 import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
 import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
-import { errorMessage, keys, useFollows } from '@/lib/queries';
+import { breaksRule, errorMessage, keys, useFollows } from '@/lib/queries';
 import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE, type WhereFilter } from '@/lib/match-view';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
@@ -22,6 +24,8 @@ import Link from 'next/link';
 
 function JobCard({ item }: { item: FeedItem }) {
   const qc = useQueryClient();
+  const [details, setDetails] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
   const done = () => {
     qc.invalidateQueries({ queryKey: keys.jobs });
     qc.invalidateQueries({ queryKey: keys.applications });
@@ -29,12 +33,14 @@ function JobCard({ item }: { item: FeedItem }) {
     qc.invalidateQueries({ queryKey: keys.stats });
   };
   const apply = useMutation({
-    mutationFn: () => api.jobs.apply(item.id),
+    mutationFn: (anyway: boolean) => api.jobs.apply(item.id, anyway),
     onSuccess: () => {
       toast.success(`Applying to ${item.job.company.name}. We’ll tell you if we need anything.`);
+      setWarning(null);
+      setDetails(false);
       done();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => (breaksRule(e) ? setWarning(errorMessage(e)) : toast.error(errorMessage(e))),
   });
   const skip = useMutation({
     mutationFn: () => api.jobs.skip(item.id),
@@ -45,7 +51,6 @@ function JobCard({ item }: { item: FeedItem }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const busy = apply.isPending || skip.isPending;
-  const [details, setDetails] = useState(false);
   const actions = (
     <>
       {appliesAtSource(item.job.platform) ? (
@@ -53,7 +58,7 @@ function JobCard({ item }: { item: FeedItem }) {
           Apply on {platformLabel(item.job.platform)} <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
         </a>
       ) : (
-        <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
+        <Button onClick={() => apply.mutate(false)} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
           Apply now
         </Button>
       )}
@@ -106,6 +111,16 @@ function JobCard({ item }: { item: FeedItem }) {
         <JobDetails job={item.job} />
         <div className="mt-6"><KnownPeoplePanel applicationId={item.id} company={item.job.company.name} /></div>
       </Sheet>
+      <ConfirmDialog
+        open={!!warning}
+        onOpenChange={(o) => !o && setWarning(null)}
+        title="Apply anyway?"
+        description={warning ?? ''}
+        confirmLabel="Apply anyway"
+        tone="primary"
+        loading={apply.isPending}
+        onConfirm={() => apply.mutate(true)}
+      />
     </Card>
   );
 }
@@ -201,6 +216,7 @@ export default function JobsPage() {
         />
       ) : (
         <>
+          <ApplyMany items={items} />
           <ul className="space-y-3">
             {items.map((it) => (
               <li key={it.id}>

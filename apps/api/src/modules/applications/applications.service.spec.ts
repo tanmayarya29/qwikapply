@@ -5,6 +5,7 @@ import { ApplicationsService, MANUAL_STATUSES } from './applications.service';
 function setup(app: any, existingJob: any = null) {
   const prisma: any = {
     application: {
+      findMany: vi.fn(async (): Promise<any[]> => []),
       findFirst: vi.fn().mockResolvedValue(app),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({ ...app, job: { company: {} } }),

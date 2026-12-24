@@ -1,4 +1,20 @@
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+
+export class ApplyBodyDto {
+  /** The user was told which rule this job breaks and wants to apply all the same. */
+  @IsOptional()
+  @IsBoolean()
+  anyway?: boolean;
+}
+
+export class ApplyManyBodyDto extends ApplyBodyDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  applicationIds: string[];
+}
 
 export class FeedQueryDto {
   @IsOptional()

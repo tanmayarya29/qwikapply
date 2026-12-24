@@ -162,6 +162,20 @@ describe('Greenhouse education section', () => {
     ]);
   });
 
+  it('reads and ticks a consent box the form insists on, and leaves optional boxes alone', async () => {
+    await page.goto(`${base}/gh`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.innerHTML = '<input type="checkbox" id="survey_consent_1" required aria-required="true"><label for="survey_consent_1">By checking this box, I consent*</label><input type="checkbox" id="news_1"><label for="news_1">Send me news</label>';
+      document.querySelector('form')!.prepend(d);
+    });
+    const plan = await gh.discoverFields(page, ghPlan());
+    expect(plan.fields.find((f) => f.key === 'survey_consent_1')).toMatchObject({ fieldType: 'checkbox', required: true, label: 'By checking this box, I consent' });
+    expect(plan.fields.some((f) => f.key === 'news_1')).toBe(false);
+    expect((await gh.fill(page, plan, [{ key: 'survey_consent_1', value: 'true' }])).failed).toEqual([]);
+    expect(await page.isChecked('#survey_consent_1')).toBe(true);
+  });
+
   it('picks the school by its whole name, and the degree', async () => {
     const r = await gh.fill(page, await education(), [
       { key: 'school--0', value: 'Sample Institute of Technology' },
@@ -487,6 +501,26 @@ describe('AshbyAdapter DOM', () => {
     const report = await ashby.fill(page, plan, [{ key: 'phone1', value: '+15550100' }]);
     expect(report.failed).toEqual([]);
     expect(await page.inputValue('#phone1')).toBe('+15550100');
+  }, 30_000);
+
+  it('reads a phone box with "may we text you" choices as a phone number, and says no to the texts', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('data-field-path', 'phone2');
+      const choice = (name: string, value: string, text: string) => `<label><input type="radio" name="${name}" value="${value}">${text}</label>`;
+      d.innerHTML = `<label for="phone2">Phone</label><input type="tel" id="phone2" required>${['sms', 'chat']
+        .map((n) => choice(n, 'given', 'Yes, I consent') + choice(n, 'notGiven', 'No, I do not consent'))
+        .join('')}`;
+      document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+    });
+    const plan = await ashby.discoverFields!(page, base0());
+    const phone = plan.fields.find((f) => f.key === 'phone2');
+    expect(phone).toMatchObject({ fieldType: 'tel', required: true, label: 'Phone' });
+    const report = await ashby.fill(page, plan, [{ key: 'phone2', value: '+15550100' }]);
+    expect(report.failed).toEqual([]);
+    expect(await page.inputValue('#phone2')).toBe('+15550100');
+    expect(await page.locator('[data-field-path="phone2"] input:checked').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value))).toEqual(['notGiven', 'notGiven']);
   }, 30_000);
 
   const values = () => [

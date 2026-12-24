@@ -70,6 +70,21 @@ export class ApplyQueuedDto {
   platform: string;
 }
 
+export class LeftOutDto {
+  applicationId: string;
+  @ApiProperty({ enum: ['same_job', 'company', 'visa', 'country'] })
+  reason: 'same_job' | 'company' | 'visa' | 'country';
+  /** One plain sentence for the user. */
+  message: string;
+}
+
+export class ApplyManyDto {
+  started: number;
+  leftOut: LeftOutDto[];
+  /** Already running, sent or removed in the meantime. */
+  failed: number;
+}
+
 export class JobFreshnessDto {
   /** When we last finished reading company job boards; null if that has not finished yet. */
   lastCheckedAt: Date | null;

@@ -1120,6 +1120,8 @@ model PersonalAnswers {
   useLegal       Boolean   @default(false)
   useTraits      Boolean   @default(false)
   privacyNotices Boolean   @default(false)
+  /// Tick the box that lets an employer keep the answers to its gender and race survey.
+  surveyConsent  Boolean   @default(false)
   consentAt      DateTime?
   updatedAt      DateTime  @updatedAt
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
