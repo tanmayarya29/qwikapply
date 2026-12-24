@@ -24,3 +24,15 @@ export function maySubmitOn(url: string): boolean {
     return false;
   }
 }
+
+/** Sites whose terms rule out tools like ours, so we do not even fill there. Instahyre: terms read 2026-12-24. */
+const NO_TOOL_HOSTS = ['instahyre.com'];
+
+export function noToolsOn(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return NO_TOOL_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}

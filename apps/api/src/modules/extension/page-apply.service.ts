@@ -4,7 +4,7 @@ import { AtsRegistry } from '../ats/ats.registry';
 import { SUBMITTED_FAMILY_STATUSES, SUBMIT_UNCONFIRMED } from '../automation/run-outcome';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { maySubmitOn } from '../ats/apply-sites';
+import { maySubmitOn, noToolsOn } from '../ats/apply-sites';
 import { detectPlatform } from './device-token';
 import type { PageResultDto, PageStartDto } from './dto/extension.dto';
 import type { PageStartedDto } from './dto/extension-response.dto';
@@ -28,6 +28,7 @@ export class PageApplyService {
   /** The user asked for the form on this page to be filled. */
   async start(userId: string, dto: PageStartDto): Promise<PageStartedDto> {
     if (detectPlatform(dto.url) === 'linkedin') throw new BadRequestException('Use Easy Apply filling for LinkedIn jobs');
+    if (noToolsOn(dto.url)) throw new BadRequestException('This site does not allow tools like QwikApply, so fill this one yourself.');
     const url = await this.knownJobUrl(dto.url);
     const { applicationId } = await this.tasks.saveJob(userId, { url, title: dto.title, company: dto.company });
     const app = await this.prisma.application.findFirstOrThrow({ where: { id: applicationId, userId }, select: { status: true, submitAttemptedAt: true } });

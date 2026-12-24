@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AtsRegistry } from '../ats/ats.registry';
-import { maySubmitOn } from '../ats/apply-sites';
+import { maySubmitOn, noToolsOn } from '../ats/apply-sites';
 import { PageApplyService } from './page-apply.service';
 
 const LEVER = 'https://jobs.lever.co/acme/11111111-2222-3333-4444-555555555555/apply?utm_source=x&lever-source=y';
@@ -22,6 +22,12 @@ function setup(o: { app?: object; count?: number; dryRun?: boolean; known?: stri
 }
 
 describe('where the extension may press Submit', () => {
+  it('fills nothing on a site that rules out tools', () => {
+    expect(noToolsOn('https://www.instahyre.com/job-1/')).toBe(true);
+    expect(noToolsOn('https://notinstahyre.com/')).toBe(false);
+    expect(noToolsOn(LEVER)).toBe(false);
+  });
+
   it('only on listed hosts over https, never look-alikes', () => {
     expect(maySubmitOn(LEVER)).toBe(true);
     for (const u of ['http://jobs.lever.co/a', 'https://jobs.lever.co.evil.com/a', 'https://my.greenhouse.io/x', 'https://www.indeed.com/x', 'https://careers.acme.com', 'https://constructor/x', 'nope']) {
