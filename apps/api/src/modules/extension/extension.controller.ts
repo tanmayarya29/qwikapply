@@ -1,9 +1,9 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
-import { Body, Controller, Delete, Get, NotFoundException, Param, Post, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
@@ -117,6 +117,14 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: OkDto })
   pageResult(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: PageResultDto) {
     return this.page.report(userId, applicationId, dto);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Put('linkedin')
+  @ApiOkResponse({ type: OkDto })
+  setLinkedIn(@CurrentUser('sub') userId: string, @Req() req: { extensionDevice: { id: string } }, @Body() dto: LinkedInStateDto) {
+    return this.devices.setLinkedIn(userId, req.extensionDevice.id, dto.state);
   }
 
   /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */

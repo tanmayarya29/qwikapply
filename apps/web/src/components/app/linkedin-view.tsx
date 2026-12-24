@@ -69,7 +69,7 @@ function EasyApplyHistory() {
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : !forms.length ? (
-        <p className="max-w-prose text-sm text-muted-foreground">None yet. With Easy Apply on, open a job on LinkedIn and choose “Fill this Easy Apply form” in the extension.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">None yet. With Easy Apply on, open a job on LinkedIn and press “Fill this form”.</p>
       ) : (
         <Card>
           <ul className="divide-y divide-border">
@@ -100,7 +100,7 @@ function Messages() {
   return (
     <>
       <p className="mb-4 max-w-prose text-sm text-muted-foreground">
-        Connection and referral requests for your best jobs. Copy one, send it on LinkedIn yourself, then mark it as sent. Emails to recruiters are in <Link href="/outreach" className="text-primary underline">Referrals</Link>.
+        Written every morning for up to 5 of your best new jobs, starting with companies where you know someone. Copy one, send it on LinkedIn yourself, then mark it as sent. Emails to recruiters are in <Link href="/outreach" className="text-primary underline">Referrals</Link>.
       </p>
       <div className="mb-4 flex items-center gap-2">
         <label htmlFor="linkedin-messages" className="text-sm font-medium">Show</label>

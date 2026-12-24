@@ -693,6 +693,9 @@ model ExtensionDevice {
   revokedAt            DateTime?
   /// When the user consented to the extension acting on their behalf (set at link time)
   consentedAt          DateTime?
+  /// connected | signed_in | signed_out, as the extension saw it in this browser. Null: LinkedIn is not connected.
+  linkedinState        String?
+  linkedinCheckedAt    DateTime?
   createdAt            DateTime        @default(now())
   user                 User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 

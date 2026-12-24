@@ -39,6 +39,7 @@ function setup(o: { row?: any; app?: any; apps?: any[] } = {}) {
     application: { findFirst: vi.fn(async () => o.app ?? null), findMany: vi.fn(async () => o.apps ?? []) },
     applicationTimeline: { create: vi.fn(async () => ({})) },
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Go'] } })), findMany: vi.fn(async () => [{ userId: 'u1' }]) },
+    linkedInConnection: { findMany: vi.fn(async (): Promise<any[]> => []) },
     user: { findUnique: vi.fn(async () => ({ name: 'Asha Rao' })) },
     outreachMessage: {
       findFirst: vi.fn(async () => o.row ?? null),
@@ -82,5 +83,13 @@ describe('OutreachService', () => {
     expect(prisma.outreachMessage.createMany.mock.calls[0][0].data.every((d: any) => d.userId === 'u1')).toBe(true);
     prisma.autopilotSettings.findMany.mockResolvedValue([{ userId: 'u1' }]); // paused the LinkedIn agent
     expect(await svc.runDaily(new Date())).toBe(0);
+  });
+  it('starts with companies where the user knows someone, five jobs a day', async () => {
+    const at = (id: string, name: string) => ({ id, status: 'matched', job: { ...job, company: { name } } });
+    const { svc, prisma } = setup({ apps: [...['A1', 'B2', 'C3', 'D4', 'E5'].map((n) => at(n, `${n} Inc`)), at('F6', 'Fernhill Ltd')] });
+    prisma.linkedInConnection.findMany.mockResolvedValue([{ companyKey: 'fernhill' }]);
+    await svc.runDaily(new Date());
+    const ids = [...new Set(prisma.outreachMessage.createMany.mock.calls[0][0].data.map((d: any) => d.applicationId))];
+    expect(ids).toEqual(['F6', 'A1', 'B2', 'C3', 'D4']);
   });
 });

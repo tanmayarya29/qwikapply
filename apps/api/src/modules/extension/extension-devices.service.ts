@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import type { LinkedInStateDto } from './dto/extension.dto';
 import { linkCodeKey, newDeviceToken, newLinkCode, sha256 } from './device-token';
 
 export const LINK_CODE_TTL_SECONDS = 600;
@@ -45,8 +46,18 @@ export class ExtensionDevicesService {
     return this.prisma.extensionDevice.findMany({
       where: { userId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, name: true, lastSeenAt: true, createdAt: true },
+      select: { id: true, name: true, lastSeenAt: true, createdAt: true, linkedinState: true, linkedinCheckedAt: true },
     });
+  }
+
+  /** The user connected or disconnected LinkedIn in this browser, or the extension saw them signed in or out there. */
+  async setLinkedIn(userId: string, deviceId: string, state: LinkedInStateDto['state']) {
+    const off = state === 'off';
+    await this.prisma.extensionDevice.updateMany({
+      where: { id: deviceId, userId },
+      data: { linkedinState: off ? null : state, linkedinCheckedAt: off ? null : new Date() },
+    });
+    return { ok: true };
   }
 
   async revoke(userId: string, id: string) {

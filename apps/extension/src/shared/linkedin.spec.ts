@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobNames, keywordProblem, linkedInJobUrl } from './linkedin';
+import { isLinkedIn, jobNames, keywordProblem, linkedInJobUrl, signInState } from './linkedin';
 
 describe('linkedInJobUrl', () => {
   it.each([
@@ -28,4 +28,21 @@ describe('keywordProblem', () => {
     expect(keywordProblem('We use C++ daily', { excludeKeywords: [], includeKeywords: ['c++'] })).toBeNull();
     expect(keywordProblem('We use Go', { excludeKeywords: [], includeKeywords: ['rust'] })).toContain('must-have');
   });
+});
+
+describe('signInState', () => {
+  const at = (path: string, body = '') => signInState(new DOMParser().parseFromString(body, 'text/html'), `https://www.linkedin.com${path}`);
+  it('goes by the address and the menu, and says nothing when unsure', () => {
+    expect(at('/jobs/', '<a href="https://www.linkedin.com/mynetwork/?x=1">My Network</a>')).toBe('signed_in');
+    expect(at('/jobs/view/4012345678/', '<a href="https://www.linkedin.com/login?x=1">Sign in</a>')).toBe('signed_out');
+    expect(at('/authwall?trk=x')).toBe('signed_out');
+    expect(at('/login')).toBe('signed_out');
+    expect(at('/jobs/', '<h1>Loading</h1>')).toBeNull();
+  });
+});
+
+it('isLinkedIn takes only LinkedIn itself', () => {
+  expect(isLinkedIn('https://www.linkedin.com/jobs/')).toBe(true);
+  expect(isLinkedIn('https://www.linkedin.com.evil.test/jobs/')).toBe(false);
+  expect(isLinkedIn(undefined)).toBe(false);
 });

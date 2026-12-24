@@ -8,6 +8,9 @@ export class ExtensionDeviceDto {
   name: string;
   lastSeenAt: Date | null;
   createdAt: Date;
+  /** connected | signed_in | signed_out, or null while LinkedIn is not connected in this browser. */
+  linkedinState: string | null;
+  linkedinCheckedAt: Date | null;
 }
 
 export class SavedAnswersDto {

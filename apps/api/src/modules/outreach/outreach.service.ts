@@ -4,6 +4,7 @@ import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.se
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
+import { companyKeys } from '../linkedin-connections/company-names';
 import type { UpdateOutreachDto } from './dto/outreach.dto';
 import { draftFor, limitFor, OUTREACH_KINDS, type OutreachFacts, type OutreachKind, sharedSkills } from './outreach-text';
 
@@ -120,7 +121,7 @@ export class OutreachService {
 
   private async draftForUser(userId: string, now: Date): Promise<number> {
     const since = new Date(now.getTime() - 2 * DAY);
-    const apps = await this.prisma.application.findMany({
+    const best = await this.prisma.application.findMany({
       where: {
         userId,
         archivedAt: null,
@@ -131,16 +132,27 @@ export class OutreachService {
         OR: [{ createdAt: { gte: since } }, { appliedAt: { gte: since } }],
       },
       orderBy: [{ matchScore: 'desc' }, { id: 'asc' }],
-      take: DAILY_JOBS_PER_USER,
+      take: DAILY_JOBS_PER_USER * 10,
       select: { id: true, status: true, job: { select: { title: true, url: true, description: true, company: { select: { name: true } } } } },
     });
-    if (!apps.length) return 0;
+    if (!best.length) return 0;
+    const apps = (await this.knownFirst(userId, best)).slice(0, DAILY_JOBS_PER_USER);
     const [skills, name] = await this.aboutUser(userId);
     const { count } = await this.prisma.outreachMessage.createMany({
       data: apps.flatMap((app) => OUTREACH_KINDS.map((kind) => ({ userId, applicationId: app.id, kind, text: draftFor(kind, facts(app, skills, name)) }))),
       skipDuplicates: true,
     });
     return count;
+  }
+
+  /** Someone the user already knows is the best person to ask, so those companies go first. Otherwise the order stays. */
+  private async knownFirst<T extends AppForDraft>(userId: string, apps: T[]): Promise<T[]> {
+    const keyOf = (a: T) => companyKeys(a.job.company.name)?.key;
+    const wanted = [...new Set(apps.map(keyOf))].filter((k): k is string => !!k);
+    const known = await this.prisma.linkedInConnection.findMany({ where: { userId, companyKey: { in: wanted } }, distinct: ['companyKey'], select: { companyKey: true } });
+    const has = new Set(known.map((k) => k.companyKey));
+    const rank = (a: T) => Number(has.has(keyOf(a) ?? null));
+    return [...apps].sort((a, b) => rank(b) - rank(a));
   }
 
   private async aboutUser(userId: string): Promise<[string[], string | null]> {

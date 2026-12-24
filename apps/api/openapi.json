@@ -3786,6 +3786,37 @@
         ]
       }
     },
+    "/api/v1/extension/linkedin": {
+      "put": {
+        "operationId": "ExtensionController_setLinkedIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInStateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/easy-apply": {
       "get": {
         "operationId": "ExtensionController_easyApplyStatus",
@@ -10385,13 +10416,25 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "linkedinState": {
+            "type": "string",
+            "nullable": true,
+            "description": "connected | signed_in | signed_out, or null while LinkedIn is not connected in this browser."
+          },
+          "linkedinCheckedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "name",
           "lastSeenAt",
-          "createdAt"
+          "createdAt",
+          "linkedinState",
+          "linkedinCheckedAt"
         ]
       },
       "OkDto": {
@@ -10657,6 +10700,23 @@
         },
         "required": [
           "outcome"
+        ]
+      },
+      "LinkedInStateDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "signed_in",
+              "signed_out",
+              "off"
+            ]
+          }
+        },
+        "required": [
+          "state"
         ]
       },
       "EasyApplyRulesDto": {
