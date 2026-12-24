@@ -9,12 +9,18 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
 import { OFFICIAL_SITES, checkLink } from './official-sites';
-import { UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
+import { UPSC_ADVERTS, UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
 
 const DAY = 86_400_000;
 const SYNC_JOB = 'gov-jobs-read';
 const MAX_PDF = 15 * 1024 * 1024;
 const REMIND_AT = [1, 3, 7];
+
+/**
+ * UPSC's website refuses our reader (HTTP 403 to its name, 2026-12-24), so it stays off until UPSC agrees. Do not rename
+ * the reader or route around the refusal. Until then users open the notice themselves and add the PDF.
+ */
+const mayReadUpsc = () => process.env.UPSC_READ_ALLOWED === 'true';
 
 type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'>;
 
@@ -46,7 +52,7 @@ export class GovJobsService {
       }),
       this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } }),
     ]);
-    return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites: OFFICIAL_SITES, readAt: run?.ok ? run.finishedAt : null };
+    return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites: OFFICIAL_SITES.map((s) => ({ ...s, listed: s.listed && mayReadUpsc() })), readAt: run?.ok ? run.finishedAt : null };
   }
 
   checkLink = checkLink;
@@ -66,6 +72,30 @@ export class GovJobsService {
     });
     await this.setStatus(userId, job.id, 'saved');
     return toDto(job, 'saved');
+  }
+
+  /** Reads a UPSC advertisement the user downloaded and saves its posts for them. The file itself is not kept. */
+  async addNotice(userId: string, file: Buffer | undefined): Promise<GovJobDto[]> {
+    if (file?.subarray(0, 5).toString('latin1') !== '%PDF-') throw new BadRequestException('Choose the notice as a PDF.');
+    const text = await pdfText(file).catch(() => '');
+    const { posts, opensAt, closesAt, feeRupees, feeExempt } = parseAdvert(text);
+    if (!/UNION PUBLIC SERVICE COMMISSION/i.test(text) || !closesAt || !posts.length) {
+      throw new BadRequestException('We could not read posts and a closing date from this file. This works with UPSC’s English recruitment advertisements. For other notices, paste the link instead.');
+    }
+    const no = /ADVERTISEMENT NO\.? ?(\d{1,3})\s*\/\s*(20\d{2})/i.exec(text);
+    const saved: GovJobDto[] = [];
+    for (const p of posts) {
+      const sourceRef = `user:${userId}:upsc:${p.number}`;
+      const facts = {
+        title: p.title, organisation: p.organisation, vacancies: p.vacancies, payLevel: p.payLevel, qualifications: p.qualifications,
+        ageLimits: p.ageLimits ? { ...p.ageLimits } : Prisma.DbNull, noticeNo: no ? `${+no[1]}/${no[2]}` : null, opensAt, closesAt, feeRupees, feeExempt,
+        recruiter: 'UPSC', noticeUrl: UPSC_ADVERTS, applyUrl: UPSC_APPLY, checkedAt: new Date(),
+      };
+      const job = await this.prisma.govJob.upsert({ where: { sourceRef }, create: { ...facts, source: 'user', sourceRef, ownerId: userId, kind: 'post' }, update: facts });
+      await this.setStatus(userId, job.id, 'saved');
+      saved.push(toDto(job, 'saved'));
+    }
+    return saved;
   }
 
   async setStatus(userId: string, govJobId: string, status: GovStatus | 'none'): Promise<void> {
@@ -89,6 +119,7 @@ export class GovJobsService {
   /** Every six hours, or an hour after a failed read. Checked often, so a computer that was asleep catches up. */
   @Cron('*/10 * * * *')
   async readOnSchedule(now = new Date()): Promise<number | null> {
+    if (!mayReadUpsc()) return null;
     const last = await this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } });
     if (last && now.getTime() - last.startedAt.getTime() < (last.ok === false ? 1 : 6) * 3_600_000) return null;
     return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, SYNC_JOB, 9 * 60, () => this.readUpsc());

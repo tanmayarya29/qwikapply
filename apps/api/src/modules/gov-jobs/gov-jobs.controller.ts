@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AddGovJobDto, CheckLinkDto, GovJobDto, GovJobsDto, GovStatusDto, LinkCheckDto } from './dto/gov-job.dto';
@@ -27,6 +28,14 @@ export class GovJobsController {
   @ApiCreatedResponse({ type: GovJobDto })
   add(@CurrentUser('sub') userId: string, @Body() dto: AddGovJobDto) {
     return this.jobs.add(userId, dto);
+  }
+
+  /** A UPSC advertisement the user downloaded: its posts, dates, fees and age limits are saved for them. */
+  @Post('notice')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 15 * 1024 * 1024, files: 1 } }))
+  @ApiCreatedResponse({ type: GovJobDto, isArray: true })
+  addNotice(@CurrentUser('sub') userId: string, @UploadedFile() file?: Express.Multer.File) {
+    return this.jobs.addNotice(userId, file?.buffer);
   }
 
   @Put(':id/status')

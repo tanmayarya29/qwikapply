@@ -8,6 +8,8 @@ import * as cheerio from 'cheerio';
 export const UPSC = 'https://www.upsc.gov.in';
 export const UPSC_FEED = `${UPSC}/rss-feed/`;
 export const UPSC_EXAMS = `${UPSC}/active-examinations/`;
+/** Where UPSC publishes each advertisement. */
+export const UPSC_ADVERTS = `${UPSC}/advertisements/`;
 export const UPSC_APPLY = 'https://upsconline.nic.in/';
 
 export interface AgeLimits {
@@ -167,6 +169,7 @@ export async function pdfText(data: Uint8Array): Promise<string> {
   const { getDocumentProxy, extractText } = require('unpdf') as { getDocumentProxy: (d: Uint8Array, o?: object) => Promise<any>; extractText: (d: any, o: { mergePages: true }) => Promise<{ text: string }> };
   const doc = await getDocumentProxy(new Uint8Array(data), { isEvalSupported: false, verbosity: 0 });
   try {
+    if (doc.numPages > 200) throw new Error('too many pages');
     return (await extractText(doc, { mergePages: true })).text;
   } finally {
     await doc.destroy?.();

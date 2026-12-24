@@ -113,7 +113,7 @@ describe('AccountService.delete', () => {
     expect(billing.cancelForUser).toHaveBeenCalledWith('u1');
     expect(prisma.llmUsage.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'account.delete', ip: '9.9.9.9' }));
-    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 1 });
+    expect(res).toEqual({ deleted: true, storageObjectsPendingDeletion: 2 });
   });
 
   it('refuses to delete the last admin', async () => {

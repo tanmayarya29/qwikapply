@@ -28,6 +28,18 @@ describe('GovJobsService', () => {
     expect(prisma.govJob.findFirst.mock.calls[0][0].where).toMatchObject({ OR: [{ ownerId: null }, { ownerId: 'u1' }] });
   });
 
+  it('does not read UPSC’s site while UPSC refuses it', async () => {
+    const { service } = setup();
+    expect(await service.readOnSchedule(NOW)).toBeNull();
+    expect((await setup({ govJob: { findMany: async () => [] }, scheduledJob: { findUnique: async () => null } }).service.list('u1')).sites.some((s) => s.listed)).toBe(false);
+  });
+
+  it('refuses a file that is not a UPSC advertisement, and saves nothing', async () => {
+    const { service, prisma } = setup();
+    for (const f of [undefined, Buffer.from('hello'), Buffer.from('%PDF-1.4 broken')]) await expect(service.addNotice('u1', f)).rejects.toThrow();
+    expect(prisma.govJob.upsert).not.toHaveBeenCalled();
+  });
+
   it('reminds once per step, and says the last day is urgent', async () => {
     const save = (id: string, days: number, remindedDays: number | null) => ({ userId: 'u1', govJobId: id, remindedDays, govJob: { title: id, closesAt: inDays(days) } });
     const { service, prisma, notifications } = setup();
