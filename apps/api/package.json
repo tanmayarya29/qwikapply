@@ -20,7 +20,8 @@
     "db:seed": "ts-node prisma/seed.ts",
     "migrate:encrypt-credentials": "ts-node scripts/migrate-encrypt-credentials.ts",
     "openapi": "nest build && node dist/openapi.js",
-    "user:set-password": "ts-node scripts/set-password.ts"
+    "user:set-password": "ts-node scripts/set-password.ts",
+    "user:set-gemini-key": "ts-node scripts/set-gemini-key.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.1.2",
@@ -71,13 +72,13 @@
     "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
     "patchright": "^1.59.4",
-    "pdf-parse": "^1.1.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
     "socket.io": "^4.8.3",
     "stripe": "^23.1.0",
+    "unpdf": "^3.1.0",
     "web-push": "^4.0.0",
     "yahoo-finance2": "^3.14.0"
   },

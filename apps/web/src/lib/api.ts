@@ -155,7 +155,7 @@ export type ManualStatus = 'submitted' | 'interviewing' | 'offered' | 'rejected'
 export interface ParsedResume {
   personalInfo: { name?: string; email?: string; phone?: string; location?: string; linkedin?: string; github?: string; website?: string };
   summary?: string;
-  experience?: { title?: string; company?: string }[];
+  experience?: { role?: string; company?: string }[];
   skills?: string[];
   parseStatus?: string;
 }
@@ -197,6 +197,8 @@ export const api = {
       form.append('file', file);
       return request<Resume>('resumes/upload', { method: 'POST', body: form });
     },
+    /** Reads the uploaded file again; the user's own edits stay. */
+    reread: (id: string) => request<Resume>(`resumes/${id}/reread`, { method: 'POST' }),
     remove: (id: string) => request<unknown>(`resumes/${id}`, { method: 'DELETE' }),
     rename: (id: string, name: string) => request<Resume>(`resumes/${id}`, { method: 'PATCH', json: { name } }),
     structured: (id: string) => request<StructuredResumeResponse>(`resumes/${id}/structured`),

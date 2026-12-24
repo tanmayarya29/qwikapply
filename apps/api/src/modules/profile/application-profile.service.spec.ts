@@ -101,11 +101,16 @@ describe('helpers', () => {
     expect(splitName('  A  B  C ')).toEqual({ firstName: 'A', lastName: 'B C' });
     expect(splitName('')).toEqual({});
     expect(splitName(5)).toEqual({});
+    expect(splitName('Kiran R. Rao')).toEqual({ firstName: 'Kiran', lastName: 'Rao' });
+    expect(splitName('Kiran R.')).toEqual({ firstName: 'Kiran', lastName: 'R.' });
   });
   it('splitLocation', () => {
-    expect(splitLocation('San Francisco, CA')).toEqual({ city: 'San Francisco' });
+    expect(splitLocation('San Francisco, CA')).toEqual({ city: 'San Francisco', country: 'United States' });
+    expect(splitLocation('Smallville, KS')).toEqual({ city: 'Smallville' });
+    expect(splitLocation('Indore, Madhya Pradesh')).toEqual({ city: 'Indore', country: 'India' });
+    expect(splitLocation('Karnataka, India')).toEqual({ country: 'India' });
     expect(splitLocation('San Francisco, CA, USA')).toEqual({ city: 'San Francisco', country: 'USA' });
-    expect(splitLocation('Berlin')).toEqual({ city: 'Berlin' });
+    expect(splitLocation('Berlin')).toEqual({ city: 'Berlin', country: 'Germany' });
     expect(splitLocation('Remote')).toEqual({});
     expect(splitLocation(undefined)).toEqual({});
   });
@@ -115,6 +120,13 @@ describe('helpers', () => {
     expect(parseResumeDate('2019', NOW)).toEqual(new Date(Date.UTC(2019, 0, 1)));
     expect(parseResumeDate('Present', NOW)).toEqual(NOW);
     expect(parseResumeDate('sometime', NOW)).toBeNull();
+    for (const d of ["Sept '21", 'Sep-2021', '15 September 2021', '2021/09', '09.2021']) expect(parseResumeDate(d, NOW)).toEqual(new Date(Date.UTC(2021, 8, 1)));
+  });
+  it('counts overlapping jobs once and leaves gaps out', () => {
+    expect(estimateYearsExperience([{ startDate: 'Jan 2018', endDate: 'Dec 2019' }, { startDate: 'Jan 2019', endDate: 'Dec 2019' }, { startDate: 'Jan 2023', endDate: 'Dec 2023' }], NOW)).toBe(3);
+  });
+  it('writes an all-capitals name the way a form expects it', () => {
+    expect(splitName("KIRAN D'SOUZA-RAO")).toEqual({ firstName: 'Kiran', lastName: "D'Souza-Rao" });
   });
   it('estimateYearsExperience returns null when unparseable', () => {
     expect(estimateYearsExperience([{ startDate: 'x' }], NOW)).toBeNull();

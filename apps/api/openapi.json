@@ -519,6 +519,37 @@
         ]
       }
     },
+    "/api/v1/resumes/{id}/reread": {
+      "post": {
+        "operationId": "ResumesController_reread",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reads the uploaded file again, keeping the user's own edits.",
+        "tags": [
+          "Resumes"
+        ]
+      }
+    },
     "/api/v1/resumes/{id}/enrich": {
       "post": {
         "operationId": "ResumesController_enrich",

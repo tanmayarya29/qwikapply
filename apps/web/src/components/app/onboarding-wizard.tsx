@@ -5,11 +5,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2 } from 'lucide-react';
 import { api, parseResume, type Resume } from '@/lib/api';
-import { errorMessage, keys, useFollows, useProfile } from '@/lib/queries';
+import { errorMessage, keys, useFollows, useProfile, useResumes } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import { ResumeUploader } from './resume-uploader';
+import { ResumeReading, useReadAgain } from './resume-reading';
 import { ProfileForm } from './profile-form';
 import { AutopilotForm } from './autopilot-form';
 import { FollowCompanies } from './follow-companies';
@@ -49,6 +50,8 @@ export function Wizard() {
     },
   });
 
+  const saved = useResumes().data?.find((r) => r.type === 'master');
+  const readSaved = useReadAgain((r) => { setResume(r); next(); });
   const parsed = resume ? parseResume(resume).personalInfo : null;
   const count = follows.data?.length ?? 0;
 
@@ -68,6 +71,14 @@ export function Wizard() {
             <h1 className="text-xl font-semibold">Start with your resume</h1>
             <p className="text-sm text-muted-foreground">We read it to match you with jobs and fill in your details.</p>
             <ResumeUploader onUploaded={(r) => { setResume(r); prefill.mutate(); }} />
+            {saved && (
+              <div className="border-t border-border pt-4">
+                <p className="mb-2 text-sm">You already added <strong className="break-words">{saved.name}</strong>.</p>
+                <Button variant="outline" onClick={() => readSaved.mutate(saved.id)} loading={readSaved.isPending} disabled={prefill.isPending}>
+                  {readSaved.isPending ? 'Reading your resume…' : 'Use this resume'}
+                </Button>
+              </div>
+            )}
             {prefill.isPending && <p role="status" className="text-sm text-muted-foreground">Filling in your details…</p>}
           </div>
         )}
@@ -84,6 +95,7 @@ export function Wizard() {
                 {parsed.location && <li><strong>Location:</strong> {parsed.location}</li>}
               </ul>
             ) : null}
+            {resume && <ResumeReading resume={resume} onRead={setResume} />}
             <ProfileFormBasics onSaved={next} loaded={!profile.isLoading} />
           </div>
         )}
