@@ -1,12 +1,12 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { ExtensionDeviceDto, LinkCodeDto, OkDto, ScanCountsDto, ScanPlanDto } from './dto/extension-response.dto';
-import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, OkDto } from './dto/extension-response.dto';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, AutoApplyDto, CreateDeviceDto, SaveJobDto, ScanResultsDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
-import { ExtensionScanService } from './extension-scan.service';
 import { ExtensionTasksService } from './extension-tasks.service';
 
 @Controller('extension')
@@ -14,7 +14,7 @@ export class ExtensionController {
   constructor(
     private readonly devices: ExtensionDevicesService,
     private readonly tasks: ExtensionTasksService,
-    private readonly scans: ExtensionScanService,
+    private readonly easyApply: EasyApplyService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -47,16 +47,8 @@ export class ExtensionController {
   @Public()
   @UseGuards(ExtensionDeviceGuard)
   @Get('tasks')
-  listTasks(@CurrentUser('sub') userId: string, @Req() req: any) {
-    return this.tasks.listTasks(userId, req.extensionDevice?.id);
-  }
-
-  /** Opt this browser in/out of hands-off auto-apply. */
-  @Public()
-  @UseGuards(ExtensionDeviceGuard)
-  @Post('auto-apply')
-  autoApply(@CurrentUser('sub') userId: string, @Req() req: any, @Body() dto: AutoApplyDto) {
-    return this.devices.setAutoApply(userId, req.extensionDevice.id, dto.enabled);
+  listTasks(@CurrentUser('sub') userId: string) {
+    return this.tasks.listTasks(userId);
   }
 
   @Public()
@@ -70,19 +62,7 @@ export class ExtensionController {
   @UseGuards(ExtensionDeviceGuard)
   @Post('tasks/:applicationId/result')
   result(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: TaskResultDto) {
-    return this.tasks.reportResult(userId, applicationId, dto.outcome, dto.pageUrl, {
-      reason: dto.reason,
-      questions: dto.questions,
-      externalUrl: dto.externalUrl,
-    });
-  }
-
-  /** Call immediately BEFORE clicking the final Submit; refused when policy forbids it or it was already called. */
-  @Public()
-  @UseGuards(ExtensionDeviceGuard)
-  @Post('tasks/:applicationId/submit-attempt')
-  submitAttempt(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Req() req: any) {
-    return this.tasks.markSubmitAttempt(userId, applicationId, req.extensionDevice?.id);
+    return this.tasks.reportResult(userId, applicationId, dto.outcome, dto.pageUrl);
   }
 
   /** The resume file (tailored PDF when there is one) to attach in the browser. */
@@ -102,22 +82,29 @@ export class ExtensionController {
     return this.tasks.saveJob(userId, dto);
   }
 
-  /** The LinkedIn searches this browser should run, with limits and whether scanning is allowed right now. */
+  /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */
   @Public()
   @UseGuards(ExtensionDeviceGuard)
-  @Get('scan-plan')
-  @ApiOkResponse({ type: ScanPlanDto })
-  scanPlan(@CurrentUser('sub') userId: string, @Req() req: any, @Query('peek') peek?: string) {
-    // ?peek=1 reads the plan without moving the rotation cursor (used to show limits).
-    return this.scans.plan(userId, req.extensionDevice?.id, { advance: !(peek === '1' || peek === 'true') });
+  @Get('easy-apply')
+  @ApiOkResponse({ type: EasyApplyStatusDto })
+  easyApplyStatus(@CurrentUser('sub') userId: string) {
+    return this.easyApply.status(userId);
   }
 
-  /** Job cards the browser found on one LinkedIn search page set. */
+  /** The user asked for the form of the job they have open to be filled. Refused when a limit or a switch says so. */
   @Public()
   @UseGuards(ExtensionDeviceGuard)
-  @Post('scan-results')
-  @ApiCreatedResponse({ type: ScanCountsDto })
-  scanResults(@CurrentUser('sub') userId: string, @Req() req: any, @Body() dto: ScanResultsDto) {
-    return this.scans.saveResults(userId, req.extensionDevice?.id, dto);
+  @Post('easy-apply/start')
+  @ApiCreatedResponse({ type: EasyApplyStartedDto })
+  easyApplyStart(@CurrentUser('sub') userId: string, @Body() dto: EasyApplyStartDto) {
+    return this.easyApply.start(userId, dto);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('easy-apply/:applicationId/result')
+  @ApiCreatedResponse({ type: OkDto })
+  easyApplyResult(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: EasyApplyResultDto) {
+    return this.easyApply.report(userId, applicationId, dto);
   }
 }

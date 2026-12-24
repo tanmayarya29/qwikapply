@@ -75,15 +75,9 @@ export class UpdateAutopilotDto {
 
   // Automation controls. The DTO enforces the widest range (admins); AutopilotService rejects values above the
   // caller's own ceiling with a 400 (never clamps silently).
-  @IsOptional() @IsInt() @Min(R.scanMaxPerDay.min) @Max(R.scanMaxPerDay.max) scanMaxPerDay?: number;
-  @IsOptional() @IsInt() @Min(R.scanMinGapMinutes.min) @Max(R.scanMinGapMinutes.max) scanMinGapMinutes?: number;
-  @IsOptional() @IsInt() @Min(R.scanMaxPages.min) @Max(R.scanMaxPages.max) scanMaxPages?: number;
-  @IsOptional() @IsInt() @Min(R.scanSearches.min) @Max(R.scanSearches.max) scanSearches?: number;
-  @IsOptional() @IsBoolean() linkedinApplyEnabled?: boolean;
+  @IsOptional() @IsBoolean() linkedinOnlyMatching?: boolean;
   @IsOptional() @IsInt() @Min(R.linkedinDailyCap.min) @Max(R.linkedinDailyCap.max) linkedinDailyCap?: number;
   @IsOptional() @IsInt() @Min(R.linkedinMinGapSeconds.min) @Max(R.linkedinMinGapSeconds.max) linkedinMinGapSeconds?: number;
   @IsOptional() @IsBoolean() serverApplyEnabled?: boolean;
   @IsOptional() @IsInt() @Min(R.serverParallel.min) @Max(R.serverParallel.max) serverParallel?: number;
-  @IsOptional() @IsInt() @Min(R.extensionTabs.min) @Max(R.extensionTabs.max) extensionTabs?: number;
-  @IsOptional() @IsInt() @Min(R.scanParallel.min) @Max(R.scanParallel.max) scanParallel?: number;
 }

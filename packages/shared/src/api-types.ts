@@ -1568,23 +1568,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/extension/auto-apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Opt this browser in/out of hands-off auto-apply. */
-        post: operations["ExtensionController_autoApply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/extension/answers": {
         parameters: {
             query?: never;
@@ -1611,23 +1594,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ExtensionController_result"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/extension/tasks/{applicationId}/submit-attempt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Call immediately BEFORE clicking the final Submit; refused when policy forbids it or it was already called. */
-        post: operations["ExtensionController_submitAttempt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1667,15 +1633,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/extension/scan-plan": {
+    "/api/v1/extension/easy-apply": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The LinkedIn searches this browser should run, with limits and whether scanning is allowed right now. */
-        get: operations["ExtensionController_scanPlan"];
+        /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */
+        get: operations["ExtensionController_easyApplyStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1684,7 +1650,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/extension/scan-results": {
+    "/api/v1/extension/easy-apply/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -1693,8 +1659,58 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Job cards the browser found on one LinkedIn search page set. */
-        post: operations["ExtensionController_scanResults"];
+        /** The user asked for the form of the job they have open to be filled. Refused when a limit or a switch says so. */
+        post: operations["ExtensionController_easyApplyStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/easy-apply/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_easyApplyResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/easy-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EasyApplyController_status"];
+        /** Turning it on needs acceptRisk: true. */
+        put: operations["EasyApplyController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/easy-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EasyApplyController_getSwitch"];
+        /** Stops or restarts Easy Apply for every user at once. */
+        put: operations["EasyApplyController_setSwitch"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2896,15 +2912,9 @@ export interface components {
             max: number;
         };
         AutomationLimitsDto: {
-            scanMaxPerDay: components["schemas"]["RangeDto"];
-            scanMinGapMinutes: components["schemas"]["RangeDto"];
-            scanMaxPages: components["schemas"]["RangeDto"];
-            scanSearches: components["schemas"]["RangeDto"];
             linkedinDailyCap: components["schemas"]["RangeDto"];
             linkedinMinGapSeconds: components["schemas"]["RangeDto"];
             serverParallel: components["schemas"]["RangeDto"];
-            extensionTabs: components["schemas"]["RangeDto"];
-            scanParallel: components["schemas"]["RangeDto"];
             /** @description Global worker concurrency; serverParallel is also capped by it at run time. */
             workerConcurrency: number;
         };
@@ -2937,28 +2947,18 @@ export interface components {
             activeHoursEnd: number;
             timezone: string;
             tailorResume: boolean;
-            /** @description LinkedIn scan: scans per day (1-6, admins 1-12). */
-            scanMaxPerDay: number;
-            /** @description LinkedIn scan: minimum minutes between two scans (60-720). */
-            scanMinGapMinutes: number;
-            /** @description LinkedIn scan: result pages read per search (1-5). */
-            scanMaxPages: number;
-            /** @description LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations. */
-            scanSearches: number;
-            /** @description false: LinkedIn tasks still list for manual fill but are never auto-submitted. */
+            /** @description LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first. */
             linkedinApplyEnabled: boolean;
-            /** @description LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies. */
+            /** @description Easy Apply forms the extension may start per day (1-25). */
             linkedinDailyCap: number;
-            /** @description Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra. */
+            /** @description Minimum seconds between two Easy Apply forms (120-3600). */
             linkedinMinGapSeconds: number;
+            /** @description true: only fill jobs that pass the job preferences and the keyword and company lists. */
+            linkedinOnlyMatching: boolean;
             /** @description false: autopilot never queues or runs ATS (non-LinkedIn) applications on the server; "Apply now" still works. */
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
-            /** @description 2 lets a LinkedIn scan run while an application is in progress (separate background tab). */
-            extensionTabs: number;
-            /** @description LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8). */
-            scanParallel: number;
         };
         UpdateAutopilotDto: {
             /** @enum {string} */
@@ -2982,17 +2982,11 @@ export interface components {
             tailorResume?: boolean;
             /** @description Same effect as POST /autopilot/pause or /resume; accepted here so the settings form can save it with everything else. */
             paused?: boolean;
-            scanMaxPerDay?: number;
-            scanMinGapMinutes?: number;
-            scanMaxPages?: number;
-            scanSearches?: number;
-            linkedinApplyEnabled?: boolean;
+            linkedinOnlyMatching?: boolean;
             linkedinDailyCap?: number;
             linkedinMinGapSeconds?: number;
             serverApplyEnabled?: boolean;
             serverParallel?: number;
-            extensionTabs?: number;
-            scanParallel?: number;
         };
         AutopilotSettingsDto: {
             /**
@@ -3022,28 +3016,18 @@ export interface components {
             activeHoursEnd: number;
             timezone: string;
             tailorResume: boolean;
-            /** @description LinkedIn scan: scans per day (1-6, admins 1-12). */
-            scanMaxPerDay: number;
-            /** @description LinkedIn scan: minimum minutes between two scans (60-720). */
-            scanMinGapMinutes: number;
-            /** @description LinkedIn scan: result pages read per search (1-5). */
-            scanMaxPages: number;
-            /** @description LinkedIn scan: searches per scan run (1-20, admins 1-50); successive scans rotate through all role x location combinations. */
-            scanSearches: number;
-            /** @description false: LinkedIn tasks still list for manual fill but are never auto-submitted. */
+            /** @description LinkedIn Easy Apply. Changed through PUT /easy-apply, which asks the user to accept the risk first. */
             linkedinApplyEnabled: boolean;
-            /** @description LinkedIn applications per day through the extension (0-40, admins 0-100); your general dailyCap still applies. */
+            /** @description Easy Apply forms the extension may start per day (1-25). */
             linkedinDailyCap: number;
-            /** @description Minimum seconds between two LinkedIn applications (120-1800); the actual gap adds up to 75% random extra. */
+            /** @description Minimum seconds between two Easy Apply forms (120-3600). */
             linkedinMinGapSeconds: number;
+            /** @description true: only fill jobs that pass the job preferences and the keyword and company lists. */
+            linkedinOnlyMatching: boolean;
             /** @description false: autopilot never queues or runs ATS (non-LinkedIn) applications on the server; "Apply now" still works. */
             serverApplyEnabled: boolean;
             /** @description How many of your applications may run on the server at once (1-5, admins 1-10; also capped by the worker). */
             serverParallel: number;
-            /** @description 2 lets a LinkedIn scan run while an application is in progress (separate background tab). */
-            extensionTabs: number;
-            /** @description LinkedIn search tabs the extension scan runs at once (1-5, admins 1-8). */
-            scanParallel: number;
         };
         FollowCompanyDto: {
             careersUrl?: string;
@@ -3127,12 +3111,6 @@ export interface components {
             code: string;
             expiresInSeconds: number;
         };
-        ScanCountsDto: {
-            received: number;
-            created: number;
-            duplicates: number;
-            skipped: number;
-        };
         ExtensionDeviceDto: {
             id: string;
             name: string;
@@ -3140,13 +3118,6 @@ export interface components {
             lastSeenAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            /**
-             * Format: date-time
-             * @description When this browser last reported LinkedIn search results (null = never).
-             */
-            lastScanAt: string | null;
-            /** @description Totals for that scan run. */
-            lastScanCounts: components["schemas"]["ScanCountsDto"] | null;
         };
         OkDto: {
             ok: boolean;
@@ -3156,9 +3127,6 @@ export interface components {
             name?: string;
             /** @description The user must explicitly consent to the extension acting on their behalf. Raw value kept (no implicit conversion). */
             consent: boolean;
-        };
-        AutoApplyDto: {
-            enabled: boolean;
         };
         AnswerFieldDto: {
             key: string;
@@ -3174,14 +3142,8 @@ export interface components {
         };
         TaskResultDto: {
             /** @enum {string} */
-            outcome: "submitted" | "abandoned" | "needs_input" | "failed" | "external" | "skipped";
+            outcome: "submitted" | "abandoned";
             pageUrl?: string;
-            /** @description needs_input / failed: short machine reason, e.g. question_unanswered, captcha, login_wall. skipped: plain-English why. */
-            reason?: string;
-            /** @description needs_input: the required fields the extension could not answer. */
-            questions?: components["schemas"]["AnswerFieldDto"][];
-            /** @description external: where the Apply button leads. */
-            externalUrl?: string;
         };
         SaveJobDto: {
             /** Format: uri */
@@ -3189,63 +3151,61 @@ export interface components {
             title?: string;
             company?: string;
         };
-        ScanSearchDto: {
-            id: string;
-            label: string;
-            /** @description The filtered LinkedIn search page. */
-            url: string;
-            /** @description Role + place + Easy Apply + 30 days: opened when the filtered page has no results. */
-            relaxedUrl: string;
+        EasyApplyRulesDto: {
+            excludeKeywords: string[];
+            includeKeywords: string[];
+            maxYearsRequired: number | null;
+            graduationYears: number[];
         };
-        ScanPlanDto: {
-            /** @description This run's searches (the next window of the role x place combinations). */
-            searches: components["schemas"]["ScanSearchDto"][];
-            /** @description All role x place combinations (capped at 200). */
-            totalCombinations: number;
-            /** @description Where this run starts in the combination list. */
-            cursor: number;
-            /** @description Combinations already searched in this pass before this run. */
-            coveredSoFar: number;
-            limits: {
-                maxScansPerDay: number;
-                minGapMinutes: number;
-                maxPagesPerSearch: number;
-            };
+        EasyApplyStatusDto: {
+            /** @description false when an admin has stopped Easy Apply for everyone. */
+            available: boolean;
+            enabled: boolean;
             allowed: boolean;
-            /** @description ok | no_consent | no_searches | paused | outside_hours | min_gap | daily_cap */
+            /** @description ok | stopped_for_everyone | off | held | daily_limit | too_soon */
             code: string;
+            /** @description Plain words for the user; empty when allowed. */
             reason: string;
             /** Format: date-time */
             nextAllowedAt: string | null;
-            scansToday: number;
-            /** Format: date-time */
-            lastScanAt: string | null;
+            startedToday: number;
+            dailyLimit: number;
+            /** @description null: the user turned "only jobs that fit" off. */
+            rules: components["schemas"]["EasyApplyRulesDto"] | null;
         };
-        ScanJobDto: {
-            externalId: string;
-            title: string;
-            company: string;
-            location?: string;
-            /** @description Must be an https LinkedIn /jobs/view/<id> URL (checked and canonicalised by the service). */
+        EasyApplyStartDto: {
+            /**
+             * Format: uri
+             * @description The LinkedIn job page the user has open.
+             */
             url: string;
-            isEasyApply: boolean;
-            postedText?: string;
+            title?: string;
+            company?: string;
         };
-        ScanDiagDto: {
-            visibility?: string;
-            path?: string;
-            domCards?: number;
-            embeddedCards?: number;
-            placeholders?: number;
-            occludableIds?: number;
-            scrolls?: number;
+        EasyApplyStartedDto: {
+            applicationId: string;
         };
-        ScanResultsDto: {
-            /** @description Identifies one scan run (all searches of one run share it). Optional; absent = a run of its own. */
-            runId?: string;
-            searchId: string;
-            jobs: components["schemas"]["ScanJobDto"][];
-            diag?: components["schemas"]["ScanDiagDto"];
+        EasyApplyResultDto: {
+            /**
+             * @description ready: the form is filled and waits for the user to press Submit.
+             * @enum {string}
+             */
+            outcome: "ready" | "submitted" | "stopped";
+            /** @enum {string} */
+            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "resume_unavailable" | "resume_upload_failed" | "form_changed" | "closed" | "error";
+        };
+        EasyApplySettingDto: {
+            enabled: boolean;
+            /** @description Must be true when switching on: the user has read that LinkedIn bans this and may restrict or close the account. */
+            acceptRisk?: boolean;
+        };
+        EasyApplySwitchDto: {
+            enabled: boolean;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        FeatureSwitchDto: {
+            enabled: boolean;
         };
         AuditEntryDto: {
             meta: {
@@ -4001,9 +3961,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>[];
-                };
+                content?: never;
             };
         };
     };
@@ -5908,27 +5866,6 @@ export interface operations {
             };
         };
     };
-    ExtensionController_autoApply: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoApplyDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ExtensionController_answers: {
         parameters: {
             query?: never;
@@ -5975,25 +5912,6 @@ export interface operations {
             };
         };
     };
-    ExtensionController_submitAttempt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                applicationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ExtensionController_resume: {
         parameters: {
             query?: never;
@@ -6034,11 +5952,9 @@ export interface operations {
             };
         };
     };
-    ExtensionController_scanPlan: {
+    ExtensionController_easyApplyStatus: {
         parameters: {
-            query?: {
-                peek?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -6050,12 +5966,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanPlanDto"];
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
                 };
             };
         };
     };
-    ExtensionController_scanResults: {
+    ExtensionController_easyApplyStart: {
         parameters: {
             query?: never;
             header?: never;
@@ -6064,7 +5980,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScanResultsDto"];
+                "application/json": components["schemas"]["EasyApplyStartDto"];
             };
         };
         responses: {
@@ -6073,7 +5989,116 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanCountsDto"];
+                    "application/json": components["schemas"]["EasyApplyStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_easyApplyResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplyResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplySettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_getSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplySwitchDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_setSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureSwitchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplySwitchDto"];
                 };
             };
         };

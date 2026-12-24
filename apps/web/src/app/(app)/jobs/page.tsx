@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink, MapPin, Search } from 'lucide-react';
-import { platformLabel } from '@/lib/application-view';
+import { appliesAtSource, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
 import { AlertLeads } from '@/components/app/alert-leads';
@@ -12,7 +12,7 @@ import { JobDetails, postedOn } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
 import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE } from '@/lib/match-view';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
 import { ScoreBadge } from '@/components/app/score-badge';
@@ -46,9 +46,15 @@ function JobCard({ item }: { item: FeedItem }) {
   const [details, setDetails] = useState(false);
   const actions = (
     <>
-      <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
-        Apply now
-      </Button>
+      {appliesAtSource(item.job.platform) ? (
+        <a href={item.job.url} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>
+          Apply on {platformLabel(item.job.platform)} <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : (
+        <Button onClick={() => apply.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
+          Apply now
+        </Button>
+      )}
       <Button variant="outline" onClick={() => skip.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={skip.isPending} disabled={busy} aria-label={`Skip ${item.job.title}`}>
         Skip
       </Button>
@@ -66,7 +72,7 @@ function JobCard({ item }: { item: FeedItem }) {
       </div>
       {item.job.location && (
         <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin className="size-4" aria-hidden /> {item.job.location}
+          <MapPin className="size-4" aria-hidden /> {shortLocation(item.job.location)}
         </p>
       )}
       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

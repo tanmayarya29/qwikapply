@@ -27,7 +27,6 @@ import { HealthModule } from './modules/health/health.module';
 import { LlmModule } from './modules/llm/llm.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { BrowserModule } from './modules/browser/browser.module';
-import { SearchModule } from './modules/search/search.module';
 import { WebsocketsModule } from './modules/websockets/websockets.module';
 
 import { AutomationModule } from './modules/automation/automation.module';
@@ -108,7 +107,6 @@ import { RetentionModule } from './modules/retention/retention.module';
     TelegramModule,
     ScraperModule,
     GmailModule,
-    SearchModule,
     WebsocketsModule,
     StorageModule,
     AutopilotModule,

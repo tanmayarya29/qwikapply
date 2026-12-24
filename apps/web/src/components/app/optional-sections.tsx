@@ -143,11 +143,6 @@ export function ExtensionSection() {
               <li key={d.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <span>
                   {d.name} <span className="text-muted-foreground">{d.lastSeenAt ? `· seen ${timeAgo(d.lastSeenAt)}` : '· not used yet'}</span>
-                  {d.lastScanAt && d.lastScanCounts && (
-                    <span className="block text-xs text-muted-foreground">
-                      LinkedIn scan: last run {timeAgo(d.lastScanAt)}, found {d.lastScanCounts.received}
-                    </span>
-                  )}
                 </span>
                 <Button variant="ghost" size="sm" onClick={() => revoke.mutate(d.id)} disabled={revoke.isPending}>Disconnect</Button>
               </li>

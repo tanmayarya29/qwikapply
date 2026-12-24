@@ -13,11 +13,7 @@ describe('buildLinkBody', () => {
   });
 });
 
-describe('consent texts', () => {
-  it('link-time consent no longer claims the user submits everything', async () => {
-    const { CONSENT_TEXT, AUTO_APPLY_CONSENT_TEXT } = await import('./types');
-    expect(CONSENT_TEXT).toBe('Allow QwikApply to fill application forms in this browser using my profile. Nothing is submitted for me unless I turn on auto-apply.');
-    expect(CONSENT_TEXT).not.toMatch(/I submit each/);
-    expect(AUTO_APPLY_CONSENT_TEXT).toMatch(/submit LinkedIn Easy Apply applications for me/);
-  });
+it('the consent text says the user submits', async () => {
+  const { CONSENT_TEXT } = await import('./types');
+  expect(CONSENT_TEXT).toMatch(/I check and submit every application myself/);
 });

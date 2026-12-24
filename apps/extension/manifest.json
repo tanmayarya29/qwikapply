@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QwikApply",
-  "description": "Autofill job applications from your QwikApply profile, in your own logged-in browser. Optionally auto-apply to LinkedIn Easy Apply jobs.",
+  "description": "Fill job application forms from your QwikApply profile, in your own browser. You check and submit every application.",
   "version": "0.1.0",
   "action": {
     "default_title": "QwikApply",
@@ -13,17 +13,13 @@
   "permissions": [
     "storage",
     "activeTab",
-    "scripting",
-    "tabs",
-    "alarms"
+    "scripting"
   ],
   "host_permissions": [
     "http://localhost:3001/*",
     "http://127.0.0.1:3001/*",
     "http://localhost:4000/*",
-    "http://127.0.0.1:4000/*",
-    "https://www.linkedin.com/*",
-    "https://*.linkedin.com/*"
+    "http://127.0.0.1:4000/*"
   ],
   "optional_host_permissions": [
     "<all_urls>"
