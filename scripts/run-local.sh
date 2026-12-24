@@ -6,14 +6,21 @@ cd "$(dirname "$0")/.."
 RUN=.local; mkdir -p "$RUN"
 COMPOSE=(docker compose --env-file "$RUN/services.env" -f docker-compose.local.yml)
 
+fail() { echo "✗ $1" >&2; exit 1; }
 stop_app() {
+  local part pid waiting=""
   for part in api web; do
     pid=$(cat "$RUN/$part.pid" 2>/dev/null || true)
     [ -n "$pid" ] || continue
     # Only our own process, never another one that now has the same number.
-    if ps -o command= -p "$pid" 2>/dev/null | grep -q 'dist/main\|next'; then kill "$pid" 2>/dev/null || true; fi
-    : > "$RUN/$part.pid"
+    if ps -o command= -p "$pid" 2>/dev/null | grep -q 'dist/main\|next'; then kill "$pid" 2>/dev/null || true; waiting="$waiting $pid"; fi
   done
+  # The API finishes what it is doing first. Starting before it is gone would find its port busy and move to another.
+  for pid in $waiting; do
+    for _ in $(seq 60); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    if kill -0 "$pid" 2>/dev/null; then fail "The running app (process $pid) has not stopped after 30 seconds. Try again in a minute"; fi
+  done
+  for part in api web; do : > "$RUN/$part.pid"; done
 }
 if [ "${1:-}" = stop ]; then
   stop_app
@@ -21,12 +28,11 @@ if [ "${1:-}" = stop ]; then
   echo "Stopped. Your data is kept."; exit 0
 fi
 
-fail() { echo "✗ $1" >&2; exit 1; }
 command -v node >/dev/null || fail "Node.js 22 or newer is needed: https://nodejs.org"
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || fail "Node.js 22 or newer is needed; this is $(node -v)"
 docker info >/dev/null 2>&1 || fail "Docker isn't running. Open Docker Desktop, then run this again"
 
-stop_app; sleep 1
+stop_app
 free_port() { for p in "$@"; do if ! nc -z 127.0.0.1 "$p" >/dev/null 2>&1; then echo "$p"; return; fi; done; return 1; }
 # The browser extension is allowed to talk to these two only.
 API_PORT=$(free_port 3001 4000) || fail "Ports 3001 and 4000 are both in use"

@@ -12,6 +12,7 @@ function build(opts: { paused?: boolean; status?: string } = {}) {
       findFirst: vi.fn(async () => ({ status: opts.status ?? 'needs_input' })),
     },
     applicationTimeline: { create: vi.fn(async () => ({})) },
+    jobPreference: { findUnique: vi.fn(async (): Promise<any> => null) },
     autopilotSettings: { findUnique: vi.fn(async () => (opts.paused === undefined ? null : { paused: opts.paused })) },
   };
   const svc = new InboxResumeService(inbox, applications, prisma);
@@ -34,6 +35,15 @@ describe('InboxResumeService', () => {
       ['a1', 'u1', { userInitiated: false }],
       ['a2', 'u1', { userInitiated: false }],
     ]);
+  });
+
+  it('leaves an answered application parked while its job’s country is unknown and the user wants sponsored jobs only', async () => {
+    const t = build();
+    t.prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    t.prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    t.prisma.application.count = vi.fn(async (a: any) => (a.where.id === 'unknown' && a.where.job.countries.isEmpty ? 1 : 0));
+    await t.emit({ userId: 'u1', applicationIds: ['unknown', 'known'], kind: 'question' });
+    expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['known']);
   });
 
   it.each(['login', 'captcha'])('a resolved %s item does not re-enqueue (the user re-runs via "apply now")', async (kind) => {

@@ -15,7 +15,7 @@ import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-poli
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
 import type { PlacedJob } from '../personal-answers/abroad';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
-import { onlySponsoredAbroad } from '../jobs/only-sponsored';
+import { sponsoredForAutopilot } from '../jobs/only-sponsored';
 import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
 import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
@@ -94,7 +94,7 @@ export class AutopilotSchedulerService {
     const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
     // Forms already found to need the user come back only when there is room to hand them over.
     const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
-    const allowed = await onlySponsoredAbroad(this.prisma, userId);
+    const allowed = await sponsoredForAutopilot(this.prisma, userId);
     const allRows = await this.prisma.application.findMany({
       where: {
         userId,
@@ -117,7 +117,7 @@ export class AutopilotSchedulerService {
     const noSponsor = (await this.personal?.sponsorshipCheck(userId)) ?? (() => false);
     const rows = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform) && !noSponsor(r.job)).slice(0, 100), summary);
     const counters = await this.loadCounters(userId, settings.timezone, now);
-    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor);
+    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor, !!allowed);
     if (rows.length === 0) return summary;
     const hasAi = !!(await this.llm?.isAvailableFor(userId).catch(() => false));
 
@@ -203,9 +203,9 @@ export class AutopilotSchedulerService {
    * 'defer'/'skip' leave the row parked for a later tick. Counters advance locally. Chosen over a separate
    * "resume on unpause" hook because it is stateless and self-healing: any missed re-enqueue is retried every tick.
    */
-  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean): Promise<number> {
+  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean): Promise<number> {
     const rows = await this.prisma.application.findMany({
-      where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true } },
+      where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) } },
       orderBy: { matchScore: 'desc' },
       take: 50,
       include: {

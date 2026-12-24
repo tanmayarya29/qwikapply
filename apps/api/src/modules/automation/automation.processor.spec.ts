@@ -37,8 +37,21 @@ describe('AutomationProcessor per-user parallelism', () => {
   it('does not run a queued job abroad without a visa once the user wants only sponsored ones, unless they pressed Apply', async () => {
     prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
     prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    prisma.application.count.mockResolvedValue(0); // the country is known, and the job is not one they allow
     expect(await proc.process(makeJob('a1', 'u1'), 't')).toEqual({ status: 'skipped', reason: 'no_visa_sponsorship' });
     expect(prisma.application.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'a1', status: 'queued' }, data: { status: 'matched' } });
+    expect(orchestrator.applyToJob).not.toHaveBeenCalled();
+    void proc.process(makeJob('a2', 'u1', { userInitiated: true }), 't');
+    await settle();
+    expect(orchestrator.applyToJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a job back when its country is unknown, even after the user answered its questions, unless they pressed Apply', async () => {
+    prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    prisma.application.count.mockImplementation(async (a: any) => (a.where.job?.countries?.isEmpty ? 1 : 0));
+    expect(await proc.process(makeJob('a1', 'u1'), 't')).toEqual({ status: 'skipped', reason: 'country_unknown' });
+    expect(prisma.application.updateMany.mock.calls[0][0]).toEqual({ where: { id: 'a1', userId: 'u1', status: 'queued' }, data: { status: 'matched' } });
     expect(orchestrator.applyToJob).not.toHaveBeenCalled();
     void proc.process(makeJob('a2', 'u1', { userInitiated: true }), 't');
     await settle();
