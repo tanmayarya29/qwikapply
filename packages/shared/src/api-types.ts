@@ -1369,6 +1369,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/linkedin-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProfileController_linkedIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scraper/career-page/{monitorId}": {
         parameters: {
             query?: never;
@@ -3211,6 +3227,29 @@ export interface components {
         SetupResultDto: {
             /** @description The settings that were blank and are now filled from the resume and the browser. */
             filled: ("details" | "roles" | "locations" | "experience" | "timezone")[];
+        };
+        LinkedInTextDto: {
+            headline?: string;
+            about?: string;
+            skills?: string;
+        };
+        SkillDemandDto: {
+            skill: string;
+            /** @description How many of the user's matched jobs mention it. */
+            jobs: number;
+        };
+        LinkedInTipDto: {
+            /** @enum {string} */
+            area: "headline" | "about" | "skills" | "experience";
+            text: string;
+        };
+        LinkedInSuggestionsDto: {
+            hasResume: boolean;
+            jobsCompared: number;
+            headline: string;
+            about: string;
+            skills: components["schemas"]["SkillDemandDto"][];
+            tips: components["schemas"]["LinkedInTipDto"][];
         };
         CreateMonitorDto: {
             companyId: string;
@@ -5966,6 +6005,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupResultDto"];
+                };
+            };
+        };
+    };
+    ProfileController_linkedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInTextDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInSuggestionsDto"];
                 };
             };
         };

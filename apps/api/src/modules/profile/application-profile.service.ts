@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
 import { countryOf, isCountry, isRegion } from '../resumes/places';
 import { statedYears } from '../resumes/resume-text-parser';
+import { linkedInSuggestions, type LinkedInText } from './linkedin-suggestions';
 import { currencyFor, isTimeZone, rolesFromResume } from './auto-setup';
 import type { SetupResultDto } from './dto/profile-response.dto';
 import { UpdateApplicationProfileDto } from './dto/profile.dto';
@@ -199,5 +200,20 @@ export class ApplicationProfileService {
     const extra = { ...(isRecord(profile.extra) ? profile.extra : {}), [SETUP_DONE]: true } as Prisma.InputJsonObject;
     await this.prisma.applicationProfile.update({ where: { userId }, data: { extra, ...(currency ? { salaryCurrency: currency } : {}) } });
     return { filled };
+  }
+
+  /** Suggestions for the user's LinkedIn profile. What they paste is compared and not kept. */
+  async linkedInSuggestions(userId: string, current: LinkedInText) {
+    const [resume, profile, apps] = await Promise.all([
+      this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
+      this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } }),
+      this.prisma.application.findMany({
+        where: { userId, status: { not: 'skipped' } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { job: { select: { title: true, description: true } } },
+      }),
+    ]);
+    return linkedInSuggestions(resume?.contentJson ?? null, apps.map((a) => `${a.job.title}\n${a.job.description}`), current, profile?.yearsExperience ?? null);
   }
 }

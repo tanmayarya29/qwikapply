@@ -221,6 +221,7 @@ export const api = {
     get: () => request<ApplicationProfile>('profile'),
     update: (data: ProfileUpdate) => request<ApplicationProfile>('profile', { method: 'PUT', json: data }),
     prefill: () => request<ApplicationProfile>('profile/prefill', { method: 'POST' }),
+    linkedIn: (text: Schemas['LinkedInTextDto']) => request<Schemas['LinkedInSuggestionsDto']>('profile/linkedin-suggestions', { method: 'POST', json: text }),
     /** Fills blank settings from the resume. The server does it once per account. */
     setup: () => request<SetupResult>('profile/setup', { method: 'POST', json: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   },

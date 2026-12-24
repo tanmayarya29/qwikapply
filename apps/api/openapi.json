@@ -2720,6 +2720,37 @@
         ]
       }
     },
+    "/api/v1/profile/linkedin-suggestions": {
+      "post": {
+        "operationId": "ProfileController_linkedIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInTextDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInSuggestionsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
     "/api/v1/scraper/career-page/{monitorId}": {
       "post": {
         "operationId": "ScraperController_scrapeCareerPage",
@@ -7908,6 +7939,97 @@
         },
         "required": [
           "filled"
+        ]
+      },
+      "LinkedInTextDto": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "skills": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        }
+      },
+      "SkillDemandDto": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string"
+          },
+          "jobs": {
+            "type": "number",
+            "description": "How many of the user's matched jobs mention it."
+          }
+        },
+        "required": [
+          "skill",
+          "jobs"
+        ]
+      },
+      "LinkedInTipDto": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "enum": [
+              "headline",
+              "about",
+              "skills",
+              "experience"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "area",
+          "text"
+        ]
+      },
+      "LinkedInSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "hasResume": {
+            "type": "boolean"
+          },
+          "jobsCompared": {
+            "type": "number"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillDemandDto"
+            }
+          },
+          "tips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInTipDto"
+            }
+          }
+        },
+        "required": [
+          "hasResume",
+          "jobsCompared",
+          "headline",
+          "about",
+          "skills",
+          "tips"
         ]
       },
       "CreateMonitorDto": {

@@ -34,3 +34,24 @@ export class SetupResultDto {
   @ApiProperty({ enum: SETUP_FIELDS, isArray: true })
   filled: (typeof SETUP_FIELDS)[number][];
 }
+
+export class SkillDemandDto {
+  skill: string;
+  /** How many of the user's matched jobs mention it. */
+  jobs: number;
+}
+
+export class LinkedInTipDto {
+  @ApiProperty({ enum: ['headline', 'about', 'skills', 'experience'] })
+  area: 'headline' | 'about' | 'skills' | 'experience';
+  text: string;
+}
+
+export class LinkedInSuggestionsDto {
+  hasResume: boolean;
+  jobsCompared: number;
+  headline: string;
+  about: string;
+  skills: SkillDemandDto[];
+  tips: LinkedInTipDto[];
+}

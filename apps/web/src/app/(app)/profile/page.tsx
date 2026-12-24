@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronRight, FileText, MessageSquareText } from 'lucide-react';
+import { ChevronRight, FileText, MessageSquareText, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage, keys, useResumes } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
@@ -46,16 +46,23 @@ export default function ProfilePage() {
 
       {resumes.data && <TailoredResumes resumes={resumes.data} />}
 
-      <Link href="/profile/answers" className="mb-10 block">
-        <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-muted">
-          <MessageSquareText className="size-5 text-primary" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">Saved answers</p>
-            <p className="text-sm text-muted-foreground">Review and edit the answers we reuse on applications.</p>
-          </div>
-          <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
-        </Card>
-      </Link>
+      <div className="mb-10 space-y-3">
+        {[
+          { href: '/profile/answers', icon: MessageSquareText, title: 'Saved answers', text: 'Review and edit the answers we reuse on applications.' },
+          { href: '/profile/linkedin', icon: PenLine, title: 'Your LinkedIn profile', text: 'Get a headline, an About text and skills to add, from your resume.' },
+        ].map(({ href, icon: Icon, title, text }) => (
+          <Link key={href} href={href} className="block">
+            <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-muted">
+              <Icon className="size-5 text-primary" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{title}</p>
+                <p className="text-sm text-muted-foreground">{text}</p>
+              </div>
+              <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
+            </Card>
+          </Link>
+        ))}
+      </div>
 
       <section aria-labelledby="answers">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

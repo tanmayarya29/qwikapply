@@ -60,3 +60,21 @@ export class SetupDto {
   @MaxLength(64)
   timezone?: string;
 }
+
+/** What the user copied from their own LinkedIn profile. Every part is optional. */
+export class LinkedInTextDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  headline?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  about?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  skills?: string;
+}
