@@ -41,7 +41,7 @@ function Compare({ original, tailored }: { original: StructuredResume; tailored:
     <div className="space-y-5">
       <p className="text-xs text-muted-foreground">Green is new wording in the tailored version. Struck-through lines were left out or reworded.</p>
       {summaryChanged && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div><h4 className="mb-1 text-sm font-semibold">Original summary</h4><p className="text-sm">{original.summary || 'None'}</p></div>
           <div><h4 className="mb-1 text-sm font-semibold">Tailored summary</h4><p className="text-sm">{tailored.summary || 'None'}</p></div>
         </div>
@@ -51,7 +51,7 @@ function Compare({ original, tailored }: { original: StructuredResume; tailored:
         return (
           <div key={i} className="space-y-2">
             <h4 className="text-sm font-semibold">{[t.title, t.company].filter(Boolean).join(' at ') || `Job ${i + 1}`}</h4>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs font-medium text-muted-foreground">Original</p>
                 <ul className="space-y-1">

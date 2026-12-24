@@ -200,3 +200,8 @@ table { font-variant-numeric: tabular-nums; }
 
 /* The skip link target should not show a ring when focused by the link. */
 main:focus { outline: none; }
+
+/* The example form on the front page fills itself in once. */
+.public-fill { animation: qa-fill 420ms ease-out backwards; }
+@keyframes qa-fill { from { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .public-fill { animation: none; } }

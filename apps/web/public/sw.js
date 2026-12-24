@@ -1,9 +1,10 @@
 /* QwikApply service worker: app-shell + static asset cache. Private API responses are never cached. */
-const VERSION = 'qa-v2';
+const VERSION = 'qa-v3';
 const SHELL = ['/offline.html', '/icon.svg', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // One missing file must not stop the worker: notifications need it too.
+  event.waitUntil(caches.open(VERSION).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

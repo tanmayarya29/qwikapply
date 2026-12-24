@@ -31,13 +31,22 @@ describe('keywordProblem', () => {
 });
 
 describe('signInState', () => {
-  const at = (path: string, body = '') => signInState(new DOMParser().parseFromString(body, 'text/html'), `https://www.linkedin.com${path}`);
+  const at = (path: string, body = '', settled = false) => signInState(new DOMParser().parseFromString(body, 'text/html'), `https://www.linkedin.com${path}`, settled);
   it('goes by the address and the menu, and says nothing when unsure', () => {
     expect(at('/jobs/', '<a href="https://www.linkedin.com/mynetwork/?x=1">My Network</a>')).toBe('signed_in');
     expect(at('/jobs/view/4012345678/', '<a href="https://www.linkedin.com/login?x=1">Sign in</a>')).toBe('signed_out');
     expect(at('/authwall?trk=x')).toBe('signed_out');
     expect(at('/login')).toBe('signed_out');
     expect(at('/jobs/', '<h1>Loading</h1>')).toBeNull();
+  });
+  it('still tells when the menu has no links it knows', () => {
+    expect(at('/feed/', '<main></main>')).toBe('signed_in');
+    expect(at('/feed/', '<a href="/login">Sign in</a>')).toBe('signed_out');
+    const full = '<button>Me</button><button>Jobs</button><a href="/jobs/a">A</a><a href="/jobs/b">B</a><a href="/jobs/c">C</a>';
+    expect(at('/jobs/', full)).toBeNull();
+    expect(at('/jobs/', full, true)).toBe('signed_in');
+    expect(at('/jobs/', `${full}<a href="https://www.linkedin.com/login">Sign in</a>`, true)).toBe('signed_out');
+    expect(at('/jobs/', '<p>Something went wrong</p>', true)).toBeNull();
   });
 });
 

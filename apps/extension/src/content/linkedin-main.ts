@@ -50,7 +50,7 @@ void (async () => {
   let state = signInState(document, location.href);
   for (let i = 0; !state && i < 20; i++) {
     await sleep(500);
-    state = signInState(document, location.href);
+    state = signInState(document, location.href, i >= 9);
   }
   if (state) await send({ type: 'linkedInState', state });
   const url = linkedInJobUrl(location.href);

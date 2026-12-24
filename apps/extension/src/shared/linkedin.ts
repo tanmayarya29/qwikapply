@@ -25,15 +25,18 @@ export const isLinkedIn = (href: string | undefined) => !!href && /^https:\/\/ww
 
 /**
  * Whether the user is signed in to LinkedIn, going by the page they have open: its address and whether it offers
- * "Sign in" or the member menu. Reads no names, messages or cookies. null when the page does not tell.
+ * "Sign in" or the member menu. Reads no names, messages or cookies. null when the page does not tell yet. Once it has
+ * `settled`, a full page that offers no "Sign in" is a member's: LinkedIn shows guests that link everywhere.
  */
-export function signInState(doc: Document, href: string): 'signed_in' | 'signed_out' | null {
+export function signInState(doc: Document, href: string, settled = false): 'signed_in' | 'signed_out' | null {
   const path = new URL(href).pathname;
   if (/^\/(login|authwall|uas\/login|signup|checkpoint\/lg)(\/|$)/i.test(path)) return 'signed_out';
   const has = (sel: string) => !!doc.querySelector(sel);
-  if (has('a[href*="/mynetwork"], a[href*="/messaging"], a[href*="/notifications"]')) return 'signed_in';
+  if (has('a[href*="/mynetwork"], a[href*="/messaging"], a[href*="/notifications"], a[href*="/m/logout"], #global-nav')) return 'signed_in';
   if (has('a[href*="/login"], a[href*="/signup"], input[type="password"]')) return 'signed_out';
-  return null;
+  // Guests are sent away from these.
+  if (/^\/(feed|mynetwork|messaging|notifications)(\/|$)/i.test(path)) return 'signed_in';
+  return settled && doc.querySelectorAll('a[href], button').length >= 5 ? 'signed_in' : null;
 }
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
