@@ -148,6 +148,23 @@ export interface paths {
         patch: operations["UsersController_updatePreferences"];
         trace?: never;
     };
+    "/api/v1/matching/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-run matching for the current user (at most once per 10 minutes). Runs in the background. */
+        post: operations["MatchingController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resumes/upload": {
         parameters: {
             query?: never;
@@ -1359,23 +1376,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/matching/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Re-run matching for the current user (at most once per 10 minutes). Runs in the background. */
-        post: operations["MatchingController_run"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/autopilot": {
         parameters: {
             query?: never;
@@ -2080,6 +2080,9 @@ export interface components {
             /** @description Jobs mentioning any of these in the title or the start of the description are skipped. */
             excludeKeywords?: string[];
         };
+        MatchingStartedDto: {
+            started: boolean;
+        };
         CompanyRefDto: {
             id: string;
             name: string;
@@ -2213,6 +2216,8 @@ export interface components {
             status: string;
             matchScore: number | null;
             matchReason: string | null;
+            /** @description How the score was made: ai, similarity or rules. */
+            matchSource: string;
             /** Format: date-time */
             createdAt: string;
             job: components["schemas"]["FeedJobDto"];
@@ -2811,9 +2816,6 @@ export interface components {
             url: string;
             keywords?: string[];
             maxPages?: number;
-        };
-        MatchingStartedDto: {
-            started: boolean;
         };
         RangeDto: {
             min: number;
@@ -3632,6 +3634,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobPreferencesDto"];
+                };
+            };
+        };
+    };
+    MatchingController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingStartedDto"];
                 };
             };
         };
@@ -5465,25 +5486,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    MatchingController_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MatchingStartedDto"];
-                };
             };
         };
     };

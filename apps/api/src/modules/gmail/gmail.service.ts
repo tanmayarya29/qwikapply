@@ -1,8 +1,7 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { google, gmail_v1 } from 'googleapis';
-import { OAuth2Client } from 'google-auth-library';
+import { auth as googleAuth, gmail as gmailApi, gmail_v1 } from '@googleapis/gmail';
 import * as imaps from 'imap-simple';
 import { simpleParser, ParsedMail } from 'mailparser';
 import * as nodemailer from 'nodemailer';
@@ -10,6 +9,8 @@ import { randomBytes, randomInt } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { extractSecurityCode } from './security-code';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+
+type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
 
 const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 const OAUTH_STATE_PREFIX = 'gmail-oauth-state:';
@@ -55,7 +56,7 @@ export class GmailService implements OnModuleInit {
     const clientSecret = this.config.get<string>('GMAIL_CLIENT_SECRET');
 
     if (clientId && clientSecret) {
-      this.oauth2Client = new google.auth.OAuth2(
+      this.oauth2Client = new googleAuth.OAuth2(
         clientId,
         clientSecret,
         `${this.config.get('API_URL', `http://localhost:${this.config.get('API_PORT', 3001)}`)}/api/v1/gmail/callback`,
@@ -69,7 +70,7 @@ export class GmailService implements OnModuleInit {
   /** A fresh OAuth2 client per call so concurrent users never share credentials. */
   private newUserClient(tokens?: { accessToken: string | null; refreshToken: string | null }): OAuth2Client {
     if (!this.oauth2Client) throw new Error('OAuth2 not configured');
-    const client = new google.auth.OAuth2(
+    const client = new googleAuth.OAuth2(
       this.config.get<string>('GMAIL_CLIENT_ID'),
       this.config.get<string>('GMAIL_CLIENT_SECRET'),
       `${this.config.get('API_URL', `http://localhost:${this.config.get('API_PORT', 3001)}`)}/api/v1/gmail/callback`,
@@ -140,7 +141,7 @@ export class GmailService implements OnModuleInit {
     client.setCredentials(tokens);
 
     // Get the user's email
-    const gmail = google.gmail({ version: 'v1', auth: client });
+    const gmail = gmailApi({ version: 'v1', auth: client });
     const profile = await gmail.users.getProfile({ userId: 'me' });
     const email = profile.data.emailAddress || '';
 
@@ -232,7 +233,7 @@ export class GmailService implements OnModuleInit {
   private async checkOTPviaAPI(config: { accessToken: string | null; refreshToken: string | null }): Promise<string | null> {
     if (!this.oauth2Client || !config.accessToken) return null;
 
-    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+    const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
 
     // Search for recent OTP emails
     const res = await gmail.users.messages.list({
@@ -367,7 +368,7 @@ export class GmailService implements OnModuleInit {
     from: RegExp,
     seen: Set<string>,
   ): Promise<string | null> {
-    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+    const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
     const res = await gmail.users.messages.list({ userId: 'me', q: this.securityCodeQuery(sinceDate), maxResults: 10 });
     for (const msg of res.data.messages ?? []) {
       if (!msg.id || seen.has(msg.id)) continue;
@@ -444,7 +445,7 @@ export class GmailService implements OnModuleInit {
   private async getJobAlertsViaAPI(config: { accessToken: string | null; refreshToken: string | null }, maxResults: number): Promise<GmailMessage[]> {
     if (!this.oauth2Client || !config.accessToken) return [];
 
-    const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+    const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
 
     const res = await gmail.users.messages.list({
       userId: 'me',
@@ -600,7 +601,7 @@ export class GmailService implements OnModuleInit {
         if (!this.oauth2Client || !config.accessToken) {
           throw new Error('OAuth2 client not initialized');
         }
-        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
         this.logger.log('OAuth mode is read-only. Testing inbox message-reading connection...');
         
         await gmail.users.messages.list({
@@ -728,7 +729,7 @@ export class GmailService implements OnModuleInit {
     try {
       if (mode === 'oauth') {
         if (!this.oauth2Client) return null;
-        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
         const listRes = await gmail.users.messages.list({
           userId: 'me',
           maxResults: 1,
@@ -866,7 +867,7 @@ export class GmailService implements OnModuleInit {
           .replace(/\//g, '_')
           .replace(/=+$/, '');
 
-        const gmail = google.gmail({ version: 'v1', auth: this.newUserClient(config) });
+        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
         await gmail.users.messages.send({
           userId: 'me',
           requestBody: { raw: rawMessage },

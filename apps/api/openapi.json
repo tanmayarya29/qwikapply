@@ -258,6 +258,28 @@
         ]
       }
     },
+    "/api/v1/matching/run": {
+      "post": {
+        "operationId": "MatchingController_run",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingStartedDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Re-run matching for the current user (at most once per 10 minutes). Runs in the background.",
+        "tags": [
+          "Matching"
+        ]
+      }
+    },
     "/api/v1/resumes/upload": {
       "post": {
         "operationId": "ResumesController_upload",
@@ -2711,28 +2733,6 @@
         ]
       }
     },
-    "/api/v1/matching/run": {
-      "post": {
-        "operationId": "MatchingController_run",
-        "parameters": [],
-        "responses": {
-          "202": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MatchingStartedDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Re-run matching for the current user (at most once per 10 minutes). Runs in the background.",
-        "tags": [
-          "Matching"
-        ]
-      }
-    },
     "/api/v1/autopilot": {
       "get": {
         "operationId": "AutopilotController_get",
@@ -4317,6 +4317,17 @@
           }
         }
       },
+      "MatchingStartedDto": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "started"
+        ]
+      },
       "CompanyRefDto": {
         "type": "object",
         "properties": {
@@ -4850,6 +4861,10 @@
             "type": "string",
             "nullable": true
           },
+          "matchSource": {
+            "type": "string",
+            "description": "How the score was made: ai, similarity or rules."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4863,6 +4878,7 @@
           "status",
           "matchScore",
           "matchReason",
+          "matchSource",
           "createdAt",
           "job"
         ]
@@ -7016,17 +7032,6 @@
         },
         "required": [
           "url"
-        ]
-      },
-      "MatchingStartedDto": {
-        "type": "object",
-        "properties": {
-          "started": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "started"
         ]
       },
       "RangeDto": {

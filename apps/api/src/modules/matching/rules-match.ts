@@ -129,6 +129,11 @@ export function buildRulesProfile(content: any, rawText: string | null | undefin
 
 const list = (terms: string[], max: number) => terms.slice(0, max).map(label).join(', ');
 
+/** Titles that usually expect about eight years or more, even when the posting does not say so. */
+const LEADERSHIP_TITLE = /\b(?:staff|principal|distinguished|architect|director|head|vp|manager)\b/i;
+/** Leading people rather than writing software ("Engineering Manager", "Director of Engineering"). */
+const PEOPLE_MANAGER_TITLE = /\b(?:manager|director|head of|vp|vice president)\b/i;
+
 /** Null when the posting gives nothing to compare: no known skill named and no role in common. */
 export function scoreByRules(job: Pick<CandidateJob, 'title' | 'description'>, profile: RulesProfile): RulesResult | null {
   const asked = [...extractSkills(`${job.title}\n${job.description}`)];
@@ -148,14 +153,22 @@ export function scoreByRules(job: Pick<CandidateJob, 'title' | 'description'>, p
     if (min !== undefined && min > years) {
       score -= Math.min(35, 8 * (min - years) + 5);
       notes.push(`Asks for ${min}+ years; your resume shows about ${Math.floor(years)}.`);
+    } else if (LEADERSHIP_TITLE.test(job.title) && years < 8) {
+      score -= years < 5 ? 30 : 18;
+      notes.push('The title is more senior than your resume.');
     } else if (min === undefined && isSeniorTitle(job.title) && years < 5) {
-      score -= /\b(?:staff|principal|director|head|vp|manager)\b/i.test(job.title) ? 30 : 12;
+      score -= 12;
       notes.push('The title is more senior than your resume.');
     }
     if (/\bintern(?:ship)?\b/i.test(job.title) && years >= 2) {
       score -= 40;
       notes.push('This is an internship.');
     }
+  }
+
+  if (PEOPLE_MANAGER_TITLE.test(job.title) && !profile.roles.some((r) => PEOPLE_MANAGER_TITLE.test(r))) {
+    score -= 25;
+    notes.push('This is a management role, which you did not ask for.');
   }
 
   const facts = [

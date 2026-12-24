@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink, MapPin, Search } from 'lucide-react';
 import { platformLabel } from '@/lib/application-view';
@@ -9,6 +9,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { JobDetails } from '@/components/app/job-detail';
 import { api, type FeedItem } from '@/lib/api';
 import { errorMessage, keys, useFollows } from '@/lib/queries';
+import { emptyJobsMessage, UNREVIEWED_NOTE } from '@/lib/match-view';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
@@ -104,6 +105,8 @@ export default function JobsPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
+  const empty = emptyJobsMessage({ minScore, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const refresh = useMutation({
@@ -134,25 +137,19 @@ export default function JobsPage() {
         </Select>
       </div>
 
+      {items.some((i) => i.matchSource !== 'ai') && <p className="mb-4 text-sm text-muted-foreground">{UNREVIEWED_NOTE}</p>}
+
       {q.isLoading ? (
         <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : items.length === 0 ? (
-        (follows.data?.length ?? 0) === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="Follow a company to get started"
-            description="Paste a company’s careers page and we’ll watch it for roles that fit you."
-            action={<Link href="/settings"><Button>Follow companies</Button></Link>}
-          />
-        ) : (
-          <EmptyState
-            icon={Search}
-            title={minScore ? 'No matches at that level' : 'No matches yet'}
-            description={minScore ? 'Try a lower match level.' : 'We check your companies every few hours. New roles show up here.'}
-          />
-        )
+        <EmptyState
+          icon={Search}
+          title={empty.title}
+          description={empty.description}
+          action={empty.action && <Link href={empty.action.href}><Button>{empty.action.label}</Button></Link>}
+        />
       ) : (
         <>
           <ul className="space-y-3">

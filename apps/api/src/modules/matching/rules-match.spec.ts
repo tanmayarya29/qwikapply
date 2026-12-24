@@ -62,4 +62,13 @@ describe('scoreByRules', () => {
     expect(all.score).toBeLessThanOrEqual(95);
     expect(scoreByRules({ title: 'Marketing Intern', description: 'Figma. 20+ years of experience.' }, profile)!.score).toBe(0);
   });
+  it('ranks staff and management titles below the same job at the level asked for', () => {
+    const base = scoreByRules(good, { ...profile, years: 6 })!;
+    const staff = scoreByRules({ ...good, title: 'Staff Backend Engineer' }, { ...profile, years: 6 })!;
+    const manager = scoreByRules({ ...good, title: 'Backend Engineering Manager' }, { ...profile, years: 12 })!;
+    expect(staff.score).toBeLessThan(base.score - 10);
+    expect(staff.reason).toContain('more senior than your resume');
+    expect(scoreByRules({ ...good, title: 'Staff Backend Engineer' }, { ...profile, years: 9 })!.score).toBeGreaterThan(staff.score);
+    expect(manager.reason).toContain('management role');
+  });
 });

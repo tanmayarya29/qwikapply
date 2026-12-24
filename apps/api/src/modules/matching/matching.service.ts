@@ -21,6 +21,7 @@ const MAX_EMBED_RATE_WAIT_MS = 65_000;
 const MAX_EMBED_PER_RUN = 200;
 const MAX_CANDIDATES = 5000;
 /** Most matches one rules-only run adds, so a first run does not bury the best ones. */
+const RULES_MIN_SCORE = 45;
 const MAX_RULES_MATCHES = 100;
 /** Sources whose score AI replaces as soon as it is available. */
 const PROVISIONAL_SOURCES = ['rules', 'similarity'];
@@ -396,7 +397,8 @@ export class MatchingService {
       const r = scoreByRules(j, profile);
       return r ? [{ jobId: j.id, ...r }] : [];
     });
-    const best = scored.filter((r) => r.score >= threshold).sort((a, b) => b.score - a.score).slice(0, MAX_RULES_MATCHES);
+    // Rules see less than AI does and never lead to an unattended application, so show more and let the user judge.
+    const best = scored.filter((r) => r.score >= Math.min(threshold, RULES_MIN_SCORE)).sort((a, b) => b.score - a.score).slice(0, MAX_RULES_MATCHES);
     const res = best.length
       ? await this.prisma.application.createMany({
           data: best.map((r) => ({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason, matchSource: 'rules' })),

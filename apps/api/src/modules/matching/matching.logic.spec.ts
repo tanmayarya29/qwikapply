@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CandidateJob, asJsonObject, parseJsonArray, filterCandidates, jobEmbeddingText, resumeEmbeddingText, validateRerank, vectorLiteral,
+  CandidateJob, asJsonObject, parseJsonArray, filterCandidates, locationMatches, jobEmbeddingText, resumeEmbeddingText, validateRerank, vectorLiteral,
 } from './matching.logic';
 
 const now = new Date('2026-06-01T00:00:00Z');
@@ -44,6 +44,25 @@ describe('filterCandidates', () => {
   it('remoteOnly keeps only remote-looking roles', () => {
     const jobs = [job({ id: 'a', location: 'Remote - EU' }), job({ id: 'b', location: 'Berlin' }), job({ id: 'c', title: 'Remote SRE', location: null })];
     expect(filterCandidates(jobs, follows, { ...noPrefs, remoteOnly: true }, now).map((j) => j.id)).toEqual(['a', 'c']);
+  });
+  it('knows which cities belong to a country, and which remote jobs are tied to another one', () => {
+    const fits = (location: string, wanted: string[], title = 'Backend Engineer', description = '') => locationMatches({ title, location, description }, wanted);
+    for (const l of ['Bengaluru', 'Bangalore, IND', 'Hybrid in Pune', 'Remote - India', 'Remote, Global', 'Remote', 'APAC (Remote)', 'London; Bengaluru', '']) {
+      expect([l, fits(l, ['India', 'Remote'])]).toEqual([l, true]);
+    }
+    for (const l of ['Remote, Canada', 'Remote - US', 'United States', 'San Francisco, CA', 'London', 'New York, NY (Remote)', 'Indianapolis, IN']) {
+      expect([l, fits(l, ['India', 'Remote'])]).toEqual([l, false]);
+    }
+    // Talk of remote work in the description does not make a US job remote.
+    expect(fits('United States', ['India', 'Remote'], 'Engineer', 'Our remote working model')).toBe(false);
+    expect(fits('Remote, Canada', ['Remote'])).toBe(true);
+    expect(fits('Dubai', ['UAE'])).toBe(true);
+    expect(fits('Riyadh', ['Gulf'])).toBe(true);
+    expect(fits('Berlin', ['Europe'])).toBe(true);
+    expect(fits('Austin, TX', ['usa'])).toBe(true);
+    // A city means that city.
+    expect(fits('Mumbai', ['Pune'])).toBe(false);
+    expect(fits('Remote - India', ['Pune'])).toBe(true);
   });
   it('location preference is lenient: unknown location and remote pass, mismatches do not', () => {
     const jobs = [
