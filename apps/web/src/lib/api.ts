@@ -176,6 +176,11 @@ export const api = {
   me: () => request<User>('auth/me'),
   acceptTerms: () => request<unknown>('auth/accept-terms', { method: 'POST', json: {} }),
 
+  password: {
+    forgot: (email: string) => request<{ emailAvailable: boolean }>('auth/forgot-password', { method: 'POST', json: { email } }),
+    reset: (token: string, password: string) => request<{ ok: boolean }>('auth/reset-password', { method: 'POST', json: { token, password } }),
+  },
+
   admin: {
     overview: () => request<AdminOverview>('admin/overview'),
     users: (p: { search?: string; page?: number; pageSize?: number }) => request<AdminUsersPage>(`admin/users${qs(p)}`),

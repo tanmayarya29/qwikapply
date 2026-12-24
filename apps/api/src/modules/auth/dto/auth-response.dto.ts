@@ -17,3 +17,8 @@ export class AcceptTermsResultDto {
   termsAcceptedAt: Date;
   needsTermsAcceptance: boolean;
 }
+
+export class ForgotPasswordResultDto {
+  /** False when this server has no email set up, so no link can be sent. */
+  emailAvailable: boolean;
+}

@@ -14,6 +14,8 @@ const ACTIONS: Record<string, string> = {
   'auth.register': 'Signed up',
   'auth.login.success': 'Signed in',
   'auth.login.failure': 'Failed sign-in',
+  'auth.password_reset_requested': 'Asked for a password link',
+  'auth.password_reset': 'Chose a new password',
   'ai_key.set': 'Saved an AI key',
   'ai_key.delete': 'Removed an AI key',
   'account.export': 'Exported data',

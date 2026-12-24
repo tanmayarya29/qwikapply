@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { TOKEN_COOKIE } from '@/lib/server';
 
-const PUBLIC_PATHS = ['/login', '/register'];
+const PUBLIC_PATHS = ['/login', '/register', '/forgot-password'];
 /** Readable by everyone, signed in or not. */
-const OPEN_PATHS = ['/terms', '/privacy'];
+const OPEN_PATHS = ['/terms', '/privacy', '/reset-password'];
 
 /** Signed-out visitors go to /login; signed-in visitors skip the auth pages. */
 export function proxy(req: NextRequest) {

@@ -121,6 +121,9 @@ export function AuthForm({ mode, referralCode }: { mode: 'login' | 'register'; r
             )}
           </div>
         )}
+        {mode === 'login' && (
+          <p className="text-right text-sm"><Link href="/forgot-password" className="font-medium text-primary underline">Forgot your password?</Link></p>
+        )}
         {serverError && (
           <p id="form-error" role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
             {serverError}

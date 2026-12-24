@@ -7,6 +7,8 @@ export const AuditAction = {
   Register: 'auth.register',
   LoginSuccess: 'auth.login.success',
   LoginFailure: 'auth.login.failure',
+  PasswordResetRequested: 'auth.password_reset_requested',
+  PasswordReset: 'auth.password_reset',
   AiKeySet: 'ai_key.set',
   AiKeyDelete: 'ai_key.delete',
   AccountExport: 'account.export',

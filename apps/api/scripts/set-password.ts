@@ -1,5 +1,5 @@
 /**
- * Admin tool: set a user's password from the terminal (there is no self-service reset yet).
+ * Admin tool: set a user's password from the terminal (for servers without email, where the reset page cannot send a link).
  *
  * Usage (from apps/api, with DATABASE_URL in the environment or .env):
  *   npm run user:set-password -- someone@example.com
@@ -84,11 +84,11 @@ async function main() {
     }
 
     const hash = await bcrypt.hash(password, 12);
-    await prisma.user.update({ where: { id: user.id }, data: { password: hash } });
+    await prisma.user.update({ where: { id: user.id }, data: { password: hash, passwordChangedAt: new Date() } });
     await prisma.auditLog
       .create({ data: { userId: user.id, actor: 'system', action: 'auth.password_set_by_admin', target: user.id, meta: {} } })
       .catch(() => undefined);
-    console.log(`Password updated for ${email}. They can sign in with it now.`);
+    console.log(`Password updated for ${email}. They can sign in with it now, and are signed out everywhere else.`);
   } finally {
     await prisma.$disconnect();
   }
