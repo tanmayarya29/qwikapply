@@ -1,0 +1,204 @@
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { GovJob, Prisma } from '@prisma/client';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { assertPublicHttpUrl } from '../../common/security/url-guard';
+import { ATS_USER_AGENT, atsFetchText } from '../ats/ats-http';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
+import { OFFICIAL_SITES, checkLink } from './official-sites';
+import { UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
+
+const DAY = 86_400_000;
+const SYNC_JOB = 'gov-jobs-read';
+const MAX_PDF = 15 * 1024 * 1024;
+const REMIND_AT = [1, 3, 7];
+
+type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'>;
+
+@Injectable()
+export class GovJobsService {
+  private readonly logger = new Logger(GovJobsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ephemeral: EphemeralStoreService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  // ---------------------------------------------------------------- for the user
+
+  /** Everything still open, and everything this user saved. */
+  async list(userId: string, now = new Date()): Promise<GovJobsDto> {
+    const [rows, run] = await Promise.all([
+      this.prisma.govJob.findMany({
+        where: {
+          AND: [
+            { OR: [{ ownerId: null }, { ownerId: userId }] },
+            { OR: [{ closesAt: { gt: now } }, { saves: { some: { userId } } }] },
+          ],
+        },
+        include: { saves: { where: { userId }, select: { status: true } } },
+        orderBy: [{ closesAt: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }],
+        take: 500,
+      }),
+      this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } }),
+    ]);
+    return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites: OFFICIAL_SITES, readAt: run?.ok ? run.finishedAt : null };
+  }
+
+  checkLink = checkLink;
+
+  /** A notice the user found themselves. Only official addresses are taken. */
+  async add(userId: string, dto: AddGovJobDto): Promise<GovJobDto> {
+    const check = checkLink(dto.url);
+    if (!check.official) throw new BadRequestException(check.reason);
+    const url = new URL(/^https?:/i.test(dto.url.trim()) ? dto.url.trim() : `https://${dto.url.trim()}`).toString();
+    const closes = dto.closesOn ? dto.closesOn.slice(0, 10).split('-').map(Number) : null;
+    const closesAt = closes ? indiaTime(closes[0], closes[1], closes[2], 23, 59) : null;
+    const facts = { title: dto.title.trim(), recruiter: dto.recruiter?.trim() || check.host, closesAt, checkedAt: new Date() };
+    const job = await this.prisma.govJob.upsert({
+      where: { sourceRef: `user:${userId}:${url}` },
+      create: { ...facts, source: 'user', sourceRef: `user:${userId}:${url}`, ownerId: userId, kind: 'post', noticeUrl: url, applyUrl: url },
+      update: facts,
+    });
+    await this.setStatus(userId, job.id, 'saved');
+    return toDto(job, 'saved');
+  }
+
+  async setStatus(userId: string, govJobId: string, status: GovStatus | 'none'): Promise<void> {
+    const job = await this.prisma.govJob.findFirst({ where: { id: govJobId, OR: [{ ownerId: null }, { ownerId: userId }] }, select: { ownerId: true } });
+    if (!job) throw new NotFoundException('Job not found');
+    if (status !== 'none') {
+      await this.prisma.govJobSave.upsert({
+        where: { userId_govJobId: { userId, govJobId } },
+        create: { userId, govJobId, status },
+        update: { status },
+      });
+    } else if (job.ownerId) {
+      await this.prisma.govJob.deleteMany({ where: { id: govJobId, ownerId: userId } }); // their own entry goes with it
+    } else {
+      await this.prisma.govJobSave.deleteMany({ where: { userId, govJobId } });
+    }
+  }
+
+  // ---------------------------------------------------------------- reading official lists
+
+  /** Every six hours, or an hour after a failed read. Checked often, so a computer that was asleep catches up. */
+  @Cron('*/10 * * * *')
+  async readOnSchedule(now = new Date()): Promise<number | null> {
+    const last = await this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } });
+    if (last && now.getTime() - last.startedAt.getTime() < (last.ok === false ? 1 : 6) * 3_600_000) return null;
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, SYNC_JOB, 9 * 60, () => this.readUpsc());
+  }
+
+  /** Reads UPSC's feed, new advertisements and examinations. A part that cannot be read leaves what we have alone. */
+  async readUpsc(now = new Date()): Promise<number> {
+    const problems: string[] = [];
+    let found = 0;
+    try {
+      found += await this.readAdverts(now);
+    } catch (err) {
+      problems.push(`advertisements: ${(err as Error).message}`);
+    }
+    try {
+      const exams = parseExams(await atsFetchText(UPSC_EXAMS, { accept: 'text/html' }));
+      if (!exams.length) throw new Error('the page has no examinations table');
+      for (const e of exams) {
+        await this.keep(`upsc:exam:${e.slug}`, now, {
+          kind: 'exam', title: e.title, recruiter: 'UPSC', noticeNo: e.noticeNo, examDate: e.examDate, closesAt: e.closesAt,
+          departmental: e.departmental, noticeUrl: e.url, applyUrl: UPSC_APPLY,
+        });
+      }
+      found += exams.length;
+    } catch (err) {
+      problems.push(`examinations: ${(err as Error).message}`);
+    }
+    if (problems.length) throw new Error(problems.join('; '));
+    return found;
+  }
+
+  private async readAdverts(now: Date): Promise<number> {
+    const feed = parseFeed(await atsFetchText(UPSC_FEED, { accept: 'application/rss+xml' }));
+    if (!feed.length) throw new Error('the feed is empty');
+    let found = 0;
+    const unread: string[] = [];
+    for (const { noticeNo, url } of feed) {
+      try {
+        found += await this.readAdvert(noticeNo, url, now);
+      } catch (err) {
+        unread.push(`${noticeNo} (${(err as Error).message})`); // the others are still worth having
+      }
+    }
+    if (unread.length) throw new Error(`could not read ${unread.join(', ')}`);
+    return found;
+  }
+
+  private async readAdvert(noticeNo: string, url: string, now: Date): Promise<number> {
+    const { posts, opensAt, closesAt, feeRupees, feeExempt } = parseAdvert(await pdfText(await fetchPdf(url)));
+    // Never guess: without a closing date and posts we could read, the notice is left out and reported.
+    if (!closesAt || !posts.length) throw new Error('no posts or closing date found');
+    for (const p of posts) {
+      await this.keep(`upsc:post:${p.number}`, now, {
+        kind: 'post', recruiter: 'UPSC', noticeNo, opensAt, closesAt, feeRupees, feeExempt, noticeUrl: url, applyUrl: UPSC_APPLY,
+        title: p.title, organisation: p.organisation, vacancies: p.vacancies, payLevel: p.payLevel,
+        ageLimits: p.ageLimits ? { ...p.ageLimits } : Prisma.DbNull, qualifications: p.qualifications,
+      });
+    }
+    return posts.length;
+  }
+
+  private async keep(sourceRef: string, checkedAt: Date, facts: NewGovJob) {
+    const before = await this.prisma.govJob.findUnique({ where: { sourceRef }, select: { id: true, closesAt: true } });
+    await this.prisma.govJob.upsert({ where: { sourceRef }, create: { ...facts, source: 'upsc', sourceRef, checkedAt }, update: { ...facts, checkedAt } });
+    // A new last date (often an extension) starts the reminders again.
+    if (before && before.closesAt?.getTime() !== (facts.closesAt as Date | null)?.getTime()) {
+      await this.prisma.govJobSave.updateMany({ where: { govJobId: before.id }, data: { remindedDays: null } });
+    }
+  }
+
+  // ---------------------------------------------------------------- reminders
+
+  @Cron('0 9 * * *', { timeZone: 'Asia/Kolkata' })
+  async remindOnSchedule(): Promise<number | null> {
+    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'gov-jobs-remind', 20 * 3600, () => this.remind());
+  }
+
+  /** Seven days, three days and one day before a saved job closes, unless the user has applied. */
+  async remind(now = new Date()): Promise<number> {
+    const due = await this.prisma.govJobSave.findMany({
+      where: { status: { not: 'applied' }, govJob: { closesAt: { gt: now, lte: new Date(now.getTime() + 7 * DAY) } } },
+      include: { govJob: true },
+    });
+    let sent = 0;
+    for (const s of due) {
+      const left = Math.ceil((s.govJob.closesAt!.getTime() - now.getTime()) / DAY);
+      const step = REMIND_AT.find((d) => left <= d)!;
+      if (s.remindedDays !== null && s.remindedDays <= step) continue;
+      await this.prisma.govJobSave.update({ where: { userId_govJobId: { userId: s.userId, govJobId: s.govJobId } }, data: { remindedDays: step } });
+      const when = s.govJob.closesAt!.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+      await this.notifications.notify(s.userId, {
+        kind: 'info', title: `${s.govJob.title} closes ${left <= 1 ? 'within a day' : `in ${left} days`}`,
+        body: `Last date: ${when}, India time. Official sites slow down on the last day, so apply early.`, link: '/gov-jobs?tab=mine', urgent: left <= 1,
+      });
+      sent++;
+    }
+    return sent;
+  }
+}
+
+function toDto(job: GovJob, status: string | null): GovJobDto {
+  const { sourceRef: _ref, ownerId: _owner, createdAt: _created, ageLimits, ...rest } = job;
+  return { ...rest, ageLimits: ageLimits as unknown as GovJobDto['ageLimits'], status };
+}
+
+async function fetchPdf(url: string): Promise<Uint8Array> {
+  await assertPublicHttpUrl(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const data = new Uint8Array(await res.arrayBuffer());
+  if (data.length > MAX_PDF || Buffer.from(data.subarray(0, 5)).toString('latin1') !== '%PDF-') throw new Error(`not a usable PDF: ${url}`);
+  return data;
+}

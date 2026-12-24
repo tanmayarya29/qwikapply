@@ -1,0 +1,11 @@
+/** Official recruiters' addresses, for showing the button. The server checks again with its own list (gov-jobs/official-sites.ts). */
+const OFFICIAL = /(^|\.)(gov\.in|nic\.in|mil\.in|ibps\.in|rbi\.org\.in|sbi\.co\.in|sbi\.bank\.in)$/;
+
+export function isOfficialPage(href: string | undefined): boolean {
+  try {
+    const u = new URL(href ?? '');
+    return u.protocol === 'https:' && OFFICIAL.test(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
