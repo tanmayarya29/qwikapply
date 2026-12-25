@@ -137,6 +137,11 @@ describe('promises and office days', () => {
     'Do you currently work for a U.S. government entity?',
     'Are you located in one of the following: Belarus, Cuba, Iran, North Korea (DPRK) or Syria?',
     'Do you actively hold a clearance?',
+    'We ask that you do not use AI tools during live interviews. Do you understand and agree?',
+    'Please refrain from using any AI tools during your interview.',
+    'Please confirm that the information provided is true and complete.',
+    'Can Metaview transcribe all your interviews?',
+    'By selecting Yes, I am consenting to the use of AI for evaluating my candidacy.',
   ])('only the user: %s', (q) => expect(userOnlyKind(q)).not.toBeNull());
   it('office days can be answered in the app, also when they are phrased as an acknowledgement', () => {
     expect(userOnlyKind('I acknowledge this role follows a hybrid schedule with in-office work on Monday and Tuesday.')).toBeNull();
