@@ -59,6 +59,7 @@ export const OFFICIAL_SITES: OfficialSite[] = [
   { name: 'UPPSC', covers: 'Uttar Pradesh state services', url: 'https://uppsc.up.nic.in/', source: 'uppsc' },
   { name: 'Union Public Service Commission', covers: 'Civil services, defence, engineering and specialist posts', url: 'https://www.upsc.gov.in/', source: 'upsc', why: 'Its site refuses our reader. Add its notice as a PDF.' },
   { name: 'Staff Selection Commission', covers: 'CGL, CHSL, GD Constable, MTS and other central posts', url: 'https://ssc.gov.in/', source: 'ssc' },
+  { name: 'State Bank of India', covers: 'Clerks, probationary and specialist officers', url: 'https://sbi.bank.in/web/careers/current-openings', source: null, why: 'Its site refuses our reader. Jobs it runs through IBPS are listed, without eligibility.' },
   { name: 'Railway Recruitment Boards', covers: 'Railway jobs in every zone', url: 'https://www.rrbapply.gov.in/', source: null, why: 'Its public list has no titles or dates.' },
   { name: 'BHEL', covers: 'Engineers, supervisors, artisans and apprentices', url: 'https://careers.bhel.in/', source: 'bhel' },
   { name: 'Reserve Bank of India', covers: 'Grade B officers, assistants and other RBI posts', url: 'https://opportunities.rbi.org.in/', source: null, why: 'Its site blocks automatic readers.' },

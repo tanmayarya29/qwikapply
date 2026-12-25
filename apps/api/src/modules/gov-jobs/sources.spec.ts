@@ -116,6 +116,11 @@ it('State Bank: takes the English notice from a line that holds both languages',
   expect(['aaa', 'bbb'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`).url)).toEqual([32, 31].map((n) => `https://sbi.bank.in/documents/1/${n}_Detail_+ADV_CRPD.pdf/d805-9b1?t=18`));
 });
 
+it('Rashtriya Chemicals: reads lettered alternatives, up to the note about universities', () => {
+  const f = parseNotice('E1 Grade 10 6 1 - 2 1 - Qualification: A. CA/CMA OR B. Regular and Full Time graduation degree in commerce (B. Com) and Master Degree in Finance. All above qualification are to be from UGC. If not in the Diploma certificate, a letter is needed.');
+  expect(f.qualifications).toEqual(['Master’s degree', 'Bachelor’s degree', 'CA or CMA']);
+});
+
 describe('State Bank notices', () => {
   const RELAX = 'Sl. Category Age relaxation (In years) a) Other Backward Classes (OBC) (Non-Creamy Layer) 3 b) Scheduled Castes/ Scheduled Tribes (SC/ ST) 5 c) Persons with Benchmark Disabilities (PwBD)\n- PwBD (UR/ EWS) 10 - PwBD (OBC) 13 - PwBD (SC/ ST) 15';
   const FEE = 'i. Application fees and Intimation Charges (Non-\nrefundable) is 750/- ( Seven Hundred Fifty only) for\nGeneral/EWS/OBC candidates and no fees/intimation\ncharges for SC/ ST /PwBD candidates.';

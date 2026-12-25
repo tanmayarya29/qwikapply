@@ -117,9 +117,9 @@ export function parseIbpsRegistration(html: string): { title: string | null; not
 }
 
 /** IBPS leaves out eligibility. These recruiters link the same registration beside their own notice. */
-export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans or in a font that comes out garbled, so we only link to them. */ scans?: true }> = {
+export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans or in a font that comes out garbled, so we only link to them. */ scans?: true; /** It refuses our reader, so we link to the page and never ask for it. */ refuses?: true }> = {
   'Rashtriya Chemicals and Fertilizers': { page: 'https://www.rcfltd.com/hrrecruitment/recruitment-1' },
-  'State Bank of India': { page: 'https://sbi.bank.in/web/careers/current-openings' },
+  'State Bank of India': { page: 'https://sbi.bank.in/web/careers/current-openings', refuses: true },
   'India Post Payments Bank': { page: 'https://ippbonline.bank.in/web/ippb/current-openings', scans: true },
   'Col. R. D. Nikam Sainik Sahakari Bank (co-operative)': { page: 'https://sainik.bank.in/bank_career', scans: true },
 };
