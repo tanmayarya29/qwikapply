@@ -1,9 +1,10 @@
 /**
  * Which addresses belong to the government or a public recruiter, so that a fake notice can be told apart. `.gov.in` and
- * `.nic.in` are only given to government bodies; the rest are the recruiters' own domains, listed one by one.
+ * `.nic.in` are only given to government bodies; the rest are the recruiters' own domains, listed one by
+ * one (.bank.in as a whole would let private banks in).
  */
 const RESERVED = ['gov.in', 'nic.in', 'mil.in'];
-const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in', 'bhel.in', 'bhel.com', 'barcocesexam.in', 'rrc-wr.com', 'rrcmas.in', 'rrcjaipur.in', 'rcfltd.com', 'powergrid.in', 'cdac.in', 'ntpc.co.in'];
+const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in', 'ippbonline.bank.in', 'bankofmaharashtra.bank.in', 'bhel.in', 'bhel.com', 'barcocesexam.in', 'rrc-wr.com', 'rrcmas.in', 'rrcjaipur.in', 'rcfltd.com', 'powergrid.in', 'cdac.in', 'ntpc.co.in'];
 
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 

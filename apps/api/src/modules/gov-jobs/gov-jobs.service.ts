@@ -189,16 +189,16 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
         return null;
       });
       const own = OWN_NOTICES[l.name];
-      if (own && !theirs.has(own)) {
-        theirs.set(own, await page(own).catch((err: Error) => {
-          unread.push(`${own} (${err.message})`);
+      if (own && !theirs.has(own.page)) {
+        theirs.set(own.page, await page(own.page).catch((err: Error) => {
+          unread.push(`${own.page} (${err.message})`);
           return null;
         }));
       }
-      const notice = own ? noticeFor(theirs.get(own) ?? '', own, l.url) : null;
+      const notice = own ? noticeFor(theirs.get(own.page) ?? '', own.page, l.url) : null;
       openings.push({
         ref: l.url, title: postName(reg?.title ?? l.post), recruiter: l.name, organisation: null, sector: l.sector, noticeNo: reg?.noticeNo ?? null,
-        opensAt: reg?.opensAt ?? l.opensAt, closesAt: reg?.closesAt ?? null, noticeUrl: notice ?? l.url, applyUrl: l.url, pdfUrl: notice,
+        opensAt: reg?.opensAt ?? l.opensAt, closesAt: reg?.closesAt ?? null, noticeUrl: notice?.url ?? l.url, applyUrl: l.url, pdfUrl: own?.scans ? null : (notice?.url ?? null), departmental: notice?.departmental ?? false,
       });
     }
     return this.keepOpenings('ibps', openings, unread);

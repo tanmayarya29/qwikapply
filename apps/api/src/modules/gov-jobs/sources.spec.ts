@@ -94,7 +94,16 @@ it('finds the recruiter’s own notice for an IBPS registration', () => {
   const page = 'https://www.rcfltd.com/hrrecruitment/recruitment-1';
   const html = `<a href="/files/Advertisement old.pdf">x</a><a href="https://ibpsreg.ibps.in/aaa/">Click</a><a href="/files/Annexure.pdf">Click</a><a href="/files/DETAILED%20ADVERTISEMENT%20A.pdf">Click</a>
     <a href="https://ibpsreg.ibps.in/bbb/">Click</a><a href="/files/Annexure2.pdf">Click</a><a href="https://ibpsreg.ibps.in/ccc/">Click</a><a href="https://evil.example/advertisement.pdf">Click</a>`;
-  expect(['aaa', 'bbb', 'ccc', 'ddd'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`))).toEqual(['https://www.rcfltd.com/files/DETAILED%20ADVERTISEMENT%20A.pdf', null, null, null]);
+  expect(['aaa', 'bbb', 'ccc', 'ddd'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`).url)).toEqual(['https://www.rcfltd.com/files/DETAILED%20ADVERTISEMENT%20A.pdf', null, null, null]);
+});
+
+it('finds the notice on either side of the link, and posts filled by deputation', () => {
+  const page = 'https://ippbonline.bank.in/web/ippb/current-openings';
+  const card = (title: string, links: [string, string][]) => `<div class="card"><h4>${title}</h4><div>${links.map(([h, t]) => `<ul><li><a href="${h}"> ${t} </a></li></ul>`).join('')}</div></div>`;
+  const html = `<body><main>${card('Recruitment of Managers on Deputation/Foreign Service basis', [['/d/1.pdf', 'Download Advertisement'], ['https://ibpsreg.ibps.in/aaa/', 'Apply']])}
+    ${card('Recruitment of Experts on Contract', [['https://ibpsreg.ibps.in/bbb', 'Apply'], ['/d/2h.pdf', 'Download Advertisement(Hindi)'], ['/d/2.pdf', 'Download Advertisement(English)']])}</main></body>`;
+  expect(noticeFor(html, page, 'https://ibpsreg.ibps.in/aaa/')).toEqual({ url: 'https://ippbonline.bank.in/d/1.pdf', departmental: true });
+  expect(noticeFor(html, page, 'https://ibpsreg.ibps.in/bbb/')).toEqual({ url: 'https://ippbonline.bank.in/d/2.pdf', departmental: false });
 });
 
 it('Southern Railway: leaves out what its table says is closed', () => {
