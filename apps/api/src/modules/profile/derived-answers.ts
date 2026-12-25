@@ -281,6 +281,22 @@ function techExperience(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return { answer: null, block: true };
 }
 
+/** "7+ years building software", "at least 5 years with AWS". */
+const MIN_YEARS = /(?:\b(?:at least|minimum(?: of)?|more than|over)\s+(\d{1,2})\s*\+?|\b(\d{1,2})\s*\+)\s*(?:years?|yrs?)\b/gi;
+
+/** Nobody has more years in one field than in all: 4 in total is "No" to "7+ years with AWS". The rest stays a question. */
+function moreYearsThanWorked(f: ResolverField, _n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const total = ctx.profile.yearsExperience;
+  const twoWays = f.fieldType === 'checkbox' ? f.options?.length === 2 : isChoice(f);
+  if (total === null || total === undefined || !twoWays || !/\bexperience\b/i.test(f.label)) return undefined;
+  // "5+ years, or 3+ with a Master's" can be met another way; a school year or an age is no work.
+  if (/\bor\b[^.;]*(?:\d|\bdegree|\bequivalent|\bmaster|\bbachelor|\bph\.?d)|\bif (?:yes|so|no)\b/i.test(f.label)) return undefined;
+  const wanted = [...f.label.matchAll(MIN_YEARS)].map((m) => Number(m[1] ?? m[2]));
+  if (!wanted.length || total + 1 > Math.max(...wanted)) return undefined;
+  const answer = yesNo(false, f);
+  return answer ? { answer, basis: `${total} years of experience in total` } : undefined;
+}
+
 // ------------------------------------------------------------------ 3-5. location
 
 const CURRENT_OPT = /\b(currently|presently|already)\b.*\b(in|based|located|living)\b|\b(based|located|living) in\b/i;
@@ -528,7 +544,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
+  const rules = [employment, workFrom, moreYearsThanWorked, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

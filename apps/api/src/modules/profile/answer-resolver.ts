@@ -328,15 +328,17 @@ function noticePeriod(n: string, f: ResolverField, days: number | null | undefin
 }
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const AT_LEAST = new RegExp(`\\b(?:at least|a minimum of|minimum) (\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})(?= years?\\b)`);
+const AT_LEAST = new RegExp(`\\b(?:at least|a minimum of|minimum of|minimum|more than|over) (\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})(?= years?\\b)`);
 
 /** Words of a question about the whole career. Anything else names a field ("in people management"), which the total does not answer. */
 const WHOLE_CAREER = new Set(
   ('how many years year yrs of total overall full part time professional professionally work working relevant industry experience do you have in a an the your '
     + 'what is number post college graduate graduation excluding exclude not including internship internships co op ops outside academia and or as software '
-    + 'engineering engineer engineers development developer please enter select specify state currently current approximately had required optional role counting school').split(' '),
+    + 'engineering engineer engineers development developer please enter select specify state currently current approximately had required optional role counting school exp').split(' '),
 );
 const isWholeCareer = (n: string) => n.split(' ').every((w) => WHOLE_CAREER.has(w));
+
+const LIVES_WHERE = /^where (?:are|do) you (?:currently |presently )?(?:live|based|located|reside|residing)$/;
 
 const OTHER_COUNTRY = /^(?:other|others|other countr(?:y|ies)|none of (?:the above|these)|somewhere else|elsewhere|rest of (?:the )?world)$/i;
 
@@ -375,11 +377,13 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (least && isChoice(f) && p.yearsExperience !== null && p.yearsExperience !== undefined && isWholeCareer(n.replace(AT_LEAST, ' ').replace(/\s+/g, ' ').trim())) {
     const wanted = Number(least[1]) || NUMBER_WORDS.indexOf(least[1]);
     if (p.yearsExperience < wanted) return yesNo(false, f);
+    // "More than 4 years": four full years may be four and a bit.
+    if (/\b(?:more than|over)\b/.test(least[0]) && p.yearsExperience === wanted) return null;
     // The total may count internships, so "full time" also has to fit in the years since the degree.
     const since = /\bfull time\b/.test(n) ? yearsSinceDegree(ctx.facts) : Infinity;
     return since !== null && since >= wanted ? yesNo(true, f) : null;
   }
-  if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b/.test(n)) {
+  if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b|^(?:total )?years? of exp(?:erience)?$/.test(n)) {
     if (asksYesNo(f) || !isWholeCareer(n)) return undefined;
     if (p.yearsExperience === null || p.yearsExperience === undefined) return null;
     let years = p.yearsExperience;
@@ -395,7 +399,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   // Someone else's details ("their full name", "your referrer's email").
   if (/\b(?:their|referr\w*|manager s?|reference s?|emergency)\b/.test(n)) return undefined;
   if (/\bfirst(?: name)?(?: and)? last\b/.test(n)) return full;
-  if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b/.test(n)) return p.firstName ?? null;
+  if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b|\bname (?:(?:would )?you|you (?:would|d)) (?:prefer|like)\b/.test(n)) return p.firstName ?? null;
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
   if (/^(?:what is )?(?:your |full |legal |full legal |your legal |your full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
 
@@ -416,7 +420,8 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
   if (/\bcountry\b/.test(n)) return isChoice(f) ? countryOption(p.country, f.options!) : p.country ?? null;
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
-  if (/\blocation\b|^where (?:do|will|would) you .*\bwork\w* from\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
+  if (LIVES_WHERE.test(n) && isChoice(f)) return matchOption(p.city ?? '', f.options!) ?? countryOption(p.country, f.options!);
+  if (LIVES_WHERE.test(n) || /\blocation\b|^where (?:do|will|would) you .*\bwork\w* from\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
     const parts = [p.city, p.country].filter(Boolean);
     return parts.length ? parts.join(', ') : null;
   }

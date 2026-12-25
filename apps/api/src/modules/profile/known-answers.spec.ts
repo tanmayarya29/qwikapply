@@ -111,6 +111,36 @@ describe('one question in other words', () => {
   ])('%s is not %s', (a, b) => expect(same(a, b)).toBe(false));
 });
 
+describe('years, whereabouts and the name to use', () => {
+  it.each([
+    'Do you have 7+ years experience working as a full stack engineer?',
+    'Do you have a minimum of 5 years of experience building in AWS (with Terraform)?',
+    'Do you have over 6 years experience working in Data Engineering?',
+  ])('%s: nobody has more years in one field than in all', (q) => expect(ask(q, YN)).toBe('No'));
+
+  it('Yes/No buttons get the same answer', () => expect(ask('Do you have a minimum of 7 years of experience building software?', YN, { type: 'checkbox' })).toBe('false'));
+
+  it.each([
+    'Do you have 3+ years of experience in QA?',
+    'Do you have more than 4 years of experience?',
+    "Do you have 5+ years of experience, or a Master's degree and 2+ years?",
+    'Do you have 5+ years of experience in AWS or equivalent training?',
+  ])('%s is still asked', (q) => expect(ask(q, YN)).toBeNull());
+
+  it('the total in other words', () => {
+    expect(ask('Total year of experience?')).toBe('4');
+    expect(ask('Do you have more than 3+ years of experience?', YN)).toBe('Yes');
+  });
+
+  it('where the user lives', () => {
+    expect(ask('Where are you currently located?')).toBe('Pune, India');
+    expect(ask('Where do you currently live?', ['Germany', 'India', 'Kenya'])).toBe('India');
+    expect(ask('Where do you currently live?', ['Berlin office', 'London office'])).toBeNull();
+  });
+
+  it('the name to use', () => expect(ask("What's the name you'd prefer us to use throughout the interview process?")).toBe('Asha'));
+});
+
 describe('answers that say too little', () => {
   it.each([
     ['Describe your experience with GPU clusters', 'agents'],
