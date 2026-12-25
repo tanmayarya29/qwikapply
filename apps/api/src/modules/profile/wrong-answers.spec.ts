@@ -212,6 +212,7 @@ describe('answers that depend on the job or the day', () => {
   });
   it('asks for the country when the job names none', () => {
     const label = 'Please select the country or countries you anticipate working in for the role in which you are applying.';
-    expect(forJob(label, null, {}, ['India', 'Ireland'])).toBeNull();
+    for (const place of [null, '', 'N/A', 'na', '-', 'TBD']) expect(forJob(label, place, {}, ['India', 'Ireland'])).toBeNull();
+    expect(forJob(label, 'Remote', {}, ['India', 'Ireland'])).toBe('India');
   });
 });
