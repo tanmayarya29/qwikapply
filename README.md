@@ -59,6 +59,8 @@ Other commands:
 | `npm run a11y --workspace=apps/web` | Accessibility audit of the web app (needs the app and API running; see `apps/web/AGENTS.md`) |
 | `docker compose --profile app up --build` | API and worker as containers (API on 4000) |
 
+To put it online, see [deploy/README.md](deploy/README.md).
+
 API docs (outside production): http://localhost:3001/api/v1/docs
 
 ## Chrome extension
