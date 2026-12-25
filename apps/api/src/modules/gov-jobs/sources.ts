@@ -72,6 +72,7 @@ const IBPS_NAMES: Record<string, [string, Sector]> = {
   RCF: ['Rashtriya Chemicals and Fertilizers', 'psu'],
   NSEL: ['NSEL', 'psu'],
   DPA: ['Deendayal Port Authority', 'psu'],
+  CRNSSBL: ['Col. R. D. Nikam Sainik Sahakari Bank (co-operative)', 'banking'],
 };
 
 /** The recruitments IBPS is running now. The closing date is on each one's registration page. */
@@ -116,9 +117,10 @@ export function parseIbpsRegistration(html: string): { title: string | null; not
 }
 
 /** IBPS leaves out eligibility. These recruiters link the same registration beside their own notice. */
-export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans with misread digits, so we only link to them. */ scans?: true }> = {
+export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans or in a font that comes out garbled, so we only link to them. */ scans?: true }> = {
   'Rashtriya Chemicals and Fertilizers': { page: 'https://www.rcfltd.com/hrrecruitment/recruitment-1' },
   'India Post Payments Bank': { page: 'https://ippbonline.bank.in/web/ippb/current-openings', scans: true },
+  'Col. R. D. Nikam Sainik Sahakari Bank (co-operative)': { page: 'https://sainik.bank.in/bank_career', scans: true },
 };
 
 /** What a recruiter's page says beside one registration link: its notice, and whether it is only for serving staff. */
