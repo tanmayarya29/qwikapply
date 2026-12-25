@@ -30,6 +30,10 @@ describe('the same role under two spellings', () => {
   it('takes a shortened title only when enough of it is left', () => {
     expect([sameTitle('Senior Software Engineer (Fron...', 'Senior Software Engineer (Frontend)'), sameTitle('Software E...', 'Software Engineer'), sameTitle('SRE', 'SRE II')]).toEqual([true, false, false]);
   });
+  it('takes work from home as India or remote, but not another city or country', () => {
+    expect(['India', 'Remote', 'Remote, India', 'India (Remote)'].map((p) => placesMeet('Work From Home', p))).toEqual([true, true, true, true]);
+    expect(['Pune', 'United States', 'Remote - US', null].map((p) => placesMeet('Work From Home', p))).toEqual([false, false, false, false]);
+  });
   it('needs a city in common', () => {
     expect([placesMeet('Hybrid - Bengaluru, Chennai', 'Bangalore, India'), placesMeet('Pune', 'Bangalore'), placesMeet(null, 'Pune')]).toEqual([true, false, true]);
   });
