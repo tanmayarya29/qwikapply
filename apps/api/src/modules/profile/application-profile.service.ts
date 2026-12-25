@@ -1,14 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
 import { countryOf, isCountry, isRegion } from '../resumes/places';
 import { statedYears } from '../resumes/resume-text-parser';
-import { linkedInSuggestions, type LinkedInText } from './linkedin-suggestions';
+import { readPdf } from '../resumes/resume-file-text';
+import { MIN_PROFILE_TEXT, checkProfile } from './profile-check';
 import { currencyFor, isTimeZone, rolesFromResume } from './auto-setup';
 import type { SetupResultDto } from './dto/profile-response.dto';
-import { UpdateApplicationProfileDto } from './dto/profile.dto';
+import { ProfileCheckDto, UpdateApplicationProfileDto } from './dto/profile.dto';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -202,8 +203,10 @@ export class ApplicationProfileService {
     return { filled };
   }
 
-  /** Suggestions for the user's LinkedIn profile. What they paste is compared and not kept. */
-  async linkedInSuggestions(userId: string, current: LinkedInText) {
+  /** Compares the user's profile on a job site with their resume. What they give is not kept. */
+  async checkProfile(userId: string, dto: ProfileCheckDto, pdf?: Buffer) {
+    const text = pdf ? await this.profilePdf(pdf) : (dto.text ?? '');
+    if (text.trim() && text.trim().length < MIN_PROFILE_TEXT) throw new BadRequestException('That’s too little to check. Copy the whole profile page and paste it.');
     const [resume, profile, apps] = await Promise.all([
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
       this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } }),
@@ -214,6 +217,15 @@ export class ApplicationProfileService {
         select: { job: { select: { title: true, description: true } } },
       }),
     ]);
-    return linkedInSuggestions(resume?.contentJson ?? null, apps.map((a) => `${a.job.title}\n${a.job.description}`), current, profile?.yearsExperience ?? null);
+    return checkProfile(dto.site, resume?.contentJson ?? null, apps.map((a) => `${a.job.title}\n${a.job.description}`), text, profile?.yearsExperience ?? null);
+  }
+
+  private async profilePdf(pdf: Buffer): Promise<string> {
+    if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new BadRequestException('That file isn’t a PDF.');
+    const { text } = await readPdf(pdf).catch(() => {
+      throw new BadRequestException('We couldn’t open that PDF. Paste the text of your profile instead.');
+    });
+    if (!text.trim()) throw new BadRequestException('That PDF has no text we can read. Paste the text of your profile instead.');
+    return text;
   }
 }

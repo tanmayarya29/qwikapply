@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { JobLeadsService } from './job-leads.service';
 
+const SITES = ['instahyre', 'naukri', 'foundit'];
+
 function setup() {
   const prisma: any = {
     autopilotSettings: { findMany: vi.fn(async (): Promise<any[]> => []) },
-    jobLead: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn(), createMany: vi.fn(async ({ data }: any) => ({ count: data.length })) },
+    jobLead: { findMany: vi.fn(async (): Promise<any[]> => SITES.map((source) => ({ source }))), updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn(), createMany: vi.fn(async ({ data }: any) => ({ count: data.length })) },
     gmailConfig: { findMany: vi.fn(async () => [{ userId: 'u1' }, { userId: 'u2' }]) },
   };
   const gmail: any = { htmlEmailsFrom: vi.fn(async () => []) };
@@ -21,7 +23,21 @@ describe('JobLeadsService', () => {
     expect(await svc.runOnce(now)).toBe(1);
     const { data, skipDuplicates } = prisma.jobLead.createMany.mock.calls[0][0];
     expect(skipDuplicates).toBe(true);
-    expect(data).toEqual([{ userId: 'u1', source: 'linkedin', title: 'SRE', company: 'Acme', location: 'Pune', url: 'https://www.linkedin.com/jobs/view/4012345678/', emailedAt: now }]);
+    expect(data).toEqual([{ userId: 'u1', source: 'linkedin', title: 'SRE', company: 'Acme', location: 'Pune', url: 'https://www.linkedin.com/jobs/view/4012345678/', jobKey: 'https://www.linkedin.com/jobs/view/4012345678/', skills: [], emailedAt: now }]);
+    expect(JSON.stringify(data)).not.toContain('SECRET');
+  });
+  it('reads further back once for a site it has no jobs from, and links to the email where the site allows no links', async () => {
+    const { svc, prisma, gmail } = setup();
+    prisma.gmailConfig.findMany.mockResolvedValue([{ userId: 'u1' }]);
+    prisma.jobLead.findMany.mockResolvedValue([{ source: 'instahyre' }, { source: 'naukri' }]);
+    const go = 'https://www.foundit.in/rio/autoLogin/seeker/SECRET?return_url=https%3A%2F%2Fwww.foundit.in%2Fjob%2F12345678';
+    const mail = `<div><a href="${go}">SRE</a><p>Acme</p><p>Pune</p></div>`;
+    gmail.htmlEmailsFrom.mockImplementation(async (_u: string, from: string[]) => (from.length === 1 ? [{ html: mail, date: now, messageId: '<a+b@mail.example>' }, { html: mail, date: now, messageId: null }] : []));
+    await svc.runOnce(now);
+    expect(gmail.htmlEmailsFrom.mock.calls.map(([, from, since]: any[]) => [from.includes('jobmessenger@monsterindia.com'), (now.getTime() - since.getTime()) / 86_400_000])).toEqual([[false, 2], [true, 15]]);
+    const { data } = prisma.jobLead.createMany.mock.calls[0][0];
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({ jobKey: 'foundit:12345678', url: 'https://mail.google.com/mail/#search/rfc822msgid%3Aa%2Bb%40mail.example' });
     expect(JSON.stringify(data)).not.toContain('SECRET');
   });
   it('one broken mailbox does not stop the others', async () => {

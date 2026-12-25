@@ -10,6 +10,7 @@ export interface OutreachFacts {
   name: string | null;
   jobTitle: string;
   company: string;
+  /** '' when there is no page to show anyone else. */
   jobUrl: string;
   /** Skills on the resume that the posting also names, best first. */
   sharedSkills: string[];
@@ -68,7 +69,7 @@ export function referralMessage(f: OutreachFacts, to?: Recipient): string {
     to ? `Hi ${firstName(to.name)},` : 'Hi,',
     `${opening}${to?.otherCompany ? `. I saw that you’re at ${to.otherCompany}, so I thought you might know the team.` : ' and saw that you work there.'}${f.sharedSkills.length ? ` My experience with ${list(f.sharedSkills)} lines up with what the posting asks for.` : ''}`,
     'If you think it’s a fair fit, would you be open to referring me? I’m happy to send my resume and a few lines you can use. If not, no problem at all, and any advice about the team would help.',
-    `The role: ${f.jobUrl}`,
+    ...(f.jobUrl ? [`The role: ${f.jobUrl}`] : []),
     signature(f),
   ].join('\n\n');
 }
@@ -82,7 +83,7 @@ export function fitMessage(f: OutreachFacts): string {
     'Hi,',
     `${opening}${why}`,
     'Are you still looking for someone? I’m happy to send my resume or answer any questions. If someone else is handling this role, could you point me to them?',
-    `The role: ${f.jobUrl}`,
+    ...(f.jobUrl ? [`The role: ${f.jobUrl}`] : []),
     signature(f),
   ].join('\n\n');
 }

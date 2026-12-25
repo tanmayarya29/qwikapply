@@ -1,29 +1,43 @@
 import * as cheerio from 'cheerio';
 
-export type LeadSource = 'linkedin' | 'indeed';
+/** Job sites whose terms leave no other way in: we read their alert emails and never the sites. */
+export const ALERT_ONLY_SITES = ['instahyre', 'naukri', 'foundit'] as const;
+export type AlertOnlySite = (typeof ALERT_ONLY_SITES)[number];
+export type LeadSource = 'linkedin' | 'indeed' | AlertOnlySite;
 export interface ParsedLead {
   source: LeadSource;
   title: string;
   company: string | null;
   location: string | null;
-  url: string;
+  /** The job's own page. Null where the site's terms forbid links into it: the user opens the email instead. */
+  url: string | null;
+  /** The same for one job in every email about it. */
+  jobKey: string;
+  /** Skills the email names for the job. */
+  skills: string[];
 }
 
 /** Senders whose alerts we read. Everything else in the mailbox is left alone. */
-export const ALERT_SENDERS = ['jobalerts-noreply@linkedin.com', 'jobs-noreply@linkedin.com', 'jobs-listings@linkedin.com', 'alert@indeed.com', 'jobalerts@indeed.com'];
+export const ALERT_SENDERS: Record<LeadSource, string[]> = {
+  linkedin: ['jobalerts-noreply@linkedin.com', 'jobs-noreply@linkedin.com', 'jobs-listings@linkedin.com'],
+  indeed: ['alert@indeed.com', 'jobalerts@indeed.com'],
+  instahyre: ['noreply@instahyre.com'],
+  naukri: ['naukrialerts@naukri.com'],
+  foundit: ['jobmessenger@monsterindia.com'],
+};
 
 const MAX_LEADS_PER_EMAIL = 50;
 const MAX_FIELD = 200;
 /** Link text that is a button, not a job title. */
-const BUTTON = /^(view|see|show|apply|easy apply|save|open|learn more|details|not interested|search|manage|unsubscribe)\b.{0,30}$/i;
+const BUTTON = /^(view|see|show|apply|easy apply|save|open|learn more|details|not interested|search|manage|unsubscribe)\b.{0,30}$|^quick apply$/i;
 /** Lines around a job that describe it without naming the company or place. */
-const EXTRA = /^(easy apply|actively recruiting|promoted|new|remote ok|be an early applicant|\d+ (school )?(alum|connection|applicant)|(just )?posted|\d+ (minute|hour|day|week)s? ago|apply with|\$|₹|€|£|fast growing|top applicant)/i;
+const EXTRA = /^(easy apply|actively recruiting|promoted|new|remote ok|be an early applicant|\d+ (school )?(alum|connection|applicant)|(just )?posted|\d+ (minute|hour|day|week)s? ago|apply with|\$|₹|€|£|fast growing|top applicant|not disclosed|urgent hiring|[1-5]\.\d$)/i;
 
 /**
  * The plain address of a job, built from its id. Links in these emails carry sign-in and tracking tokens, so the
  * original is never kept.
  */
-export function canonicalJobUrl(href: string): { source: LeadSource; url: string } | null {
+export function canonicalJobUrl(href: string): { source: 'linkedin' | 'indeed'; url: string } | null {
   let u: URL;
   try {
     u = new URL(href);
@@ -43,19 +57,41 @@ export function canonicalJobUrl(href: string): { source: LeadSource; url: string
   return null;
 }
 
+/** The job a link in an alert email is about, whatever tracking or sign-in link it is wrapped in. */
+function jobOf(href: string): { source: LeadSource; url: string | null; key: string } | null {
+  const plain = canonicalJobUrl(href);
+  if (plain) return { ...plain, key: plain.url };
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.hostname === 'www.instahyre.com' || /^click\d*\.instahyre\.com$/.test(u.hostname)) {
+    const path = /(?:instahyre\.com|^)(?:%2F|\/)(job-\d{1,12}-[a-z0-9-]{1,200})(?:%2F|\/|$)/i.exec(u.pathname)?.[1];
+    const url = path && `https://www.instahyre.com/${path.toLowerCase()}/`;
+    return url ? { source: 'instahyre', url, key: url } : null;
+  }
+  if (u.hostname === 'www.foundit.in') {
+    const id = /^https:\/\/www\.foundit\.in\/job\/(?:[a-z0-9-]*-)?(\d{4,15})(?:[?/]|$)/i.exec(u.searchParams.get('return_url') ?? href)?.[1];
+    return id ? { source: 'foundit', url: null, key: `foundit:${id}` } : null;
+  }
+  return null;
+}
+
 const clean = (s: string) => s.replace(/\p{Cf}|\u034f/gu, '').replace(/\s+/g, ' ').trim();
 
 /** Reads the jobs out of one alert email. A job with no readable title is left out rather than guessed. */
 export function parseAlertEmail(html: string): ParsedLead[] {
   const $ = cheerio.load(html);
   $('style, script, head').remove();
-  const byUrl = new Map<string, { source: LeadSource; links: any[] }>();
+  const byKey = new Map<string, { source: LeadSource; url: string | null; links: any[] }>();
   $('a[href]').each((_, el) => {
-    const job = canonicalJobUrl($(el).attr('href') ?? '');
+    const job = jobOf($(el).attr('href') ?? '');
     if (!job) return;
-    const entry = byUrl.get(job.url) ?? { source: job.source, links: [] };
+    const entry = byKey.get(job.key) ?? { source: job.source, url: job.url, links: [] };
     entry.links.push(el);
-    byUrl.set(job.url, entry);
+    byKey.set(job.key, entry);
   });
 
   /** Visible text under a node, one entry per text run. */
@@ -72,16 +108,16 @@ export function parseAlertEmail(html: string): ParsedLead[] {
     return out;
   };
   const jobsIn = (node: any) => {
-    const urls = new Set<string>();
+    const found = new Set<string>();
     $(node).find('a[href]').each((_, a) => {
-      const job = canonicalJobUrl($(a).attr('href') ?? '');
-      if (job) urls.add(job.url);
+      const job = jobOf($(a).attr('href') ?? '');
+      if (job) found.add(job.key);
     });
-    return urls.size;
+    return found.size;
   };
 
   const leads: ParsedLead[] = [];
-  for (const [url, { source, links }] of byUrl) {
+  for (const [jobKey, { source, url, links }] of byKey) {
     if (leads.length >= MAX_LEADS_PER_EMAIL) break;
     const titleLink = links.find((l) => lines(l).some((t) => !BUTTON.test(t)));
     if (!titleLink) continue;
@@ -92,8 +128,22 @@ export function parseAlertEmail(html: string): ParsedLead[] {
     const all = lines(block);
     const after = all.slice(all.indexOf(title) + 1).filter((t) => t !== title && !BUTTON.test(t) && !EXTRA.test(t));
     const [company, location] = companyAndPlace(after);
-    leads.push({ source, url, title: title.slice(0, MAX_FIELD), company, location });
+    const skills = source === 'instahyre' ? $(block).find('.skills-box').first().find('span').toArray().map((s) => clean($(s).text())).filter(Boolean).slice(0, 20) : [];
+    leads.push({ source, url, jobKey, title: title.slice(0, MAX_FIELD), company, location, skills });
   }
+
+  // Naukri's links say nothing about the job, so a job there is known by its text: one link holds title, company and
+  // place, and the link right after it is its Apply button.
+  const naukri = $('a[href^="https://tr.naukri.com"]').toArray();
+  naukri.forEach((el, i) => {
+    const [title, ...rest] = lines(el);
+    const next = naukri[i + 1];
+    if (!title || rest.length < 2 || !next || !/^apply( now)?$/i.test(lines(next).join(' ')) || leads.length >= MAX_LEADS_PER_EMAIL) return;
+    const [company, location] = companyAndPlace(rest.filter((t) => !EXTRA.test(t)));
+    const jobKey = `naukri:${[title, company, location].map((s) => (s ?? '').toLowerCase()).join('|')}`.slice(0, 500);
+    if (leads.some((l) => l.jobKey === jobKey)) return;
+    leads.push({ source: 'naukri', url: null, jobKey, title: title.slice(0, MAX_FIELD), company, location, skills: [] });
+  });
   return leads;
 }
 

@@ -238,7 +238,7 @@ export function GmailSection() {
   const showForm = !!q.data && (form || (!connected && !viaGoogle));
 
   return (
-    <Section id="email" title="Email" description="Connect Gmail so we can read sign-in codes, confirmations, and the job alerts LinkedIn and Indeed email you.">
+    <Section id="email" title="Email" description="Connect Gmail so we can read sign-in codes, confirmations, and the job alerts that LinkedIn, Indeed, Instahyre, Naukri and Foundit email you.">
       <Card className="space-y-3 p-4">
         {q.isError ? (
           <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />

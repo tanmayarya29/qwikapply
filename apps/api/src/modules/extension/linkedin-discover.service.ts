@@ -9,7 +9,8 @@ import { JobLeadsService } from '../job-leads/job-leads.service';
 import { homeOf } from '../jobs/only-sponsored';
 import { STARTED_OR_SENT, placeKey } from '../jobs/same-job';
 import { parseJsonArray } from '../matching/matching.logic';
-import { buildRulesProfile, roleFit, scoreByRules, type RulesProfile } from '../matching/rules-match';
+import { rulesProfileOf } from '../matching/rules-profile';
+import { roleFit, scoreByRules } from '../matching/rules-match';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeQuestion } from '../profile/answer-resolver';
 import type { LinkedInJobDto } from './dto/extension.dto';
@@ -60,7 +61,7 @@ export class LinkedInDiscoverService {
         where: { userId, ...STARTED_OR_SENT },
         select: { appliedAt: true, job: { select: { url: true, title: true, location: true, company: { select: { name: true } } } } },
       }),
-      this.profile(userId, now),
+      rulesProfileOf(this.prisma, userId, now),
       homeOf(this.prisma, userId),
     ]);
     const sponsors = await this.sponsorsOf(leads.flatMap((l) => l.company ?? []));
@@ -106,9 +107,9 @@ export class LinkedInDiscoverService {
   async jobFacts(userId: string, dto: LinkedInJobDto, now = new Date()): Promise<LinkedInJobFactsDto> {
     const url = canonicalJobUrl(dto.url)?.url;
     const [profile, home, lead, sponsors] = await Promise.all([
-      this.profile(userId, now),
+      rulesProfileOf(this.prisma, userId, now),
       homeOf(this.prisma, userId),
-      url ? this.prisma.jobLead.findUnique({ where: { userId_url: { userId, url } }, select: { title: true, location: true } }) : null,
+      url ? this.prisma.jobLead.findFirst({ where: { userId, url }, select: { title: true, location: true } }) : null,
       this.sponsorsOf(dto.company ? [dto.company] : []),
     ]);
     return {
@@ -117,15 +118,6 @@ export class LinkedInDiscoverService {
       countries: lead ? reach(lead) : [],
       sponsorCountries: sponsors.get(key(dto.company)) ?? [],
     };
-  }
-
-  private async profile(userId: string, now: Date): Promise<RulesProfile | null> {
-    const [resume, prefs] = await Promise.all([
-      this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true, rawText: true } }),
-      this.prisma.jobPreference.findUnique({ where: { userId }, select: { keywords: true } }),
-    ]);
-    const roles = parseJsonArray(prefs?.keywords);
-    return resume || roles.length ? buildRulesProfile(resume?.contentJson, resume?.rawText, roles, now) : null;
   }
 
   /** Countries whose official sponsor list names the company, by company name as we compare it. */

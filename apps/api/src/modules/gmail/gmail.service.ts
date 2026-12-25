@@ -20,6 +20,8 @@ const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const MAX_EMAILS_PER_READ = 25;
 const CLOCK_SLACK_MS = 5 * 60_000;
 
+export interface AlertEmail { html: string; date: Date; messageId: string | null }
+
 /** The server said no, or was never reached: the email was certainly not sent. */
 export class MailNotSentError extends Error {}
 
@@ -700,7 +702,7 @@ export class GmailService implements OnModuleInit {
   }
 
   /** HTML of emails from these exact senders since a date, newest first. Read only: nothing is marked as seen. */
-  async htmlEmailsFrom(userId: string, senders: string[], since: Date): Promise<{ html: string; date: Date }[]> {
+  async htmlEmailsFrom(userId: string, senders: string[], since: Date): Promise<AlertEmail[]> {
     const config = await this.loadConfig(userId);
     if (!config || config.status !== 'active') return [];
     const wanted = new Set(senders.map((s) => s.toLowerCase()));
@@ -713,17 +715,18 @@ export class GmailService implements OnModuleInit {
     config: { accessToken: string | null; refreshToken: string | null },
     senders: Set<string>,
     since: Date,
-  ): Promise<{ html: string; date: Date }[]> {
+  ): Promise<AlertEmail[]> {
     const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
     const q = `from:(${[...senders].join(' OR ')}) after:${Math.floor(since.getTime() / 1000)}`;
     const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: MAX_EMAILS_PER_READ });
-    const out: { html: string; date: Date }[] = [];
+    const out: AlertEmail[] = [];
     for (const msg of res.data.messages ?? []) {
       const { data } = await gmail.users.messages.get({ userId: 'me', id: msg.id!, format: 'full' });
       const from = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'from')?.value ?? '';
       if (!senders.has(addressOf(from))) continue;
       const html = this.htmlPart(data.payload);
-      if (html) out.push({ html, date: new Date(Number(data.internalDate) || Date.now()) });
+      const messageId = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'message-id')?.value ?? null;
+      if (html) out.push({ html, messageId, date: new Date(Number(data.internalDate) || Date.now()) });
     }
     return out;
   }
@@ -738,13 +741,13 @@ export class GmailService implements OnModuleInit {
     config: { email: string; imapPassword: string | null },
     senders: Set<string>,
     since: Date,
-  ): Promise<{ html: string; date: Date }[]> {
+  ): Promise<AlertEmail[]> {
     const conn = await imaps.connect({
       imap: this.imapFor(config.email, config.imapPassword!),
     });
     try {
       await conn.openBox('INBOX');
-      const out: { html: string; date: Date }[] = [];
+      const out: AlertEmail[] = [];
       for (const sender of senders) {
         const messages = await conn.search([['SINCE', since], ['FROM', sender]], { bodies: [''], markSeen: false });
         for (const msg of messages.slice(-MAX_EMAILS_PER_READ)) {
@@ -753,7 +756,7 @@ export class GmailService implements OnModuleInit {
           const parsed: ParsedMail = await simpleParser(all.body);
           const date = parsed.date ?? new Date();
           if (!parsed.html || date < since || !senders.has(addressOf(parsed.from?.text ?? ''))) continue;
-          out.push({ html: parsed.html, date });
+          out.push({ html: parsed.html, messageId: parsed.messageId ?? null, date });
         }
       }
       return out.sort((a, b) => b.date.getTime() - a.date.getTime());

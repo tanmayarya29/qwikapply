@@ -24,6 +24,8 @@ function setup(o: { app?: object; count?: number; dryRun?: boolean; known?: stri
 describe('where the extension may press Submit', () => {
   it('fills nothing on a site that rules out tools', () => {
     expect(noToolsOn('https://www.instahyre.com/job-1/')).toBe(true);
+    expect(noToolsOn('https://www.naukri.com/job-listings-x')).toBe(true);
+    expect(noToolsOn('https://www.foundit.in/job/x')).toBe(false);
     expect(noToolsOn('https://notinstahyre.com/')).toBe(false);
     expect(noToolsOn(LEVER)).toBe(false);
   });

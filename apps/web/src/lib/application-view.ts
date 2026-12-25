@@ -119,7 +119,7 @@ const PLATFORM_NAMES: Record<string, string> = {
 };
 
 /** Job feeds where people apply on the feed's own page. */
-export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'linkedin_post'].includes(platform ?? '');
+export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'linkedin_post', 'job_alert'].includes(platform ?? '');
 
 /** Friendly ATS name, e.g. "greenhouse" -> "Greenhouse". Unknown values are title-cased. */
 export function platformLabel(platform: string | null | undefined): string {

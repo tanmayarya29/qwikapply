@@ -25,8 +25,12 @@ export function maySubmitOn(url: string): boolean {
   }
 }
 
-/** Sites whose terms rule out tools like ours, so we do not even fill there. Instahyre: terms read 2026-12-24. */
-const NO_TOOL_HOSTS = ['instahyre.com'];
+/**
+ * Sites whose terms rule out tools like ours, so we do not even fill there. Read 2026-12-24 and 25: Instahyre ("access,
+ * navigate, ... or otherwise extract in any manner"), Naukri (no access "except through the interfaces expressly
+ * provided") and Naukrigulf (names browser extensions). Foundit's terms say nothing about filling a form for yourself.
+ */
+const NO_TOOL_HOSTS = ['instahyre.com', 'naukri.com', 'naukrigulf.com'];
 
 export function noToolsOn(url: string): boolean {
   try {

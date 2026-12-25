@@ -18,7 +18,7 @@ function setup(o: { leads?: any[]; sent?: any[]; companies?: any[]; prefs?: obje
     applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
     company: { findMany: vi.fn(async () => o.companies ?? []) },
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Python', 'Kafka'] }, rawText: '' })) },
-    jobLead: { findUnique: vi.fn(async () => (o.leads?.[0] ? { location: o.leads[0].location } : null)) },
+    jobLead: { findFirst: vi.fn(async () => (o.leads?.[0] ? { location: o.leads[0].location } : null)) },
   };
   const easy: any = { status: vi.fn(async () => ({ available: true, enabled: false, allowed: false, code: 'off', reason: 'Off', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, rules: null })) };
   const leads: any = { list: vi.fn(async () => o.leads ?? []) };
@@ -78,5 +78,5 @@ it('gives the extension the user’s skills and the employer’s sponsor countri
   const r = await svc.jobFacts('u1', { url: `${view(1)}?trk=x`, company: 'MONZO' }, NOW);
   expect(r).toMatchObject({ profile: { roles: ['Backend Engineer'] }, home: ['india'], countries: ['united kingdom'], sponsorCountries: ['united kingdom'] });
   expect(r.profile?.skills).toEqual(expect.arrayContaining(['python', 'kafka']));
-  expect(prisma.jobLead.findUnique.mock.calls[0][0].where).toEqual({ userId_url: { userId: 'u1', url: view(1) } });
+  expect(prisma.jobLead.findFirst.mock.calls[0][0].where).toEqual({ userId: 'u1', url: view(1) });
 });

@@ -5,17 +5,25 @@ import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { GmailService } from '../gmail/gmail.service';
 import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
-import { ALERT_SENDERS, parseAlertEmail } from './alert-email';
+import { ALERT_ONLY_SITES, ALERT_SENDERS, parseAlertEmail, type LeadSource } from './alert-email';
 
 const DAY = 86_400_000;
 const SHOW_DAYS = 7;
 const KEEP_DAYS = 30;
+/** Naukri and Foundit write about every two weeks, so a new mailbox is read that far back once. */
+export const ALERT_SITE_DAYS = 15;
 
 const PUBLIC_FIELDS = { id: true, source: true, title: true, company: true, location: true, url: true, emailedAt: true } as const;
 
+/** Opens one email in the user's own Gmail. */
+const emailLink = (messageId: string | null): string | null => {
+  const id = messageId?.trim().replace(/^<|>$/g, '');
+  return id ? `https://mail.google.com/mail/#search/${encodeURIComponent(`rfc822msgid:${id}`)}` : null;
+};
+
 /**
- * Jobs from the alert emails LinkedIn and Indeed already send the user. We read those emails only, never the sites, and
- * keep the job's title, company, place and plain link. The user opens the posting; nothing here applies to anything.
+ * Jobs from the alert emails that job sites already send the user. We read those emails only, never the sites, and
+ * keep the job's title, company, place and plain link (or a link to the email, where the site allows none). The user opens the posting; nothing here applies to anything.
  */
 @Injectable()
 export class JobLeadsService {
@@ -27,9 +35,10 @@ export class JobLeadsService {
     private readonly gmail: GmailService,
   ) {}
 
+  /** LinkedIn and Indeed. The other sites have their own page (job-sites). */
   list(userId: string, source?: 'linkedin' | 'indeed') {
     return this.prisma.jobLead.findMany({
-      where: { userId, dismissedAt: null, ...(source ? { source } : {}), emailedAt: { gte: new Date(Date.now() - SHOW_DAYS * DAY) } },
+      where: { userId, dismissedAt: null, source: source ?? { in: ['linkedin', 'indeed'] }, emailedAt: { gte: new Date(Date.now() - SHOW_DAYS * DAY) } },
       orderBy: [{ emailedAt: 'desc' }, { id: 'asc' }],
       take: 50,
       select: PUBLIC_FIELDS,
@@ -64,8 +73,18 @@ export class JobLeadsService {
   }
 
   private async readFor(userId: string, now: Date): Promise<number> {
-    const emails = await this.gmail.htmlEmailsFrom(userId, ALERT_SENDERS, new Date(now.getTime() - 2 * DAY));
-    const data = emails.flatMap((e) => parseAlertEmail(e.html).map((lead) => ({ ...lead, userId, emailedAt: e.date })));
+    const known = await this.prisma.jobLead.findMany({ where: { userId }, distinct: ['source'], select: { source: true } });
+    const unseen = ALERT_ONLY_SITES.filter((s) => !known.some((k) => k.source === s));
+    const usual = (Object.keys(ALERT_SENDERS) as LeadSource[]).filter((s) => !unseen.some((u) => u === s));
+    const read = (sources: readonly LeadSource[], days: number) =>
+      sources.length ? this.gmail.htmlEmailsFrom(userId, sources.flatMap((s) => ALERT_SENDERS[s]), new Date(now.getTime() - days * DAY)) : [];
+    const emails = [...(await read(usual, 2)), ...(await read(unseen, ALERT_SITE_DAYS))];
+    const data = emails.flatMap((e) =>
+      parseAlertEmail(e.html).flatMap((lead) => {
+        const url = lead.url ?? emailLink(e.messageId);
+        return url ? [{ ...lead, url, userId, emailedAt: e.date }] : [];
+      }),
+    );
     if (!data.length) return 0;
     const { count } = await this.prisma.jobLead.createMany({ data, skipDuplicates: true });
     return count;

@@ -16,7 +16,7 @@ import { useConnectionsSummary } from './connections-upload';
 import { Links } from './job-search-links';
 import { LinkedInDiscoverPanel } from './linkedin-discover';
 import { LinkedInPosts } from './linkedin-posts';
-import { LinkedInProfile } from './linkedin-profile';
+import { ProfileCheck } from './profile-check';
 import { PeopleYouKnow } from './people-you-know';
 import { OutreachList } from './outreach-list';
 
@@ -126,15 +126,6 @@ function EasyApplyHistory() {
   );
 }
 
-function ProfileTab() {
-  return (
-    <>
-      <p className="mb-4 max-w-prose text-sm text-muted-foreground">Text to copy, written from your resume and the jobs you matched. You make every change on LinkedIn yourself.</p>
-      <LinkedInProfile />
-    </>
-  );
-}
-
 /** Everything LinkedIn in one place. We never open or read LinkedIn from here: the user does that. */
 export function LinkedInView({ tab, onTab, turnOn = false }: { tab: LinkedInTab; onTab: (tab: LinkedInTab) => void; turnOn?: boolean }) {
   // "Discover and apply" was pressed while Easy Apply is off: show its warning straight away.
@@ -163,7 +154,7 @@ export function LinkedInView({ tab, onTab, turnOn = false }: { tab: LinkedInTab;
           />
         )}
         {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings ask={asking} onTurnedOn={asking ? () => onTab('todo') : undefined} /><EasyApplyHistory /></div>}
-        {tab === 'profile' && <ProfileTab />}
+        {tab === 'profile' && <ProfileCheck site="linkedin" />}
       </div>
     </>
   );

@@ -25,7 +25,7 @@ export function draftEmail(purpose: Purpose, f: OutreachFacts): { subject: strin
       : 'Is the role still open, and is there anything that would help you consider me?';
   return {
     subject: `${f.jobTitle} role at ${f.company}`.slice(0, SUBJECT_LIMIT),
-    body: ['Hello,', `${opening}${fit}`, ask, `The ${f.fromPost ? 'post' : 'posting'}: ${f.jobUrl}`, sign].join('\n\n'),
+    body: ['Hello,', `${opening}${fit}`, ask, ...(f.jobUrl ? [`The ${f.fromPost ? 'post' : 'posting'}: ${f.jobUrl}`] : []), sign].join('\n\n'),
     followUps: [
       ['Hello,', `I’m following up on my note about ${role}. I’m still interested and glad to answer any questions.`, sign].join('\n\n'),
       ['Hello,', `This is my last note about ${role}. If it’s been filled or isn’t a fit, no reply is needed. If it’s still open, I’d be glad to talk.`, sign].join('\n\n'),

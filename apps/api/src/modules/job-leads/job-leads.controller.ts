@@ -8,7 +8,7 @@ import { JobLeadsService } from './job-leads.service';
 export class JobLeadsController {
   constructor(private readonly leads: JobLeadsService) {}
 
-  /** Jobs from the user's own alert emails in the last 7 days. */
+  /** Jobs from the user's LinkedIn and Indeed alert emails in the last 7 days. */
   @Get()
   @ApiOkResponse({ type: JobLeadDto, isArray: true })
   list(@CurrentUser('sub') userId: string) {

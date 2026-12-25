@@ -944,18 +944,23 @@ model ScheduledJob {
 model JobLead {
   id          String    @id @default(uuid())
   userId      String
-  /// linkedin | indeed
+  /// linkedin | indeed | instahyre | naukri | foundit
   source      String
   title       String
   company     String?
   location    String?
+  /// The job's page or, where the site's terms forbid links into it, the alert email in the user's Gmail
   url         String
+  /// The same for one job in every email about it
+  jobKey      String
+  /// Skills the email names
+  skills      String[]  @default([])
   emailedAt   DateTime
   dismissedAt DateTime?
   createdAt   DateTime  @default(now())
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, url])
+  @@unique([userId, jobKey])
   @@index([userId, emailedAt])
   @@map("job_leads")
 }
