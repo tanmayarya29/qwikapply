@@ -95,6 +95,8 @@ describe('filterCandidates', () => {
     expect(fits('Riyadh', ['Gulf'])).toBe(true);
     expect(fits('Berlin', ['Europe'])).toBe(true);
     expect(fits('Austin, TX', ['usa'])).toBe(true);
+    expect(fits('Austin, US', ['India', 'Remote'], 'Distributed Systems Engineer')).toBe(false);
+    expect(fits('Patna, Bihar', ['India'])).toBe(true);
     // A city means that city.
     expect(fits('Mumbai', ['Pune'])).toBe(false);
     expect(fits('Remote - India', ['Pune'])).toBe(true);

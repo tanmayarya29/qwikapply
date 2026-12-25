@@ -52,7 +52,22 @@ describe('readSponsorship (sentences from real posts)', () => {
   });
 });
 
+describe('isRemote', () => {
+  it('reads "Global" and "Distributed" in the location, not in the title', () => {
+    expect(isRemote({ title: 'Infrastructure Engineer', location: 'Global' })).toBe(true);
+    expect(isRemote({ title: 'Dev', location: 'Distributed; Hybrid' })).toBe(true);
+    expect(isRemote({ title: 'Distributed Systems Engineer', location: 'Hybrid, Austin, US' })).toBe(false);
+    expect(isRemote({ title: 'Global Payments Engineer', location: 'Global Business Park, Gurugram' })).toBe(false);
+  });
+});
+
 describe('reach', () => {
+  it('takes "Global" as worldwide unless the post limits it', () => {
+    expect(reach({ title: 'Dev', location: 'Global' })).toEqual(['worldwide']);
+    expect(reach({ title: 'Dev', location: 'Global', description: 'You must be based in Germany.' })).toEqual(['germany']);
+    expect(reach({ title: 'Dev', location: 'Remote, LATAM' })).toContain('brazil');
+  });
+
   it('reads countries from the location first', () => {
     expect(reach({ title: 'Dev', location: 'Remote, India, Singapore' })).toEqual(['india', 'singapore']);
     expect(reach({ title: 'Dev', location: 'Home based - Worldwide' })).toEqual(['worldwide']);

@@ -3,7 +3,9 @@ import { countriesIn } from '../modules/matching/places';
 
 export const WORLDWIDE = 'worldwide';
 
-const REMOTE = /\b(?:remote|anywhere|distributed|work from home|wfh|home[- ]based)\b/i;
+const REMOTE = /\b(?:remote|anywhere|work from home|wfh|home[- ]based)\b/i;
+/** Only in a location: in a title, "Distributed Systems" is the subject of the work. A location of just "Global" names no office. */
+const REMOTE_PLACE = /\bdistributed\b|^\s*(?:global(?:ly)?|worldwide)\s*$/i;
 const NOT_REMOTE = /\b(?:not|no|non)[- ](?:a )?remote\b/i;
 const EVERYWHERE = /\b(?:worldwide|global(?:ly)?|anywhere(?! in (?!the world))|international)\b/i;
 
@@ -28,7 +30,7 @@ function openTo(description: string): string[] {
 /** Goes by the words only: some boards also flag office jobs as remote. */
 export function isRemote(job: { title: string; location?: string | null }): boolean {
   const text = `${job.title}\n${job.location ?? ''}`;
-  return REMOTE.test(text) && !NOT_REMOTE.test(text);
+  return (REMOTE.test(text) || REMOTE_PLACE.test(job.location ?? '')) && !NOT_REMOTE.test(text);
 }
 
 /**
