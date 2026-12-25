@@ -126,6 +126,16 @@ describe('AutopilotSchedulerService', () => {
     ]);
   });
 
+  it('leaves a company alone once two of its forms wait for the user', async () => {
+    const t = build([]);
+    const list = t.prisma.application.findMany.getMockImplementation();
+    const at = (companyId: string) => ({ job: { companyId } });
+    t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.inboxItems?.some ? [at('affirm'), at('affirm'), at('okta')] : list(a)));
+    await t.svc.runOnce(WED);
+    const matched = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
+    expect(matched.job.companyId).toEqual({ notIn: ['affirm'] });
+  });
+
   it('closes an open approval request when autopilot applies without needing it', async () => {
     const t = build([row('a', 95, { inboxItems: [{ status: 'open', response: null }] })]);
     t.prisma.inboxItem.updateMany = vi.fn();
@@ -156,7 +166,7 @@ describe('AutopilotSchedulerService', () => {
     const t = build([], baseSettings, [], { abroadIfSponsored: true });
     t.prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
     await t.svc.runOnce(WED);
-    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status).job;
+    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status && !w.inboxItems).job;
     expect(asked('matched').AND[0]).toEqual({ countries: { isEmpty: false } });
     expect(asked('needs_input').countries).toEqual({ isEmpty: false });
     const off = build([]);
