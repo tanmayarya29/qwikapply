@@ -3719,12 +3719,18 @@ export interface components {
             label: string;
             fieldType: string;
             options?: string[];
+            /** @description Takes several of its options: the answer has one per line. */
+            multiple?: boolean;
+            /** @description The most options the form takes. */
+            max?: number;
             required: boolean;
             /** @description The field's help text, as plain text. */
             description?: string;
             links?: components["schemas"]["InboxQuestionLinkDto"][];
             /** @description Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers. */
             personal?: boolean;
+            /** @description An answer AI wrote from the resume, for the user to check. */
+            draft?: string;
         };
         InboxPreviewRowDto: {
             label: string;

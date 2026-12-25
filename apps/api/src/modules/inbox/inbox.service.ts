@@ -2,13 +2,16 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { saveAnswers } from '../profile/saved-answers';
+import { choiceLimit, joinChoices, splitChoices } from '../../common/form-rules/multi-choice';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { questionIdentity } from '../profile/answer-resolver';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
+import { STANDING_QUESTIONS, standingKey, standingValue, type StandingKey } from '../personal-answers/standing';
+import { traitKey, type PersonalField } from '../personal-answers/personal-answers';
 import { mergePatches, profilePatchFromAnswer } from './profile-writeback';
 import type { InboxQuestionGroupDto } from './dto/inbox-response.dto';
 import { AnswerInboxItemDto, INBOX_KINDS, INBOX_STATUSES, InboxKind } from './dto/inbox.dto';
-import { InboxQuestion, InboxResolvedEvent, InboxResolvedListener } from './inbox.types';
+import { InboxQuestion, InboxResolvedEvent, InboxResolvedListener, takesSeveral } from './inbox.types';
 
 export const INBOX_ITEM_INCLUDE = {
   application: {
@@ -44,6 +47,25 @@ const askable = (payload: unknown): InboxQuestion[] => ((payload as any)?.questi
 const traceText = (kind: string, approved?: boolean) =>
   kind === 'question' ? 'You answered its questions' : kind === 'approval' ? (approved ? 'You approved it' : 'You decided against it') : 'You finished the step it was waiting for';
 const isChoice = (q: InboxQuestion) => (q.fieldType === 'select' || q.fieldType === 'radio') && !!q.options?.length;
+const limitOf = (q: InboxQuestion) => q.max ?? choiceLimit(q.label) ?? Infinity;
+/** Is this one of the form's choices, or as many of them as it takes? */
+function fits(q: InboxQuestion, answer: string): boolean {
+  if (!isChoice(q)) return true;
+  const chosen = splitChoices(answer);
+  return chosen.length > 0 && chosen.length <= (takesSeveral(q) ? limitOf(q) : 1) && chosen.every((c) => q.options!.includes(c));
+}
+/** The question as the Inbox shows it. */
+function shown({ draftTried: _tried, ...q }: InboxQuestion): InboxQuestion {
+  if (!isChoice(q) || !takesSeveral(q)) return q;
+  const max = limitOf(q);
+  return { ...q, multiple: true, ...(max < q.options!.length ? { max } : {}) };
+}
+
+const fieldOf = (q: InboxQuestion) => ({ ...q, fieldType: q.fieldType as PersonalField['fieldType'] });
+const topicId = (topic: string) => createHash('sha256').update(`topic|${topic}`).digest('hex').slice(0, 16);
+
+/** Looks again at the user's waiting questions and lets applications with none left go on. Returns those. */
+export type QuestionSettler = (userId: string) => Promise<string[]>;
 
 @Injectable()
 export class InboxService {
@@ -54,6 +76,22 @@ export class InboxService {
     private readonly prisma: PrismaService,
     @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
+
+  private settler: QuestionSettler | null = null;
+
+  /** After each answer, for questions in other words that it settles too. */
+  settleWith(settler: QuestionSettler): void {
+    this.settler = settler;
+  }
+
+  private async settleMore(userId: string): Promise<string[]> {
+    try {
+      return (await this.settler?.(userId)) ?? [];
+    } catch (err: any) {
+      this.logger.warn(`Could not look again at waiting questions: ${err.message}`);
+      return [];
+    }
+  }
 
   /** Subscribe to resolved events (the pipeline uses this to re-enqueue). Returns an unsubscribe fn. */
   onResolved(cb: InboxResolvedListener): () => void {
@@ -237,6 +275,7 @@ export class InboxService {
       await this.markResolved(userId, id, response);
       if (item.applicationId) resolvedApplicationIds.add(item.applicationId);
       for (const appId of await this.settleOthers(userId, questions, answers, id)) resolvedApplicationIds.add(appId);
+      for (const appId of await this.settleMore(userId)) resolvedApplicationIds.add(appId);
     } else if (item.kind === 'approval') {
       if (typeof dto.approved !== 'boolean') throw new BadRequestException('"approved" (boolean) is required');
       approved = dto.approved;
@@ -282,11 +321,11 @@ export class InboxService {
         if (q.required) errors.push(`Missing answer for "${q.label}"`);
         continue;
       }
-      if (isChoice(q) && !q.options!.includes(val)) {
-        errors.push(`Answer for "${q.label}" must be one of: ${q.options!.join(', ')}`);
+      if (!fits(q, val)) {
+        errors.push(isChoice(q) && takesSeveral(q) && limitOf(q) < splitChoices(val).length ? `Choose at most ${limitOf(q)} for "${q.label}"` : `Answer for "${q.label}" must be one of: ${q.options!.join(', ')}`);
         continue;
       }
-      answers[q.key] = val;
+      answers[q.key] = isChoice(q) ? joinChoices(splitChoices(val)) : val;
     }
     if (errors.length) throw new BadRequestException(errors);
     return answers;
@@ -320,6 +359,7 @@ export class InboxService {
       const current: any = (await repo.findUnique({ where: { userId } })) ?? {};
       const patches = questions
         .filter((q) => answers[q.key])
+        .filter((q) => !takesSeveral(q))
         .map((q) => profilePatchFromAnswer(q, answers[q.key]));
       const { extra, ...patch } = mergePatches(patches);
       if (!Object.keys(patch).length && !extra) return;
@@ -355,7 +395,7 @@ export class InboxService {
       const mapped: Record<string, string> = {};
       const left = oq.filter((q) => {
         const a = known.get(questionNorm(q));
-        if (!a || (isChoice(q) && !q.options!.includes(a))) return true;
+        if (!a || !fits(q, a)) return true;
         mapped[q.key] = a;
         return false;
       });
@@ -382,13 +422,29 @@ export class InboxService {
 
   /** Every question waiting for the user, once each, most-asked first. */
   async questions(userId: string): Promise<InboxQuestionGroupDto[]> {
-    const items = await this.openQuestionItems(userId);
-    const groups = new Map<string, InboxQuestionGroupDto>();
+    return (await this.groups(userId)).map(({ standing: _standing, ...g }) => g);
+  }
+
+  /**
+   * One group per thing asked, whatever words each company has for it: first what the user can say once for every employer,
+   * then personal details, then the same question word for word. What was said and still did not fit a form is asked as it is.
+   */
+  private async groups(userId: string): Promise<(InboxQuestionGroupDto & { standing?: StandingKey })[]> {
+    const [items, known] = await Promise.all([this.openQuestionItems(userId), this.personal?.known(userId)]);
+    const topicOf = (q: InboxQuestion): { id: string; standing?: StandingKey } => {
+      const standing = known && standingKey(fieldOf(q));
+      if (standing && known.standing[standing] === undefined) return { id: topicId(standing), standing };
+      const trait = known && q.personal ? traitKey(fieldOf(q)) : null;
+      return trait && !known!.traits.includes(trait) ? { id: topicId(trait) } : { id: questionId(q) };
+    };
+    const groups = new Map<string, InboxQuestionGroupDto & { standing?: StandingKey }>();
     for (const item of items) {
       for (const q of askable(item.payload)) {
-        const id = questionId(q);
-        const group = groups.get(id) ?? { id, question: { ...q, key: id }, jobs: [] };
+        const { id, standing } = topicOf(q);
+        const ours = standing && { ...STANDING_QUESTIONS[standing], options: [...STANDING_QUESTIONS[standing].options], fieldType: 'radio', required: q.required, personal: true };
+        const group = groups.get(id) ?? { id, question: { ...(ours ?? shown(q)), key: id }, jobs: [], ...(standing ? { standing } : {}) };
         if (q.required) group.question.required = true;
+        if (!standing && q.draft) group.question.draft ??= q.draft;
         const job = item.application?.job;
         if (job && item.applicationId && !group.jobs.some((j) => j.applicationId === item.applicationId)) {
           group.jobs.push({ applicationId: item.applicationId, title: job.title, company: job.company.name });
@@ -401,12 +457,16 @@ export class InboxService {
 
   /** Answers any number of those questions at once and lets every application that is now complete go on. */
   async answerQuestions(userId: string, given: Record<string, string>) {
-    const groups = (await this.questions(userId)).filter((g) => given[g.id] !== undefined);
+    const groups = (await this.groups(userId)).filter((g) => given[g.id] !== undefined);
     const questions = groups.map((g) => ({ ...g.question, required: false }));
     const answers = this.validateAnswers(questions, given);
     if (!Object.keys(answers).length) throw new BadRequestException('Answer at least one question');
-    await this.keep(userId, questions, answers);
-    const ids = await this.settleOthers(userId, questions, answers);
+    const once: Partial<Record<StandingKey, boolean>> = {};
+    for (const g of groups) if (g.standing && answers[g.id]) once[g.standing] = standingValue(g.standing, answers[g.id])!;
+    const asked = questions.filter((q) => !groups.some((g) => g.id === q.key && g.standing));
+    if (Object.keys(once).length) await this.personal!.saveStanding(userId, once);
+    await this.keep(userId, asked, answers);
+    const ids = [...new Set([...(await this.settleOthers(userId, asked, answers)), ...(await this.settleMore(userId))])];
     await this.trace(ids, traceText('question'));
     if (ids.length) await this.emit({ userId, applicationIds: ids, kind: 'question' });
     return { saved: Object.keys(answers).length, resolvedApplicationIds: ids };

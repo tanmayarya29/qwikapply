@@ -9,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-answers.dto';
 import { lacksSponsorship, type PlacedJob } from './abroad';
-import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
+import { STANDING_KEYS, STANDING_QUESTIONS, type StandingKey } from './standing';
+import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
 
 interface AskedQuestion {
   key: string;
@@ -24,6 +25,15 @@ interface AskedQuestion {
 const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
 const exactId = (e: Pick<ExactAnswer, 'question' | 'country'>) =>
   createHash('sha256').update(`${questionIdentity(e.question, null)}|${e.country ?? ''}`).digest('hex').slice(0, 16);
+
+/** Answers given once for every employer, listed with the others so the user can see and remove them. Recording is a fact with its own switch. */
+const standingRows = ({ standing }: SavedPersonal) =>
+  STANDING_KEYS.flatMap((k) => {
+    const said = k === 'recording' ? undefined : standing?.[k];
+    if (said === undefined) return [];
+    const { label, options } = STANDING_QUESTIONS[k];
+    return [{ id: `once-${k}`, question: label, country: null, answer: options[said ? 0 : 1] }];
+  });
 
 /** Keeps the user's own work permit, legal and personal answers: encrypted, never sent to AI, deletable at any time. */
 @Injectable()
@@ -46,7 +56,7 @@ export class PersonalAnswersService {
 
   async context(userId: string, job?: { location?: string | null; countries?: string[] } | null, homeCountry?: string | null): Promise<PersonalContext> {
     const { use, saved } = await this.open(userId);
-    return { use, saved, jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null };
+    return { use, saved: withLearned(saved), jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null };
   }
 
   /** Whether autopilot should leave this job alone because the user needs a visa sponsor and none is known. */
@@ -63,7 +73,7 @@ export class PersonalAnswersService {
       elsewhere: saved.elsewhere ?? null,
       facts: saved.facts ?? {},
       traits: saved.traits ?? {},
-      exact: (saved.exact ?? []).map((e) => ({ id: exactId(e), ...e })),
+      exact: [...standingRows(saved), ...(saved.exact ?? []).map((e) => ({ id: exactId(e), ...e }))],
       savedAt,
       waiting: waiting.length,
     };
@@ -84,7 +94,7 @@ export class PersonalAnswersService {
       if (allowed && value !== DECLINE && !allowed.includes(value)) throw new BadRequestException(`"${value}" is not one of the choices for ${key}`);
       traits[key] = value;
     }
-    const { exact } = (await this.open(userId)).saved;
+    const { exact, standing } = (await this.open(userId)).saved;
     const { over18, restrictedCountry, boundByAgreement, publicOfficial, recording } = dto.facts;
     await this.write(
       userId,
@@ -94,6 +104,7 @@ export class PersonalAnswersService {
         facts: { over18, restrictedCountry, boundByAgreement, publicOfficial, recording },
         traits,
         exact,
+        standing,
       },
       dto.use,
     );
@@ -108,12 +119,34 @@ export class PersonalAnswersService {
     if (!answers.length) return;
     const { saved } = await this.open(userId);
     const byId = new Map((saved.exact ?? []).map((e) => [exactId(e), e]));
-    for (const a of answers) byId.set(exactId(a), a);
+    for (const { question, country, answer } of answers) byId.set(exactId({ question, country }), { question, country, answer });
     await this.write(userId, { ...saved, exact: [...byId.values()].slice(-300) });
+  }
+
+  /** What the user has said once for every employer, and which personal details are saved. */
+  async known(userId: string): Promise<{ standing: Partial<Record<StandingKey, boolean>>; traits: TraitKey[] }> {
+    const saved = withLearned((await this.open(userId)).saved);
+    return { standing: standingOf(saved), traits: Object.keys(saved.traits ?? {}) as TraitKey[] };
+  }
+
+  async saveStanding(userId: string, given: Partial<Record<StandingKey, boolean>>): Promise<void> {
+    const { saved } = await this.open(userId);
+    const { recording, ...standing } = given;
+    await this.write(userId, {
+      ...saved,
+      standing: { ...saved.standing, ...standing },
+      ...(recording === undefined ? {} : { facts: { ...saved.facts, recording } }),
+    });
   }
 
   async forgetExact(userId: string, id: string): Promise<void> {
     const { saved } = await this.open(userId);
+    const once = STANDING_KEYS.find((k) => id === `once-${k}`);
+    if (once && once !== 'recording' && saved.standing) {
+      const { [once]: _gone, ...standing } = saved.standing;
+      await this.write(userId, { ...saved, standing });
+      return;
+    }
     if (saved.exact?.some((e) => exactId(e) === id)) await this.write(userId, { ...saved, exact: saved.exact.filter((e) => exactId(e) !== id) });
   }
 

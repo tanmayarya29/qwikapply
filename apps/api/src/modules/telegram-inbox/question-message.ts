@@ -21,26 +21,34 @@ function whoAsks(jobs: { company: string }[]): string {
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 }
 
+/** The choices a mask stands for; the mask travels in the buttons, so nothing about a half-given answer is kept. */
+export const chosenIn = (mask: number, choices: string[]): number[] => choices.map((_, i) => i).filter((i) => mask & (1 << i));
+
 /** One question as a message: a button per choice, or a typed reply. `only` narrows a long list to what the user typed. */
-export function questionMessage(g: AskedGroup, left: number, only?: number[]): { text: string; buttons: TelegramButton[][] } {
+export function questionMessage(g: AskedGroup, left: number, only?: number[], mask = 0): { text: string; buttons: TelegramButton[][] } {
   const q = g.question;
   const choices = choicesOf(q);
   const shown = choices && (only ?? (choices.length <= MOST_BUTTONS ? choices.map((_, i) => i) : []));
-  const press = (i: number) => `q:${g.id}:${i}`;
+  const several = !!q.multiple && !!choices && choices.length <= MOST_BUTTONS;
+  const press = (i: number) => (several ? `m:${g.id}:${(mask ^ (1 << i)).toString(36)}` : `q:${g.id}:${i}`);
+  const tick = (i: number) => (several && mask & (1 << i) ? '✓ ' : '');
   const long = !!choices && !!shown?.some((i) => choices[i].length > LONG_OPTION);
   const buttons: TelegramButton[][] = [];
   if (choices && shown?.length) {
-    if (long) for (let i = 0; i < shown.length; i += 4) buttons.push(shown.slice(i, i + 4).map((o) => ({ text: String(o + 1), data: press(o) })));
-    else for (const o of shown) buttons.push([{ text: choices[o], data: press(o) }]);
+    if (long) for (let i = 0; i < shown.length; i += 4) buttons.push(shown.slice(i, i + 4).map((o) => ({ text: `${tick(o)}${o + 1}`, data: press(o) })));
+    else for (const o of shown) buttons.push([{ text: `${tick(o)}${choices[o]}`, data: press(o) }]);
   }
+  if (several && mask) buttons.push([{ text: 'Save these', data: `k:${g.id}:${mask.toString(36)}` }]);
+  if (q.draft && !choices) buttons.push([{ text: 'Use this draft', data: `d:${g.id}` }]);
   buttons.push([{ text: 'Skip for now', data: `s:${g.id}` }]);
-  const how = !choices ? 'Send your answer as a message.' : shown?.length ? null : 'There are many choices. Type yours, such as a country’s name.';
+  const how = !choices ? (q.draft ? 'Use the draft, or send your own answer as a message.' : 'Send your answer as a message.') : several ? `Choose ${q.max ? `up to ${q.max}` : 'all that apply'}, then press Save these.` : shown?.length ? null : q.multiple ? 'Type your choices, with a comma between them.' : 'There are many choices. Type yours, such as a country’s name.';
   const text = [
     `${whoAsks(g.jobs) || 'Your applications'} ${new Set(g.jobs.map((j) => j.company)).size > 1 ? 'ask' : 'asks'}:`,
     cut(q.label.trim(), 1200),
     q.description ? cut(q.description, 700) : null,
     q.links?.length ? q.links.slice(0, 3).map((l) => cut(l.url, 300)).join('\n') : null,
     long ? shown!.map((o) => `${o + 1}. ${cut(choices![o], 250)}`).join('\n') : null,
+    q.draft && !choices ? `A draft from your resume. Check it first:\n\n${cut(q.draft, 1500)}` : null,
     how,
     left > 1 ? `${left - 1} more after this one.` : null,
   ].filter(Boolean).join('\n\n');

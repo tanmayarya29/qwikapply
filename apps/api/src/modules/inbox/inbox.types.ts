@@ -1,8 +1,14 @@
+import { asksForSeveral } from '../../common/form-rules/multi-choice';
+
 export interface InboxQuestion {
   key: string;
   label: string;
   fieldType: string;
   options?: string[];
+  /** Takes several of its options: the answer has one per line. */
+  multiple?: boolean;
+  /** The most options the form takes. */
+  max?: number;
   required: boolean;
   /** The field's help text, as plain text. */
   description?: string;
@@ -12,7 +18,14 @@ export interface InboxQuestion {
   personal?: boolean;
   /** For a work permit question: the country it is about. */
   country?: string | null;
+  /** An answer AI wrote from the resume, for the user to check. Never sent unless they use it. */
+  draft?: string;
+  /** A draft was tried already, whether or not the resume had enough for one. */
+  draftTried?: boolean;
 }
+
+/** Questions stored before `multiple` was kept say it only in their text. */
+export const takesSeveral = (q: InboxQuestion): boolean => !!q.multiple || (q.fieldType === 'select' && (q.options?.length ?? 0) > 1 && asksForSeveral(`${q.label}\n${q.description ?? ''}`));
 
 export interface InboxResolvedEvent {
   userId: string;

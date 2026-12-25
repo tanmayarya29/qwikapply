@@ -9042,6 +9042,14 @@
               "type": "string"
             }
           },
+          "multiple": {
+            "type": "boolean",
+            "description": "Takes several of its options: the answer has one per line."
+          },
+          "max": {
+            "type": "number",
+            "description": "The most options the form takes."
+          },
           "required": {
             "type": "boolean"
           },
@@ -9058,6 +9066,10 @@
           "personal": {
             "type": "boolean",
             "description": "Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers."
+          },
+          "draft": {
+            "type": "string",
+            "description": "An answer AI wrote from the resume, for the user to check."
           }
         },
         "required": [

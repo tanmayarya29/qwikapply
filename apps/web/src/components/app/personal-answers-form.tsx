@@ -70,6 +70,26 @@ function WorkRow({ id, name, row, onChange, onRemove }: { id: string; name: Reac
 const complete = (r: Omit<Row, 'country'>) => r.authorized !== '' && r.sponsorship !== '';
 const right = (r: Omit<Row, 'country'>) => ({ authorized: r.authorized === 'yes', sponsorship: r.sponsorship === 'yes' });
 
+type Said = Pick<PersonalAnswers, 'elsewhere' | 'facts'> & { work: { country: string; authorized: boolean; sponsorship: boolean }[] };
+const yesNoWord = (v: boolean) => (v ? 'yes' : 'no');
+
+/** Work permit and legal answers that now say the opposite of the saved ones, as sentences. A slip here reaches real employers. */
+export function changedAnswers(before: Said, now: Said): string[] {
+  const out: string[] = [];
+  const compare = (what: string, was?: boolean | null, is?: boolean | null) => {
+    if (typeof was === 'boolean' && typeof is === 'boolean' && was !== is) out.push(`${what}: ${yesNoWord(was)} before, ${yesNoWord(is)} now.`);
+  };
+  for (const w of now.work) {
+    const was = before.work.find((b) => b.country.toLowerCase() === w.country.toLowerCase());
+    compare(`Allowed to work in ${w.country}`, was?.authorized, w.authorized);
+    compare(`Sponsorship needed in ${w.country}`, was?.sponsorship, w.sponsorship);
+  }
+  compare('Allowed to work in every other country', before.elsewhere?.authorized, now.elsewhere?.authorized);
+  compare('Sponsorship needed in every other country', before.elsewhere?.sponsorship, now.elsewhere?.sponsorship);
+  for (const [key, label] of FACTS) compare(label.replace(/\?$/, ''), before.facts[key], now.facts[key]);
+  return out;
+}
+
 export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
   const qc = useQueryClient();
   const [use, setUse] = useState(saved.use);
@@ -80,6 +100,7 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
   const [facts, setFacts] = useState<Facts>(saved.facts);
   const [traits, setTraits] = useState<Traits>(saved.traits);
   const [asking, setAsking] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
   const refresh = () => { for (const queryKey of [keys.personalAnswers, keys.inbox, keys.applications, keys.stats]) void qc.invalidateQueries({ queryKey }); };
   const save = useMutation({
@@ -104,10 +125,11 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
   const forgetExact = useMutation({ mutationFn: api.personalAnswers.forgetExact, onSuccess: refresh, onError: (e) => toast.error(errorMessage(e)) });
 
   const half = work.some((r) => (r.authorized !== '') !== (r.sponsorship !== '')) || (elsewhere.authorized !== '') !== (elsewhere.sponsorship !== '');
+  const changes = changedAnswers(saved, { work: work.filter((r) => r.country && complete(r)).map((r) => ({ country: r.country, ...right(r) })), elsewhere: complete(elsewhere) ? right(elsewhere) : null, facts });
   const setTrait = (k: keyof Traits, v: string) => setTraits({ ...traits, [k]: v || undefined });
 
   return (
-    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (changes.length) setReviewing(true); else save.mutate(); }}>
       <Card className="p-4">
         <h2 className="text-base font-semibold">What autopilot may use</h2>
         <div className="mt-2 divide-y divide-border">
@@ -142,6 +164,9 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
           <WorkRow id="we" name="Every other country" row={elsewhere} onChange={(p) => setElsewhere({ ...elsewhere, ...p })} />
         </div>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => setWork([...work, { country: '', authorized: '', sponsorship: '' }])}>Add a country</Button>
+        {elsewhere.authorized === 'yes' && elsewhere.sponsorship === 'yes' && (
+          <p role="alert" className="mt-2 text-xs text-danger">You say you may already work in every other country and also need a sponsor there. If you would need a visa first, choose No for “Allowed to work there now?”.</p>
+        )}
         {half && <p role="alert" className="mt-2 text-xs text-danger">Answer both questions for a country, or it is not saved.</p>}
       </Card>
 
@@ -200,6 +225,15 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
         <Button type="submit" loading={save.isPending} disabled={half}>Save my answers</Button>
         {saved.savedAt && <Button variant="outline" onClick={() => setAsking(true)}>Wipe everything</Button>}
       </div>
+      <ConfirmDialog
+        open={reviewing}
+        onOpenChange={setReviewing}
+        title="Change what you said before?"
+        description={`${changes.join(' ')} Forms already sent keep the old answer.`}
+        confirmLabel="Yes, change it"
+        loading={save.isPending}
+        onConfirm={() => save.mutate(undefined, { onSettled: () => setReviewing(false) })}
+      />
       <ConfirmDialog open={asking} onOpenChange={setAsking} title="Wipe these answers?" description="All your work permit, legal and personal answers are deleted, and autopilot stops using them." confirmLabel="Wipe them" loading={forget.isPending} onConfirm={() => forget.mutate()} />
     </form>
   );

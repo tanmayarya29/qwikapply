@@ -165,9 +165,37 @@ const NOT_ABOUT_HISTORY = /\b(?:want|like|love|hope|willing|open to|interested|e
 /** "Have you ever worked here?": only the work history or the user may answer it. */
 export const asksWorkedThere = (n: string) => WORKED_THERE.test(n) && !NOT_ABOUT_HISTORY.test(n);
 
+const NAME = "[A-Z][\\w&.'’-]*";
+const NAMES_AFTER = new RegExp(`\\b(?:at|for|by|with|within(?: the)?|from)\\s+(?:the )?(${NAME}(?:\\s+(?:of |and |& )?${NAME})*)`, 'g');
+/** "Have you worked for the Government / a VC-backed startup?" names no employer. */
+const NOT_A_COMPANY = /\b(?:government|military|army|federal|state|ministry|police|public|vc|pe|startup|scale ?up|agency|bank|contractor|dealer|partner|us|uk|eu|india)\b/i;
+
+/** Other companies a question names: "worked at Capital One or a company it acquired (for example Discover, ING Direct)". */
+function otherCompanies(label: string): string[] {
+  const names = [...label.matchAll(NAMES_AFTER)].map((m) => m[1]);
+  if (!names.length) return [];
+  for (const list of label.matchAll(/\(([^)]+)\)|\b(?:such as|including but not limited to|including)\s+(.+)$/g)) {
+    for (const part of (list[1] ?? list[2]).replace(/^(?:for example|e\.?g\.?,?|i\.?e\.?,?)\s*/i, '').split(/,|\bor\b|\band\b/)) {
+      const name = new RegExp(`^\\s*(${NAME}(?:\\s+${NAME})*)`).exec(part)?.[1];
+      if (name) names.push(name);
+    }
+  }
+  return [...new Set(names.map((x) => x.replace(/[.,'’]+$/, '').trim()))].filter((x) => normCompany(x).length > 1);
+}
+
+/** Somebody else's company: only the work history can say, and only a clear no is ours to give. */
+function employmentElsewhere(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  if (/^if\b/.test(n) || !asksWorkedThere(n) || (!isChoice(f) && f.fieldType !== 'checkbox' && !/^(?:do|did|have|are|were) you\b/.test(n))) return undefined;
+  const names = otherCompanies(f.label);
+  if (!names.length || names.some((x) => NOT_A_COMPANY.test(x))) return undefined;
+  if (!(ctx.resumeCompanies ?? []).length || names.some((x) => inWorkHistory(x, ctx) !== 'no')) return { answer: null, final: true };
+  const no = yesNo(false, f);
+  return no ? { answer: no, basis: `${names[0]} not in your work history` } : { answer: null, final: true };
+}
+
 function employment(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   const company = ctx.companyName ? normCompany(ctx.companyName) : '';
-  if (!company || !hasWord(n, company)) return undefined;
+  if (!company || !hasWord(n, company)) return employmentElsewhere(f, n, ctx);
   if (/^if\b/.test(n) || !asksWorkedThere(n)) return undefined;
   if (!(ctx.resumeCompanies ?? []).length) return { answer: null }; // no work history on file: no evidence either way
 
@@ -318,6 +346,13 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   const basis = matched ? `Your profile city is ${profile.city}, ${profile.country}` : `You are based in ${profile.city}, ${profile.country}`;
   const ans = yesNo(matched, f);
   return ans ? { answer: ans, basis } : { answer: null };
+}
+
+/** The job is in the city the user lives in. */
+export function livesAtJob(profile: ResolverProfile, jobLocation: string | null | undefined): boolean {
+  if (!profile.city || !jobLocation) return false;
+  const names = CITY_ALIASES.find((g) => g.includes(normPlace(profile.city!))) ?? [normPlace(profile.city)];
+  return names.some((c) => hasWord(normalizeQuestion(jobLocation), c));
 }
 
 /** "Which countries do you anticipate working in for this role?", "What city will you work from?" */

@@ -1,0 +1,54 @@
+import type { InboxQuestion } from '../inbox/inbox.types';
+import type { JsonSchema } from '../llm/llm.types';
+import { normalizeQuestion } from '../profile/answer-resolver';
+
+/** Drafts for open questions, for the user to check. A draft is never put in a form by itself. */
+
+export const DRAFT_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    drafts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { key: { type: 'string' }, draft: { type: 'string', nullable: true }, evidence: { type: 'array', items: { type: 'string' } } },
+        required: ['key', 'draft', 'evidence'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['drafts'],
+  additionalProperties: false,
+};
+
+export const DRAFT_SYSTEM = [
+  'You draft answers to open questions on a job application. The candidate checks every draft before it is used.',
+  'Use only what the resume says. Never add employers, dates, numbers, tools, skills or results that are not in it, and never claim experience with something it does not mention.',
+  'When the question asks about several things and the resume covers some, write about those and leave the others out.',
+  'When it asks why the candidate wants the job or the company, say which work in the resume fits it, and claim no feelings, knowledge of the company or plans.',
+  'Name the company only when the question itself does.',
+  'When the resume has nothing on the question, or it asks for a wish, a date, a place, a personal fact or something only the candidate knows, return null.',
+  'For every draft, copy one to three short verbatim quotes from the resume that support it into "evidence".',
+  'Write in the first person, plainly, in 40 to 120 words. Return one entry per key.',
+].join('\n');
+
+const OPEN = /\b(?:why|motivat\w+|interest\w*|excite\w*|experience|describe|walk us|tell us|project|built|worked (?:on|with)|example|background|accomplish\w*|proud|challeng\w+|technical)\b/i;
+
+/** Paragraph questions, and shorter ones about what the user has done. Pay, visas, relatives and other personal matters are never drafted. */
+export const mayDraft = (q: InboxQuestion): boolean =>
+  !q.personal && !q.draft && !q.draftTried && !q.options?.length && (q.fieldType === 'textarea' || (q.fieldType === 'text' && OPEN.test(q.label)))
+  && !/\b(?:salary|compensation|pay|visa|sponsor\w*|relatives?|family|relationship|notice|address|cover letter|start date|referr\w+|links?|urls?)\b/i.test(q.label);
+
+export const draftPrompt = (questions: InboxQuestion[], resume: string): string =>
+  `RESUME:\n${resume.slice(0, 12000)}\n\nQUESTIONS:\n${JSON.stringify(questions.map((q) => ({ key: q.key, question: q.label, ...(q.description ? { details: q.description.slice(0, 1000) } : {}) })))}`;
+
+/** Keeps a draft only when its quotes are really in the resume and every number in it is too. */
+export function checkedDraft(d: { draft?: string | null; evidence?: string[] } | undefined, resume: string): string | null {
+  const draft = d?.draft?.trim();
+  if (!draft || draft.length > 2000) return null;
+  const text = normalizeQuestion(resume);
+  const quotes = (d!.evidence ?? []).map(normalizeQuestion).filter((e) => e.length >= 8);
+  if (!quotes.length || !quotes.every((e) => text.includes(e))) return null;
+  const numbers = draft.match(/\d+(?:[.,]\d+)*/g) ?? [];
+  return numbers.every((n) => new RegExp(`(?<![\\d.,])${n.replace(/[.,]/g, '\\$&')}(?!\\d)`).test(resume)) ? draft : null;
+}

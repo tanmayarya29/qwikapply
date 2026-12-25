@@ -30,6 +30,7 @@ import {
   fileRole,
   formatQa,
   resolveFields,
+  fromInboxQuestion,
   toInboxQuestion,
   toPersonalQuestion,
   isUserOnlyField,
@@ -396,6 +397,33 @@ export class AtsRunnerService {
     );
   }
 
+  /** Which waiting questions could be answered now, by rule and without AI. The form itself is filled afresh by a new run. */
+  async knownAnswers(userId: string): Promise<(job: { location?: string | null; countries?: string[]; company?: { name: string } | null }, questions: InboxQuestion[]) => Set<string>> {
+    const [profile, qa, resume, preferredLocations, personal] = await Promise.all([
+      this.profiles.get(userId),
+      this.savedAnswers(userId),
+      this.loadResume(userId, null),
+      this.loadPreferredLocations(userId),
+      this.personalContext(userId),
+    ]);
+    return (job, questions) => {
+      const ctx = {
+        companyName: job.company?.name ?? null, resumeText: resume.text, resumeCompanies: resume.companies, facts: resume.facts,
+        fromCareersPage: true, jobLocation: job.location, jobCountries: job.countries, preferredLocations,
+      };
+      const { values } = resolveFields(questions.map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [] });
+      return new Set(values.map((v) => v.key));
+    };
+  }
+
+  async resumeText(userId: string): Promise<string> {
+    return (await this.loadResume(userId, null)).text;
+  }
+
+  private savedAnswers(userId: string) {
+    return this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } });
+  }
+
   /** Resolve every field; ask the model once for grounded answers; park on whatever is still unknown. */
   private async decideValues(
     input: AtsRunInput,
@@ -406,7 +434,7 @@ export class AtsRunnerService {
 
     const [profile, qaRows] = await Promise.all([
       this.profiles.get(userId),
-      this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
+      this.savedAnswers(userId),
     ]);
 
     // The resume file is only fetched when the form actually has a resume upload.

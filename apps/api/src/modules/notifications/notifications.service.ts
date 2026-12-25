@@ -42,10 +42,12 @@ export class NotificationsService {
       this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true } }),
     ]);
     if (!user) return;
-    if (settings.digest === 'daily') return; // feed row is the digest source
+    // The feed row is the digest's source. A step waiting on the user's hands can't wait for the evening, so it goes to the chat.
+    const daily = settings.digest === 'daily';
+    if (daily && !n.handsNeeded) return;
     if (!n.urgent && isQuietHour(localHour(now, autopilot?.timezone || 'UTC'), settings.quietStart, settings.quietEnd)) return;
 
-    const wanted: Record<string, boolean> = { email: settings.email, telegram: settings.telegram, push: settings.push };
+    const wanted: Record<string, boolean> = { email: settings.email && !daily, telegram: settings.telegram, push: settings.push };
     await this.sendVia(user, n, wanted);
   }
 

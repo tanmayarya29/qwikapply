@@ -1,13 +1,16 @@
 import type { ApplyField, FilledValue } from '../ats/ats.types';
+import { choiceLimit, splitChoices } from '../../common/form-rules/multi-choice';
 import { notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { LONGEST_READ } from '../personal-answers/agreements';
-import { answerPersonal, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
+import { standingAnswer, standingKey } from '../personal-answers/standing';
+import { answerPersonal, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
-import { RE_WORK_FROM, asksWorkedThere } from '../profile/derived-answers';
+import { RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
+import { takesSeveral } from '../inbox/inbox.types';
 import type { InboxQuestion } from '../inbox/inbox.types';
 import type { JsonSchema } from '../llm/llm.types';
 import * as cheerio from 'cheerio';
@@ -36,11 +39,18 @@ export const isUserOnlyField = (f: ApplyField): boolean => personalKind(toPerson
 
 const LLM_TYPES: ApplyField['fieldType'][] = ['text', 'textarea', 'select', 'radio', 'multiselect'];
 
+/** "Do you have experience with X?" with yes and no buttons. A number of years is counted, not read. */
+const isExperienceCheck = (f: ApplyField) =>
+  (f.options ?? []).length === 2 && f.options!.every((o) => /^(?:yes|no)$/i.test(o.label.trim()))
+  && /^(?:do|have|are) you\b/i.test(f.label.trim()) && /\b(?:experience|built|used|worked with|proficien\w*|familiar\w*|understanding|hands.on)\b/i.test(f.label)
+  && !/\byears?\b|\byrs?\b|\bminimum\b|\bat least\b|\blast \w+ months?\b/i.test(f.label);
+
 export function isLlmEligible(f: ApplyField): boolean {
   const n = normalizeQuestion(f.label);
   // A name on the resume can be a skill, and where the user would work from is theirs to say.
-  if (asksWorkedThere(n) || RE_WORK_FROM.test(n)) return false;
-  return LLM_TYPES.includes(f.fieldType) && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
+  if (standingKey(toResolverField(f)) || asksWorkedThere(n) || RE_WORK_FROM.test(n)) return false;
+  if (f.fieldType === 'checkbox' && !isExperienceCheck(f)) return false;
+  return (LLM_TYPES.includes(f.fieldType) || f.fieldType === 'checkbox') && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
 }
 
 const optionLabels = (f: ApplyField): string[] | undefined => f.options?.map((o) => o.label).filter(Boolean);
@@ -49,9 +59,10 @@ export function toResolverField(f: ApplyField): ResolverField {
   return {
     key: f.key,
     label: f.label,
-    // The resolver has no multiselect; one option is picked the same way as a select.
+    // The rules pick one option the same way as for a select; only the user's own answer can hold several.
     fieldType: (f.fieldType === 'multiselect' ? 'select' : f.fieldType) as ResolverField['fieldType'],
     options: optionLabels(f),
+    ...(f.fieldType === 'multiselect' ? { multiple: true } : {}),
     required: f.required,
   };
 }
@@ -68,7 +79,7 @@ export function toPersonalQuestion(f: ApplyField, ctx: PersonalContext): InboxQu
 
 /** Turn a resolved/accepted answer into the adapter's value shape. */
 export function toFilledValue(f: ApplyField, answer: string): FilledValue {
-  return { key: f.key, value: f.fieldType === 'multiselect' ? [answer] : answer };
+  return { key: f.key, value: f.fieldType === 'multiselect' ? splitChoices(answer) : answer };
 }
 
 const MAX_DESCRIPTION = LONGEST_READ;
@@ -96,16 +107,30 @@ export function describeQuestion(html: unknown): { description?: string; links?:
 }
 
 export function toInboxQuestion(f: ApplyField): InboxQuestion {
+  const limit = choiceLimit(f.label);
   const { description, links } = describeQuestion(f.meta?.descriptionHtml);
   return {
     key: f.key,
     label: f.label,
-    // The Inbox answers one value; a multiselect is asked as a single choice.
     fieldType: f.fieldType === 'multiselect' ? 'select' : f.fieldType,
+    ...(f.fieldType === 'multiselect' && (optionLabels(f)?.length ?? 0) > 1 ? { multiple: true, ...(limit ? { max: limit } : {}) } : {}),
     ...(optionLabels(f)?.length ? { options: optionLabels(f) } : {}),
     required: true,
     ...(description ? { description } : {}),
     ...(links ? { links } : {}),
+  };
+}
+
+/** The form field an Inbox question came from, as far as answering it needs. */
+export function fromInboxQuestion(q: InboxQuestion): ApplyField {
+  return {
+    key: q.key,
+    label: q.label,
+    fieldType: takesSeveral(q) ? 'multiselect' : (q.fieldType as ApplyField['fieldType']),
+    required: true,
+    selector: '',
+    ...(q.options?.length ? { options: q.options.map((o) => ({ label: o, value: o })) } : {}),
+    ...(q.description ? { meta: { descriptionHtml: q.description } } : {}),
   };
 }
 
@@ -165,6 +190,12 @@ export function resolveFields(
       continue;
     }
     if (notAQuestion(f.label, f.key)) continue;
+    const said = personal ? standingAnswer(toResolverField(f), standingOf(personal.saved), livesAtJob(profile, ctx?.jobLocation)) : null;
+    if (said) {
+      out.values.push(toFilledValue(f, said));
+      out.bases[f.key] = 'You answered this once for every employer';
+      continue;
+    }
     const r = resolveAnswer(toResolverField(f), profile, qa, ctx);
     if (r.answer) {
       out.values.push(toFilledValue(f, r.answer));
@@ -263,6 +294,17 @@ export function choiceIsGrounded(label: string, corpusLower: string): boolean {
   return words.some((w) => new RegExp(`(^|[^a-z0-9+#])${w.replace(/[.+#]/g, '\\$&')}($|[^a-z0-9+#])`).test(corpusLower));
 }
 
+/** Words that ask for more than having done a thing: a resume line about the thing does not show them. */
+const ASKS_FOR_MORE = /\b(?:at scale|large[- ]scale|scal\w+|production|high[- ](?:volume|traffic|throughput)|multi\w*|multiple|several|across|expert\w*|extensive|deep|advanced|strong|lead(?:ing)?|led|manag\w+|mentor\w*|years?|fluent|native)\b/i;
+
+/** May a "Yes" to "do you have experience with X?" stand? Only when it asks no more than X and the resume names every X. */
+function yesIsShown(label: string, corpusLower: string): boolean {
+  if (!/\b(?:experience|built|used|worked with|proficien\w*|familiar\w*|hands.on|knowledge)\b/i.test(label)) return true;
+  if (ASKS_FOR_MORE.test(label)) return false;
+  const named = [...label.matchAll(/(?<=[\s(/,])[A-Z][\w+#.]*/g)].map((m) => m[0].toLowerCase().replace(/\.$/, '')).filter((w) => w !== 'i');
+  return named.length > 0 && named.every((w) => corpusLower.includes(w));
+}
+
 /**
  * Accepts only answers that are (a) for a field we asked about, (b) non-empty, (c) for choice fields an
  * exact option label, and (d) backed by an evidence quote that really appears in the resume/profile text.
@@ -301,6 +343,9 @@ export function acceptLlmAnswers(
       answer = ''; // a choice field without a known option list cannot be validated
     }
     // "No" is never an answer to "Why do you want to work here?", whoever wrote it.
+    // The resume shows what the user has done, not what they haven't.
+    if (f.fieldType === 'checkbox' && !/^yes$/i.test(answer)) answer = '';
+    if (/^yes\b/i.test(answer) && f.options?.length && !yesIsShown(f.label, corpusLower)) answer = '';
     if (/^(?:yes|no)\.?$/i.test(answer) && !f.options?.length && wantsMoreThanYesNo(f.label)) answer = '';
     if (answer && grounded) accepted.push(toFilledValue(f, answer));
     else rejectedKeys.push(f.key);

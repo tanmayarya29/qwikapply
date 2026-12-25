@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPersonal, canSettle, mayUse, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
+import { answerPersonal, canSettle, mayUse, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
 
 const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
 const saved: SavedPersonal = {
@@ -255,5 +255,29 @@ describe('permission and exact answers', () => {
     expect(canSettle('Privacy notice and arbitration agreement', ALL)).toBe(false);
     expect(canSettle('Type your full name to agree to the NDA', ALL)).toBe(false);
     expect(canSettle('Will you require sponsorship?', { ...ALL, eligibility: false })).toBe(false);
+  });
+});
+
+describe('answers given to one employer', () => {
+  const exact = (question: string, answer: string) => ({ question, country: null, answer });
+  it('say something about the user that holds for the others', () => {
+    const known = withLearned({ traits: { race: 'asian' }, exact: [exact('Pronouns', 'They/them'), exact('Do you identify as transgender?', 'No'), exact('Select up to 2 ethnicities', 'South Asian'), exact('Do you consent to your interview being recorded?', 'Yes')] });
+    expect(known.traits).toEqual({ race: 'south asian', pronouns: 'They/them', transgender: 'no' });
+    expect(known.facts).toEqual({ recording: true });
+  });
+  it('say nothing when they differ, or hold several choices', () => {
+    const known = withLearned({ exact: [exact('Do you consent to your interview being recorded?', 'Yes'), exact('May we record your interview?', 'No'), exact('Select up to 2 ethnicities', 'South Asian\nWhite')] });
+    expect(known.facts).toBeUndefined();
+    expect(known.traits).toEqual({});
+  });
+  it('asks when the user may work everywhere and still needs a sponsor everywhere', () => {
+    const odd = { ...saved, elsewhere: { authorized: true, sponsorship: true } };
+    expect(ask(q('Are you legally authorized to work in this country?'), { ...abroad, saved: odd })).toBeNull();
+    expect(ask(q('Will you require visa sponsorship?'), { ...abroad, saved: odd })).toBe('Yes');
+  });
+  it('answers no to the LGBTQ+ question only from both saved answers', () => {
+    const f = q('Do you identify as a member of the LGBTQ+ community?');
+    expect(ask(f, { saved: { traits: { orientation: 'Straight', transgender: 'no' } } })).toBe('No');
+    expect(ask(f, { saved: { traits: { orientation: 'Straight' } } })).toBeNull();
   });
 });
