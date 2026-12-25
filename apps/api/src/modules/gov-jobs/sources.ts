@@ -20,6 +20,8 @@ export interface Opening {
   applyUrl: string;
   /** The notice itself, when it can be read for eligibility. */
   pdfUrl: string | null;
+  /** A later notice, when there is one. Its last date replaces the first; `extended` means the first is known to be out of date. */
+  change?: { url: string | null; extended: boolean };
 }
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -45,7 +47,7 @@ export function postName(raw: string): string {
   const s = squash(raw).replace(/\s*\.$/, '');
   const short = s
     .replace(/\s*,? ?\(?\bAdvertisement No\.?.*$/i, '')
-    .replace(/^(?:notification for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
+    .replace(/^(?:notification for |notice of |advertisement for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
   const name = short.length >= 4 ? short : s;
   const cut = name.length > 180 ? `${name.slice(0, 180).replace(/\s\S*$/, '')}…` : name;
   return cut[0].toUpperCase() + cut.slice(1);
@@ -213,4 +215,85 @@ export function parseUppsc(html: string): Opening[] {
     });
   });
   return out;
+}
+
+// ------------------------------------------------------------------ BHEL
+
+export const BHEL = 'https://careers.bhel.in/index.jsp';
+
+const BHEL_ADVERT = /^(?:detailed )?(?:advt|advertisement)\b|^english$/i;
+const BHEL_CHANGE = /\bcorrigendum\b|\bextension\b|\bextended\b/i;
+
+/**
+ * BHEL's page gives only names and links, with tags that do not close, so it is read in the order it is written: a name,
+ * then the links that belong to it. Dates and eligibility are in the PDFs. Entries without one of BHEL's own are left out.
+ */
+export function parseBhel(html: string): Opening[] {
+  must(html, /id="openings"/);
+  const $ = cheerio.load(html);
+  const groups: { name: string; adverts: { label: string; url: string }[]; changes: { url: string | null; extended: boolean }[] }[] = [];
+  const start = (name: string) => groups.push({ name, adverts: [], changes: [] });
+  const walk = (nodes: ReturnType<typeof $>) =>
+    nodes.each((_, node) => {
+      if (node.type === 'text') {
+        const text = squash($(node).text());
+        if (text.length >= 25 && /\b(?:recruitment|engagement)\b/i.test(text)) start(text.replace(/[\s:(]+$/, ''));
+      } else if (node.type === 'tag' && node.name === 'a') {
+        const text = squash($(node).text());
+        const href = $(node).attr('href')?.trim();
+        const group = groups.at(-1);
+        const pdf = /\.pdf$/i.test(href ?? '') ? own(href, BHEL) : null;
+        if (BHEL_CHANGE.test(text)) group?.changes.push({ url: pdf, extended: /extension|extended/i.test(text) });
+        else if (BHEL_ADVERT.test(text)) {
+          if (group && pdf && !/hindi/i.test(text)) group.adverts.push({ label: text, url: pdf });
+        } else if (href === '#' || /\b(?:recruitment|engagement)\b/i.test(text)) start(text);
+      } else if (node.type === 'tag' && !['strong', 'h2', 'script', 'style'].includes(node.name)) walk($(node).contents());
+    });
+  walk($('#openings').contents());
+  return groups.flatMap(({ name, adverts, changes }) => {
+    const change = changes.find((c) => c.extended) ?? changes.at(-1);
+    return adverts.map(({ label, url }): Opening => {
+      const post = adverts.length > 1 ? /[-–—] ?(.{4,})$/.exec(label)?.[1] : undefined;
+      return {
+        ref: decodeURIComponent(url.split('/').pop()!), title: postName(post ?? name.replace(/ ?\(\d{1,2}\/\d{4}\)$/, '')), recruiter: 'BHEL', organisation: 'Ministry of Heavy Industries', sector: 'psu',
+        noticeNo: null, opensAt: null, closesAt: null, noticeUrl: url, applyUrl: BHEL, pdfUrl: url,
+        // With several notices under one name we cannot tell which one a change is about.
+        ...(change ? { change: { ...change, url: adverts.length > 1 ? null : change.url } } : {}),
+      };
+    });
+  });
+}
+
+// ------------------------------------------------------------------ Staff Selection Commission
+
+const SSC = 'https://ssc.gov.in/';
+
+/** SSC's notice board, newest first, ten at a time, asked for the way its own page does. */
+export const sscNotices = (pageNo: number) =>
+  `${SSC}api/general-website/portal/notice-boards?${new URLSearchParams({
+    page: String(pageNo), limit: '10', contentType: 'notice-boards', key: 'createdAt', order: 'DESC', isAttachment: 'true', language: 'english',
+    attributes: 'id,headline,examId,contentType,redirectUrl,startDate,endDate,language,createdAt',
+  })}`;
+
+/** Most notices are results, marks and changes. Only new recruitment open to the public is taken; its dates are in the PDF. */
+export function parseSsc(reply: unknown): { openings: Opening[]; oldest: Date | null } {
+  const rows = (reply as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) throw new Error('the notice board no longer looks the way we know it');
+  const openings: Opening[] = [];
+  let oldest: Date | null = null;
+  for (const r of rows as { id?: string; headline?: string; createdAt?: string; attachments?: { path?: string }[] }[]) {
+    const put = new Date(r.createdAt ?? '');
+    if (!Number.isNaN(put.getTime()) && (!oldest || put < oldest)) oldest = put;
+    const headline = squash(r.headline ?? '');
+    const path = r.attachments?.find((a) => /\.pdf$/i.test(a.path ?? ''))?.path;
+    if (!r.id || !path || !/^(?:notice of|notification for recruitment|recruitment of)\b/i.test(headline)) continue;
+    if (/limited departmental|\bretired\b|\bresults?\b|\bmarks\b|answer key|\bcorrigendum\b|\baddendum\b|\bschedule\b|postpone|cancel/i.test(headline)) continue;
+    const pdf = own(`/api/attachment/${path.replace(/\\/g, '/')}`, SSC);
+    if (!pdf) continue;
+    openings.push({
+      ref: r.id, title: postName(headline), recruiter: 'SSC', organisation: 'Staff Selection Commission', sector: 'central', noticeNo: null,
+      opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: SSC, pdfUrl: pdf,
+    });
+  }
+  return { openings, oldest };
 }

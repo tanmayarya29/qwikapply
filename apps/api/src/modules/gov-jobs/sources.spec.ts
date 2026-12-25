@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAges, parseNotice, parseNumericDate } from './notice-facts';
-import { parseBarc, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseUppsc, postName } from './sources';
+import { parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseSsc, parseUppsc, postName } from './sources';
 
 // Made-up pages in the layout each site uses (checked by hand against the live pages on 2026-12-25).
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
@@ -57,7 +57,63 @@ it.each([['IBPS', parseIbps], ['ISRO', parseIsro], ['BARC', parseBarc], ['UPPSC'
   expect(() => parse('<html>Request blocked</html>')).toThrow();
 });
 
+it('BHEL: pairs each name with its own notices, though the tags do not close', () => {
+  const list = parseBhel(`<div id="openings"><h2> Current Openings</h2><table><tr><td><strong>Regular Recruitment of everyone </strong></td></tr></table>
+    <a href="https://bpl.bhel.com/x.html"> Recruitment of Medical Professionals - 2030 </a>
+    <a href="#"> Trainees Recruitment – 2030 </a><UL><LI><a href="et/ET Ad.pdf" >Detailed Advertisement – Engineer Trainees</a> (<a href="et/ET Hindi.pdf" >Hindi</a>)</li>
+    <LI><a href="et/ST Ad.pdf" >Detailed Advertisement – Supervisor Trainees</a><LI><a href="https://forms.example/"> Apply Online </a>
+    <a href="#"> Artisan Recruitment – 2030</a><UL><LI><a href="ar/AD.pdf">Detailed Advertisement</a> (<a href="ar/C.pdf">Corrigendum to Detailed AD</a>)
+    <br>Advertisement for engagement of Assistant Consultants at BHEL, Haridwar (03/2030) : (<a href="static/A_Hindi.pdf">Hindi </a>) / (<a href="static/A_English.pdf">English</a>)
+    <br>Engagement of Engineers for Bengaluru : (<a href="static/S.pdf">Advertisement </a>) / (<a href="static/SX.pdf">Corrigendum : Extension of last date </a>)</div>`);
+  expect(list.map((o) => [o.title, o.pdfUrl, o.change ?? null])).toEqual([
+    ['Engineer Trainees', 'https://careers.bhel.in/et/ET%20Ad.pdf', null],
+    ['Supervisor Trainees', 'https://careers.bhel.in/et/ST%20Ad.pdf', null],
+    ['Artisan Recruitment – 2030', 'https://careers.bhel.in/ar/AD.pdf', { url: 'https://careers.bhel.in/ar/C.pdf', extended: false }],
+    ['Assistant Consultants at BHEL, Haridwar', 'https://careers.bhel.in/static/A_English.pdf', null],
+    ['Engineers for Bengaluru', 'https://careers.bhel.in/static/S.pdf', { url: 'https://careers.bhel.in/static/SX.pdf', extended: true }],
+  ]);
+  expect(() => parseBhel('<p>Moved</p>')).toThrow();
+});
+
+it('SSC: takes new public recruitment only', () => {
+  const row = (id: string, headline: string, createdAt: string) => ({ id, headline, createdAt, attachments: [{ path: `uploads\\masterData\\NoticeBoards\\${id}.pdf` }] });
+  const { openings, oldest } = parseSsc({ data: [
+    row('a', "Addendum to the Notice of Grade 'C' Examination, 2030", '2030-01-04T09:00:00.000Z'), row('b', "Notice of Grade 'C' Stenographers Limited Departmental Competitive Examination, 2030", '2030-01-03T09:00:00.000Z'),
+    row('c', 'Notice of Sub-Inspector in Delhi Police Examination, 2030.', '2030-01-02T09:00:00.000Z'), row('d', 'Sub-Inspector Examination: declaration of result', '2030-01-01T09:00:00.000Z'),
+  ] });
+  expect(openings.map((o) => [o.title, o.pdfUrl])).toEqual([['Sub-Inspector in Delhi Police Examination, 2030', 'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/c.pdf']]);
+  expect(iso(oldest)).toBe('2030-01-01T09:00:00.000Z');
+  expect(() => parseSsc({ message: 'x' })).toThrow();
+});
+
 describe('a notice', () => {
+  it('reads SSC’s wording, and not its correction window', () => {
+    const f = parseNotice(`Dates for submission of online applications 10.09.2029 to 30.09.2029 Last date and time for receipt of online applications 30.09.2029 (23:00 hrs) Last date and time for online fee payment 01.10.2029 (23:00 hrs) Window for correction 08.10.2029 to 10.10.2029 (23:00 hrs)
+      Age Limit (as on 01.08.2029) Age limit for all posts except one is 20-25 years. Age limit for that one is 18-30 years. SC/ST 5 years OBC 3 years
+      9.1 Fee payable: Rs.100/- (Rupees One Hundred only). 9.2 Women candidates and candidates belonging to Scheduled Castes (SC), Scheduled Tribes (ST) and Ex-Servicemen eligible for reservation are exempted from payment of fee.`);
+    expect([iso(f.opensAt), iso(f.closesAt)]).toEqual(['2029-09-09T18:30:00.000Z', '2029-09-30T17:30:00.000Z']);
+    expect(f).toMatchObject({ ageLimits: null, feeRupees: 100, feeExempt: 'women, SC, ST and eligible ex-servicemen' });
+  });
+  it('reads BHEL’s two ways of giving age relaxations', () => {
+    const pwd = 'by 10 years for General / - by 13 years for OBC (NCL) /- by 15 years for SC/ST.';
+    const st = `27 Years (Candidates born before 01/11/2002 are not eligible to apply) • SC/ST: - by 5 years • OBC (NCL): – by 3 years • Persons with Disabilities Candidates: - ${pwd}`;
+    expect(parseAges(st)).toEqual({ limits: { UR: 27, EWS: 27, OBC: 30, SC: 32, ST: 32 }, extraForDisability: 10, minimum: null, on: '2029-11-01' });
+    expect(parseAges(`UPPER AGE LIMIT : 32 Years as on 01.11.2029 relaxable by: • 5 Years for SC/ST candidates • 3 Years for OBC (Non-Creamy Layer) Persons with Disabilities Candidates: - ${pwd.replace(/ \/ ?-/g, ',')}`))
+      .toEqual({ limits: { UR: 32, EWS: 32, OBC: 35, SC: 37, ST: 37 }, extraForDisability: 10, minimum: null, on: '2029-11-01' });
+    expect(parseAges(st.replace('to apply)', 'to apply) 29 Years for candidates having two years’ Post Graduation'))).toBeNull(); // two limits
+  });
+
+  it('reads BHEL’s wording', () => {
+    const f = parseNotice(`Recruitment of 215* Supervisor Trainees Opening of On-line submission of application 25th November, 2029 at 10:00 AM Closing of On-line submission of application 28th December, 2029 at 11:45 PM Date of Examination* 27th January, 2030
+      Full time regular Diploma in Engineering in the disciplines of Mechanical or Civil. UR/EWS/OBC Rs 600 Rs 400 +GST Rs 1072 SC/ST/PWD/Ex-Servicemen NIL Rs 400 +GST Rs 472`);
+    expect([iso(f.opensAt), iso(f.closesAt)]).toEqual(['2029-11-25T04:30:00.000Z', '2029-12-28T18:15:00.000Z']);
+    expect(f).toMatchObject({ vacancies: 215, qualifications: ['Diploma'], feeRupees: 1072, feeExempt: null, ageLimits: null });
+    const g = parseNotice('Number of Vacancies : 06 (Six) Closing of online submission of applications 16.12.2029 A non-refundable processing fee of Rs 236/- is payable by UR and OBC (NCL) Candidates. SC/ST/PwD/Ex-Servicemen are exempted');
+    expect(g).toMatchObject({ vacancies: 6, feeRupees: 236, feeExempt: 'SC, ST, PwD, Ex-Servicemen' });
+    expect(iso(g.closesAt)).toBe('2029-12-16T18:29:00.000Z');
+    expect(iso(parseNotice('Last date for receipt of Application with necessary documents 04.01.2030').closesAt)).toBe('2030-01-04T18:29:00.000Z');
+  });
+
   const RAIL = `Notification No.RRC/XX/02/2030 Apprentice Opening Date and Time 24/12/2029 @ 11.00 hrs. Closing Date and Time 23/01/2030 @ 17.00 hrs. engagement against 6,473 slots, notified
     A. AGE CRITERIA as on 23/01/2030 (Closing date):- I. Applicants must have completed 15 years of age and must not have attained 24 years of age as on 23/01/2030. II. SC/ST Candidates: Upper age limit relaxed by 5 years. III. OBC Candidates: Upper age limit relaxed by 3 years. IV. Persons with Disabilities (PWD): Upper age limit relaxed by 10 years.
     Educational Qualification:- passed Matriculation (10th class) II. Technical Qualification:- an ITI certificate. 3.1 The application fee (non-refundable) is ₹100/-. 3.2 No fee is required to be paid by SC/ST/PwBD/Women applicants.`;

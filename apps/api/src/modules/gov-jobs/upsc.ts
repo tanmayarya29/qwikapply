@@ -63,7 +63,7 @@ export function indiaTime(year: number, month: number, day: number, hour = 0, mi
 
 /** "14th JANUARY, 2027" or "5 Jan 2027, 06:00 PM". */
 export function parseNamedDate(text: string, defaultHour = 0, defaultMinute = 0): Date | null {
-  const m = /(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})(?:,?\s+(\d{1,2}):(\d{2})\s*([ap])m)?/i.exec(text);
+  const m = /(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})(?:,?\s+(?:at\s+)?(\d{1,2}):(\d{2})\s*([ap])m)?/i.exec(text);
   const month = m ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : 0;
   if (!m || !month) return null;
   if (!m[4]) return indiaTime(+m[3], month, +m[1], defaultHour, defaultMinute);
