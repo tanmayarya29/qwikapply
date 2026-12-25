@@ -35,7 +35,7 @@ function PostingLink({ job }: { job: Outreach['job'] }) {
 }
 
 /** One job with everything needed to reach someone there. It opens to one message at a time. */
-function JobToWriteAbout({ messages, startOpen, onOpenJob }: { messages: Outreach[]; startOpen: boolean; onOpenJob: () => void }) {
+function JobToWriteAbout({ messages, twins, startOpen, onOpenJob }: { messages: Outreach[]; twins: Outreach[]; startOpen: boolean; onOpenJob: () => void }) {
   const qc = useQueryClient();
   const known = useKnownPeople();
   const [open, setOpen] = useState(startOpen);
@@ -48,7 +48,7 @@ function JobToWriteAbout({ messages, startOpen, onOpenJob }: { messages: Outreac
   const refresh = () => qc.invalidateQueries({ queryKey: keys.outreach });
   const write = useMutation({ mutationFn: () => api.outreach.create(applicationId, kind), onSuccess: refresh, onError: (e) => toast.error(errorMessage(e)) });
   const skip = useMutation({
-    mutationFn: () => Promise.all(drafts.map((m) => api.outreach.update(m.id, { status: 'dismissed' }))),
+    mutationFn: () => Promise.all([...drafts, ...twins].map((m) => api.outreach.update(m.id, { status: 'dismissed' }))),
     onSettled: refresh,
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -125,6 +125,9 @@ export function OutreachList({ status }: { status: 'draft' | 'sent' }) {
   const todo = groups
     .filter((g) => g.some((m) => m.status === 'draft'))
     .sort((a, b) => people(b) - people(a) || (b[0].job.matchScore ?? 0) - (a[0].job.matchScore ?? 0));
+  // Companies post one role several times; it is one thing to write about.
+  const jobKey = (g: Outreach[]) => `${g[0].job.company}|${g[0].job.title}`.toLowerCase();
+  const jobs = todo.filter((g, i) => todo.findIndex((o) => jobKey(o) === jobKey(g)) === i);
   if (!todo.length) {
     return (
       <EmptyState
@@ -138,11 +141,11 @@ export function OutreachList({ status }: { status: 'draft' | 'sent' }) {
   return (
     <>
       <ul className="space-y-3">
-        {(all ? todo : todo.slice(0, FIRST_SHOWN)).map((g, i) => (
-          <li key={g[0].applicationId}><JobToWriteAbout messages={g} startOpen={i === 0} onOpenJob={() => setJob(g[0])} /></li>
+        {(all ? jobs : jobs.slice(0, FIRST_SHOWN)).map((g, i) => (
+          <li key={g[0].applicationId}><JobToWriteAbout messages={g} twins={todo.filter((o) => o !== g && jobKey(o) === jobKey(g)).flat().filter((m) => m.status === 'draft')} startOpen={i === 0} onOpenJob={() => setJob(g[0])} /></li>
         ))}
       </ul>
-      {!all && todo.length > FIRST_SHOWN && <Button variant="ghost" className="mt-3" onClick={() => setAll(true)}>Show all {todo.length} jobs</Button>}
+      {!all && jobs.length > FIRST_SHOWN && <Button variant="ghost" className="mt-3" onClick={() => setAll(true)}>Show all {jobs.length} jobs</Button>}
       <Sheet open={!!job} onOpenChange={(o) => !o && setJob(null)} title={job?.job.title ?? ''} description={job?.job.company} size="lg">
         {job && <ApplicationDetail id={job.applicationId} initialTab="referral" onClose={() => setJob(null)} />}
       </Sheet>

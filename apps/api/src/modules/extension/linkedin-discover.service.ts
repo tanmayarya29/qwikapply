@@ -6,6 +6,7 @@ import { resolveControls } from '../autopilot/automation-controls';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { canonicalJobUrl } from '../job-leads/alert-email';
 import { JobLeadsService } from '../job-leads/job-leads.service';
+import { JobSitesService } from '../job-sites/job-sites.service';
 import { homeOf } from '../jobs/only-sponsored';
 import { STARTED_OR_SENT, placeKey } from '../jobs/same-job';
 import { parseJsonArray } from '../matching/matching.logic';
@@ -16,6 +17,7 @@ import { normalizeQuestion } from '../profile/answer-resolver';
 import type { LinkedInJobDto } from './dto/extension.dto';
 import type { LinkedInDiscoverDto, LinkedInJobFactsDto } from './dto/extension-response.dto';
 import { EasyApplyService } from './easy-apply.service';
+import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 
 const DAY_MS = 86_400_000;
 const MAX_ROLES = 3;
@@ -49,6 +51,8 @@ export class LinkedInDiscoverService {
     private readonly easyApply: EasyApplyService,
     private readonly leads: JobLeadsService,
     private readonly config: ConfigService,
+    private readonly sites: JobSitesService,
+    private readonly companyApply: LinkedInCompanyApplyService,
   ) {}
 
   async discover(userId: string, now = new Date()): Promise<LinkedInDiscoverDto> {
@@ -89,13 +93,18 @@ export class LinkedInDiscoverService {
     });
     jobs.sort((a, b) => b.score - a.score || b.emailedAt.getTime() - a.emailedAt.getTime());
 
+    const postings = await this.sites.companyPostings(jobs);
+
     const web = String(this.config.get('WEB_URL', 'http://localhost:3000')).split(',')[0].trim().replace(/\/$/, '');
     const { rules: _rules, ...easyApply } = status;
     return {
       searchUrl: linkedInSearchUrl(profile?.roles ?? [], prefs ? parseJsonArray(prefs.locations) : []),
       setupUrl: `${web}/linkedin?tab=easy-apply&turn-on=1`,
       easyApply,
-      jobs: jobs.map(({ score: _score, ...job }) => job),
+      jobs: jobs.map(({ score: _score, ...job }) => {
+        const p = postings.get(job.id);
+        return { ...job, companyPosting: p ? { title: p.title, location: p.location, url: p.url } : null };
+      }),
       withoutVisa,
     };
   }
@@ -117,6 +126,7 @@ export class LinkedInDiscoverService {
       home,
       countries: lead ? reach(lead) : [],
       sponsorCountries: sponsors.get(key(dto.company)) ?? [],
+      canApply: this.companyApply.canApply(dto.applyUrl),
     };
   }
 

@@ -11,10 +11,12 @@ import { roleFit, scoreByRules } from '../matching/rules-match';
 import { rulesProfileOf } from '../matching/rules-profile';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JobSitesDto, LeadApplicationDto } from './dto/job-sites.dto';
+import { takePosting } from './take-posting';
 import { placesMeet, sameCompany, sameTitle, withoutCut } from './same-role';
 
 const DAY_MS = 86_400_000;
-const SITE_NAME: Record<string, string> = { instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit' };
+const SITE_NAME: Record<string, string> = { linkedin: 'LinkedIn', instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit' };
+const TRACKED_SITES = ['linkedin', ...ALERT_ONLY_SITES];
 const opensEmail = (url: string) => url.startsWith('https://mail.google.com/');
 
 /**
@@ -62,22 +64,7 @@ export class JobSitesService {
     const lead = await this.lead(userId, leadId);
     const posting = postingFor(lead, await this.postingsOf([lead]));
     if (!posting) throw new NotFoundException('The company’s own posting is no longer open. Apply on the job site instead.');
-    const where = { userId_jobId: { userId, jobId: posting.id } };
-    const before = await this.prisma.application.findUnique({ where, select: { id: true } });
-    if (before) return { applicationId: before.id };
-    const profile = await rulesProfileOf(this.prisma, userId, now);
-    const { description } = await this.prisma.jobListing.findUniqueOrThrow({ where: { id: posting.id }, select: { description: true } });
-    const fit = profile && scoreByRules({ title: posting.title, description }, profile);
-    const app = await this.prisma.application.upsert({
-      where,
-      update: {},
-      create: {
-        userId, jobId: posting.id, status: AppStatus.MATCHED, matchScore: fit?.score ?? null, matchReason: fit?.reason ?? null, matchSource: 'rules',
-        timeline: { create: { status: 'MATCHED', details: `From a ${SITE_NAME[lead.source]} alert email`, automated: false } },
-      },
-      select: { id: true },
-    });
-    return { applicationId: app.id };
+    return takePosting(this.prisma, userId, posting.id, `From a ${SITE_NAME[lead.source]} alert email`, now);
   }
 
   async applied(userId: string, leadId: string, now = new Date()): Promise<LeadApplicationDto> {
@@ -116,13 +103,22 @@ export class JobSitesService {
   }
 
   private async lead(userId: string, id: string): Promise<JobLead> {
-    const lead = await this.prisma.jobLead.findFirst({ where: { id, userId, source: { in: [...ALERT_ONLY_SITES] } } });
+    const lead = await this.prisma.jobLead.findFirst({ where: { id, userId, source: { in: TRACKED_SITES } } });
     if (!lead) throw new NotFoundException('Job not found');
     return lead;
   }
 
+  /** The same roles on the companies' own boards, by lead. */
+  async companyPostings(leads: SameRole[]): Promise<Map<string, Posting>> {
+    const postings = await this.postingsOf(leads);
+    return new Map(leads.flatMap((l) => {
+      const p = postingFor(l, postings);
+      return p ? [[l.id, p] as const] : [];
+    }));
+  }
+
   /** Open postings of the leads' companies, on boards where the app may apply. */
-  private async postingsOf(leads: JobLead[]) {
+  private async postingsOf(leads: SameRole[]) {
     const names = [...new Set(leads.flatMap((l) => companyKeys(l.company)?.key.split(' ')[0] ?? []))];
     if (!names.length) return [];
     const companies = await this.prisma.company.findMany({
@@ -139,6 +135,7 @@ export class JobSitesService {
   }
 }
 
+type SameRole = Pick<JobLead, 'id' | 'title' | 'company' | 'location'>;
 type Posting = { id: string; title: string; location: string | null; url: string; company: { name: string } };
-const postingFor = (l: JobLead, postings: Posting[]): Posting | null =>
+const postingFor = (l: SameRole, postings: Posting[]): Posting | null =>
   postings.find((p) => sameCompany(l.company, p.company.name) && sameTitle(l.title, p.title) && placesMeet(l.location, p.location)) ?? null;

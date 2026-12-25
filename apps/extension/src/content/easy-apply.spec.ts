@@ -185,7 +185,7 @@ describe('readJobPage', () => {
     mountFixture(steps3);
     expect(readJobPage(document)).toEqual({ kind: 'ready', label: 'Easy Apply to Engineer at Acme' });
     document.body.innerHTML = '<a href="https://careers.example.test/42" aria-label="Apply on company website">Apply</a>';
-    expect(readJobPage(document).kind).toBe('external');
+    expect(readJobPage(document)).toEqual({ kind: 'external', href: 'https://careers.example.test/42' });
     document.body.innerHTML = '<main>You applied 2 days ago</main>';
     expect(readJobPage(document).kind).toBe('applied');
     document.body.innerHTML = '<main>Nothing here</main>';

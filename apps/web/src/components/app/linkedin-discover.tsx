@@ -1,14 +1,13 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
-import { toast } from 'sonner';
-import { api, type LinkedInDiscover } from '@/lib/api';
-import { errorMessage, keys } from '@/lib/queries';
-import { timeAgo } from '@/lib/utils';
+import { api, optionalApi, type LinkedInDiscover } from '@/lib/api';
+import { errorMessage, keys, useAutopilot } from '@/lib/queries';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, ErrorState, Skeleton } from '@/components/ui/card';
+import { LeadRow } from './lead-row';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -16,50 +15,68 @@ const FIRST_SHOWN = 5;
 
 function Jobs({ data }: { data: LinkedInDiscover }) {
   const [all, setAll] = useState(false);
-  const qc = useQueryClient();
-  const hide = useMutation({
-    mutationFn: api.jobLeads.dismiss,
-    onSuccess: (_, id) => {
-      qc.setQueryData<LinkedInDiscover>(keys.linkedinDiscover, (old) => old && { ...old, jobs: old.jobs.filter((j) => j.id !== id) });
-      void qc.invalidateQueries({ queryKey: keys.jobLeads });
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  // Those the app can apply to by itself go first.
+  const jobs = [...data.jobs].sort((a, b) => Number(!!b.companyPosting) - Number(!!a.companyPosting));
   return (
     <div>
-      {data.jobs.length ? (
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">Best fit first, from the alert emails you got in the last 7 days. Jobs you already applied to are left out.</p>
+      <h3 className="font-semibold">From your LinkedIn alerts</h3>
+      {jobs.length ? (
+        <p className="mt-1 max-w-prose text-sm text-muted-foreground">Best fit first, from the last 7 days. Open a job to apply. Where the company lists it on a job board we can use, “Apply for me” does it from here.</p>
       ) : (
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
           None in the last 7 days. Turn on job alerts on LinkedIn, and connect the inbox they go to in <Link href="/connections#email" className="text-primary underline">Settings</Link>. New jobs then show up here.
         </p>
       )}
-      <ul className="mt-3 divide-y divide-border">
-        {(all ? data.jobs : data.jobs.slice(0, FIRST_SHOWN)).map((job) => (
-          <li key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-            <div className="min-w-0 flex-1 basis-64">
-              <a href={job.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline">
-                {job.title} <ExternalLink className="size-3.5 shrink-0" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
-              </a>
-              <p className="text-sm text-muted-foreground">{[job.company, job.location].filter(Boolean).join(', ')}</p>
-              <p className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
-                {job.matchesRole && <Badge tone="success">Matches your role</Badge>}
+      <ul className="mt-2 divide-y divide-border">
+        {(all ? jobs : jobs.slice(0, FIRST_SHOWN)).map((job) => (
+          <LeadRow
+            key={job.id}
+            job={job}
+            site="LinkedIn"
+            badges={
+              <>
                 {job.visa === 'may_sponsor' && <Badge>Employer may sponsor a visa</Badge>}
                 {job.visa === 'unknown' && <Badge tone="warning">Abroad, no visa sponsor known</Badge>}
-              </p>
-            </div>
-            <p className="text-sm text-muted-foreground">{timeAgo(job.emailedAt)}</p>
-            <Button variant="ghost" size="sm" aria-label={`Hide ${job.title}`} disabled={hide.isPending} onClick={() => hide.mutate(job.id)}>Hide</Button>
-          </li>
+              </>
+            }
+          />
         ))}
       </ul>
-      {!all && data.jobs.length > FIRST_SHOWN && <Button variant="ghost" className="mt-1" onClick={() => setAll(true)}>Show all {data.jobs.length} jobs</Button>}
+      {!all && jobs.length > FIRST_SHOWN && <Button variant="ghost" className="mt-1" onClick={() => setAll(true)}>Show all {jobs.length} jobs</Button>}
       {data.withoutVisa > 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
           {data.withoutVisa} {plural(data.withoutVisa, 'job abroad is', 'jobs abroad are')} left out, because nothing shows that the employer sponsors a visa.
         </p>
       )}
     </div>
+  );
+}
+
+function State({ name, value, on, href }: { name: string; value: string; on: boolean; href: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <dt className="text-sm text-muted-foreground">{name}</dt>
+      <dd className="flex items-center gap-2">
+        <Badge tone={on ? 'success' : 'warning'}>{value}</Badge>
+        {!on && <Link href={href} aria-label={`Fix ${name}`} className="text-sm text-primary underline">Fix</Link>}
+      </dd>
+    </div>
+  );
+}
+
+/** What applying from LinkedIn needs, and whether each is on. What we could not read is left out. */
+function Switches({ easyApplyOn }: { easyApplyOn: boolean }) {
+  const devices = useQuery({ queryKey: ['optional', 'extension'], queryFn: optionalApi.extension.devices, retry: false });
+  const autopilot = useAutopilot();
+  const linked = !!devices.data?.length;
+  const seen = devices.data?.filter((d) => d.linkedinState).sort((a, b) => (b.linkedinCheckedAt ?? '').localeCompare(a.linkedinCheckedAt ?? ''))[0]?.linkedinState;
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-2">
+      {devices.data && <State name="Extension" value={linked ? 'Linked' : 'Not linked'} on={linked} href="/connections#extension" />}
+      {linked && <State name="LinkedIn" value={seen === 'signed_out' ? 'Signed out' : seen ? 'Connected' : 'Not connected'} on={!!seen && seen !== 'signed_out'} href="/connections#linkedin" />}
+      <State name="Easy Apply" value={easyApplyOn ? 'On' : 'Off'} on={easyApplyOn} href="/linkedin?tab=easy-apply" />
+      {autopilot.data && <State name="Autopilot" value={autopilot.data.paused ? 'Paused' : 'On'} on={!autopilot.data.paused} href="/settings" />}
+    </dl>
   );
 }
 
@@ -72,7 +89,8 @@ export function LinkedInDiscoverPanel({ onTurnOn }: { onTurnOn: () => void }) {
   const off = easyApply.code === 'off';
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
+      <Switches easyApplyOn={!off} />
+      <div className="space-y-3">
         {off ? (
           <Button size="lg" onClick={onTurnOn}>Discover and apply</Button>
         ) : (
@@ -80,10 +98,17 @@ export function LinkedInDiscoverPanel({ onTurnOn }: { onTurnOn: () => void }) {
             Discover and apply <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens LinkedIn in a new tab)</span>
           </a>
         )}
+        {off ? (
+          <p className="max-w-prose text-sm text-muted-foreground">Easy Apply is off. This takes you to its warning, where you can turn it on.</p>
+        ) : (
+          <ol className="max-w-prose list-decimal space-y-1 pl-5 text-sm">
+            <li>The button opens your LinkedIn search: your roles, the last 24 hours, Easy Apply only. Open a job there.</li>
+            <li>A QwikApply box in the bottom right corner shows how well it fits. Press “Fill this form”.</li>
+            <li>Check the form and press Submit. “Next job” takes you to the next one.</li>
+          </ol>
+        )}
         <p className="max-w-prose text-sm text-muted-foreground">
-          {off
-            ? 'Easy Apply is off. This takes you to its warning, where you can turn it on.'
-            : 'Opens your LinkedIn search: your roles, the last 24 hours, Easy Apply only. Open a job, and the extension shows how well it fits and fills the form. You press Submit.'}
+          We never press Submit on LinkedIn, because it bans that and could close your account. Autopilot applies by itself on company job boards instead.
         </p>
         {!off && (
           <p role="status" className="text-sm text-muted-foreground">

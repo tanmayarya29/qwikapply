@@ -122,7 +122,8 @@ const clickables = (doc: Document) => Array.from(doc.querySelectorAll<HTMLElemen
 
 export type JobPage =
   | { kind: 'ready'; label: string }
-  | { kind: 'external' }
+  /** href: the page's Apply link, when it is a link. */
+  | { kind: 'external'; href: string | null }
   | { kind: 'applied' }
   | { kind: 'none' };
 
@@ -132,7 +133,8 @@ export function readJobPage(doc: Document): JobPage {
   if (easy) return { kind: 'ready', label: accessibleName(easy) };
   const modal = findModal(doc);
   if (modal && (findButton(modal, NEXT_RE) || findButton(modal, REVIEW_RE) || findButton(modal, SUBMIT_RE))) return { kind: 'ready', label: '' };
-  if (clickables(doc).some((b) => /^apply( now)?$|apply on (the )?company (web)?site/i.test(accessibleName(b)))) return { kind: 'external' };
+  const apply = clickables(doc).find((b) => /^apply( now)?$|apply on (the )?company (web)?site/i.test(accessibleName(b)));
+  if (apply) return { kind: 'external', href: (apply as HTMLAnchorElement).href || null };
   if (/you applied|application submitted|applied (\d+|a|an) (second|minute|hour|day|week)/i.test(norm(doc.body?.textContent).slice(0, 6000))) return { kind: 'applied' };
   return { kind: 'none' };
 }

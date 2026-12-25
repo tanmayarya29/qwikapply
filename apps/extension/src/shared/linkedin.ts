@@ -20,6 +20,17 @@ export function jobNames(buttonLabel: string, tabTitle: string): { title?: strin
   return {};
 }
 
+/** Where a LinkedIn "Apply" link leads, when that is another site. LinkedIn sends those through its own /safety/go page. */
+export function companyApplyUrl(href: string | null | undefined): string | null {
+  try {
+    const link = new URL(href ?? '');
+    const u = isLinkedIn(link.href) && /^\/(safety\/go|redir\/redirect)\/?$/.test(link.pathname) ? new URL(link.searchParams.get('url') ?? '') : link;
+    return u.protocol === 'https:' && !/(^|\.)linkedin\.com$/i.test(u.hostname) && u.href.length <= 2048 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export const LINKEDIN_ORIGINS = ['https://www.linkedin.com/*'];
 export const isLinkedIn = (href: string | undefined) => !!href && /^https:\/\/www\.linkedin\.com\//i.test(href);
 

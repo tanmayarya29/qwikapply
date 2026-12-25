@@ -5,5 +5,5 @@ import { CompanyBoardsService } from './company-boards.service';
 import { JobSitesController } from './job-sites.controller';
 import { JobSitesService } from './job-sites.service';
 
-@Module({ imports: [AtsModule, DiscoveryModule], controllers: [JobSitesController], providers: [JobSitesService, CompanyBoardsService] })
+@Module({ imports: [AtsModule, DiscoveryModule], controllers: [JobSitesController], providers: [JobSitesService, CompanyBoardsService], exports: [JobSitesService] })
 export class JobSitesModule {}

@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { AtsRegistry } from '../ats/ats.registry';
-import type { AtsId } from '../ats/ats.types';
+import type { AtsId, DiscoveredJob } from '../ats/ats.types';
 import { MatchingService } from '../matching/matching.service';
 import { FollowCompanyDto } from './dto/discovery.dto';
 import { careerPageUrl, STARTER_COMPANIES, TECH_TITLE_RE } from './starter-companies';
@@ -202,21 +202,8 @@ export class DiscoveryService implements OnApplicationBootstrap {
       const chunk = toStore.slice(i, i + UPSERT_CONCURRENCY);
       await Promise.all(
         chunk.map(async (j) => {
-          const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
-          const who = whoCanApply({ title: j.title, location: j.location, description, remoteFrom: j.remoteFrom });
           try {
-            await this.prisma.jobListing.upsert({
-              where: { url: j.url },
-              create: {
-                companyId, platform, externalId: j.externalId, title: j.title, url: j.url,
-                location: j.location ?? null, description, salary: j.salary ?? null, postedAt: j.postedAt ?? null,
-                isActive: true, missedSyncs: 0, scrapedAt: now, ...who,
-              },
-              update: {
-                platform, externalId: j.externalId, title: j.title, location: j.location ?? null,
-                description, salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now, ...who,
-              },
-            });
+            await this.storeJob(companyId, j, now);
             upserted++;
           } catch (err: any) {
             this.logger.warn(`Failed to upsert "${j.title}" (${j.url}): ${err.message}`);
@@ -238,6 +225,35 @@ export class DiscoveryService implements OnApplicationBootstrap {
     await this.prisma.careerMonitor.updateMany({ where: { companyId, isActive: true }, data: { lastChecked: now } });
     this.logger.log(`Synced ${company.name} (${platform}/${company.atsBoardToken}): ${jobs.length} fetched, ${closed} deactivated`);
     return { fetched: jobs.length, upserted, deactivated: closed };
+  }
+
+  private storeJob(companyId: string, j: DiscoveredJob, now: Date) {
+    const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
+    const fields = {
+      platform: j.ats, externalId: j.externalId, title: j.title, location: j.location ?? null, description,
+      salary: j.salary ?? null, postedAt: j.postedAt ?? null, isActive: true, missedSyncs: 0, scrapedAt: now,
+      ...whoCanApply({ title: j.title, location: j.location, description, remoteFrom: j.remoteFrom }),
+    };
+    return this.prisma.jobListing.upsert({ where: { url: j.url }, create: { companyId, url: j.url, ...fields }, update: fields });
+  }
+
+  /** Reads one open posting from a public job board and stores it. Null when the address is no such posting, or it closed. */
+  async addPosting(url: string, companyName: string, now = new Date()): Promise<{ id: string } | null> {
+    const adapter = this.ats.forUrl(url);
+    const parsed = adapter?.parseUrl(url);
+    if (!adapter || !parsed?.jobId) return null;
+    const wanted = parsed.jobId.toLowerCase();
+    const job = (await adapter.listJobs(parsed.boardToken)).find((j) => j.externalId.toLowerCase() === wanted);
+    if (!job) return null;
+    const board = { atsProvider: adapter.id, atsBoardToken: parsed.boardToken };
+    const company = await this.prisma.company.upsert({
+      where: { atsProvider_atsBoardToken: board },
+      update: {},
+      create: { name: companyName.trim() || titleCaseToken(parsed.boardToken), careerPageUrl: careerPageUrl(board), ...board },
+      select: { id: true },
+    });
+    const { id } = await this.storeJob(company.id, job, now);
+    return { id };
   }
 
   /** Sync one company then run matching for the given users. */

@@ -78,6 +78,14 @@ export class EasyApplyStartDto {
 export class LinkedInJobDto {
   @IsUrl() @MaxLength(2048) url!: string;
   @IsOptional() @IsString() @MaxLength(200) company?: string;
+  /** Where the page's Apply button leads, when that is the company's own site. */
+  @IsOptional() @IsUrl() @MaxLength(2048) applyUrl?: string;
+}
+
+export class LinkedInCompanyApplyDto {
+  @IsUrl() @MaxLength(2048) url!: string;
+  @IsUrl() @MaxLength(2048) applyUrl!: string;
+  @IsOptional() @IsString() @MaxLength(200) company?: string;
 }
 
 export const EASY_APPLY_OUTCOMES = ['ready', 'submitted', 'stopped'] as const;

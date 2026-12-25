@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLinkedIn, jobNames, keywordProblem, linkedInJobUrl, signInState } from './linkedin';
+import { companyApplyUrl, isLinkedIn, jobNames, keywordProblem, linkedInJobUrl, signInState } from './linkedin';
 
 describe('linkedInJobUrl', () => {
   it.each([
@@ -11,6 +11,17 @@ describe('linkedInJobUrl', () => {
     ['https://linkedin.com.evil.test/jobs/view/4012345678/', null],
     ['not a url', null],
   ])('%s', (href, want) => expect(linkedInJobUrl(href)).toBe(want));
+});
+
+describe('companyApplyUrl', () => {
+  it.each([
+    ['https://www.linkedin.com/safety/go/?url=https%3A%2F%2Fjobs.lever.co%2Facme%2F1%3Fsrc%3Dli&trk=x', 'https://jobs.lever.co/acme/1?src=li'],
+    ['https://careers.example.com/42', 'https://careers.example.com/42'],
+    ['https://www.linkedin.com/jobs/view/4012345678/', null],
+    ['https://www.linkedin.com/safety/go/?url=javascript%3Aalert(1)', null],
+    ['https://www.linkedin.com/safety/go/', null],
+    [null, null],
+  ])('%s', (href, want) => expect(companyApplyUrl(href)).toBe(want));
 });
 
 describe('jobNames', () => {

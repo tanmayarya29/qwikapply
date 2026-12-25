@@ -217,7 +217,9 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       return api('/extension/linkedin/discover');
     case 'linkedInJob':
       await markOpened(req.url);
-      return api('/extension/linkedin/job', { method: 'POST', body: { url: req.url, company: req.company } });
+      return api('/extension/linkedin/job', { method: 'POST', body: { url: req.url, company: req.company, applyUrl: req.applyUrl } });
+    case 'linkedInCompanyApply':
+      return api('/extension/linkedin/company-apply', { method: 'POST', body: { url: req.url, applyUrl: req.applyUrl, company: req.company } });
     case 'linkedInNext': {
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
       const here = linkedInJobUrl(senderUrl ?? '');
