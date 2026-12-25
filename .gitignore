@@ -46,3 +46,4 @@ scratch/
 
 # scripts/run-local.sh: passwords, logs and process ids
 /.local/
+.env.app

@@ -1,0 +1,86 @@
+# One server that runs everything except the web app, which Vercel serves. See deploy/README.md.
+# Only the web server's ports are open to the internet.
+name: qwikapply-hosted
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: qwikapply, POSTGRES_PASSWORD: '${DB_PASSWORD:?}', POSTGRES_DB: qwikapply }
+    volumes: ['pg:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U qwikapply'], interval: 10s, timeout: 5s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # noeviction: the job queue must never lose a job to make room.
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes: ['redis:/data']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 10s, timeout: 5s, retries: 10 }
+  files:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    environment: { AWS_ACCESS_KEY_ID: qwikapply, AWS_SECRET_ACCESS_KEY: '${FILES_PASSWORD:?}' }
+    command: server -dir=/data -s3 -ip.bind=0.0.0.0
+    volumes: ['files:/data']
+    healthcheck: { test: ['CMD-SHELL', 'nc -z 127.0.0.1 8333'], interval: 10s, timeout: 5s, retries: 10 }
+
+  # Brings the database up to date, then ends. The API and worker wait for it.
+  migrate:
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: api }
+    command: npx prisma migrate deploy
+    environment: &app-env
+      NODE_ENV: production
+      ROLE: api
+      API_PORT: 4000
+      DATABASE_URL: postgresql://qwikapply:${DB_PASSWORD:?}@postgres:5432/qwikapply
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MINIO_ENDPOINT: files
+      MINIO_PORT: 8333
+      MINIO_ACCESS_KEY: qwikapply
+      MINIO_SECRET_KEY: ${FILES_PASSWORD:?}
+      TRUST_PROXY: 'true'
+      API_URL: https://${API_DOMAIN:?}
+      WEB_URL: ${WEB_URL:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: api }
+    restart: unless-stopped
+    env_file: [{ path: .env.app, required: false }]
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      files: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  worker:
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: worker }
+    restart: unless-stopped
+    env_file: [{ path: .env.app, required: false }]
+    environment: { <<: *app-env, ROLE: worker }
+    # Chromium needs more than Docker's default 64MB /dev/shm.
+    shm_size: '1gb'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      files: { condition: service_healthy }
+
+  # HTTPS for the API, with a certificate it gets and renews by itself.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    command: caddy reverse-proxy --from ${API_DOMAIN:?} --to api:4000
+    volumes: ['caddy:/data']
+    depends_on: [api]
+volumes:
+  pg:
+  redis:
+  files:
+  caddy:
