@@ -7962,6 +7962,18 @@
           "surveyConsent": {
             "type": "boolean",
             "description": "Tick the box that lets an employer keep the answers to its gender and race survey."
+          },
+          "jobContact": {
+            "type": "boolean",
+            "description": "Agree that an employer may keep the user's details and contact them about jobs, for up to about two years."
+          },
+          "noAiInterviews": {
+            "type": "boolean",
+            "description": "Promise not to use AI in live interviews."
+          },
+          "truthful": {
+            "type": "boolean",
+            "description": "Confirm that the details in the application are true."
           }
         },
         "required": [
@@ -7969,7 +7981,10 @@
           "legal",
           "traits",
           "privacyNotices",
-          "surveyConsent"
+          "surveyConsent",
+          "jobContact",
+          "noAiInterviews",
+          "truthful"
         ]
       },
       "CountryWorkRightDto": {

@@ -3425,6 +3425,12 @@ export interface components {
             privacyNotices: boolean;
             /** @description Tick the box that lets an employer keep the answers to its gender and race survey. */
             surveyConsent: boolean;
+            /** @description Agree that an employer may keep the user's details and contact them about jobs, for up to about two years. */
+            jobContact: boolean;
+            /** @description Promise not to use AI in live interviews. */
+            noAiInterviews: boolean;
+            /** @description Confirm that the details in the application are true. */
+            truthful: boolean;
         };
         CountryWorkRightDto: {
             authorized: boolean;

@@ -1,6 +1,7 @@
 import type { ApplyField, FilledValue } from '../ats/ats.types';
 import { notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly } from '../../common/form-rules/user-only';
+import { LONGEST_READ } from '../personal-answers/agreements';
 import { answerPersonal, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { normalizeQuestion, resolveAnswer } from '../profile/answer-resolver';
@@ -66,7 +67,7 @@ export function toFilledValue(f: ApplyField, answer: string): FilledValue {
   return { key: f.key, value: f.fieldType === 'multiselect' ? [answer] : answer };
 }
 
-const MAX_DESCRIPTION = 4000;
+const MAX_DESCRIPTION = LONGEST_READ;
 
 /** Plain text + links from an adapter's question description (HTML, possibly entity-escaped). */
 /** Decodes named and numeric HTML entities (&ldquo; &rsquo; &#8217; …) in plain text. Never parses markup. */

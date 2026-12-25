@@ -116,6 +116,9 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
           <SwitchRow title="Personal answers" checked={use.traits} onCheckedChange={(v) => setUse({ ...use, traits: v })} />
           <SwitchRow title="Agree to employers’ privacy notices for me" description="Only notices on how they use your data. Signatures, NDAs, arbitration and other terms always come to you." checked={use.privacyNotices} onCheckedChange={(privacyNotices) => setUse({ ...use, privacyNotices })} />
           <SwitchRow title="Let employers store my survey answers" description="Some forms can’t be sent until you tick a box that lets the employer keep and use your gender and race answers." checked={use.surveyConsent} onCheckedChange={(surveyConsent) => setUse({ ...use, surveyConsent })} />
+          <SwitchRow title="Let employers contact me about jobs" description="Agrees that an employer may keep your details and contact you about jobs, for up to about two years." checked={use.jobContact} onCheckedChange={(jobContact) => setUse({ ...use, jobContact })} />
+          <SwitchRow title="Promise no AI in live interviews" description="Agrees for you, so you have to keep to it. Wider rules, such as for take-home work, still come to you." checked={use.noAiInterviews} onCheckedChange={(noAiInterviews) => setUse({ ...use, noAiInterviews })} />
+          <SwitchRow title="Confirm that my details are true" description="Employers may withdraw an offer over false details, so keep your profile and saved answers correct." checked={use.truthful} onCheckedChange={(truthful) => setUse({ ...use, truthful })} />
         </div>
       </Card>
 
