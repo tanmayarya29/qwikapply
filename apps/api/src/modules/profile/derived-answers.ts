@@ -397,7 +397,8 @@ export function yearsSinceDegree(facts: ResumeFacts | undefined, now = new Date(
 const NO_PLACE = /^[\s\-–—.]*(?:n\/?\.?a\.?|none|null|tbd|tba|unknown|not (?:specified|applicable|available)|various|multiple(?: locations)?)?[\s\-–—.]*$/i;
 
 function workFrom(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
-  if (!RE_WORK_FROM.test(n)) return undefined;
+  // "Do you plan to work remotely?" asks for a wish, which the user may have given before.
+  if (!RE_WORK_FROM.test(n) || /\bwork remotely\b/.test(n)) return undefined;
   const countries = countriesOfJob(ctx);
   const home = countriesIn(ctx.profile.country ?? '');
   if (!countries.length && NO_PLACE.test(ctx.jobLocation ?? '') && /\b(?:role|position|job)\b/.test(n)) return { answer: null, final: true };
@@ -497,7 +498,9 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
     const open = f.options!.filter((o) => !/\b(?:event|fair|referral|linkedin|third[- ]party|search engine)\b/i.test(o));
     const careers = open.filter((o) => CAREERS_OPTION.test(o));
     // "Acme Website", "Acme's website"
-    const hits = careers.length ? careers : open.filter((o) => /\bweb ?site$/i.test(o.trim()));
+    const site = careers.length ? careers : open.filter((o) => /\bweb ?site$/i.test(o.trim()));
+    // The careers page is the company's job board, so that fits when the form offers nothing closer.
+    const hits = site.length ? site : open.filter((o) => /^(?:online )?job boards?$/i.test(o.trim()));
     return hits.length === 1 ? { answer: hits[0], basis } : null;
   }
   if (MAILING_RE.test(n) && JOINS_RE.test(n) && isChoice(f)) {

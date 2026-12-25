@@ -44,6 +44,20 @@ describe('questions the resume and profile already settle', () => {
     expect(ask(label, undefined, { profile: { ...profile, city: 'Chennai' } })).toBe('Yes');
   });
 
+  it('a wish the user gave before, also for a job abroad', () => {
+    const label = 'If this role offers the option to work from a remote location, do you plan to work remotely?';
+    const yes = 'Yes, I intend to work remotely.';
+    const abroad = { jobLocation: 'San Francisco, CA', jobCountries: ['united states'] };
+    expect(ask(label, [yes, 'No, I intend to work from an office location.'], { ctx: abroad, qa: [{ question: label, answer: yes }] })).toBe(yes);
+  });
+
+  it('where the job was found, when only "Job board" fits', () => {
+    const how = (options: string[]) => ask('How did you hear about Acme?', options, { ctx: { fromCareersPage: true } });
+    expect(how(["I'm a user", 'Job board', 'Referral', 'Other (please specify)'])).toBe('Job board');
+    expect(how(['Company website', 'Job board'])).toBe('Company website');
+    expect(how(["I'm a user", 'Referral'])).toBeNull();
+  });
+
   it('notice period in weeks and in other words', () => {
     expect(matchDaysOption(30, ['Immediately', 'Up to 4 weeks', '5-8 weeks'])).toBe('5-8 weeks');
     expect(ask('How soon are you able to join if selected?')).toBe('30 days');
