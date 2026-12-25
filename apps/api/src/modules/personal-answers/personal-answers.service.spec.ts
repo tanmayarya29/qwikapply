@@ -54,7 +54,7 @@ describe('saving the answers only the user can give', () => {
     const only = (...onlyYou: string[]) => ({ reason: 'user_only_questions', onlyYou });
     const texts = 'I consent to receive recruiting SMS messages from Acme';
     const { svc, items, prisma } = setup([]);
-    items.push(card('1', only(texts)), card('2', only(texts, 'Signature')), card('3', { reason: 'fill_failed' }), card('4', only(texts), new Date()));
+    items.push(card('1', only(texts)), card('2', only(texts, 'Signature')), card('3', { reason: 'fill_failed' }), card('4', only(texts), new Date('2030-01-01')));
     prisma.inboxItem.findMany = vi.fn(async ({ where }: any) => items.filter((i) => i.status === 'open' && i.createdAt < where.createdAt.lt && where.OR.some((o: any) => o.payload.equals === i.payload.reason)));
     expect(await svc.retryAfterUpdate()).toBe(2);
     expect(items.map((i) => i.status)).toEqual(['answered', 'open', 'answered', 'open']);
