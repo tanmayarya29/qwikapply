@@ -6,8 +6,16 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
   return own ? own.replace(/\/+$/, '') : null;
 }
 
-/** Pages anyone can read, and the only ones search engines are sent to. The front page is /welcome behind the scenes. */
-export const PUBLIC_PAGES = ['/', '/autofill-job-applications', '/jobs-with-visa-sponsorship', '/terms', '/privacy'];
+/** The pages search engines are sent to. The front page is /welcome behind the scenes. */
+export const SEARCH_PAGES = ['/', '/autofill-job-applications', '/is-auto-apply-safe', '/jobs-with-visa-sponsorship', '/photo-signature-resizer'];
+
+/** Pages anyone can read. The terms and privacy pages stay out of search until a lawyer has read them. */
+export const PUBLIC_PAGES = [...SEARCH_PAGES, '/terms', '/privacy'];
+
+/** SIGNUPS=closed takes "Create account" off the site during a private test. The API decides who may really register (SIGNUP_EMAILS). */
+export function signupsOpen(env: Record<string, string | undefined> = process.env): boolean {
+  return env.SIGNUPS?.trim().toLowerCase() !== 'closed';
+}
 
 /** How a public page looks when someone shares its link. */
 export function shareCard(title: string, description: string, url: string): Metadata['openGraph'] {

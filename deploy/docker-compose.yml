@@ -41,6 +41,8 @@ services:
       TRUST_PROXY: 'true'
       API_URL: https://${API_DOMAIN:?}
       WEB_URL: ${WEB_URL:?}
+      # Must be in .env, even if empty, so sign-up is never opened by accident.
+      SIGNUP_EMAILS: ${SIGNUP_EMAILS?set SIGNUP_EMAILS in .env, empty to let anyone sign up}
       JWT_SECRET: ${JWT_SECRET:?}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
     depends_on:

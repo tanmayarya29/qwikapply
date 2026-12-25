@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
+import { signupsOpen } from '@/lib/site';
 
 const FIELDS = [
   { label: 'Full name', value: 'Asha Verma', from: 'your resume' },
@@ -38,6 +39,12 @@ export function FilledForm() {
   );
 }
 
+/** The way in, or a plain note while sign-up is closed. */
+export function CreateAccount({ size, variant }: { size?: 'lg'; variant?: 'outline' }) {
+  if (signupsOpen()) return <Link href="/register" className={buttonVariants({ size, variant })}>Create account</Link>;
+  return <p className="self-center rounded-lg border border-current/25 px-4 py-2 text-sm">In a private test. Sign-up isn’t open yet.</p>;
+}
+
 export function StartNow({ title, text }: { title: string; text: string }) {
   return (
     <section className="bg-accent text-accent-foreground">
@@ -46,16 +53,16 @@ export function StartNow({ title, text }: { title: string; text: string }) {
           <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
           <p className="mt-2 max-w-xl">{text}</p>
         </div>
-        <Link href="/register" className={buttonVariants({ size: 'lg' })}>Create account</Link>
+        <CreateAccount size="lg" />
       </div>
     </section>
   );
 }
 
-export function Questions({ items }: { items: { q: string; a: string }[] }) {
+export function Questions({ items, title = 'Questions people ask first' }: { items: { q: string; a: string }[]; title?: string }) {
   return (
     <section className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_2fr]">
-      <h2 className="text-2xl font-bold tracking-tight">Questions people ask first</h2>
+      <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
       <div className="divide-y divide-border border-y border-border">
         {items.map((x) => (
           <details key={x.q} className="group py-4">

@@ -1,3 +1,7 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = { robots: { index: false } };
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <main id="main" tabIndex={-1} className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10">
