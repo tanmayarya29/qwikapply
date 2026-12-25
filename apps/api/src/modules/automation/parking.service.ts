@@ -64,6 +64,11 @@ export class ParkingService {
     return new RunAbort({ kind: 'needs_input', reason, inboxCreated: true, ...extra });
   }
 
+  /** A new run has ended: what earlier runs left in the Inbox about how they ended no longer counts. */
+  closeOutdated(userId: string, applicationId: string, startedAt: Date, submitted: boolean): Promise<void> {
+    return this.inbox.closeOutdated(userId, applicationId, startedAt, submitted);
+  }
+
   /** Unanswerable required fields -> one question item. */
   async parkQuestions(userId: string, app: ParkApp, questions: InboxQuestion[]): Promise<RunAbort> {
     await this.inbox.createQuestionItem(userId, app.id, questions);

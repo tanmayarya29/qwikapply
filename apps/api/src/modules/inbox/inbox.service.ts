@@ -256,6 +256,17 @@ export class InboxService {
   }
 
   /**
+   * Takes away what an earlier run of the application left behind: everything once it is submitted, otherwise the notes
+   * about how that run ended. Questions and approvals are carried over, so they stay.
+   */
+  async closeOutdated(userId: string, applicationId: string, before: Date, submitted: boolean): Promise<void> {
+    await this.prisma.inboxItem.updateMany({
+      where: { userId, applicationId, status: 'open', createdAt: { lt: before }, ...(submitted ? {} : { kind: { in: ['info', 'captcha', 'login'] } }) },
+      data: { status: 'expired', resolvedAt: new Date() },
+    });
+  }
+
+  /**
    * Resolve an item. Returns the applications that are now fully unblocked
    * (approvals: only when approved). The caller/pipeline re-enqueues them.
    */

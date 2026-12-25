@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import { DRAFT_SCHEMA, DRAFT_SYSTEM, checkedDraft, draftPrompt, mayDraft } from './answer-drafts';
 import { AtsRunnerService } from './ats-runner.service';
+import { SUBMITTED_FAMILY_STATUSES } from './run-outcome';
 
 const DRAFTS_PER_RUN = 8;
 const sameQuestion = (q: InboxQuestion) => questionIdentity(q.label, q.key);
@@ -38,6 +39,7 @@ export class OpenQuestionsService implements OnModuleInit {
   @Cron(CronExpression.EVERY_10_MINUTES)
   async tick() {
     await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'open-questions', 9 * 60, async () => {
+      await this.closeOutdated();
       const users = await this.prisma.inboxItem.findMany({ where: { kind: 'question', status: 'open' }, distinct: ['userId'], select: { userId: true } });
       for (const { userId } of users) {
         try {
@@ -48,6 +50,22 @@ export class OpenQuestionsService implements OnModuleInit {
         }
       }
     });
+  }
+
+  /** Notes about a run that ended badly, where the application has gone out since or waits for an answer instead. */
+  private async closeOutdated() {
+    const items = await this.prisma.inboxItem.findMany({
+      where: { status: 'open', kind: { in: ['info', 'captcha', 'login'] }, applicationId: { not: null } },
+      take: 500,
+      select: {
+        id: true, createdAt: true,
+        application: { select: { status: true, inboxItems: { where: { kind: 'question', status: 'open' }, select: { createdAt: true } } } },
+      },
+    });
+    const ids = items
+      .filter((i) => SUBMITTED_FAMILY_STATUSES.includes(i.application?.status ?? '') || i.application?.inboxItems.some((q) => q.createdAt > i.createdAt))
+      .map((i) => i.id);
+    if (ids.length) await this.prisma.inboxItem.updateMany({ where: { id: { in: ids }, status: 'open' }, data: { status: 'expired', resolvedAt: new Date() } });
   }
 
   private open(userId: string) {

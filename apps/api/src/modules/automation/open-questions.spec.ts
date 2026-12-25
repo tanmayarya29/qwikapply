@@ -39,4 +39,14 @@ describe('questions already waiting', () => {
     await (t.svc as any).draft('u1');
     expect(t.generateJSON).toHaveBeenCalledTimes(1);
   });
+
+  it('puts away notes about a run once the application went out or asks something newer', async () => {
+    const at = (h: number) => new Date(2026, 0, 1, h);
+    const note = (id: string, status: string, asked: number[] = []) => ({ id, createdAt: at(10), application: { status, inboxItems: asked.map((h) => ({ createdAt: at(h) })) } });
+    const updateMany = vi.fn(async () => ({ count: 2 }));
+    const prisma: any = { inboxItem: { findMany: async () => [note('sent', 'submitted'), note('asks', 'needs_input', [11]), note('older', 'needs_input', [9]), note('alone', 'needs_input')], updateMany } };
+    const svc = new OpenQuestionsService(prisma, {} as any, {} as any, {} as any, {} as any);
+    await (svc as any).closeOutdated();
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['sent', 'asks'] }, status: 'open' } }));
+  });
 });

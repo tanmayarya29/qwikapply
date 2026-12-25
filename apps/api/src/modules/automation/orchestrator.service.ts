@@ -1325,6 +1325,11 @@ export class OrchestratorService {
       };
 
       // 10. Best-effort bookkeeping.
+      if (finalOutcome.kind !== "failed") {
+        await safely("closeOutdated", () =>
+          this.parking.closeOutdated(userId, applicationId, new Date(start), finalOutcome.kind === "submitted"),
+        );
+      }
       await safely("notify", () => this.notifyOutcome(userId, application, finalOutcome));
       await safely("rateLimiter.recordAction", () =>
         this.rateLimiter.recordAction(userId, rateSite),
