@@ -30,6 +30,10 @@ const mayReadUpsc = () => process.env.UPSC_READ_ALLOWED === 'true';
 
 const page = (url: string) => atsFetchText(url, { accept: 'text/html', timeoutMs: 30_000 });
 
+/** A dropped connection is tried again after half an hour. A refusal, or a list we read in part, waits as long as a good read. */
+const waitAfter = (last: { ok: boolean | null; error: string | null }) =>
+  last.ok === false && !/HTTP 4\d\d|^could not read /.test(last.error ?? '') ? HOUR / 2 : 6 * HOUR;
+
 type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'> & { source?: string };
 
 @Injectable()
@@ -143,14 +147,14 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
 
   // ---------------------------------------------------------------- reading official lists
 
-  /** Each list every six hours, or three after a failed read. Checked often, so a computer that was asleep catches up. */
+  /** Each list every six hours, sooner when the connection failed. Checked often, so a computer that was asleep catches up. */
   @Cron('*/10 * * * *')
   async readOnSchedule(now = new Date()): Promise<string[]> {
     const read: string[] = [];
     const readers: Record<string, () => Promise<number>> = { ...this.readers, ...(mayReadUpsc() ? { upsc: () => this.readUpsc() } : {}) };
     for (const [source, reader] of Object.entries(readers)) {
       const last = await this.prisma.scheduledJob.findUnique({ where: { name: jobName(source) } });
-      if (last && now.getTime() - last.startedAt.getTime() < (last.ok === false ? 3 : 6) * HOUR) continue;
+      if (last && now.getTime() - last.startedAt.getTime() < waitAfter(last)) continue;
       if ((await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, jobName(source), 9 * 60, reader)) !== null) read.push(source);
     }
     return read;
