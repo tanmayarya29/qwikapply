@@ -3,7 +3,7 @@
  * comparison with the user's "India" misses most local jobs. Covers the markets we serve; anything else is unknown.
  */
 const COUNTRIES: Record<string, RegExp> = {
-  india: /\b(?:india|ind|bharat|bengaluru|bangalore|blr|hyderabad|pune|mumbai|navi mumbai|delhi|new delhi|ncr|gurgaon|gurugram|noida|chennai|kolkata|ahmedabad|jaipur|kochi|coimbatore|indore|chandigarh|trivandrum|thiruvananthapuram)\b/i,
+  india: /\b(?:india|ind|bharat|bengaluru|bangalore|blr|hyderabad|pune|mumbai|navi mumbai|delhi|new delhi|ncr|gurgaon|gurugram|noida|chennai|kolkata|ahmedabad|jaipur|kochi|coimbatore|indore|chandigarh|trivandrum|thiruvananthapuram|lucknow|nagpur|bhopal|surat|vadodara|gandhinagar|gift city|mysore|mysuru|bhubaneswar|visakhapatnam|mohali)\b/i,
   'united arab emirates': /\b(?:united arab emirates|uae|u\.a\.e|dubai|abu dhabi|sharjah)\b/i,
   'saudi arabia': /\b(?:saudi arabia|saudi|ksa|riyadh|jeddah|dammam)\b/i,
   qatar: /\b(?:qatar|doha)\b/i,
@@ -44,7 +44,7 @@ const COUNTRIES: Record<string, RegExp> = {
   iceland: /\b(?:iceland|reykjav[ií]k)\b/i,
   ukraine: /\b(?:ukraine|kyiv|lviv)\b/i,
   serbia: /\b(?:serbia|belgrade)\b/i,
-  'united states': /\b(?:United States(?: of America)?|USA|U\.S\.?A?|New York(?: City)?|NYC|San Francisco|SF|Bay Area|Silicon Valley|Seattle|Austin|Boston|Chicago|Los Angeles|Denver|Atlanta|Miami|Dallas|Houston|Philadelphia|Washington,? D\.?C|San Jose|Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|San Mateo|Redwood City|California|Texas|Colorado|Massachusetts|Illinois|Oregon|Florida|Virginia|North Carolina|Ohio|Pennsylvania|Arizona|Wisconsin|New Jersey|Missouri|Indiana|Michigan|Minnesota|Utah|Tennessee)\b|\bUS\b|,\s*(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/,
+  'united states': /\b(?:United States(?: of America)?|USA|U\.S\.?A?|New York(?: City)?|NYC|San Francisco|SF|Bay Area|Silicon Valley|Seattle|Austin|Boston|Chicago|Los Angeles|Denver|Atlanta|Miami|Dallas|Houston|Philadelphia|Washington,? D\.?C|San Jose|Palo Alto|Mountain View|Menlo Park|Sunnyvale|Santa Clara|San Mateo|Redwood City|California|Texas|Colorado|Massachusetts|Illinois|Oregon|Florida|Virginia|North Carolina|Ohio|Pennsylvania|Arizona|Wisconsin|New Jersey|Missouri|Indiana|Michigan|Minnesota|Utah|Tennessee)\b|,\s*Washington\b|\bUS\b|\bRemote - (?:A[KLZ]|DC|FL|GA|M[AEINO]|N[CHJMVY]|O[HKR]|PA|RI|T[NX]|UT|V[AT]|W[AIVY])\b|,\s*(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/,
   canada: /\b(?:Canada|Toronto|Vancouver|Montreal|Montréal|Ottawa|Calgary|Waterloo|Ontario|Quebec|British Columbia|Alberta)\b|,\s*(?:ON|BC|QC|AB)\b/,
   mexico: /\b(?:(?<!new )mexico|guadalajara|monterrey)\b/i,
   brazil: /\b(?:brazil|brasil|são paulo|sao paulo)\b/i,

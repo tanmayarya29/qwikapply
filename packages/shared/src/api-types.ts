@@ -4520,7 +4520,7 @@ export interface components {
         };
         PlanLimitsDto: {
             /** @enum {string} */
-            plan: "free" | "pro" | "team";
+            plan: "free" | "team" | "pro";
             maxDailyApplications: number;
             maxFollows: number;
             /** @description Bring-your-own AI key allowed. */
@@ -4537,7 +4537,7 @@ export interface components {
         BillingOverviewDto: {
             billingEnabled: boolean;
             /** @enum {string} */
-            plan: "free" | "pro" | "team";
+            plan: "free" | "team" | "pro";
             status: string;
             /** Format: date-time */
             currentPeriodEnd: string | null;
