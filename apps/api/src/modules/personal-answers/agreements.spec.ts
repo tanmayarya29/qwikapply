@@ -30,6 +30,8 @@ describe('job contact', () => {
 describe('no AI in live interviews', () => {
   it('promises exactly that', () => {
     expect(agreementAnswer(q(live), ALL)).toBe('Yes');
+    expect(agreementAnswer(q('Are you comfortable completing a live coding interview without AI assistance?'), ALL)).toBe('Yes');
+    expect(agreementKind(q('Are you comfortable completing our interview process without AI assistance?'))).toBeNull();
     expect(agreementAnswer(q(live, YN, { fieldType: 'checkbox' }), ALL)).toBe('true');
   });
   it('makes no wider promise', () => {

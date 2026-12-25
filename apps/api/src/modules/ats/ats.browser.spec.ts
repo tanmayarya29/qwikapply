@@ -544,6 +544,21 @@ describe('AshbyAdapter DOM', () => {
     expect(plan.fields.find((f) => f.key === '_systemfield_name')?.meta?.descriptionHtml).toBeUndefined();
   }, 30_000);
 
+  it('keeps the text at the top of a short section with what there is to write in it', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.className = 'ashby-application-form-section-container';
+      d.innerHTML = '<div class="ashby-application-form-section-header"><h2>Exercise</h2><div class="ashby-application-form-section-header-description"><p>Make a thread and paste its share link.</p></div></div>'
+        + '<div data-field-path="link"><label for="link">Submission (Shared URL)</label><input id="link" type="url" required></div>'
+        + '<div data-field-path="pick"><label for="pick">Which one?</label><input type="radio" id="p1" name="pick"><label for="p1">One</label></div>';
+      document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+    });
+    const by = Object.fromEntries((await ashby.discoverFields!(page, base0())).fields.map((f) => [f.key, f]));
+    expect(by.link).toMatchObject({ fieldType: 'url', meta: { descriptionHtml: '<p>Make a thread and paste its share link.</p>' } });
+    expect(by.pick.meta?.descriptionHtml).toBeUndefined();
+  }, 30_000);
+
   it('sees that a Yes/No question is required from the star its label draws', async () => {
     await page.goto(`${base}/ashby`);
     await page.evaluate(() => {

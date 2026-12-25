@@ -123,6 +123,8 @@ describe('answers that say too little', () => {
     ["If this company didn't exist, what would you do? (200 words)", 'na'],
     ["Pick one AI workflow you've built. Walk us through what triggers it. (Please share a link or screenshot!)", 'ai k8s observability'],
     ['Have you led a team? Please describe.', 'Yes'],
+    ['We value ownership. Describe a project you owned.', 'Yes'],
+    ['At Acme we write a lot. Why do you want to join?', 'Yes'],
   ])('%s: %s', (label, answer) => {
     expect(saysTooLittle(label, answer)).toBe(true);
     expect(ask(label, undefined, { qa: [{ question: label, answer }], type: 'textarea' })).not.toBe(answer);
@@ -133,6 +135,8 @@ describe('answers that say too little', () => {
     ['If yes, please describe', 'N/A'],
     ['To the best of your knowledge, do you have any relatives at Acme? (A relative is defined as someone who is close.)', 'No'],
     ['May we share your resume with partners who have open roles?', 'Yes'],
+    ['We expect the smart use of these tools when you join us, so we understand if you used AI to shape your application.', 'Yes'],
+    ['Please share my resume and contact information with external partners for job seeking purposes.', 'Yes'],
     ['Tell us about something you built', 'https://acme.dev'],
     ['Describe any accommodations you need', 'None'],
     ['Reason for job change', 'culture'],
