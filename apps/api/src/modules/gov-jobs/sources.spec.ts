@@ -64,13 +64,15 @@ it('BHEL: pairs each name with its own notices, though the tags do not close', (
     <LI><a href="et/ST Ad.pdf" >Detailed Advertisement – Supervisor Trainees</a><LI><a href="https://forms.example/"> Apply Online </a>
     <a href="#"> Artisan Recruitment – 2030</a><UL><LI><a href="ar/AD.pdf">Detailed Advertisement</a> (<a href="ar/C.pdf">Corrigendum to Detailed AD</a>)
     <br>Advertisement for engagement of Assistant Consultants at BHEL, Haridwar (03/2030) : (<a href="static/A_Hindi.pdf">Hindi </a>) / (<a href="static/A_English.pdf">English</a>)
-    <br>Engagement of Engineers for Bengaluru : (<a href="static/S.pdf">Advertisement </a>) / (<a href="static/SX.pdf">Corrigendum : Extension of last date </a>)</div>`);
+    <br>Engagement of Engineers for Bengaluru : (<a href="static/S.pdf">Advertisement </a>) / (<a href="static/SX.pdf">Corrigendum : Extension of last date </a>)
+    <br>Hindi Translator on fixed tenure, Corporate office : (<a href="static/H.pdf">Advertisement </a>)</div>`);
   expect(list.map((o) => [o.title, o.pdfUrl, o.change ?? null])).toEqual([
     ['Engineer Trainees', 'https://careers.bhel.in/et/ET%20Ad.pdf', null],
     ['Supervisor Trainees', 'https://careers.bhel.in/et/ST%20Ad.pdf', null],
     ['Artisan Recruitment – 2030', 'https://careers.bhel.in/ar/AD.pdf', { url: 'https://careers.bhel.in/ar/C.pdf', extended: false }],
     ['Assistant Consultants at BHEL, Haridwar', 'https://careers.bhel.in/static/A_English.pdf', null],
     ['Engineers for Bengaluru', 'https://careers.bhel.in/static/S.pdf', { url: 'https://careers.bhel.in/static/SX.pdf', extended: true }],
+    ['Hindi Translator on fixed tenure, Corporate office', 'https://careers.bhel.in/static/H.pdf', null],
   ]);
   expect(() => parseBhel('<p>Moved</p>')).toThrow();
 });
@@ -111,6 +113,7 @@ describe('a notice', () => {
     const g = parseNotice('Number of Vacancies : 06 (Six) Closing of online submission of applications 16.12.2029 A non-refundable processing fee of Rs 236/- is payable by UR and OBC (NCL) Candidates. SC/ST/PwD/Ex-Servicemen are exempted');
     expect(g).toMatchObject({ vacancies: 6, feeRupees: 236, feeExempt: 'SC, ST, PwD, Ex-Servicemen' });
     expect(iso(g.closesAt)).toBe('2029-12-16T18:29:00.000Z');
+    expect(iso(parseNotice('The closing of online submission of applications is extended as below. Closing of online submission of applications 23.12.2029').closesAt)).toBe('2029-12-23T18:29:00.000Z');
     expect(iso(parseNotice('Last date for receipt of Application with necessary documents 04.01.2030').closesAt)).toBe('2030-01-04T18:29:00.000Z');
   });
 

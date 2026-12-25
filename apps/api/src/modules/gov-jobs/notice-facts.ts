@@ -96,6 +96,14 @@ export function parseNotice(raw: string): NoticeFacts {
     const m = re.exec(text);
     return m ? text.slice(m.index + m[0].length, m.index + m[0].length + length) : '';
   };
+  /** The date that follows these words. Notices often use the words once in a sentence before the table that has the date. */
+  const dateAfter = (re: RegExp, length: number, hour = 0, minute = 0) => {
+    for (const m of text.matchAll(new RegExp(re, 'gi'))) {
+      const date = firstDate(text.slice(m.index + m[0].length, m.index + m[0].length + length), hour, minute);
+      if (date) return date;
+    }
+    return null;
+  };
   const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '');
   const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
     /\bfee payable ?: ?(?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
@@ -105,11 +113,12 @@ export function parseNotice(raw: string): NoticeFacts {
   const sscFree = /\bWomen candidates and candidates belonging to Scheduled Castes ?\(SC\), Scheduled Tribes ?\(ST\) and Ex-Servicemen eligible for reservation are exempted/i.test(text);
   const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b|\brecruitment of ([\d,]{1,7})\*? [A-Z]|\b(\d{1,5}) positions of\b|\bnumber of vacancies ?: ?(\d{1,5})\b/gi)].map((m) => +(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/,/g, ''));
   return {
-    opensAt: parseNumericDate(after(/\bopening date(?: and time)?/i, 40)) ?? firstDate(after(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40))
-      ?? firstDate(after(/\bdates for submission of online applications\b/i, 30)),
-    closesAt: parseNumericDate(after(/\bclosing date and time/i, 40), 23, 59)
-      ?? firstDate(after(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40), 23, 59)
-      ?? firstDate(after(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/i, 60), 23, 59),
+    opensAt: dateAfter(/\bopening date(?: and time)?/, 40)
+      ?? dateAfter(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40)
+      ?? dateAfter(/\bdates for submission of online applications\b/, 30),
+    closesAt: dateAfter(/\bclosing date and time/, 40, 23, 59)
+      ?? dateAfter(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40, 23, 59)
+      ?? dateAfter(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/, 60, 23, 59),
     noticeNo: /\bnotification no\.? ?([A-Z0-9][A-Z0-9/-]{4,40}\d)\b/i.exec(text)?.[1] ?? null,
     vacancies: only(seats),
     ageLimits: parseAges(text),

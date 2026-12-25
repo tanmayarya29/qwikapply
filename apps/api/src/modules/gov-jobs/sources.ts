@@ -237,7 +237,8 @@ export function parseBhel(html: string): Opening[] {
     nodes.each((_, node) => {
       if (node.type === 'text') {
         const text = squash($(node).text());
-        if (text.length >= 25 && /\b(?:recruitment|engagement)\b/i.test(text)) start(text.replace(/[\s:(]+$/, ''));
+        // A name either says what it is or ends in a colon before its links.
+        if (text.length >= 25 && (/\b(?:recruitment|engagement)\b/i.test(text) || /:\s*\(?$/.test(text))) start(text.replace(/[\s:(]+$/, ''));
       } else if (node.type === 'tag' && node.name === 'a') {
         const text = squash($(node).text());
         const href = $(node).attr('href')?.trim();
