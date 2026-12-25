@@ -42,7 +42,7 @@ function shortEnough(text: string): boolean {
 }
 
 const AI = /\bai\b|\bartificial intelligence\b|\bchatgpt\b/;
-const NOT_USING = /\b(?:do not|dont|not to|will not|wont|refrain from|without) (?:use|using)\b/;
+const NOT_USING = /\b(?:do not|dont|not to|will not|wont|refrain from|without) (?:use|using)\b|\bwithout (?:any )?(?:ai|artificial intelligence) (?:assistance|assistants?|help|tools?)\b/;
 const LIVE = /\blive (?:\w+ ){0,3}(?:interviews?|conversations?)\b/;
 /** Only live interviews: "the interview process" also covers take-home work and written answers. */
 const BEYOND_LIVE = /\bassessments?\b|\btake ?home\b|\bassignments?\b|\bany (?:part|stage)\b|\binterview process\b|\bwritten\b|\ball materials\b/;

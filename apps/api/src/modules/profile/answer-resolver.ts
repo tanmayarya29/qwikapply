@@ -215,6 +215,13 @@ function takesYesNo(question: string): boolean {
   return parts.some((s) => /^(?:do|does|did|have|has|are|is|was|were|may|will|would) /.test(s))
     && !parts.some((s) => /^(?:please |and )?(?:if (?:so|yes)|describe|explain|elaborate|specify|tell us|walk us|share|give|provide|list|how|what|why|which)\b/.test(s));
 }
+/** "Please share my resume with partners.", "We understand if you used AI.": a statement to say yes or no to. */
+function isStatement(question: string): boolean {
+  if (question.includes('?')) return false;
+  const parts = question.toLowerCase().split(/[.!:;\n]+/).map(normalizeQuestion).filter(Boolean);
+  return parts.some((s) => /^(?:i|we|at|by) /.test(s) || /^please (?:share|send|keep|contact) (?:me|my)\b/.test(s))
+    && !parts.some((s) => /^(?:please )?(?:describe|explain|elaborate|specify|tell|walk|list|provide|give|how|what|why|which|share (?!my\b))/.test(s));
+}
 const PLACE_IS_OPEN = /^(?:anywhere|any|remote(?:ly)?|flexible)$/;
 
 /**
@@ -225,7 +232,7 @@ export function saysTooLittle(question: string, answer: string): boolean {
   const n = normalizeQuestion(question);
   const a = normalizeQuestion(answer);
   if (!a || /https?:\/\/|\bwww\./i.test(answer)) return false;
-  if (BARE_RE.test(a) && takesYesNo(question)) return false;
+  if (BARE_RE.test(a) && (takesYesNo(question) || isStatement(question))) return false;
   if (BARE_RE.test(a) && wantsMoreThanYesNo(question)) return true;
   if (a === 'yes' && /\bif (?:so|yes)\b(?: please)? (?:name|which|what|where|when|who|how|describe|explain|specify|list|share|tell|provide|give)\b/.test(n)) return true;
   if (/^where\b.*\bwork\w* from\b/.test(n) && PLACE_IS_OPEN.test(a)) return true;
