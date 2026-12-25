@@ -474,6 +474,47 @@ describe('AshbyAdapter DOM', () => {
     ],
   });
 
+  it('finds no fields when the form never appears, instead of only name, email and resume', async () => {
+    await page.setContent('<h1>Loading</h1>');
+    expect((await ashby.discoverFields!(page, base0())).fields).toEqual([]);
+  }, 30_000);
+
+  it.each([
+    ['success', '<h2>Success</h2><p>Cheers! Talk soon.</p>', { status: 'submitted' }],
+    ['failure', '<h2>We couldn\'t submit your application</h2><p>There was a problem verifying this submission with CAPTCHA.</p>', { status: 'error', messages: [expect.stringMatching(/automatic check/)] }],
+    ['blocked-application', '<h2>We couldn\'t submit your application</h2><div>You applied to this team already.</div>', { status: 'error', messages: [expect.stringMatching(/applied to this team already/)] }],
+    ['failure', '<h2>We couldn\'t submit your application</h2><p>There was a problem with the network connection.</p>', { status: 'unknown' }],
+  ])('reads what Ashby says after the click: %s', async (box, html, want) => {
+    await page.setContent(`<div class="ashby-application-form-${box}-container">${html}</div>`);
+    expect(await ashby.confirm(page)).toEqual(want);
+  });
+
+  it('clicks again when Ashby was still saving an answer, and only once it has finished', async () => {
+    await page.goto(`${base}/ashby`);
+    // Ashby's page: a click during a save only shows a toast, which goes away with the save.
+    await page.evaluate(() => {
+      const form = document.createElement('div');
+      form.innerHTML = '<div data-field-path="q"><input id="q"></div><button>Submit Application</button><div class="_toasts_1"></div><p id="log"></p>';
+      document.body.replaceChildren(form);
+      const toast = form.querySelector('._toasts_1') as HTMLElement;
+      const log = form.querySelector('#log') as HTMLElement;
+      let saving = false;
+      form.querySelector('input')!.addEventListener('blur', () => {
+        saving = true;
+        setTimeout(() => { saving = false; toast.textContent = ''; }, 600);
+      });
+      form.querySelector('button')!.addEventListener('click', () => {
+        log.textContent += saving ? 'held ' : 'sent ';
+        if (saving) toast.textContent = "We're updating your application (e.g. uploading files), please try again when they're finished.";
+        else void fetch('/api/non-user-graphql?op=ApiSubmitSingleApplicationFormAction', { method: 'POST' }).catch(() => undefined);
+      });
+      form.querySelector('input')!.focus();
+    });
+    await ashby.submit(page);
+    expect(await page.textContent('#log')).toBe('held sent ');
+    expect(await ashby.confirm(page)).toEqual({ status: 'unknown', messages: [expect.stringMatching(/was sent/)] });
+  }, 30_000);
+
   it('discoverFields reads every custom question type from the rendered DOM', async () => {
     await page.goto(`${base}/ashby`);
     const plan = await ashby.discoverFields!(page, base0());

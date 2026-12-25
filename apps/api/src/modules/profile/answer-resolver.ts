@@ -3,6 +3,7 @@
  * Pure: no I/O. Rule of thumb: return null when unsure, a wrong answer is worse than asking.
  */
 
+import { PAY_PLACE_RE, payPlace } from './pay-abroad';
 import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
@@ -224,6 +225,9 @@ const CURRENCIES: [string, RegExp][] = [
   ['JPY', /\bJPY\b|¥/], ['PLN', /\bPLN\b|\bzloty\b/i], ['BRL', /\bBRL\b|R\$/], ['SEK', /\bSEK\b/], ['SAR', /\bSAR\b/],
 ];
 
+/** Does the text say which currency it means? */
+export const namesCurrency = (text: string): boolean => CURRENCIES.some(([, re]) => re.test(text));
+
 const PAY = '(?:salary|compensation|pay|ctc|package)';
 const RE_EXPECTED = /\b(?:expect\w*|desired|requirements?|looking for|next role)\b/;
 const RE_PAST_PAY = new RegExp(`\\b(?:current|currently|present|last|recent|previous|drawn|existing)\\b.*\\b${PAY}\\b`);
@@ -249,6 +253,19 @@ function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean
   if (inLakhs) return f.fieldType === 'number' ? String(p.salaryExpectation / 100_000) : `${p.salaryExpectation / 100_000} LPA`;
   if (f.fieldType === 'number' || (named.length === 1 && /\bnumbers? only\b|\bonly (?:the )?numbers?\b/.test(n))) return String(p.salaryExpectation);
   return `${p.salaryExpectation} ${currency}${period !== 'year' ? ` per ${period}` : ''}`;
+}
+
+/** Asks for a figure, now or hoped for. "Does the salary in the advert suit you?" does not. */
+export const isPayQuestion = (n: string): boolean => (RE_PAY.test(n) || RE_PAST_PAY.test(n)) && !/^(?:is|are|do|does|would|will|have)\b/.test(n);
+
+/**
+ * A pay question on a job abroad, with the job's country and currency added, so that the user answers it in that
+ * currency and the answer is kept for that country only. Any other question comes back as it is.
+ */
+export function withPayPlace<F extends { label: string; key: string; options?: unknown[] }>(f: F, job: { jobLocation?: string | null; jobCountries?: string[] } | undefined, homeCountry: string | null | undefined): F {
+  if (PAY_PLACE_RE.test(f.label) || !isPayQuestion(questionIdentity(f.label, f.key))) return f;
+  const place = payPlace(job ?? {}, homeCountry);
+  return place ? { ...f, label: `${cleanQuestionText(f.label) || f.key} ${place.text}` } : f;
 }
 
 function noticePeriod(n: string, f: ResolverField, days: number | null | undefined): string | null {
@@ -346,11 +363,14 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   return undefined;
 }
 
+const PAY_PLACE = /\bjob in .+ (?:amount in [a-z]{3}|say the currency)$/;
+
 function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
   const scored = qa
     .map((e) => {
       const nq = questionIdentity(e.question, null);
       // An answer about one company must not go to another: the closest match has to name this one too.
+      if (nq !== n && (PAY_PLACE.test(nq) || PAY_PLACE.test(n))) return { e, score: 0 }; // pay in one country says nothing about another
       const otherCompany = !!company && ` ${n} `.includes(` ${company} `) && !` ${nq} `.includes(` ${company} `);
       const score = nq === n ? 1 : otherCompany && (!isChoice(f) || asksWorkedThere(n)) ? 0 : jaccard(nq, n);
       return { e, score };
@@ -364,12 +384,20 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
   return null;
 }
 
+/** "90,000" to a question that said "amount in GBP" goes on the form as "90,000 GBP". */
+function inPlaceCurrency(own: ResolvedAnswer, f: ResolverField): ResolvedAnswer {
+  const code = PAY_PLACE_RE.exec(f.label)?.[1];
+  const free = f.fieldType === 'text' || f.fieldType === 'textarea';
+  return code && free && own.answer && /\d/.test(own.answer) && !namesCurrency(own.answer) ? { ...own, answer: `${own.answer} ${code}` } : own;
+}
+
 export function resolveAnswer(
-  field: ResolverField,
+  asked: ResolverField,
   profile: ResolverProfile,
   qaEntries: ResolverQAEntry[],
   ctx?: Omit<DerivedContext, 'profile'>,
 ): ResolvedAnswer {
+  const field = withPayPlace(asked, ctx, profile.country);
   if (field.fieldType === 'file') return NONE;
   // Visa, legal, demographic, signature and terms questions are the user's alone; traps and human checks are left untouched.
   if (isUserOnly(field.label, field.key) || onlyPromises(field.options, field.label) || notAQuestion(field.label, field.key)) return NONE;
@@ -391,7 +419,7 @@ export function resolveAnswer(
   }
   // 3. The user's own earlier answers.
   const own = fromQA(n, field, qaEntries, normalizeQuestion(ctx?.companyName ?? ''));
-  if (own) return own;
+  if (own) return inPlaceCurrency(own, field);
   // 4. What the app knows about how it found the job.
   const known = fallbackAnswer(field, n, ctx ?? {});
   return known?.answer ? { answer: known.answer, source: 'derived', confidence: 0.85, basis: known.basis } : NONE;

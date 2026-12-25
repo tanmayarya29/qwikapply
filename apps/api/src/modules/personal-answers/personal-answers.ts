@@ -113,7 +113,12 @@ function questionCountry(f: PersonalField, text: string, ctx: PersonalContext): 
   if (REGION.test(text) || /\b(?:work|working|sponsorship|visa|status) in (?:the )?[A-Z]/.test(f.label)) return null;
   const home = HOME.test(text);
   const found = countriesIn((home ? ctx.homeCountry : ctx.jobLocation) ?? '');
-  if (!found.size && !home && ctx.jobCountries?.length === 1 && ctx.jobCountries[0] !== WORLDWIDE) return ctx.jobCountries[0];
+  if (!found.size && !home && ctx.jobCountries?.length === 1) {
+    if (ctx.jobCountries[0] !== WORLDWIDE) return ctx.jobCountries[0];
+    // Open to the whole world: the user would work from where they live.
+    const own = countriesIn(ctx.homeCountry ?? '');
+    return own.size === 1 ? [...own][0] : null;
+  }
   return found.size === 1 ? [...found][0] : null;
 }
 
@@ -162,6 +167,21 @@ function saysOf(option: string): 'free' | 'sponsored' | null {
   return OPTION_NO_SPONSOR.test(t) ? 'free' : OPTION_SPONSOR.test(t) ? 'sponsored' : null;
 }
 const truthOf = (right: WorkRight) => (right.sponsorship ? 'sponsored' : 'free');
+
+/**
+ * A work permit answer given on a form that says the opposite of what the user saved about that country, such as "I will
+ * need to be sponsored" for a job at home. One of the two is a slip, and it can cost the application.
+ */
+export function clashesWithSaved(f: PersonalField, answer: string, ctx: PersonalContext): boolean {
+  if (personalKind(f) !== 'work_eligibility') return false;
+  const text = textOf(f);
+  const right = workRight(ctx.saved, questionCountry(f, text, ctx));
+  if (!right || right.authorized === right.sponsorship) return false;
+  const rule = workAnswer(f, text, ctx);
+  if (rule && ((YES_RE.test(rule) && NO_RE.test(answer)) || (NO_RE.test(rule) && YES_RE.test(answer)))) return true;
+  const says = saysOf(answer);
+  return !!says && says !== truthOf(right) && !/\b(?:future|later)\b/.test(plain(answer));
+}
 
 function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string | null {
   if (LISTS_COUNTRIES.test(text) && (f.fieldType === 'text' || f.fieldType === 'textarea')) {
@@ -386,7 +406,7 @@ export function personalIdentity(f: PersonalField, ctx: Pick<PersonalContext, 'j
 function exactAnswer(f: PersonalField, ctx: PersonalContext): string | null {
   const id = personalIdentity(f, ctx);
   const hit = ctx.saved.exact?.find((e) => questionIdentity(e.question, null) === id.question && e.country === id.country);
-  if (!hit) return null;
+  if (!hit || clashesWithSaved(f, hit.answer, ctx)) return null;
   if (f.options?.length) return matchChoices(hit.answer, f.options, f.multiple);
   if (f.fieldType === 'checkbox') return YES_RE.test(hit.answer) ? 'true' : NO_RE.test(hit.answer) ? 'false' : null;
   return hit.answer;

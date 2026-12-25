@@ -467,6 +467,13 @@ describe('AtsRunner: captcha and login walls', () => {
     expect(t.markSubmitAttempt).toHaveBeenCalledTimes(1);
   });
 
+  it('a challenge that opens while waiting for the confirmation goes to the user too', async () => {
+    const o = { captchaAfterClick: false };
+    const t = build({ page: o, adapter: { confirm: vi.fn(async () => { o.captchaAfterClick = true; return { status: 'unknown' as const }; }) } });
+    expect(outcomeOf(await t.run())).toMatchObject({ reason: 'captcha', submitNotSent: true });
+    expect(t.adapter.submit).toHaveBeenCalledTimes(1);
+  });
+
   it('a login wall parks as requires_extension with a login item { url, platform }', async () => {
     const t = build({ page: { login: true } });
     const r = await t.run();

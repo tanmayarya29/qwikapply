@@ -107,15 +107,18 @@ export class OpenQuestionsService implements OnModuleInit {
     if (!resume.trim()) return;
     const res = await this.llm.generateJSON<{ drafts: { key: string; draft: string | null; evidence: string[] }[] }>('field_decision', DRAFT_SYSTEM, draftPrompt([...ask.values()], resume), DRAFT_SCHEMA, { userId });
     if (!Array.isArray(res?.drafts)) return;
+    let kept = 0;
     for (const item of items) {
       if (!item.questions.some((q) => mayDraft(q) && ask.has(sameQuestion(q)))) continue;
       const questions = item.questions.map((q) => {
         const asked = mayDraft(q) ? ask.get(sameQuestion(q)) : undefined;
         if (!asked) return q;
         const draft = checkedDraft(res.drafts.find((d) => d.key === asked.key), resume);
+        if (draft) kept++;
         return { ...q, draftTried: true, ...(draft ? { draft } : {}) };
       });
       await this.write(item.id, item.payload, questions, item.application?.job);
     }
+    this.logger.log(`Asked for ${ask.size} drafts: ${res.drafts.filter((d) => d.draft?.trim()).length} written, ${kept} kept`);
   }
 }

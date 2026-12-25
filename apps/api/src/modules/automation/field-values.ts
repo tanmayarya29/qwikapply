@@ -8,6 +8,7 @@ import { answerPersonal, standingOf, mayUse, personalIdentity, personalKind } fr
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
+import { homeRegion } from '../profile/home-region';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
 import { takesSeveral } from '../inbox/inbox.types';
@@ -196,6 +197,15 @@ export function resolveFields(
       out.bases[f.key] = 'You answered this once for every employer';
       continue;
     }
+    // A list of American states has no true choice for someone in India, whatever was picked on another form.
+    const region = homeRegion(toResolverField(f), profile.country);
+    if (region !== undefined) {
+      if (region) {
+        out.values.push(toFilledValue(f, region));
+        out.bases[f.key] = `You live in ${profile.country}`;
+      } else if (f.required) out.userOnly.push(f);
+      continue;
+    }
     const r = resolveAnswer(toResolverField(f), profile, qa, ctx);
     if (r.answer) {
       out.values.push(toFilledValue(f, r.answer));
@@ -240,6 +250,7 @@ export const FIELD_DECISION_SYSTEM = [
   'For fields with options, the answer must be EXACTLY one of the option labels, copied verbatim.',
   'For multiselect fields ("select all that apply"), put EVERY option the candidate genuinely has in "choices" (exact labels; do not stop at one) and leave "answer" null. Omit catch-alls like "Another…" or "None" unless nothing else applies.',
   'For every non-null answer, set "evidence" to a short verbatim quote (at least 8 characters) copied from the resume, profile or previous answers that supports the answer. No quote means no answer.',
+  'Free-text answers say what the candidate did. Never begin one with "Yes", and when the question asks for more than the resume shows (scale, production use, several clouds), return null.',
   'Keep free-text answers short, factual, and in the first person. Return one entry per field key.',
 ].join('\n');
 
@@ -345,7 +356,7 @@ export function acceptLlmAnswers(
     // "No" is never an answer to "Why do you want to work here?", whoever wrote it.
     // The resume shows what the user has done, not what they haven't.
     if (f.fieldType === 'checkbox' && !/^yes$/i.test(answer)) answer = '';
-    if (/^yes\b/i.test(answer) && f.options?.length && !yesIsShown(f.label, corpusLower)) answer = '';
+    if (/^yes\b/i.test(answer) && !yesIsShown(f.label, corpusLower)) answer = '';
     if (/^(?:yes|no)\.?$/i.test(answer) && !f.options?.length && wantsMoreThanYesNo(f.label)) answer = '';
     if (answer && grounded) accepted.push(toFilledValue(f, answer));
     else rejectedKeys.push(f.key);

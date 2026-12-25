@@ -15,8 +15,11 @@
  *            single choice: fieldset of input[type=radio] (id "{entry}_{uuid}-labeled-radio-N") each with label[for=id]
  *            multi choice: input[type=checkbox] list with label[for=id]
  *          Submit: button[type=submit] "Submit Application". After success Ashby shows a "successfully submitted" message.
- * NOT verified against a live submit; fill/confirm verified against a local fixture modelled on the real DOM. Success and
- * error copy is best-effort pattern matching.
+ *          Every answer is saved on Ashby's side as it is typed. While one is still saving, a click on Submit sends nothing:
+ *          a toast says to try again when it is finished, and goes away by itself (STILL_SAVING). Submitting is the request
+ *          SUBMIT_REQUEST.
+ *          After the click (read from Ashby's own page code, 2026-12-25) the form is replaced by one of the boxes in OUTCOME;
+ *          the success text can be the company's own. Server-side corrections show in an alert above the form.
  */
 import type { Locator, Page } from 'patchright';
 import type {
@@ -80,12 +83,30 @@ interface AshbyJob {
 /** Ashby leaves the type off its submit button, and a button without one submits. */
 const SUBMIT = 'button:not([type="button"]):not([type="reset"]):has-text("submit")';
 
+const OUTCOME = {
+  success: '.ashby-application-form-success-container',
+  failure: '.ashby-application-form-failure-container',
+  blocked: '.ashby-application-form-blocked-application-container',
+};
+const TOAST = '[class*="toast" i]';
+const STILL_SAVING = /try again when they(?:'|’)?re finished/i;
+const SUBMIT_REQUEST = /\/api\/non-user-graphql\?op=\w*submit\w*form/i;
+const SAVE_WAIT_MS = 60_000;
+/** Ashby's own check did not trust the sender. Never retried or worked around: the user sends it themselves. */
+const NOT_TRUSTED = /captcha|flagged|spam/i;
+/** A dropped connection or a server error: the application may still have arrived. */
+const MAYBE_SENT = /network connection|something went wrong/i;
+/** The resume upload and Ashby's own checks run after the click. */
+const CONFIRM_TIMEOUT_MS = 45_000;
+
 export class AshbyAdapter implements AtsAdapter {
   readonly id = 'ashby' as const;
   private readonly pacer: Pacer;
+  /** Pages whose Submit was clicked, and whether the application request left the page. */
+  private readonly clicked = new WeakMap<Page, { sent: boolean }>();
 
   constructor(opts: AdapterOptions = {}) {
-    this.pacer = new Pacer(opts);
+    this.pacer = new Pacer({ confirmTimeoutMs: CONFIRM_TIMEOUT_MS, ...opts });
   }
 
   parseUrl(raw: string): { boardToken: string; jobId?: string } | null {
@@ -157,7 +178,8 @@ export class AshbyAdapter implements AtsAdapter {
   /** Read the rendered React form (page must be at plan.applyUrl). */
   async discoverFields(page: Page, plan: ApplyPlan): Promise<ApplyPlan> {
     const scope = await findScope(page, '[data-field-path]', this.pacer.stepTimeout * 2);
-    if (!scope) return plan;
+    // Never fall back to name, email and resume: the form would be sent without its other questions.
+    if (!scope) return { ...plan, fields: [] };
     const raw = await scope.locator('[data-field-path]').evaluateAll((entries) =>
       entries.map((e) => {
         const key = e.getAttribute('data-field-path') ?? '';
@@ -222,7 +244,7 @@ export class AshbyAdapter implements AtsAdapter {
       // "Data Consent" says what it is about only in the text under it.
       fields.push(r.help ? { ...f, meta: { ...f.meta, descriptionHtml: r.help } } : f);
     }
-    return fields.length ? { ...plan, fields } : plan;
+    return { ...plan, fields };
   }
 
   async fill(page: Page, plan: ApplyPlan, values: FilledValue[]): Promise<FillReport> {
@@ -322,28 +344,74 @@ export class AshbyAdapter implements AtsAdapter {
     await btn.waitFor({ state: 'visible', timeout: this.pacer.stepTimeout });
     await btn.scrollIntoViewIfNeeded().catch(() => undefined);
     await this.pacer.pause();
-    await btn.click({ timeout: this.pacer.stepTimeout });
+    const state = { sent: false };
+    this.clicked.set(page, state);
+    page.on('request', (r) => { if (SUBMIT_REQUEST.test(r.url())) state.sent = true; });
+    // Leaving the last box saves it, which must not start with the click itself.
+    await scope.locator(':focus').blur({ timeout: 500 }).catch(() => undefined);
+    const deadline = Date.now() + SAVE_WAIT_MS;
+    do {
+      await btn.click({ timeout: this.pacer.stepTimeout });
+      // Click again only after Ashby itself said that this click sent nothing and to try once more.
+    } while (!state.sent && (await this.heldBySaving(page, state, deadline)) && !state.sent);
+  }
+
+  /** True once a "still saving, try again" toast has come and gone; false when the click was taken, or time is up. */
+  private async heldBySaving(page: Page, state: { sent: boolean }, deadline: number): Promise<boolean> {
+    const saving = async () => (await this.toasts(page)).some((t) => STILL_SAVING.test(t));
+    const until = async (done: () => Promise<boolean>, end: number) => {
+      while (!(await done())) {
+        if (state.sent || Date.now() >= end) return false;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return true;
+    };
+    if (!(await until(saving, Math.min(deadline, Date.now() + 1_500)))) return false;
+    return until(async () => !(await saving()), deadline);
+  }
+
+  private async toasts(page: Page): Promise<string[]> {
+    return (await Promise.all(allScopes(page).map((s) => visibleTexts(s, TOAST)))).flat();
   }
 
   async confirm(page: Page): Promise<ConfirmResult> {
-    return pollConfirm(page, this.pacer, {
+    const result = await pollConfirm(page, this.pacer, {
       success: async (p) => {
         for (const s of allScopes(p)) {
+          if (await s.locator(OUTCOME.success).first().isVisible().catch(() => false)) return true;
           const text = await bodyText(s);
           if (/(application|form) (was |has been )?successfully submitted|thank you for (applying|your application|submitting)|your application (has been|was) (submitted|received)/i.test(text)) return true;
         }
         return false;
       },
+      early: (p) => this.refusal(p),
       fieldErrors: (p) => this.collectErrors(p),
       formReady: (p) => formWithEnabledSubmit(p, '[data-field-path]', SUBMIT),
     });
+    if (result.status !== 'unknown') return result;
+    const state = this.clicked.get(page);
+    return state ? { ...result, messages: [state.sent ? 'The form was sent, but the page never said it arrived.' : 'We saw nothing leave the form after the click.', ...(result.messages ?? [])] } : result;
   }
 
-  /** Field-level errors only: aria-invalid inputs and error elements scoped inside a field entry (not the page banner). */
+  /** "We couldn't submit your application": Ashby says itself that nothing was sent, and why. */
+  private async refusal(page: Page): Promise<ConfirmResult | null> {
+    const notTrusted: ConfirmResult = { status: 'error', messages: ['Ashby’s automatic check didn’t accept it. Open the form in your own browser and send it yourself.'] };
+    if ((await this.toasts(page)).some((t) => NOT_TRUSTED.test(t))) return notTrusted;
+    for (const s of allScopes(page)) {
+      const [said] = await visibleTexts(s, `${OUTCOME.failure}, ${OUTCOME.blocked}`);
+      if (!said) continue;
+      if (NOT_TRUSTED.test(said)) return notTrusted;
+      return MAYBE_SENT.test(said) ? null : { status: 'error', messages: [said.replace(/\s+/g, ' ').trim()] };
+    }
+    return null;
+  }
+
+  /** Field-level errors, and the corrections Ashby lists above the form after its own check. */
   private async collectErrors(page: Page): Promise<string[]> {
     const out: string[] = [];
     for (const s of allScopes(page)) {
       out.push(...(await visibleTexts(s, '[data-field-path] [data-error], [data-field-path] [class*="errorMessage" i], [data-field-path] [class*="_error_" i], [data-field-path] .err')));
+      out.push(...(await visibleTexts(s, '.ashby-application-form-container [role="alert"] li')));
       const invalid = await s
         .locator('[data-field-path] [aria-invalid="true"]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('id') || e.getAttribute('name') || ''))

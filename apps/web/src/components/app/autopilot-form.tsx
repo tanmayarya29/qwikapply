@@ -43,7 +43,7 @@ interface Values {
 const list = (a: string[] | undefined) => (a ?? []).join('\n');
 export const parseList = (s: string) => [...new Set(s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))];
 
-function toValues(s: AutopilotSettings): Values {
+export function toValues(s: AutopilotSettings): Values {
   return {
     mode: s.mode, dryRun: s.dryRun, minMatchScore: s.minMatchScore, autoApplyThreshold: s.autoApplyThreshold,
     dailyCap: s.dailyCap, companyCooldownDays: s.companyCooldownDays, activeHoursStart: s.activeHoursStart,
@@ -76,6 +76,14 @@ function toUpdate(v: Values, compact: boolean): AutopilotUpdate {
   };
 }
 
+/** Only what the user changed, so an old tab can't undo a pause or another setting made elsewhere since it loaded. */
+export function changedSettings(v: Values, loaded: AutopilotSettings): AutopilotUpdate {
+  const before = toUpdate(toValues(loaded), false);
+  return Object.fromEntries(
+    Object.entries(toUpdate(v, false)).filter(([k, now]) => JSON.stringify(now) !== JSON.stringify(before[k as keyof AutopilotUpdate])),
+  ) as AutopilotUpdate;
+}
+
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
 
@@ -96,7 +104,7 @@ export function AutopilotForm({ compact = false, onSaved, submitLabel = 'Save' }
   }, [q.data, reset, compact]);
 
   const save = useMutation({
-    mutationFn: (v: Values) => api.autopilot.update(toUpdate(v, compact)),
+    mutationFn: (v: Values) => api.autopilot.update(compact || !q.data ? toUpdate(v, compact) : changedSettings(v, q.data)),
     onSuccess: (d) => {
       qc.setQueryData(keys.autopilot, d);
       toast.success('Autopilot settings saved.');
