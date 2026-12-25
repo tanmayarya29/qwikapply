@@ -70,6 +70,8 @@ describe('questions the resume and profile already settle', () => {
     expect(how(["I'm a user", 'Job board', 'Referral', 'Other (please specify)'])).toBe('Job board');
     expect(how(['Company website', 'Job board'])).toBe('Company website');
     expect(how(["I'm a user", 'Referral'])).toBeNull();
+    expect(how(['LinkedIn', 'Other job boards', 'Referral from a team member', 'Other'])).toBe('Other');
+    expect(how(['Company website', 'Other'])).toBe('Company website');
   });
 
   it('notice period in weeks and in other words', () => {

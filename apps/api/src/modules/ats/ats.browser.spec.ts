@@ -580,6 +580,52 @@ describe('AshbyAdapter DOM', () => {
     expect(plan.fields.find((f) => f.key === '_systemfield_name')?.meta?.descriptionHtml).toBeUndefined();
   }, 30_000);
 
+  /** Ashby's education block as read on a live form (2026-12-26), with a search that always lists something. */
+  const education = () => page.evaluate(() => {
+    const id = '_systemfield_education_history';
+    const dates = (k: string) => `<div id="${id}-${k}"><select><option value="">Month...</option><option value="5">May</option><option value="8">August</option></select>`
+      + '<select><option value="">Year...</option><option value="2019">2019</option><option value="2015">2015</option></select></div>';
+    const d = document.createElement('div');
+    d.setAttribute('data-field-path', id);
+    d.innerHTML = `<label class="_heading _required_x" for="${id}">Education History</label><label class="_required_x" for="${id}-school">School</label>`
+      + `<input role="combobox"><div id="list"></div><input id="${id}-degree"><input id="${id}-major">${dates('startDate')}${dates('endDate')}`
+      + `<label for="${id}-isCurrent"><input type="checkbox" id="${id}-isCurrent">Still Student?</label>`;
+    document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+    const input = d.querySelector<HTMLInputElement>('[role=combobox]')!;
+    input.addEventListener('input', () => {
+      d.querySelector('#list')!.innerHTML = ['Example Institute of Art', 'Example Institute of Technology']
+        .map((n) => `<div role="option"><div><span>${n}</span><span>India</span></div><span>example.edu</span></div>`).join('');
+      d.querySelectorAll('[role=option]').forEach((o) => o.addEventListener('click', () => { input.value = o.querySelector('span')!.textContent!; d.querySelector('#list')!.innerHTML = ''; }));
+    });
+  });
+
+  it('reads the education block box by box and fills it', async () => {
+    await page.goto(`${base}/ashby`);
+    await education();
+    const plan = await ashby.discoverFields!(page, base0());
+    const boxes = plan.fields.filter((f) => f.key.startsWith('_systemfield_education_history'));
+    expect(boxes.map((f) => [f.label, f.required])).toEqual([
+      ['School', true], ['Degree', false], ['Field of study', false],
+      ['Education start month', false], ['Education start year', false], ['Education end month', false], ['Education end year', false],
+    ]);
+    const answers = ['Example Institute of Technology, Pune', 'B.Tech', 'Computer Science', 'August', '2015', 'May', '2019'];
+    const report = await ashby.fill(page, plan, boxes.map((f, i) => ({ key: f.key, value: answers[i] })));
+    expect(report.failed).toEqual([]);
+    const seen = await page.evaluate(() => {
+      const d = document.querySelector('[data-field-path="_systemfield_education_history"]')!;
+      return [...Array.from(d.querySelectorAll<HTMLInputElement>('input:not([type=checkbox])')).map((i) => i.value), ...Array.from(d.querySelectorAll('select')).map((s) => s.selectedOptions[0].text)];
+    });
+    expect(seen).toEqual(['Example Institute of Technology', 'B.Tech', 'Computer Science', 'August', '2015', 'May', '2019']);
+  }, 30_000);
+
+  it('never picks another school because the search offers it', async () => {
+    await page.goto(`${base}/ashby`);
+    await education();
+    const plan = await ashby.discoverFields!(page, base0());
+    const report = await ashby.fill(page, plan, [{ key: '_systemfield_education_history-school', value: 'Example Institute' }]);
+    expect(report.failed).toEqual([{ key: '_systemfield_education_history-school', error: expect.stringContaining('not in the list of schools') }]);
+  }, 30_000);
+
   it('keeps the text at the top of a short section with what there is to write in it', async () => {
     await page.goto(`${base}/ashby`);
     await page.evaluate(() => {
