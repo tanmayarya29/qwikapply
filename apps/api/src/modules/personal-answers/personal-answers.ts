@@ -141,8 +141,23 @@ function workOption(f: PersonalField, text: string, right: WorkRight): string | 
 
 function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): string | null {
   const right = workRight(ctx.saved, questionCountry(f, text, ctx));
-  return workYesNo(f, text, ctx) ?? (right && !DETAILS_ONLY.test(text) ? workOption(f, text, right) : null);
+  const picked = workYesNo(f, text, ctx);
+  // "I can work for any US employer without sponsorship" is about the US, wherever the job is.
+  if (picked && right && [...countriesIn(picked)].some((c) => workRight(ctx.saved, c)?.sponsorship !== right.sponsorship)) return null;
+  if (picked && right && saysOf(picked) && saysOf(picked) !== truthOf(right)) {
+    // "Are you authorized?" offering "No, I can work without sponsorship": the first word fits, the sentence is untrue.
+    const same = (f.options ?? []).filter((o) => saysOf(o) === truthOf(right) && !OPTION_HOLDS_PERMIT.test(plain(o)));
+    return same.length === 1 ? same[0] : null;
+  }
+  return picked ?? (right && !DETAILS_ONLY.test(text) ? workOption(f, text, right) : null);
 }
+
+/** What an option states about sponsorship in words, whatever "Yes" or "No" it starts with. */
+function saysOf(option: string): 'free' | 'sponsored' | null {
+  const t = plain(option).replace(/^(?:yes|no) /, '');
+  return OPTION_NO_SPONSOR.test(t) ? 'free' : OPTION_SPONSOR.test(t) ? 'sponsored' : null;
+}
+const truthOf = (right: WorkRight) => (right.sponsorship ? 'sponsored' : 'free');
 
 function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string | null {
   if (LISTS_COUNTRIES.test(text) && (f.fieldType === 'text' || f.fieldType === 'textarea')) {

@@ -254,7 +254,21 @@ export async function pollConfirm(page: Page, pacer: Pacer, probe: ConfirmProbe)
   if (errors.length > 0 && (await probe.formReady(page).catch(() => false))) {
     return { status: 'error', messages: errors };
   }
-  return { status: 'unknown' };
+  const seen = await pageNotices(page);
+  return seen.length ? { status: 'unknown', messages: seen } : { status: 'unknown' };
+}
+
+/** What the page itself was saying (banners, toasts), kept only to explain an unconfirmed submit; it never decides the result. */
+async function pageNotices(page: Page): Promise<string[]> {
+  const out: string[] = [];
+  for (const s of allScopes(page)) {
+    const texts = await s.locator('[role="alert"]:visible, [role="status"]:visible, [aria-live]:visible, [class*="toast" i]:visible').allInnerTexts().catch(() => [] as string[]);
+    for (const t of texts) {
+      const text = t.replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (text && !out.includes(text)) out.push(text);
+    }
+  }
+  return out.slice(0, 5);
 }
 
 /** True when any scope holds `formSelector` containing a visible, enabled submit control. */

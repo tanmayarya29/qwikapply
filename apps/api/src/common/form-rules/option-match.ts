@@ -28,9 +28,18 @@ export function matchNumberOption(n: number, options: string[]): string | null {
     if (!nums.length) return n === 0 && /\b(?:none|fresher|no experience|immediate(?:ly)?)\b/.test(s);
     if (nums.length >= 2) return n >= nums[0] && n <= nums[1];
     if (/less than|under|below|<|fewer|up to/.test(s)) return /up to/.test(s) ? n <= nums[0] : n < nums[0];
-    if (/more than|over|above|>/.test(s) && !/\+/.test(s)) return n > nums[0];
-    if (/\+|or more|at least/.test(s)) return n >= nums[0];
+    if (/more than|over|above|>/.test(s) && !/\+|(?:and|or) above/.test(s)) return n > nums[0];
+    if (/\+|or more|at least|(?:and|or) above/.test(s)) return n >= nums[0];
     return n === nums[0];
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** The option for a number of days, where options may count in weeks or months ("1 month", "3 months and above"). */
+export function matchDaysOption(days: number, options: string[]): string | null {
+  const hits = options.filter((o) => {
+    const unit = /\bmonths?\b/i.test(o) ? 30 : /\bweeks?\b/i.test(o) ? 7 : 1;
+    return matchNumberOption(days, [o.replace(/\d+(?:\.\d+)?/g, (d) => String(Number(d) * unit))]) !== null;
   });
   return hits.length === 1 ? hits[0] : null;
 }

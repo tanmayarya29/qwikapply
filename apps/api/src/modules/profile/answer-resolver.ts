@@ -3,7 +3,7 @@
  * Pure: no I/O. Rule of thumb: return null when unsure, a wrong answer is worse than asking.
  */
 
-import { matchNumberOption, matchOption } from '../../common/form-rules/option-match';
+import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { deriveAnswer, fallbackAnswer } from './derived-answers';
@@ -142,8 +142,13 @@ function isoDate(d: Date | string | null | undefined): string | null {
 
 // ------------------------------------------------------------------ canonical answer categories
 // Shared by the resolver (profile rules) and the Inbox (which writes a one-time answer back to the profile).
-export const RE_RELOCATE = /\brelocat/;
-export const RE_NOTICE = /\bnotice\b/;
+/** Whether the user would move. Needing to move, or needing help with it, is a different question. */
+const RE_NEEDS_MOVE = /\b(?:need|needs|require)\b (?:\w+ ){0,3}relocat/;
+const RE_MOVE_HELP = /\brelocation (?:assistance|support|package|allowance|bonus)\b/;
+const RE_WOULD_MOVE = /\b(?:willing|open|able|ready|happy|comfortable|interested|planning|prepared|consider\w*)\b/;
+export const isRelocationQuestion = (n: string) =>
+  /\brelocat/.test(n) && !RE_NEEDS_MOVE.test(n) && (!RE_MOVE_HELP.test(n) || RE_WOULD_MOVE.test(n));
+export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$/;
 export const RE_START_DATE = /\b(start date|earliest start|available to start|when can you start|availability date|date available)\b/;
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
 const RE_LATE_B = /\b(us|u s|pst|pt|est|et|cst|pacific|eastern|central|time ?zones?|north america\w*|overseas|onshore|hours|shifts?)\b/;
@@ -157,7 +162,7 @@ export type AnswerCategory =
 export function detectAnswerCategory(label: string | null | undefined, key?: string | null): AnswerCategory | null {
   const n = questionIdentity(label, key);
   if (!n || isUserOnly(label, key)) return null;
-  if (RE_RELOCATE.test(n)) return 'relocation';
+  if (isRelocationQuestion(n)) return 'relocation';
   if (isLateHoursQuestion(n)) return 'late_hours';
   if (RE_NOTICE.test(n)) return 'notice_period';
   if (RE_START_DATE.test(n)) return 'start_date';
@@ -171,51 +176,136 @@ export function extraFlag(p: ResolverProfile, key: string): boolean | undefined 
   return typeof v === 'boolean' ? v : undefined;
 }
 
+const BARE_RE = /^(?:yes|no)$/i;
+const OPEN_RE = /\b(?:why|what|how|when|where|which|who|describe|explain|elaborate|tell us|share|specify|provide|list)\b/i;
+
+/** A question a bare "Yes" or "No" does not answer: "Why do you want to work here?", "If you chose Other, please specify". */
+export function wantsMoreThanYesNo(label: string): boolean {
+  const n = normalizeQuestion(label);
+  return /^if (?:so|yes|other|you (?:answered|chose|selected))\b/.test(n) || OPEN_RE.test(n.split(/\bif (?:so|yes)\b/)[0]);
+}
+
+const isBareForOpen = (answer: string, f: ResolverField) =>
+  (f.fieldType === 'text' || f.fieldType === 'textarea') && BARE_RE.test(answer.trim()) && wantsMoreThanYesNo(f.label);
+
+/** Follow-ups to something we did not say ("If you were referred...", "If located in the US..."): never ours to fill. */
+const FOLLOW_UP_RE = /^if (?:so|yes|other|located|you (?:were|answered|chose|choose|selected|select|indicated|ticked|are presently|have (?:previously )?worked))\b/;
+
+const asksYesNo = (f: ResolverField) => /(?:^|[.?!:]\s*)(?:are|do|have|will|would|can|could) you\b/i.test(f.label.trim());
+
+const LIVES_THERE = /\bI(?:['’]m| am)? (?:already |currently )*(?:live|reside|based|located)\b/i;
+const WOULD_MOVE = /\b(?:willing|open|happy|able) to relocat|\bwill relocate\b/i;
+const WOULD_NOT_MOVE = /\bnot (?:willing|open|plan\w*|able|relocat)|\bwill not\b|\bunwilling\b|\bcannot\b|\bcan['’]?t\b/i;
+
+function relocation(n: string, f: ResolverField, p: ResolverProfile): string | null | undefined {
+  const willing = p.willingToRelocate;
+  // "Based in or willing to relocate to X": not willing to move says nothing about where the user lives.
+  if (willing === false && /\b(?:based|located|living|residing) in or\b/.test(n)) return undefined;
+  // Being willing to move is not a plan to.
+  const plans = /\bplan\w* (?:to|on) relocat/.test(n);
+  if (plans && !isChoice(f)) return null;
+  const picked = yesNo(willing, f);
+  if (!isChoice(f) || !willing) return picked;
+  // "Yes, I live in Canada" is a statement about where the user lives, not about moving.
+  if (picked && !plans && !LIVES_THERE.test(picked)) return picked;
+  const moves = f.options!.filter((o) => WOULD_MOVE.test(o) && !WOULD_NOT_MOVE.test(o));
+  return moves.length === 1 ? moves[0] : null;
+}
+
+const CURRENCIES: [string, RegExp][] = [
+  ['USD', /\bUSD\b|(?<![A-Z])\$/], ['EUR', /\bEUR\b|€|\beuros?\b/i], ['GBP', /\bGBP\b|£/], ['INR', /\bINR\b|₹|\brupees?\b|\blpa\b|\blakhs?\b/i],
+  ['SGD', /\bSGD\b|S\$/], ['AED', /\bAED\b/], ['MYR', /\bMYR\b/], ['AUD', /\bAUD\b|A\$/], ['CAD', /\bCAD\b|C\$/], ['CHF', /\bCHF\b/],
+  ['JPY', /\bJPY\b|¥/], ['PLN', /\bPLN\b|\bzloty\b/i], ['BRL', /\bBRL\b|R\$/], ['SEK', /\bSEK\b/], ['SAR', /\bSAR\b/],
+];
+
+const PAY = '(?:salary|compensation|pay|ctc|package)';
+const RE_EXPECTED = /\b(?:expect\w*|desired|requirements?|looking for|next role)\b/;
+const RE_PAST_PAY = new RegExp(`\\b(?:current|currently|present|last|recent|previous|drawn|existing)\\b.*\\b${PAY}\\b`);
+const RE_BOTH_PAY = /\bcurrent\b(?: \w+){0,2} (?:and|or) (?:\w+ )?expected\b|\bcurrent expected\b/;
+const RE_PAY = new RegExp(`\\b${PAY}\\b.*\\b(?:expect\\w*|desired|requirement\\w*|range)\\b|\\b(?:expected|desired) ${PAY}\\b|\\bsalary\\b`);
+
+function salary(n: string, f: ResolverField, p: ResolverProfile): string | null {
+  // What the user earns now is not what they hope for, and it is not on file.
+  // "Does your expectation match the salary in the advert?" does not ask for a figure.
+  if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
+  if (RE_BOTH_PAY.test(n) || (RE_PAST_PAY.test(n) && !RE_EXPECTED.test(n))) return null;
+  if (p.salaryExpectation === null || p.salaryExpectation === undefined) return null;
+  const period = p.salaryPeriod || 'year';
+  const asked = /\bmonth(?:ly)?\b/.test(n) ? 'month' : /\bhour(?:ly)?\b/.test(n) ? 'hour' : /\b(?:annual(?:ly)?|year(?:ly)?)\b/.test(n) ? 'year' : null;
+  if (asked && asked !== period) return null;
+  const currency = p.salaryCurrency || 'USD';
+  const shown = [f.label, ...(isChoice(f) ? f.options! : [])].join(' ');
+  const named = CURRENCIES.filter(([, re]) => re.test(shown)).map(([code]) => code);
+  if (named.length && !named.includes(currency)) return null;
+  // "25 - 30 LPA" counts in lakhs of rupees.
+  const inLakhs = /\b(?:lpa|lakhs?)\b/i.test(shown);
+  if (isChoice(f)) return matchNumberOption(inLakhs ? p.salaryExpectation / 100_000 : p.salaryExpectation, f.options!);
+  if (inLakhs) return f.fieldType === 'number' ? String(p.salaryExpectation / 100_000) : `${p.salaryExpectation / 100_000} LPA`;
+  if (f.fieldType === 'number' || (named.length === 1 && /\bnumbers? only\b|\bonly (?:the )?numbers?\b/.test(n))) return String(p.salaryExpectation);
+  return `${p.salaryExpectation} ${currency}${period !== 'year' ? ` per ${period}` : ''}`;
+}
+
+function noticePeriod(n: string, f: ResolverField, days: number | null | undefined): string | null {
+  if (days === null || days === undefined) return null;
+  if (isChoice(f)) return matchDaysOption(days, f.options!);
+  if (f.fieldType === 'number') {
+    const unit = /\bmonths?\b/.test(n) ? 30 : /\bweeks?\b/.test(n) ? 7 : 1;
+    return days % unit === 0 ? String(days / unit) : null;
+  }
+  return days === 0 ? 'Immediately' : `${days} days`;
+}
+
+/** Words of a question about the whole career. Anything else names a field ("in people management"), which the total does not answer. */
+const WHOLE_CAREER = new Set(
+  ('how many years year yrs of total overall full part time professional professionally work working relevant industry experience do you have in a an the your '
+    + 'what is number post college graduate graduation excluding exclude not including internship internships co op ops outside academia and or as software '
+    + 'engineering engineer engineers development developer please enter select specify state currently current approximately had required optional role counting school').split(' '),
+);
+const isWholeCareer = (n: string) => n.split(' ').every((w) => WHOLE_CAREER.has(w));
+
 function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | null | undefined {
   // Returns undefined when no rule matched, null when a rule matched but there is no usable answer.
   const full = [p.firstName, p.lastName].filter(Boolean).join(' ') || null;
 
+  if (FOLLOW_UP_RE.test(n)) return undefined;
   if (/\b(how did you (hear|find)|where did you (hear|find)|referral source|source of application)\b/.test(n)) return null;
 
-  if (RE_RELOCATE.test(n)) return yesNo(p.willingToRelocate, f);
+  if (isRelocationQuestion(n)) return relocation(n, f, p);
   if (isLateHoursQuestion(n)) {
     const v = extraFlag(p, 'lateHoursOk');
     return v === undefined ? undefined : yesNo(v, f);
   }
 
-  if (/\b(salary|compensation|pay)\b.*\b(expect\w*|desired|requirement\w*|range)\b|\bexpected (salary|compensation|pay)\b|\bdesired (salary|compensation)\b|\bsalary\b/.test(n)) {
-    if (p.salaryExpectation === null || p.salaryExpectation === undefined) return null;
-    if (isChoice(f)) return matchNumberOption(p.salaryExpectation, f.options!);
-    if (f.fieldType === 'number') return String(p.salaryExpectation);
-    const per = p.salaryPeriod && p.salaryPeriod !== 'year' ? ` per ${p.salaryPeriod}` : '';
-    return `${p.salaryExpectation} ${p.salaryCurrency || 'USD'}${per}`;
-  }
-  if (RE_NOTICE.test(n)) {
-    if (p.noticePeriodDays === null || p.noticePeriodDays === undefined) return null;
-    if (isChoice(f)) return matchNumberOption(p.noticePeriodDays, f.options!);
-    if (f.fieldType === 'number') return String(p.noticePeriodDays);
-    return p.noticePeriodDays === 0 ? 'Immediately' : `${p.noticePeriodDays} days`;
-  }
+  if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p);
+  if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays);
   if (RE_START_DATE.test(n)) {
     return isoDate(p.earliestStartDate);
   }
   if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b/.test(n)) {
+    if (asksYesNo(f) || !isWholeCareer(n)) return undefined;
     if (p.yearsExperience === null || p.yearsExperience === undefined) return null;
     if (isChoice(f)) return matchNumberOption(p.yearsExperience, f.options!);
     return String(p.yearsExperience);
   }
 
+  // Someone else's details ("their full name", "your referrer's email").
+  if (/\b(?:their|referr\w*|manager s?|reference s?|emergency)\b/.test(n)) return undefined;
+  if (/\bfirst(?: name)?(?: and)? last\b/.test(n)) return full;
   if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b/.test(n)) return p.firstName ?? null;
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
   if (/^(your |full |legal |full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
 
-  if (/\be ?mail\b/.test(n)) return p.email ?? null;
+  if (/\be ?mail\b/.test(n)) return /\b(?:university|school|college|student|work|company)\b/.test(n) ? null : p.email ?? null;
   if (/\b(phone type|country code|phone extension)\b/.test(n)) return null;
   if (/\b(phone|mobile|telephone|cell)\b/.test(n)) return p.phone ?? null;
   if (/\blinkedin\b/.test(n)) return p.linkedinUrl ?? null;
   if (/\bgithub\b/.test(n)) return p.githubUrl ?? null;
   if (/\b(website|portfolio|personal (site|url|page))\b/.test(n)) return p.portfolioUrl ?? null;
 
+  // "Are you comfortable commuting to this location?" does not ask where the user lives.
+  if (asksYesNo(f) && !isChoice(f)) return undefined;
+  if (/\btime ?zone\b/.test(n)) return undefined;
+  if (/\bcity\b/.test(n) && /\bcountry\b/.test(n) && !isChoice(f)) return [p.city, p.country].filter(Boolean).join(', ') || null;
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
   if (/\bcountry\b/.test(n)) return p.country ?? null;
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
@@ -226,18 +316,20 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | 
   return undefined;
 }
 
-function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[]): ResolvedAnswer | null {
+function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
   const scored = qa
     .map((e) => {
       const nq = questionIdentity(e.question, null);
-      const score = nq === n ? 1 : jaccard(nq, n);
+      // An answer about one company must not go to another: the closest match has to name this one too.
+      const otherCompany = !!company && ` ${n} `.includes(` ${company} `) && !` ${nq} `.includes(` ${company} `);
+      const score = nq === n ? 1 : otherCompany && !isChoice(f) ? 0 : jaccard(nq, n);
       return { e, score };
     })
     .filter((x) => x.score >= 0.8 && x.e.answer?.trim())
     .sort((a, b) => b.score - a.score);
   for (const { e, score } of scored) {
     const answer = conform(e.answer.trim(), f);
-    if (answer) return { answer, source: 'qa', confidence: score === 1 ? 0.9 : Math.round(score * 85) / 100 };
+    if (answer && !isBareForOpen(answer, f)) return { answer, source: 'qa', confidence: score === 1 ? 0.9 : Math.round(score * 85) / 100 };
   }
   return null;
 }
@@ -256,18 +348,18 @@ export function resolveAnswer(
 
   // 1. Derived from evidence (work history, location, resume tech).
   const d = deriveAnswer(field, n, { ...ctx, profile });
-  if (d?.answer) return { answer: d.answer, source: 'derived', confidence: 0.85, basis: d.basis };
+  if (d?.answer && !isBareForOpen(d.answer, field)) return { answer: d.answer, source: 'derived', confidence: 0.85, basis: d.basis };
 
   // 2. Deterministic profile rules (skipped when a derived rule claimed the question but had no evidence).
   if (!d?.block && field.fieldType !== 'checkbox') {
     const v = fromProfile(n, field, profile);
     if (typeof v === 'string') {
       const a = conform(v, field);
-      if (a) return { answer: a, source: 'profile', confidence: 0.95 };
+      if (a && !isBareForOpen(a, field)) return { answer: a, source: 'profile', confidence: 0.95 };
     }
   }
   // 3. The user's own earlier answers.
-  const own = fromQA(n, field, qaEntries);
+  const own = fromQA(n, field, qaEntries, normalizeQuestion(ctx?.companyName ?? ''));
   if (own) return own;
   // 4. What the app knows about how it found the job.
   const known = fallbackAnswer(field, n, ctx ?? {});

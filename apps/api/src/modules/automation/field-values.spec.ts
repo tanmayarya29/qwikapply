@@ -52,6 +52,7 @@ describe('resolveFields', () => {
   it('isLlmEligible excludes sensitive labels and consent checkboxes', () => {
     expect(isLlmEligible(f({ key: 'x', label: 'Expected salary' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Gender' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Do you have any outside business activities you would continue?', fieldType: 'select' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Do you have any relatives working for our company?', fieldType: 'radio' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Are you related to, or in a relationship with, anyone that works for Example? If yes, what is your relationship to them?' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'This role requires three office days a week. Do you acknowledge and agree to this requirement?', fieldType: 'select' }))).toBe(false);
@@ -62,6 +63,14 @@ describe('resolveFields', () => {
 });
 
 describe('acceptLlmAnswers', () => {
+  it('refuses a bare yes or no to an open question, however well quoted', () => {
+    const why = f({ key: 'q', label: 'Why do you want to work here?', fieldType: 'textarea' });
+    const does = f({ key: 'q', label: 'Have you used Rust?' });
+    const say = (x: typeof why, answer: string) => acceptLlmAnswers([x], [{ key: 'q', answer, evidence: 'built a payments platform in Rust' }], 'Built a payments platform in Rust.').rejectedKeys;
+    expect(say(why, 'No')).toEqual(['q']);
+    expect(say(does, 'Yes')).toEqual([]);
+  });
+
   const field = f({ key: 'q', label: 'Tell us about yourself', fieldType: 'textarea' });
   const corpus = 'Senior engineer who built a payments platform in Rust.';
 
