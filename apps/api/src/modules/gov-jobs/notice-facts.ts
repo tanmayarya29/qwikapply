@@ -86,6 +86,7 @@ export function parseAges(text: string): AgeLimits | null {
 }
 
 const SCHOOL: [string, RegExp][] = [
+  ['CA or CMA', /\bCA ?\/ ?CMA\b/],
   ['ITI', /\bI\.?T\.?I\b/],
   ['12th pass', /\b12th\b(?! ?pay)|\bclass XII\b|\bhigher secondary\b/i],
   ['10th pass', /\bmatriculation\b|\b10th (?:class|pass|standard)\b|\bSSLC\b/i],
@@ -115,6 +116,7 @@ export function parseNotice(raw: string): NoticeFacts {
   };
   const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '')
     || after(/\bbasic qualification ?:? ?(?:\(as on [\d./]+\) ?)?mandatory ?:/i, 400).split(/\b(?:preferred|preferable|desirable)\b/i)[0]
+    || after(/\bqualification ?: (?=A\. )/i, 500).split(/\bAll above qualification/i)[0] // lettered alternatives
     || [...text.matchAll(/\b\d\) qualification ?:(.{0,300})/gi)].map((m) => m[1]).join(' '); // a numbered list of alternatives
   const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
     /\bfee payable ?: ?(?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
