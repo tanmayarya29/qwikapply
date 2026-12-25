@@ -31,14 +31,15 @@ describe('GovJobsService', () => {
   it('reads each list on its own clock, and never UPSC’s while it refuses us', async () => {
     const runs: Record<string, any> = {
       'gov-read:ibps': { ok: true, startedAt: new Date(NOW.getTime() - 5 * 3_600_000) },
-      'gov-read:isro': { ok: false, startedAt: new Date(NOW.getTime() - 4 * 3_600_000) },
+      'gov-read:isro': { ok: false, error: 'fetch failed', startedAt: new Date(NOW.getTime() - 40 * 60_000) },
+      'gov-read:rrc-wr': { ok: false, error: 'HTTP 403 for https://www.rrc-wr.com/', startedAt: new Date(NOW.getTime() - 5 * 3_600_000) },
     };
     const { service } = setup({ scheduledJob: { findUnique: vi.fn(async (a: any) => runs[a.where.name] ?? null), upsert: vi.fn() } });
     const readers = (service as any).readers;
     for (const k of Object.keys(readers)) readers[k] = vi.fn(async () => 1);
     readers.barc = vi.fn(async () => { throw new Error('down'); });
     (service as any).ephemeral = { acquireLock: async () => true };
-    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'rrc-wr', 'uppsc']); // IBPS is fresh, BARC failed alone
+    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'uppsc']); // IBPS is fresh, Western Railway refused, BARC failed alone
   });
 
   it('says which sites are listed, when they were read, and why the others are not', async () => {
