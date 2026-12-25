@@ -62,6 +62,18 @@ describe('work permit and sponsorship', () => {
     expect(ask(f, { ...abroad, saved: { elsewhere: { authorized: true, sponsorship: true } } })).toBeNull();
   });
 
+  it('takes the plain yes when another yes comes with a condition', () => {
+    const f = q('Do you have the legal right to work in the country this role is based?', ['Yes', 'No, I require sponsorship', 'Yes, but I will require sponsorship in the future']);
+    expect(ask(f)).toBe('Yes');
+    expect(ask(f, abroad)).toBe('No, I require sponsorship');
+  });
+
+  it('understands "if hired" and "without company support"', () => {
+    expect(ask(q('If hired, will you require immigration sponsorship?'))).toBe('No');
+    expect(ask(q('Are you legally authorized to work in that country without company support?'))).toBe('Yes');
+    expect(ask(q('Are you legally authorized to work in that country without company support?'), abroad)).toBe('No');
+  });
+
   it('is not put off by examples in brackets', () => {
     expect(ask(q('Are you authorized to work in the country of this job (e.g. you are a citizen, you have a visa)?'))).toBe('Yes');
   });
@@ -180,6 +192,10 @@ describe('privacy notices', () => {
     expect(ask(q('Point of Data Transfer', ['Acknowledge/Confirm'], { description: 'How we handle your data is in our Applicant Privacy Notice.' }))).toBe('Acknowledge/Confirm');
     expect(ask(q('Code of conduct', ['I agree'], { description: 'See also our Privacy Notice.' }))).toBeNull();
     expect(ask(q('Confidential Information', ['I agree'], { description: 'I will not disclose confidential data. See our Privacy Notice.' }))).toBeNull();
+  });
+  it('never agrees to a recording because the privacy policy is mentioned', () => {
+    const label = 'We may use AI notetakers to transcribe conversations. See our candidate privacy policy. You may opt in or out.';
+    expect(ask(q(label, ['Yes, I consent', 'No, I do not consent']), { saved: {} })).toBeNull();
   });
   it('leaves real choices about the user’s data to the user', () => {
     const agree = ['Agree', 'Do not agree'];

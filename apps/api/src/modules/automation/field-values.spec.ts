@@ -52,6 +52,9 @@ describe('resolveFields', () => {
   it('isLlmEligible excludes sensitive labels and consent checkboxes', () => {
     expect(isLlmEligible(f({ key: 'x', label: 'Expected salary' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Gender' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Do you have any relatives working for our company?', fieldType: 'radio' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Have you held a position in any government or state-owned enterprise?', fieldType: 'select' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Which AI tools do you have experience with?' }))).toBe(true);
     expect(isLlmEligible(f({ key: 'x', label: 'Tell us about yourself', fieldType: 'textarea' }))).toBe(true);
   });
 });
