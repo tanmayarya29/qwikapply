@@ -105,7 +105,7 @@ export function LinkedInDiscoverPanel({ onTurnOn }: { onTurnOn: () => void }) {
           <ol className="max-w-prose list-decimal space-y-1 pl-5 text-sm">
             <li>The button opens your LinkedIn search: your roles, the last 24 hours, Easy Apply only. Open a job there.</li>
             <li>A QwikApply box in the bottom right corner shows how well it fits. Press “Fill this form”.</li>
-            <li>Check the form and press Submit. “Next job” takes you to the next one.</li>
+            <li>Check the form and press Submit. “Fill next job” opens the next good one and fills it.</li>
           </ol>
         )}
         <p className="max-w-prose text-sm text-muted-foreground">

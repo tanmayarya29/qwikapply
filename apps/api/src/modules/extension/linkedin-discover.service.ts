@@ -115,11 +115,19 @@ export class LinkedInDiscoverService {
    */
   async jobFacts(userId: string, dto: LinkedInJobDto, now = new Date()): Promise<LinkedInJobFactsDto> {
     const url = canonicalJobUrl(dto.url)?.url;
-    const [profile, home, lead, sponsors] = await Promise.all([
+    const settings = await this.autopilot.get(userId);
+    const cooldown = resolveControls(settings).linkedinOnlyMatching ? settings.companyCooldownDays : 0;
+    const [profile, home, lead, sponsors, recent] = await Promise.all([
       rulesProfileOf(this.prisma, userId, now),
       homeOf(this.prisma, userId),
       url ? this.prisma.jobLead.findFirst({ where: { userId, url }, select: { title: true, location: true } }) : null,
       this.sponsorsOf(dto.company ? [dto.company] : []),
+      cooldown > 0
+        ? this.prisma.application.findMany({
+            where: { userId, appliedAt: { gt: new Date(now.getTime() - cooldown * DAY_MS) } },
+            select: { job: { select: { company: { select: { name: true } } } } },
+          })
+        : [],
     ]);
     return {
       profile: profile && { skills: [...profile.skills], roles: profile.roles, years: profile.years },
@@ -127,6 +135,7 @@ export class LinkedInDiscoverService {
       countries: lead ? reach(lead) : [],
       sponsorCountries: sponsors.get(key(dto.company)) ?? [],
       canApply: this.companyApply.canApply(dto.applyUrl),
+      recentCompanies: [...new Set(recent.map((a) => a.job.company.name))],
     };
   }
 

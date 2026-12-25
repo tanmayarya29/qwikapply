@@ -1,9 +1,9 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
-import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInCompanyApplyDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
@@ -162,8 +162,8 @@ export class ExtensionController {
   @UseGuards(ExtensionDeviceGuard)
   @Get('easy-apply')
   @ApiOkResponse({ type: EasyApplyStatusDto })
-  easyApplyStatus(@CurrentUser('sub') userId: string) {
-    return this.easyApply.status(userId);
+  easyApplyStatus(@CurrentUser('sub') userId: string, @Query() q: EasyApplyStatusQueryDto) {
+    return this.easyApply.status(userId, new Date(), q.url);
   }
 
   /** The user asked for the form of the job they have open to be filled. Refused when a limit or a switch says so. */

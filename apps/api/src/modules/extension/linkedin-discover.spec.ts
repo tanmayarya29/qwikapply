@@ -81,7 +81,15 @@ describe('the list of jobs', () => {
 it('gives the extension the user’s skills and the employer’s sponsor countries for the open job', async () => {
   const { svc, prisma } = setup({ leads: [lead(1, 'Backend Engineer', 'Monzo', 'London, UK')], companies: [{ name: 'Monzo', sponsorCountries: ['united kingdom'] }] });
   const r = await svc.jobFacts('u1', { url: `${view(1)}?trk=x`, company: 'MONZO' }, NOW);
+  expect(r.recentCompanies).toEqual([]);
   expect(r).toMatchObject({ profile: { roles: ['Backend Engineer'] }, home: ['india'], countries: ['united kingdom'], sponsorCountries: ['united kingdom'] });
   expect(r.profile?.skills).toEqual(expect.arrayContaining(['python', 'kafka']));
   expect(prisma.jobLead.findFirst.mock.calls[0][0].where).toEqual({ userId: 'u1', url: view(1) });
+});
+
+it('names the companies to pass by only while "Only jobs that fit" is on', async () => {
+  const sentTo = [sent('SRE', 'Acme', 'Pune', undefined, 3)];
+  const facts = async (settings?: object) => (await setup({ sent: sentTo, settings }).svc.jobFacts('u1', { url: view(1) }, NOW)).recentCompanies;
+  expect(await facts()).toEqual(['Acme']);
+  expect(await facts({ linkedinOnlyMatching: false })).toEqual([]);
 });

@@ -4422,6 +4422,8 @@ export interface components {
             sponsorCountries: string[];
             /** @description The job is on a company job board where the app can apply by itself. */
             canApply: boolean;
+            /** @description Companies the user applied to too recently for another application, so "Fill next job" passes them by. */
+            recentCompanies: string[];
         };
         LinkedInCompanyApplyDto: {
             /** Format: uri */
@@ -8152,7 +8154,10 @@ export interface operations {
     };
     ExtensionController_easyApplyStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The LinkedIn job page the user has open: carrying on with a form is not held up by its own start. */
+                url?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

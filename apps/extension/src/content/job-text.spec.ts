@@ -26,3 +26,11 @@ describe('readJobDescription', () => {
     expect(readJobDescription(document)).toBe('');
   });
 });
+
+it('reads the job the user has open on a search page, not the list beside it', () => {
+  const about = 'You will build payment services in Kotlin with a small team. '.repeat(5);
+  document.body.innerHTML = `<main><div><p>Rust Engineer</p><p>${'Haskell '.repeat(200)}</p></div><div><section><div><h2>About the job</h2></div><div>${about}</div></section></div></main>`;
+  const text = readJobDescription(document);
+  expect(text).toContain('Kotlin');
+  expect(text).not.toContain('Haskell');
+});

@@ -68,13 +68,23 @@ export interface LinkedInJobFacts {
   sponsorCountries: string[];
   /** The app can apply on the company's own job board by itself. */
   canApply?: boolean;
+  /** Companies applied to too recently for another application. */
+  recentCompanies?: string[];
+}
+
+/** What "Fill next job" goes by when it looks through the search results the user has open. */
+export interface NextJobRules {
+  opened: string[];
+  roles: string[];
+  recentCompanies: string[];
+  rules: EasyApplyStatus['rules'];
 }
 
 export type StopReason =
   | 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'resume_unavailable' | 'resume_upload_failed' | 'form_changed' | 'closed' | 'error';
 
 /** How filling one Easy Apply form ended. There is no "submitted": only the user submits. */
-export type FillResult = { outcome: 'ready' } | { outcome: 'stopped'; reason: StopReason; questions: FieldDescriptor[] };
+export type FillResult = { outcome: 'ready'; /** The file that goes with it. */ resume?: string } | { outcome: 'stopped'; reason: StopReason; questions: FieldDescriptor[] };
 
 /** Resume bytes passed from the background worker to the page (base64, since runtime messages are JSON). */
 export interface ResumeFile {
@@ -146,13 +156,20 @@ export type BgRequest =
   | { type: 'linkedInSync' }
   /** The user pressed the button on the LinkedIn job page they have open. */
   | { type: 'easyRun' }
-  | { type: 'easyStatus' }
+  /** url: the open job, so carrying on with it is not held up by its own start. */
+  | { type: 'easyStatus'; url?: string }
   | { type: 'linkedInDiscover' }
   | { type: 'linkedInJob'; url: string; company?: string; applyUrl?: string }
   /** The user pressed "Apply for me" on a LinkedIn job that takes applications on the company's own job board. */
   | { type: 'linkedInCompanyApply'; url: string; applyUrl: string; company?: string }
-  /** The user pressed "Next job" on a LinkedIn page: that tab opens the next one. */
+  /** The user pressed "Fill next job" away from the search results: that tab opens the search, which carries on from there. */
   | { type: 'linkedInNext' }
+  /** They pressed it on the search results. */
+  | { type: 'linkedInNextRules' }
+  /** The job their press leads to, so its form is filled once it is open. */
+  | { type: 'linkedInGoing'; url: string }
+  /** From a job that just opened: did a press on "Fill next job" lead here? Answers once. */
+  | { type: 'linkedInArrived'; url: string }
   /** From the Easy Apply script, on the job page the user has open. */
   | { type: 'easyStart'; url: string; title?: string; company?: string }
   | { type: 'resumeFile'; applicationId: string }

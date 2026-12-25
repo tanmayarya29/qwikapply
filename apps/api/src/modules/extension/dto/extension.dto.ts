@@ -82,6 +82,11 @@ export class LinkedInJobDto {
   @IsOptional() @IsUrl() @MaxLength(2048) applyUrl?: string;
 }
 
+export class EasyApplyStatusQueryDto {
+  /** The LinkedIn job page the user has open: carrying on with a form is not held up by its own start. */
+  @IsOptional() @IsUrl() @MaxLength(2048) url?: string;
+}
+
 export class LinkedInCompanyApplyDto {
   @IsUrl() @MaxLength(2048) url!: string;
   @IsUrl() @MaxLength(2048) applyUrl!: string;

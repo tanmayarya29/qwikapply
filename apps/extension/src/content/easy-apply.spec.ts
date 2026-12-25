@@ -116,7 +116,7 @@ describe('fillEasyApply', () => {
     const onChange = (e: Event) => picked.push(((e.target as HTMLInputElement).files as FileList | null)?.[0]?.name ?? '');
     document.addEventListener('change', onChange);
     const r = await fillEasyApply(document, deps()).finally(() => document.removeEventListener('change', onChange));
-    expect(r).toEqual({ outcome: 'ready' });
+    expect(r).toEqual({ outcome: 'ready', resume: 'Test_User_Resume.pdf' });
     expect(fx.clicks).toEqual(['Easy Apply', 'Next', 'Next', 'Review']);
     expect(fx.submitted()).toBe(false);
     expect(findSubmit(document)?.textContent).toBe('Submit application');
@@ -177,6 +177,49 @@ describe('fillEasyApply', () => {
     });
     expect(r).toMatchObject({ outcome: 'stopped', reason: 'warning' });
     expect(fx.clicks).toEqual(['Easy Apply', 'Next']);
+  });
+});
+
+/** The shape of LinkedIn's own form in December 2026: a native dialog that draws its fields late, with bare radios. */
+describe('a form like LinkedIn’s', () => {
+  const RADIOS = `<div><p>Preferred location*</p><p>Choose where you would like to work.</p><fieldset role="radiogroup"><div>
+    ${['Pune', 'Delhi'].map((c, i) => `<div><div><input id="r${i}" type="radio" name="g" aria-label="Preferred location"><label for="r${i}"></label></div><div><p>${c}</p></div></div>`).join('')}</div></fieldset></div>`;
+  const CITY = '<div><p>City*</p><div role="status"></div><div><div><input id="city" aria-autocomplete="list"></div></div></div>';
+  const CV = '<fieldset role="radiogroup"><input type="radio" name="cv" aria-label="new.pdf" checked><input type="radio" name="cv" aria-label="old.pdf"></fieldset>';
+
+  it('waits for the fields, reads the questions, keeps the resume that is picked, and stops at Submit', async () => {
+    document.body.innerHTML = '<button id="open">Easy Apply</button>';
+    const steps = [`${CITY}${RADIOS}`, CV, '<p>Work experience</p>', '<p>Review</p>'];
+    const dialog = document.createElement('dialog');
+    let step = 0;
+    const draw = () => {
+      dialog.innerHTML = '<button aria-label="Dismiss"></button><h2>Apply to Acme</h2>';
+      setTimeout(() => {
+        const last = step === steps.length - 1;
+        dialog.insertAdjacentHTML('beforeend', `<div role="progressbar" aria-valuenow="${step * 25}"></div>${steps[step]}<button id="go">${last ? 'Submit application' : 'Next'}</button>`);
+        if (!last) dialog.querySelector('#go')!.addEventListener('click', () => { step++; draw(); });
+      }, 15);
+    };
+    document.getElementById('open')!.addEventListener('click', () => { dialog.setAttribute('open', ''); document.body.append(dialog); draw(); });
+    const asked: FieldDescriptor[] = [];
+    const cities: (HTMLInputElement | null)[] = [];
+    const r = await fillEasyApply(document, deps({
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)), settleMs: 1, polls: 20, pollMs: 5,
+      getResume: async () => { throw new Error('not needed'); },
+      fetchAnswers: async (_u, fields) => {
+        asked.push(...fields);
+        const city = dialog.querySelector<HTMLInputElement>('#city');
+        if (city) city.value = 'Pune, India'; // LinkedIn fills this one in late
+        cities.push(city);
+        return fields.map((f) => ({ key: f.key, value: 'Delhi', source: 'profile' }));
+      },
+    }));
+    expect(r).toEqual({ outcome: 'ready', resume: 'new.pdf' });
+    expect(cities[0]?.value).toBe('Pune, India');
+    expect(asked).toMatchObject([
+      { label: 'City', required: true },
+      { label: 'Preferred location', required: true, fieldType: 'radio', options: ['Pune', 'Delhi'] },
+    ]);
   });
 });
 
