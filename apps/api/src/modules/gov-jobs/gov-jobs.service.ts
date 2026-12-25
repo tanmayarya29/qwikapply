@@ -10,7 +10,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
 import { parseNotice, type NoticeFacts } from './notice-facts';
 import { OFFICIAL_SITES, checkLink } from './official-sites';
-import { BARC, BHEL, IBPS, ISRO, RRC_WR, UPPSC, parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseSsc, parseUppsc, postName, sscNotices, type Opening } from './sources';
+import {
+  BARC, BHEL, IBPS, ISRO, OWN_NOTICES, RRC_NWR, RRC_SR, RRC_WR, UPPSC,
+  type Opening, noticeFor, parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcNwr, parseRrcSr, parseRrcWr, parseSsc, parseUppsc, postName, sscNotices,
+} from './sources';
 import { UPSC_ADVERTS, UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
 
 const DAY = 86_400_000;
@@ -168,6 +171,8 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
     isro: async () => this.keepOpenings('isro', parseIsro(await page(ISRO))),
     barc: async () => this.keepOpenings('barc', parseBarc(await page(BARC))),
     'rrc-wr': async () => this.keepOpenings('rrc-wr', parseRrcWr(await page(RRC_WR), new Date())),
+    'rrc-sr': async () => this.keepOpenings('rrc-sr', parseRrcSr(await page(RRC_SR))),
+    'rrc-nwr': async () => this.keepOpenings('rrc-nwr', parseRrcNwr(await page(RRC_NWR), new Date())),
     bhel: async () => this.keepOpenings('bhel', parseBhel(await page(BHEL))),
     ssc: () => this.readSsc(),
     uppsc: async () => this.keepOpenings('uppsc', parseUppsc(await page(UPPSC))),
@@ -177,14 +182,23 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
   private async readIbps(): Promise<number> {
     const openings: Opening[] = [];
     const unread: string[] = [];
+    const theirs = new Map<string, string | null>();
     for (const l of parseIbps(await page(IBPS))) {
       const reg = await page(l.url).then(parseIbpsRegistration, (err: Error) => {
         unread.push(`${l.url} (${err.message})`);
         return null;
       });
+      const own = OWN_NOTICES[l.name];
+      if (own && !theirs.has(own)) {
+        theirs.set(own, await page(own).catch((err: Error) => {
+          unread.push(`${own} (${err.message})`);
+          return null;
+        }));
+      }
+      const notice = own ? noticeFor(theirs.get(own) ?? '', own, l.url) : null;
       openings.push({
         ref: l.url, title: postName(reg?.title ?? l.post), recruiter: l.name, organisation: null, sector: l.sector, noticeNo: reg?.noticeNo ?? null,
-        opensAt: reg?.opensAt ?? l.opensAt, closesAt: reg?.closesAt ?? null, noticeUrl: l.url, applyUrl: l.url, pdfUrl: null,
+        opensAt: reg?.opensAt ?? l.opensAt, closesAt: reg?.closesAt ?? null, noticeUrl: notice ?? l.url, applyUrl: l.url, pdfUrl: notice,
       });
     }
     return this.keepOpenings('ibps', openings, unread);
