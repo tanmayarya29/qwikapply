@@ -5129,6 +5129,70 @@
         ]
       }
     },
+    "/api/v1/linkedin/posts/read": {
+      "post": {
+        "operationId": "LinkedInPostsController_read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPostDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostReadingDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Finds the role, the company and any hiring address in a pasted post. Saves nothing.",
+        "tags": [
+          "LinkedInPosts"
+        ]
+      }
+    },
+    "/api/v1/linkedin/posts": {
+      "post": {
+        "operationId": "LinkedInPostsController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePostDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPostDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Saves the post as one of the user's jobs and writes the messages for it.",
+        "tags": [
+          "LinkedInPosts"
+        ]
+      }
+    },
     "/api/v1/gov-jobs": {
       "get": {
         "operationId": "GovJobsController_list",
@@ -12052,12 +12116,33 @@
           },
           "company": {
             "type": "string"
+          },
+          "matchScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "matchReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromPost": {
+            "type": "boolean",
+            "description": "The user saved this job from a LinkedIn post."
+          },
+          "hiringEmail": {
+            "type": "string",
+            "nullable": true,
+            "description": "A hiring address the posting itself gives out."
           }
         },
         "required": [
           "title",
           "url",
-          "company"
+          "company",
+          "matchScore",
+          "matchReason",
+          "fromPost",
+          "hiringEmail"
         ]
       },
       "OutreachDto": {
@@ -12066,7 +12151,8 @@
           "kind": {
             "enum": [
               "connection",
-              "referral"
+              "referral",
+              "fit"
             ],
             "type": "string"
           },
@@ -12124,7 +12210,8 @@
             "type": "string",
             "enum": [
               "connection",
-              "referral"
+              "referral",
+              "fit"
             ]
           }
         },
@@ -12250,6 +12337,128 @@
         },
         "required": [
           "asked"
+        ]
+      },
+      "ReadPostDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The post's words, as the user copied them.",
+            "minLength": 20,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "PublishedAddressDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string",
+            "description": "The sentence in the posting that gives this address."
+          }
+        },
+        "required": [
+          "email",
+          "context"
+        ]
+      },
+      "PostReadingDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "A guess from the post, for the user to check."
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "addresses": {
+            "description": "Hiring addresses the post itself gives.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedAddressDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "company",
+          "addresses"
+        ]
+      },
+      "SavePostDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The post's words, as the user copied them.",
+            "minLength": 20,
+            "maxLength": 8000
+          },
+          "url": {
+            "type": "string",
+            "description": "The post's own link, from \"Copy link to post\".",
+            "maxLength": 1000
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          },
+          "company": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "text",
+          "url",
+          "title",
+          "company"
+        ]
+      },
+      "SavedPostDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "False when the user had saved this post before."
+          },
+          "score": {
+            "type": "number",
+            "nullable": true,
+            "description": "0 to 95, or null when the post gives nothing to compare."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedAddressDto"
+            }
+          }
+        },
+        "required": [
+          "applicationId",
+          "created",
+          "score",
+          "reason",
+          "addresses"
         ]
       },
       "GovAgeLimitsDto": {
@@ -13083,22 +13292,6 @@
           "createdAt",
           "optOut",
           "job"
-        ]
-      },
-      "PublishedAddressDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "context": {
-            "type": "string",
-            "description": "The sentence in the posting that gives this address."
-          }
-        },
-        "required": [
-          "email",
-          "context"
         ]
       },
       "CreateRecruiterEmailDto": {

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createHash } from 'crypto';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { POST_PLATFORM } from '../../common/manual-apply';
 import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { homeOf } from '../jobs/only-sponsored';
@@ -240,6 +241,7 @@ export class MatchingService {
     const titles = await this.prisma.jobListing.findMany({
       where: {
         isActive: true,
+        platform: { not: POST_PLATFORM },
         ...(wantedRoles.length ? {} : { companyId: { in: monitors.map((m) => m.companyId) } }),
         applications: { none: { userId } },
         OR: [{ postedAt: null }, { postedAt: { gte: since } }],

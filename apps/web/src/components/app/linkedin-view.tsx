@@ -1,8 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Application } from '@/lib/api';
+import { jobSearches } from '@/lib/job-searches';
 import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Card, ErrorState, Skeleton, StatusBadge } from '@/components/ui/card';
@@ -11,40 +12,78 @@ import { Sheet } from '@/components/ui/sheet';
 import { tabIds, Tabs } from '@/components/ui/tabs';
 import { ApplicationDetail } from './application-detail';
 import { EasyApplySettings } from './easy-apply-section';
-import { JobSearchLinks } from './job-search-links';
+import { useConnectionsSummary } from './connections-upload';
+import { Links } from './job-search-links';
 import { LinkedInDiscoverPanel } from './linkedin-discover';
+import { LinkedInPosts } from './linkedin-posts';
 import { LinkedInProfile } from './linkedin-profile';
 import { PeopleYouKnow } from './people-you-know';
 import { OutreachList } from './outreach-list';
 
 export const LINKEDIN_TABS = [
-  { id: 'jobs', label: 'Find jobs' },
+  { id: 'todo', label: 'To do' },
   { id: 'easy-apply', label: 'Easy Apply' },
-  { id: 'people', label: 'People you know' },
-  { id: 'messages', label: 'Messages' },
   { id: 'profile', label: 'Profile' },
 ] as const;
 export type LinkedInTab = (typeof LINKEDIN_TABS)[number]['id'];
 
-export const toLinkedInTab = (v: string | null): LinkedInTab => LINKEDIN_TABS.find((t) => t.id === v)?.id ?? 'jobs';
+export const toLinkedInTab = (v: string | null): LinkedInTab => LINKEDIN_TABS.find((t) => t.id === v)?.id ?? 'todo';
 
 const started = (a: Application) => new Date(a.easyApplyStartedAt!).getTime();
 
-function FindJobs({ onTurnOn }: { onTurnOn: () => void }) {
-  const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
+function Step({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <div className="space-y-10">
-      <LinkedInDiscoverPanel onTurnOn={onTurnOn} />
-      {prefs.isLoading && <Skeleton className="h-40" />}
-      {prefs.isError && <ErrorState message={errorMessage(prefs.error)} onRetry={() => prefs.refetch()} />}
-      {prefs.data &&
-        (prefs.data.roles.length ? (
-          <JobSearchLinks linkedInOnly roles={prefs.data.roles} places={prefs.data.locations} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Add the roles you want in <Link href="/settings" className="text-primary underline">Settings</Link> to get ready-made searches.
-          </p>
-        ))}
+    <section aria-labelledby={id} className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+      <h2 id={id} className="mb-4 text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+type PeopleShown = 'draft' | 'known' | 'sent';
+
+function People() {
+  const [show, setShow] = useState<PeopleShown>('draft');
+  const connections = useConnectionsSummary();
+  return (
+    <>
+      <p className="mb-4 max-w-prose text-sm text-muted-foreground">
+        We write the messages, you send them on LinkedIn and mark them as sent. Up to 5 new jobs are added each morning, one per company. Emails that went out are in <Link href="/outreach?show=emails" className="text-primary underline">Referrals</Link>.
+      </p>
+      {connections.data && !connections.data.people && (
+        <p className="mb-4 max-w-prose rounded-lg bg-accent p-3 text-sm">
+          <Link href="/connections#linkedin" className="font-medium text-primary underline">Add your LinkedIn connections</Link> to see who you already know at each company. A referral from them counts most.
+        </p>
+      )}
+      <div className="mb-4 flex items-center gap-2">
+        <label htmlFor="linkedin-people-shown" className="text-sm font-medium">Show</label>
+        <Select id="linkedin-people-shown" className="w-auto" value={show} onChange={(e) => setShow(e.target.value as PeopleShown)}>
+          <option value="draft">To send</option>
+          <option value="known">Jobs where you know someone</option>
+          <option value="sent">Sent</option>
+        </Select>
+      </div>
+      {show === 'known' ? <PeopleYouKnow /> : <OutreachList key={show} status={show} />}
+    </>
+  );
+}
+
+function ToDo({ onTurnOn }: { onTurnOn: () => void }) {
+  const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
+  const searches = prefs.data ? jobSearches(prefs.data.roles, prefs.data.locations).jobs : [];
+  return (
+    <div className="space-y-8">
+      <Step id="linkedin-jobs" title="Jobs to apply to">
+        <LinkedInDiscoverPanel onTurnOn={onTurnOn} />
+        {!!searches.length && (
+          <details className="mt-4 text-sm">
+            <summary className="min-h-9 cursor-pointer content-center text-primary">Search by role instead</summary>
+            <div className="mt-2"><Links title="Posted in the last 24 hours" items={searches} /></div>
+          </details>
+        )}
+      </Step>
+      <Step id="linkedin-people" title="People to message"><People /></Step>
+      <Step id="linkedin-posts" title="Posts about open roles"><LinkedInPosts /></Step>
     </div>
   );
 }
@@ -87,25 +126,6 @@ function EasyApplyHistory() {
   );
 }
 
-function Messages() {
-  const [status, setStatus] = useState<'draft' | 'sent'>('draft');
-  return (
-    <>
-      <p className="mb-4 max-w-prose text-sm text-muted-foreground">
-        Written every morning for up to 5 of your best new jobs, starting with companies where you know someone. Copy one, send it on LinkedIn yourself, then mark it as sent. Emails to recruiters are in <Link href="/outreach" className="text-primary underline">Referrals</Link>.
-      </p>
-      <div className="mb-4 flex items-center gap-2">
-        <label htmlFor="linkedin-messages" className="text-sm font-medium">Show</label>
-        <Select id="linkedin-messages" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value as 'draft' | 'sent')}>
-          <option value="draft">To send</option>
-          <option value="sent">Sent</option>
-        </Select>
-      </div>
-      <OutreachList status={status} />
-    </>
-  );
-}
-
 function ProfileTab() {
   return (
     <>
@@ -119,8 +139,6 @@ function ProfileTab() {
 export function LinkedInView({ tab, onTab, turnOn = false }: { tab: LinkedInTab; onTab: (tab: LinkedInTab) => void; turnOn?: boolean }) {
   // "Discover and apply" was pressed while Easy Apply is off: show its warning straight away.
   const [asking, setAsking] = useState(turnOn);
-  const drafts = useQuery({ queryKey: keys.outreach, queryFn: () => api.outreach.list() });
-  const toSend = drafts.data?.filter((m) => m.status === 'draft').length;
   const ids = tabIds('linkedin', tab);
   return (
     <>
@@ -132,21 +150,19 @@ export function LinkedInView({ tab, onTab, turnOn = false }: { tab: LinkedInTab;
           setAsking(false);
           onTab(toLinkedInTab(id));
         }}
-        tabs={LINKEDIN_TABS.map((t) => (t.id === 'messages' && toSend ? { ...t, count: toSend } : t))}
+        tabs={[...LINKEDIN_TABS]}
         className="mb-6"
       />
       <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab}>
-        {tab === 'jobs' && (
-          <FindJobs
+        {tab === 'todo' && (
+          <ToDo
             onTurnOn={() => {
               setAsking(true);
               onTab('easy-apply');
             }}
           />
         )}
-        {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings ask={asking} onTurnedOn={asking ? () => onTab('jobs') : undefined} /><EasyApplyHistory /></div>}
-        {tab === 'people' && <PeopleYouKnow />}
-        {tab === 'messages' && <Messages />}
+        {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings ask={asking} onTurnedOn={asking ? () => onTab('todo') : undefined} /><EasyApplyHistory /></div>}
         {tab === 'profile' && <ProfileTab />}
       </div>
     </>

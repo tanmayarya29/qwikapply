@@ -1,3 +1,4 @@
+import { POST_PLATFORM } from '../../common/manual-apply';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
@@ -28,6 +29,7 @@ export class JobsService {
     const rows = await this.prisma.jobListing.findMany({
       where: {
         isActive: true,
+        platform: { not: POST_PLATFORM },
         AND: words.map((w) => {
           const has = { contains: w, mode: 'insensitive' as const };
           return { OR: [{ title: has }, { location: has }, { company: { name: has } }] };

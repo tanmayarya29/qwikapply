@@ -35,7 +35,8 @@ export const mayReceive = (config: ConfigService, realSendingAt: Date | null | u
 
 /** Rules on unasked-for emails are strict in these countries, so nothing goes there unless the user sends it. */
 const STRICT_PLACE = /\b(germany|deutschland|berlin|munich|münchen|hamburg|frankfurt|cologne|köln|stuttgart|düsseldorf|united arab emirates|uae|dubai|abu dhabi|sharjah)\b/i;
-export const isStrictPlace = (location: string | null, email: string) => STRICT_PLACE.test(location ?? '') || /\.(de|ae)$/i.test(email);
+/** place: the job's location, or the whole posting when it gives none. */
+export const isStrictPlace = (place: string, email: string) => STRICT_PLACE.test(place) || /\.(de|ae)$/i.test(email);
 
 /** Follow-ups go out in the user's working hours, Monday to Friday. */
 export function isWorkingTime(now: Date, timezone: string): boolean {

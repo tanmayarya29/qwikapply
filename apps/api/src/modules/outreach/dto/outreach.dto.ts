@@ -22,6 +22,12 @@ export class OutreachJobDto {
   title: string;
   url: string;
   company: string;
+  matchScore: number | null;
+  matchReason: string | null;
+  /** The user saved this job from a LinkedIn post. */
+  fromPost: boolean;
+  /** A hiring address the posting itself gives out. */
+  hiringEmail: string | null;
 }
 
 export class OutreachDto {

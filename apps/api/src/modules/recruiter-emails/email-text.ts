@@ -14,16 +14,18 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1)
 /** The first email and its follow-ups. Every claim is on the resume or is about the posting itself. */
 export function draftEmail(purpose: Purpose, f: OutreachFacts): { subject: string; body: string; followUps: string[] } {
   const sign = `Thank you${f.name ? `,\n${f.name}` : ''}`;
-  const fit = f.sharedSkills.length ? ` I have worked with ${list(f.sharedSkills)}, which the posting asks for.` : '';
+  const fit = f.sharedSkills.length ? ` I have worked with ${list(f.sharedSkills)}, which the ${f.fromPost ? 'post' : 'posting'} asks for.` : '';
   const role = `the ${f.jobTitle} role at ${f.company}`;
-  const opening = f.applied ? `I’ve applied for ${role}.` : `I’m interested in ${role}.`;
+  const opening = f.fromPost
+    ? `I saw your LinkedIn post about ${role}${f.applied ? ' and I’ve applied' : ''}.`
+    : f.applied ? `I’ve applied for ${role}.` : `I’m interested in ${role}.`;
   const ask =
     purpose === 'referral'
       ? 'If my background looks like a fit, would you be open to referring me, or pointing me to the right person on the team?'
       : 'Is the role still open, and is there anything that would help you consider me?';
   return {
     subject: `${f.jobTitle} role at ${f.company}`.slice(0, SUBJECT_LIMIT),
-    body: ['Hello,', `${opening}${fit}`, ask, `The posting: ${f.jobUrl}`, sign].join('\n\n'),
+    body: ['Hello,', `${opening}${fit}`, ask, `The ${f.fromPost ? 'post' : 'posting'}: ${f.jobUrl}`, sign].join('\n\n'),
     followUps: [
       ['Hello,', `I’m following up on my note about ${role}. I’m still interested and glad to answer any questions.`, sign].join('\n\n'),
       ['Hello,', `This is my last note about ${role}. If it’s been filled or isn’t a fit, no reply is needed. If it’s still open, I’d be glad to talk.`, sign].join('\n\n'),

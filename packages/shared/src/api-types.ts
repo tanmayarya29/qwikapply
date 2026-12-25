@@ -2521,6 +2521,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linkedin/posts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finds the role, the company and any hiring address in a pasted post. Saves nothing. */
+        post: operations["LinkedInPostsController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linkedin/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Saves the post as one of the user's jobs and writes the messages for it. */
+        post: operations["LinkedInPostsController_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gov-jobs": {
         parameters: {
             query?: never;
@@ -4542,10 +4576,16 @@ export interface components {
             title: string;
             url: string;
             company: string;
+            matchScore: number | null;
+            matchReason: string | null;
+            /** @description The user saved this job from a LinkedIn post. */
+            fromPost: boolean;
+            /** @description A hiring address the posting itself gives out. */
+            hiringEmail: string | null;
         };
         OutreachDto: {
             /** @enum {string} */
-            kind: "connection" | "referral";
+            kind: "connection" | "referral" | "fit";
             /** @enum {string} */
             status: "draft" | "sent" | "replied" | "dismissed";
             id: string;
@@ -4561,7 +4601,7 @@ export interface components {
         };
         CreateOutreachDto: {
             /** @enum {string} */
-            kind: "connection" | "referral";
+            kind: "connection" | "referral" | "fit";
         };
         UpdateOutreachDto: {
             text?: string;
@@ -4599,6 +4639,39 @@ export interface components {
         };
         AskedDto: {
             asked: boolean;
+        };
+        ReadPostDto: {
+            /** @description The post's words, as the user copied them. */
+            text: string;
+        };
+        PublishedAddressDto: {
+            email: string;
+            /** @description The sentence in the posting that gives this address. */
+            context: string;
+        };
+        PostReadingDto: {
+            /** @description A guess from the post, for the user to check. */
+            title: string | null;
+            company: string | null;
+            /** @description Hiring addresses the post itself gives. */
+            addresses: components["schemas"]["PublishedAddressDto"][];
+        };
+        SavePostDto: {
+            /** @description The post's words, as the user copied them. */
+            text: string;
+            /** @description The post's own link, from "Copy link to post". */
+            url: string;
+            title: string;
+            company: string;
+        };
+        SavedPostDto: {
+            applicationId: string;
+            /** @description False when the user had saved this post before. */
+            created: boolean;
+            /** @description 0 to 95, or null when the post gives nothing to compare. */
+            score: number | null;
+            reason: string | null;
+            addresses: components["schemas"]["PublishedAddressDto"][];
         };
         GovAgeLimitsDto: {
             /** @description Highest age in years by category: UR, EWS, OBC, SC, ST. */
@@ -4817,11 +4890,6 @@ export interface components {
             /** @description Added to the end of every message. */
             optOut: string;
             job: components["schemas"]["RecruiterEmailJobDto"];
-        };
-        PublishedAddressDto: {
-            email: string;
-            /** @description The sentence in the posting that gives this address. */
-            context: string;
         };
         CreateRecruiterEmailDto: {
             /** @enum {string} */
@@ -8816,6 +8884,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KnownPersonDto"];
+                };
+            };
+        };
+    };
+    LinkedInPostsController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadPostDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostReadingDto"];
+                };
+            };
+        };
+    };
+    LinkedInPostsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePostDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPostDto"];
                 };
             };
         };

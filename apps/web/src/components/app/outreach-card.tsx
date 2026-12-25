@@ -1,23 +1,30 @@
 'use client';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type Outreach, type OutreachUpdate } from '@/lib/api';
 import { peopleSearchUrl } from '@/lib/job-searches';
 import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/form';
 
-export const KIND_TITLE: Record<Outreach['kind'], string> = { connection: 'Connection request', referral: 'Referral request' };
+export const KIND_TITLE: Record<Outreach['kind'], string> = { connection: 'Connection request', referral: 'Referral request', fit: 'Message to the hiring team' };
+
+export const KIND_HINT: Record<Outreach['kind'], string> = {
+  connection: 'Goes with “Connect”, so it has to be short. Start here if you don’t know anyone yet.',
+  referral: 'For someone who works there and is connected to you.',
+  fit: 'For a recruiter, the hiring manager or whoever wrote the post.',
+};
 
 /** You connect first, then ask. */
-export const byKind = (a: Outreach, b: Outreach) => a.kind.localeCompare(b.kind);
+const ORDER: Outreach['kind'][] = ['connection', 'referral', 'fit'];
+export const byKind = (a: Outreach, b: Outreach) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind);
 
-/** One message the user sends personally: edit, copy, find someone, then mark it as sent. */
-export function OutreachCard({ message }: { message: Outreach }) {
+/** One message the user sends personally: edit, copy and open LinkedIn, then mark it as sent. */
+export function OutreachCard({ message, dismissable = true }: { message: Outreach; /** False where one button sets aside every message about the job. */ dismissable?: boolean }) {
   const qc = useQueryClient();
   const [text, setText] = useState(message.text);
   const id = `outreach-${message.id}`;
@@ -33,14 +40,14 @@ export function OutreachCard({ message }: { message: Outreach }) {
   const saveEdit = () => {
     if (text.trim() && text !== message.text && left >= 0) update.mutate({ text });
   };
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success('Copied.');
-    } catch {
-      toast.error('Couldn’t copy. Select the text and copy it instead.');
-    }
-  }
+  const { company, fromPost, url } = message.job;
+  // The link opens by itself; only the copy can fail.
+  const copy = () => {
+    navigator.clipboard.writeText(text).then(
+      () => toast.success('Message copied. Paste it on LinkedIn and send it.'),
+      () => toast.error('Couldn’t copy. Select the text and copy it instead.'),
+    );
+  };
   const sent = message.status === 'sent' || message.status === 'replied';
 
   return (
@@ -67,22 +74,18 @@ export function OutreachCard({ message }: { message: Outreach }) {
         {left < 0 ? `${-left} characters too long` : `${left} characters left`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        {!sent && <Button variant="outline" size="sm" onClick={copy}><Copy className="size-4" aria-hidden />Copy</Button>}
         {!sent && (
-          <Button size="sm" onClick={() => update.mutate({ status: 'sent', ...(text !== message.text ? { text } : {}) })} loading={update.isPending} disabled={left < 0 || !text.trim()}>
+          <a href={fromPost ? url : peopleSearchUrl(company)} target="_blank" rel="noopener noreferrer" onClick={copy} className={buttonVariants({ size: 'sm' })}>
+            <Copy className="size-4" aria-hidden />{fromPost ? 'Copy and open the post' : `Copy and find people at ${company}`}<span className="sr-only"> (opens LinkedIn in a new tab)</span>
+          </a>
+        )}
+        {!sent && (
+          <Button variant="outline" size="sm" onClick={() => update.mutate({ status: 'sent', ...(text !== message.text ? { text } : {}) })} loading={update.isPending} disabled={left < 0 || !text.trim()}>
             <Check className="size-4" aria-hidden />I’ve sent it
           </Button>
         )}
         {message.status === 'sent' && <Button variant="outline" size="sm" onClick={() => update.mutate({ status: 'replied' })} loading={update.isPending}>They replied</Button>}
-        <a
-          href={peopleSearchUrl(message.job.company)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-9 items-center gap-1 px-1 text-sm text-primary underline"
-        >
-          Find people at {message.job.company} <ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">(opens LinkedIn in a new tab)</span>
-        </a>
-        {!sent && <Button variant="ghost" size="sm" onClick={() => update.mutate({ status: 'dismissed' })} disabled={update.isPending}>Not this one</Button>}
+        {!sent && dismissable && <Button variant="ghost" size="sm" onClick={() => update.mutate({ status: 'dismissed' })} disabled={update.isPending}>Not this one</Button>}
       </div>
     </div>
   );
