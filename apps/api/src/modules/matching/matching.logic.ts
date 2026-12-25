@@ -4,7 +4,7 @@
  */
 
 import { checkEligibility } from '../../common/eligibility';
-import { WORLDWIDE } from '../../common/remote-reach';
+import { WORLDWIDE, isRemote } from '../../common/remote-reach';
 import { countriesIn, namesCountryOrRegion } from './places';
 
 export interface CandidateJob {
@@ -77,14 +77,10 @@ export function asJsonObject(raw: unknown): Record<string, unknown> | null {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
 }
 
-const REMOTE_RE = /\b(remote|anywhere|distributed|work from home|wfh)\b/i;
+const REMOTE_POST = /\b(?:remote|anywhere|(?:fully|globally) distributed|distributed (?:team|company|workforce)|work from home|wfh)\b/i;
 
 export function looksRemote(job: Pick<CandidateJob, 'title' | 'location' | 'description'>): boolean {
-  return (
-    REMOTE_RE.test(job.location ?? '') ||
-    REMOTE_RE.test(job.title) ||
-    REMOTE_RE.test(job.description.slice(0, 400))
-  );
+  return isRemote(job) || REMOTE_POST.test(job.description.slice(0, 400));
 }
 
 /** Whole words only: "india" is not in "indianapolis". */
@@ -114,7 +110,7 @@ export function locationMatches(job: Pick<CandidateJob, 'title' | 'location' | '
   }
   if ([...jobCountries].some((c) => wanted.has(c))) return true;
 
-  if (!REMOTE_RE.test(`${job.title}\n${job.location}`)) return false;
+  if (!isRemote(job)) return false;
   if (!places.length || !jobCountries.size) return true;
   const home = new Set(places.flatMap((p) => [...countriesIn(p)]));
   return [...jobCountries].some((c) => home.has(c));

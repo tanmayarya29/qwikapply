@@ -1,3 +1,11 @@
+const NOT_A_TITLE = /@|^(?:(?:see|view|browse|explore|search|all|our|open|current)\s+)*(?:open\s+)?(?:jobs?|roles?|positions?|openings?|careers?|vacancies)$/i;
+
+/** False for what a careers page shows beside its jobs: an email address, an "Open roles" link, a line with no page of its own. */
+export function isJobLink(job: { title: string; url: string }, careerUrl: string): boolean {
+  const page = (u: string) => u.replace(/#.*$/, '').replace(/\/+$/, '');
+  return /^https?:\/\//i.test(job.url) && page(job.url) !== page(careerUrl) && !NOT_A_TITLE.test(job.title.trim());
+}
+
 /**
  * Parses relative "posted" strings such as "3 days ago" / "2 weeks ago".
  * Never throws: anything unparseable (or "Recently") returns `now`.

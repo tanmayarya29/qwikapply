@@ -13,7 +13,8 @@ import { bumpCounters, loadPolicyCounters, withinDailyCaps } from '../automation
 import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
 import { isRetryable, retryCandidateWhere, shouldIncrementRetry } from '../applications/retry-policy';
 import { MatchingService } from '../matching/matching.service';
-import { parsePostedAt } from './scraper.utils';
+import { whoCanApply } from '../discovery/discovery.util';
+import { isJobLink, parsePostedAt } from './scraper.utils';
 export interface ScrapedJob {
   title: string;
   url: string;
@@ -129,7 +130,7 @@ export class ScraperService {
     this.logger.log(`Scraping: ${monitor.company.name} — ${careerUrl}`);
     
     // Always use browser for reliability — stealth mode handles anti-bot
-    const rawJobs = await this.scrapeUrlWithBrowser(careerUrl, 5);
+    const rawJobs = (await this.scrapeUrlWithBrowser(careerUrl, 5)).filter((j) => isJobLink(j, careerUrl));
 
     // Listings are shared across users, so ALL scraped jobs are stored; the monitor's keywords only
     // decide which new jobs this user is alerted about (and, later, matched against).
@@ -168,6 +169,7 @@ export class ScraperService {
             jobType: job.jobType || null,
             requirements: job.requirements || [],
             postedAt: parsePostedAt(job.postedAt),
+            ...whoCanApply({ title: job.title, location: job.location, description: job.description ?? '' }),
           },
         });
 
@@ -652,7 +654,7 @@ Only return a valid index if you are confident it's a "Next page" or "Load more"
     const careerUrl = this.ensureProtocol(url);
     this.logger.log(`[Scrape Any URL] User: ${userId}, URL: ${careerUrl}`);
     
-    const rawJobs = await this.scrapeUrlWithBrowser(careerUrl, maxPages);
+    const rawJobs = (await this.scrapeUrlWithBrowser(careerUrl, maxPages)).filter((j) => isJobLink(j, careerUrl));
     
     // Filter by keywords if provided
     const filteredJobs = keywords?.length
@@ -689,6 +691,7 @@ Only return a valid index if you are confident it's a "Next page" or "Load more"
             platform: this.detectPlatform(job.url),
             location: job.location || null,
             description: job.description || `Discovered from ${careerUrl}`,
+            ...whoCanApply({ title: job.title, location: job.location, description: job.description ?? '' }),
           },
         });
         created++;
