@@ -6,7 +6,7 @@ import { LONGEST_READ } from '../personal-answers/agreements';
 import { standingAnswer, standingKey } from '../personal-answers/standing';
 import { answerPersonal, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
-import { RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
+import { HEARD_RE, RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import { homeRegion } from '../profile/home-region';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
@@ -48,8 +48,8 @@ const isExperienceCheck = (f: ApplyField) =>
 
 export function isLlmEligible(f: ApplyField): boolean {
   const n = normalizeQuestion(f.label);
-  // A name on the resume can be a skill, and where the user would work from is theirs to say.
-  if (standingKey(toResolverField(f)) || asksWorkedThere(n) || RE_WORK_FROM.test(n)) return false;
+  // A name on the resume can be a skill; where the user would work from, or heard of the job, is theirs to say.
+  if (standingKey(toResolverField(f)) || asksWorkedThere(n) || RE_WORK_FROM.test(n) || HEARD_RE.test(n)) return false;
   if (f.fieldType === 'checkbox' && !isExperienceCheck(f)) return false;
   return (LLM_TYPES.includes(f.fieldType) || f.fieldType === 'checkbox') && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPersonal, canSettle, clashesWithSaved, mayUse, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
+import { answerPersonal, canSettle, clashesWithSaved, mayUse, personalIdentity, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
 
 const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
 const saved: SavedPersonal = {
@@ -298,6 +298,12 @@ describe('an answer that contradicts what was saved', () => {
     expect(clashesWithSaved(status, status.options![2], ctx(abroad))).toBe(false);
     expect(clashesWithSaved(needs, 'Yes', ctx())).toBe(true);
     expect(clashesWithSaved(needs, 'No', ctx(abroad))).toBe(true);
+  });
+
+  it('knows a job open worldwide is done from home when the answer comes back from the Inbox', () => {
+    const { country } = personalIdentity(needs, { jobLocation: 'Remote, Global', jobCountries: ['worldwide'], homeCountry: 'India' });
+    expect(country).toBe('india');
+    expect(clashesWithSaved(needs, 'Yes', ctx({ jobLocation: country, homeCountry: null }))).toBe(true);
   });
 
   it('is not claimed without a saved answer or for other questions', () => {

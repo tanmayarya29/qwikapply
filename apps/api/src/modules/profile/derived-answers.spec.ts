@@ -183,6 +183,8 @@ describe('7. latest job, where the job was found, and mailing lists', () => {
   it('says where the job was found, only when the app found it there', () => {
     expect(run(heard, base, ctx({ fromCareersPage: true })).answer).toBe('Company Website (Rubrik Careers)');
     expect(run(heard).answer).toBeNull();
+    const site = field('How did you hear about this job?', ['Job Board', 'Third-party website', 'Acme Website', 'Acme Event']);
+    expect(run(site, base, ctx({ fromCareersPage: true })).answer).toBe('Acme Website');
     expect(run(field('How did you hear about us?', ['LinkedIn', 'Glassdoor']), base, ctx({ fromCareersPage: true })).answer).toBeNull();
   });
   it("prefers the user's own answer", () => {

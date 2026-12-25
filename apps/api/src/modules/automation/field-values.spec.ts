@@ -52,6 +52,7 @@ describe('resolveFields', () => {
   it('isLlmEligible excludes sensitive labels and consent checkboxes', () => {
     expect(isLlmEligible(f({ key: 'x', label: 'Expected salary' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Gender' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'How did you hear about us?' }))).toBe(false);
     for (const label of ['Have you ever interviewed at Example before?', 'Are you able to join a 24x7 on-call rota?', 'Please rank the following roles in order of preference', 'Do you consent to us sharing your resume and contact details with our partners?', 'Please tell us whether you have previously worked at, or are currently working at PricewaterhouseCoopers (PwC).']) {
       expect(isLlmEligible(f({ key: 'x', label, fieldType: 'select' }))).toBe(false);
     }
