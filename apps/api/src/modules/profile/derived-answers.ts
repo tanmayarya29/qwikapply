@@ -18,10 +18,12 @@ import {
   YES_RE,
   countryCode,
   isChoice,
+  isChoiceOrButtons,
   normalizeQuestion,
   yesNo,
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
+import { NUMBER_WORDS } from '../../common/form-rules/number-words';
 import { matchOption } from '../../common/form-rules/option-match';
 import { declineTexts } from '../../common/form-rules/text-messages';
 import { WORLDWIDE } from '../../common/remote-reach';
@@ -283,16 +285,15 @@ function techExperience(f: ResolverField, n: string, ctx: DerivedContext): Deriv
 }
 
 /** "7+ years building software", "at least 5 years with AWS". */
-const MIN_YEARS = /(?:\b(?:at least|minimum(?: of)?|more than|over)\s+(\d{1,2})\s*\+?|\b(\d{1,2})\s*\+)\s*(?:years?|yrs?)\b/gi;
+const MIN_YEARS = new RegExp(`(?:\\b(?:at least|minimum(?: of)?|more than|over)\\s+(\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})\\s*\\+?|\\b(\\d{1,2})\\s*\\+)\\s*(?:years?|yrs?)\\b`, 'gi');
 
 /** Nobody has more years in one field than in all: 4 in total is "No" to "7+ years with AWS". The rest stays a question. */
 function moreYearsThanWorked(f: ResolverField, _n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   const total = ctx.profile.yearsExperience;
-  const twoWays = f.fieldType === 'checkbox' ? f.options?.length === 2 : isChoice(f);
-  if (total === null || total === undefined || !twoWays || !/\bexperience\b/i.test(f.label)) return undefined;
+  if (total === null || total === undefined || !isChoiceOrButtons(f) || !/\bexperience\b/i.test(f.label)) return undefined;
   // "5+ years, or 3+ with a Master's" can be met another way; a school year or an age is no work.
   if (/\bor\b[^.;]*(?:\d|\bdegree|\bequivalent|\bmaster|\bbachelor|\bph\.?d)|\bif (?:yes|so|no)\b/i.test(f.label)) return undefined;
-  const wanted = [...f.label.matchAll(MIN_YEARS)].map((m) => Number(m[1] ?? m[2]));
+  const wanted = [...f.label.matchAll(MIN_YEARS)].map((m) => Number(m[1] ?? m[2]) || NUMBER_WORDS.indexOf((m[1] ?? '').toLowerCase()));
   if (!wanted.length || total + 1 > Math.max(...wanted)) return undefined;
   const answer = yesNo(false, f);
   return answer ? { answer, basis: `${total} years of experience in total` } : undefined;

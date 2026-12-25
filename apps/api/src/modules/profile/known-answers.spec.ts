@@ -50,6 +50,14 @@ describe('questions the resume and profile already settle', () => {
     // Four years in total, but the degree ended too recently for four full-time ones.
     expect(ask('Do you have at least 4 years of full time experience?', YN, { ctx: { facts: { ...facts, education: { ...facts.education, end: String(new Date().getFullYear() - 1) } } } })).toBeNull();
     expect(ask('Do you have at least 2 years of experience shipping LLM applications?', YN)).toBeNull();
+    // Ashby's Yes and No buttons, and "industry", which leaves internships out.
+    const industry = 'Do you have at least four years of industry experience in software engineering?';
+    const recent = { facts: { ...facts, education: { ...facts.education, end: String(new Date().getFullYear() - 1) } } };
+    expect(ask(industry, YN, { type: 'checkbox' })).toBe('true');
+    expect(ask(industry, YN, { type: 'checkbox', ctx: recent })).toBeNull();
+    expect(ask(industry.replace('four', 'six'), YN, { type: 'checkbox' })).toBe('false');
+    expect(ask('Do you have at least seven years of experience with AWS?', YN)).toBe('No');
+    expect(ask('Do you have at least two years of experience with AWS?', YN)).toBeNull();
   });
 
   it('where the user lives, when the job’s own city comes first', () => {
