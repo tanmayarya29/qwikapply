@@ -263,7 +263,7 @@ export class DiscoveryService implements OnApplicationBootstrap {
     return result;
   }
 
-  /** Cron: every 3 hours, sync the starter companies and all ATS-backed ones someone follows, then match the affected users. */
+  /** Cron: every 3 hours, sync the starter companies and all ATS-backed ones that someone follows or that have open jobs here, then match the affected users. */
   @Cron(CronExpression.EVERY_3_HOURS)
   async runScheduledSync() {
     await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
@@ -292,6 +292,8 @@ export class DiscoveryService implements OnApplicationBootstrap {
           atsBoardToken: { not: null },
           OR: [
             { careerMonitors: { some: { isActive: true } } },
+            // Boards found through alert emails, and ones nobody follows any more: their jobs must still close when the company closes them.
+            { jobListings: { some: { isActive: true } } },
             { OR: STARTER_COMPANIES.map(({ atsProvider, atsBoardToken }) => ({ atsProvider, atsBoardToken })) },
           ],
         },

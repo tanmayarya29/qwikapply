@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { AuthService } from './auth.service';
+import { AuthService, mayRegister } from './auth.service';
 
 function setup(user: any | null) {
   const prisma = {
@@ -110,5 +110,22 @@ describe('AuthService compliance', () => {
       expect.objectContaining({ where: { id: 'u1' }, data: expect.objectContaining({ termsVersion: res.termsVersion }) }),
     );
     expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'auth.terms_accepted', ip: '1.1.1.1' }));
+  });
+});
+
+describe('mayRegister', () => {
+  it('lets anyone in when no list is set, and only the listed addresses when one is', () => {
+    expect(mayRegister('a@b.c', '')).toBe(true);
+    expect(mayRegister('A@b.c', 'x@y.z, a@B.c')).toBe(true);
+    expect(mayRegister('other@b.c', 'x@y.z, a@b.c')).toBe(false);
+    expect(mayRegister('other@b.c', ',')).toBe(false);
+  });
+
+  it('stops registration before anything is saved', async () => {
+    vi.stubEnv('SIGNUP_EMAILS', 'a@b.c');
+    const s = setup(null);
+    await expect(s.svc.register({ email: 'other@b.c', name: 'O', password: 'password123', acceptTerms: true })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(s.prisma.user.create).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 import { PageHeader } from '@/components/ui/card';
+import { JobSitesConnection } from '@/components/app/job-sites-connection';
 import { LinkedInConnection } from '@/components/app/linkedin-connection';
 import { AiKeysSection, ExtensionSection, Section } from '@/components/app/optional-sections';
 import { SiteAccountsSettings } from '@/components/app/site-accounts-section';
@@ -12,6 +13,7 @@ export default function ConnectionsPage() {
       <div className="space-y-10">
         <LinkedInConnection />
         <GmailSection />
+        <JobSitesConnection />
         <Section id="site-accounts" title="My logins" description="Save your email and password for job sites that need an account.">
           <SiteAccountsSettings />
         </Section>

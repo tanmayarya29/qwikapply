@@ -10,6 +10,12 @@ export const SUSPENDED_MESSAGE = 'This account has been suspended. Contact suppo
 const MAX_WRONG_PASSWORDS = 10;
 const WRONG_PASSWORD_WINDOW_MS = 15 * 60_000;
 
+/** During a private test, SIGNUP_EMAILS (comma-separated) names the only addresses that may create an account. Empty: anyone may. */
+export function mayRegister(email: string, allowed = process.env.SIGNUP_EMAILS): boolean {
+  if (!allowed?.trim()) return true;
+  return allowed.toLowerCase().split(',').some((a) => a.trim() === email.trim().toLowerCase());
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -24,6 +30,9 @@ export class AuthService {
   ) {
     if (data.acceptTerms !== true) {
       throw new BadRequestException('You must accept the Terms of Service to create an account');
+    }
+    if (!mayRegister(data.email)) {
+      throw new ForbiddenException('QwikApply is in a private test. Sign-up isn’t open yet.');
     }
     const existing = await this.prisma.user.findUnique({ where: { email: data.email } });
     if (existing) {
