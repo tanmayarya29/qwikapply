@@ -6,6 +6,7 @@
 import { PAY_PLACE_RE, payPlace } from './pay-abroad';
 import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
+import { NUMBER_WORDS } from '../../common/form-rules/number-words';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { countriesIn } from '../matching/places';
@@ -119,6 +120,9 @@ const NA_RE = /^n\/?a$/i;
 export function isChoice(f: ResolverField): boolean {
   return (f.fieldType === 'select' || f.fieldType === 'radio') && Array.isArray(f.options) && f.options.length > 0;
 }
+
+/** One choice from a list, or Ashby's pair of Yes and No buttons. A lone box to tick is neither. */
+export const isChoiceOrButtons = (f: ResolverField): boolean => isChoice(f) || (f.fieldType === 'checkbox' && f.options?.length === 2);
 
 export function yesNo(value: boolean | null | undefined, f: ResolverField): string | null {
   if (value === null || value === undefined) return null;
@@ -327,7 +331,6 @@ function noticePeriod(n: string, f: ResolverField, days: number | null | undefin
   return days === 0 ? 'Immediately' : `${days} days`;
 }
 
-const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const AT_LEAST = new RegExp(`\\b(?:at least|a minimum of|minimum of|minimum|more than|over) (\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})(?= years?\\b)`);
 
 /** Words of a question about the whole career. Anything else names a field ("in people management"), which the total does not answer. */
@@ -374,13 +377,13 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
     return saved && free > saved ? free : saved;
   }
   const least = AT_LEAST.exec(n);
-  if (least && isChoice(f) && p.yearsExperience !== null && p.yearsExperience !== undefined && isWholeCareer(n.replace(AT_LEAST, ' ').replace(/\s+/g, ' ').trim())) {
+  if (least && isChoiceOrButtons(f) && p.yearsExperience !== null && p.yearsExperience !== undefined && isWholeCareer(n.replace(AT_LEAST, ' ').replace(/\s+/g, ' ').trim())) {
     const wanted = Number(least[1]) || NUMBER_WORDS.indexOf(least[1]);
     if (p.yearsExperience < wanted) return yesNo(false, f);
     // "More than 4 years": four full years may be four and a bit.
     if (/\b(?:more than|over)\b/.test(least[0]) && p.yearsExperience === wanted) return null;
-    // The total may count internships, so "full time" also has to fit in the years since the degree.
-    const since = /\bfull time\b/.test(n) ? yearsSinceDegree(ctx.facts) : Infinity;
+    // The total may count internships, so "full time" and "industry" also have to fit in the years since the degree.
+    const since = /\b(?:full time|industry)\b/.test(n) ? yearsSinceDegree(ctx.facts) : Infinity;
     return since !== null && since >= wanted ? yesNo(true, f) : null;
   }
   if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b|^(?:total )?years? of exp(?:erience)?$/.test(n)) {
@@ -476,9 +479,11 @@ export function resolveAnswer(
   if (d?.final) return NONE;
 
   // 2. Deterministic profile rules (skipped when a derived rule claimed the question but had no evidence).
-  if (!d?.block && field.fieldType !== 'checkbox') {
+  const box = field.fieldType === 'checkbox';
+  if (!d?.block && (!box || isChoiceOrButtons(field))) {
     const v = fromProfile(n, field, profile, ctx);
-    if (typeof v === 'string') {
+    // Yes and No buttons take only that.
+    if (typeof v === 'string' && (!box || /^(?:true|false)$/.test(v))) {
       const a = conform(v, field);
       if (a && !isBareForOpen(a, field)) return { answer: a, source: 'profile', confidence: 0.95 };
     }
