@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Questions, StartNow } from '@/components/app/public-parts';
 import { shareCard } from '@/lib/site';
 
@@ -43,6 +44,7 @@ export default function SponsorshipPage() {
           <li>Search the official list for the country where the job is.</li>
           <li>Ask the recruiter whether this role is open to someone who needs a visa.</li>
         </ol>
+        <p className="mt-4 max-w-prose">Then answer the form’s own visa questions the same way every time. <Link href="/job-application-form-answers" className="text-primary underline">What to write in the form</Link></p>
 
         <div className="mt-14 grid grid-cols-1 gap-10 md:grid-cols-2">
           <div className="max-w-prose space-y-3">

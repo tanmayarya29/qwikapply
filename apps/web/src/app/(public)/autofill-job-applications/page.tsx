@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { FilledForm, StartNow } from '@/components/app/public-parts';
 import { shareCard } from '@/lib/site';
 
@@ -40,7 +41,7 @@ export default function AutofillPage() {
         <div className="max-w-prose space-y-3">
           <h2 className="text-2xl font-bold tracking-tight">Where the answers come from</h2>
           <p>Facts come from your resume and profile: your name, work history, education, links and notice period.</p>
-          <p>Answers you give once are saved and used again when another company asks the same thing in different words.</p>
+          <p>Answers you give once are saved and used again when another company asks the same thing in different words. <Link href="/job-application-form-answers" className="text-primary underline">What to write for the common ones</Link></p>
           <p>Work permit, legal and personal questions are filled only with answers you wrote yourself, and only if you turn that on. They are stored encrypted and never sent to an AI.</p>
         </div>
         <div className="max-w-prose space-y-3">

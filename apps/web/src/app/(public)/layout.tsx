@@ -18,6 +18,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
         <nav aria-label="More pages" className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-3 px-4 py-8 text-sm text-muted-foreground sm:px-6">
           <Link href="/autofill-job-applications" className="hover:text-foreground">Fill in job applications</Link>
           <Link href="/is-auto-apply-safe" className="hover:text-foreground">Is auto-apply safe?</Link>
+          <Link href="/job-application-form-answers" className="hover:text-foreground">What to write in job forms</Link>
           <Link href="/jobs-with-visa-sponsorship" className="hover:text-foreground">Jobs with visa sponsorship</Link>
           <Link href="/photo-signature-resizer" className="hover:text-foreground">Photo and signature resizer</Link>
           <Link href="/terms" className="hover:text-foreground">Terms</Link>
