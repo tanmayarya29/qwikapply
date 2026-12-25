@@ -68,6 +68,12 @@ describe('work permit and sponsorship', () => {
     expect(ask(f, abroad)).toBe('No, I require sponsorship');
   });
 
+  it('reads a misspelled "sponsorship"', () => {
+    const label = 'Do you, now or in the future, require sponorship to work in the country you currently reside in?';
+    expect(ask(q(label))).toBe('No');
+    expect(ask(q(label), { saved: {} })).toBeNull();
+  });
+
   it('understands "if hired" and "without company support"', () => {
     expect(ask(q('If hired, will you require immigration sponsorship?'))).toBe('No');
     expect(ask(q('Are you legally authorized to work in that country without company support?'))).toBe('Yes');

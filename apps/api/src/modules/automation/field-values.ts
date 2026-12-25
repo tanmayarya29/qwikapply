@@ -27,7 +27,7 @@ export function fileRole(f: Pick<ApplyField, 'key' | 'label'>): FileRole {
 }
 
 /** Beyond the user-only questions, the model never decides these either: they are the user's own choices. */
-const PERSONAL_CHOICE_RE = /salary|compensation|legal name|postal code|zip code|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer|\b(?:relatives?|family members?|close family)\b|\b(?:any|with the) government\b|state-(?:owned|controlled)/i;
+const PERSONAL_CHOICE_RE = /salary|compensation|legal name|postal code|zip code|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer|\b(?:relatives?|family members?|close family)\b|\b(?:related to|relationship with)\b[^?]*\b(?:works?|working|employ\w*)\b|\backnowledge and agree\b|\b(?:any|with the) government\b|state-(?:owned|controlled)/i;
 
 /** Only the user may answer this, on the employer's page. */
 export const isUserOnlyField = (f: ApplyField): boolean => personalKind(toPersonalField(f)) !== null;

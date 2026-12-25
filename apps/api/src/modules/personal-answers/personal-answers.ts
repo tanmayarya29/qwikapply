@@ -71,7 +71,7 @@ export interface PersonalField extends ResolverField {
   signature?: boolean;
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const plain = (s: string) => s.toLowerCase().replace(/[’']/g, '').replace(/\bspon(?:s?or|ser|sour)(?=\w*\b)/g, 'sponsor').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const textOf = (f: PersonalField) => plain(cleanQuestionText(f.label));
 
 /** Options that name citizenship or residence permits make the question about work rights, whatever its label says. */
