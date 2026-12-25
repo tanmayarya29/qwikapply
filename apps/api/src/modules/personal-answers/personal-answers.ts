@@ -12,6 +12,7 @@ import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
 import { NO_RE, YES_RE, questionIdentity, yesNo } from '../profile/answer-resolver';
 import type { ResolverField } from '../profile/answer-resolver';
+import { agreementAnswer, agreementKind, mayAgree, type AgreementKey } from './agreements';
 
 export const FACT_KEYS = ['over18', 'restrictedCountry', 'boundByAgreement', 'publicOfficial', 'recording'] as const;
 export type FactKey = (typeof FACT_KEYS)[number];
@@ -45,7 +46,7 @@ export interface SavedPersonal {
 }
 
 /** What the user allowed. Everything is off until they turn it on. */
-export interface PersonalUse {
+export interface PersonalUse extends Record<AgreementKey, boolean> {
   eligibility: boolean;
   legal: boolean;
   traits: boolean;
@@ -54,7 +55,7 @@ export interface PersonalUse {
   surveyConsent: boolean;
 }
 
-export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false };
+export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false };
 
 export interface PersonalContext {
   saved: SavedPersonal;
@@ -81,7 +82,7 @@ export function personalKind(f: PersonalField): UserOnlyKind | null {
   if (f.signature) return 'signature';
   const kind = userOnlyKind(f.label, f.key);
   if (kind) return kind;
-  if (onlyPromises(f.options, f.label)) return 'terms';
+  if (onlyPromises(f.options, f.label) || agreementKind(f)) return 'terms';
   return (f.options ?? []).filter((o) => STATUS_OPTION.test(plain(o))).length >= 2 ? 'work_eligibility' : null;
 }
 
@@ -351,7 +352,12 @@ export function mayUse(f: PersonalField, use: PersonalUse): boolean {
 /** The user's saved answer to this question, or null when they have to answer it themselves. */
 export function answerPersonal(f: PersonalField, ctx: PersonalContext): string | null {
   const kind = personalKind(f);
-  if (!kind || kind === 'signature' || f.fieldType === 'file') return null;
+  if (!kind || f.fieldType === 'file') return null;
+  if (kind === 'terms' || kind === 'signature') {
+    const promised = agreementAnswer(f, ctx.use);
+    if (promised) return promised;
+  }
+  if (kind === 'signature') return null;
   const text = textOf(f);
   if (kind === 'terms' && isSurveyConsent(text)) return ctx.use.surveyConsent && f.fieldType === 'checkbox' ? 'true' : null;
   if (kind === 'terms' && ctx.use.privacyNotices) {
@@ -376,7 +382,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
  */
 export function canSettle(label: string, use: PersonalUse): boolean {
   const f: PersonalField = { key: '', label, fieldType: 'select', required: true };
-  if (mayUse(f, use)) return true;
+  if (mayUse(f, use) || mayAgree(label, use)) return true;
   if (personalKind(f) !== 'terms') return false;
   return isSurveyConsent(textOf(f)) ? use.surveyConsent : use.privacyNotices && isPrivacyNotice(f, textOf(f));
 }

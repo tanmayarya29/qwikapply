@@ -11,6 +11,12 @@ export class PersonalUseDto {
   @IsBoolean() privacyNotices: boolean;
   /** Tick the box that lets an employer keep the answers to its gender and race survey. */
   @IsBoolean() surveyConsent: boolean;
+  /** Agree that an employer may keep the user's details and contact them about jobs, for up to about two years. */
+  @IsBoolean() jobContact: boolean;
+  /** Promise not to use AI in live interviews. */
+  @IsBoolean() noAiInterviews: boolean;
+  /** Confirm that the details in the application are true. */
+  @IsBoolean() truthful: boolean;
 }
 
 export class WorkRightDto {
