@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -6,6 +6,7 @@ import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { InboxService } from '../inbox/inbox.service';
 import type { InboxQuestion } from '../inbox/inbox.types';
 import { LlmService } from '../llm/llm.service';
+import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import { DRAFT_SCHEMA, DRAFT_SYSTEM, checkedDraft, draftPrompt, mayDraft } from './answer-drafts';
@@ -30,6 +31,7 @@ export class OpenQuestionsService implements OnModuleInit {
     private readonly inbox: InboxService,
     private readonly runner: AtsRunnerService,
     private readonly llm: LlmService,
+    @Optional() private readonly personal?: PersonalAnswersService,
   ) {}
 
   onModuleInit() {
@@ -40,6 +42,7 @@ export class OpenQuestionsService implements OnModuleInit {
   async tick() {
     await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'open-questions', 9 * 60, async () => {
       await this.closeOutdated();
+      await this.personal?.retryAfterUpdate();
       const users = await this.prisma.inboxItem.findMany({ where: { kind: 'question', status: 'open' }, distinct: ['userId'], select: { userId: true } });
       for (const { userId } of users) {
         try {

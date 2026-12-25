@@ -23,6 +23,7 @@ import {
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
 import { matchOption } from '../../common/form-rules/option-match';
+import { declineTexts } from '../../common/form-rules/text-messages';
 import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
 import { degreeLevel, yearOf } from './resume-facts';
@@ -533,6 +534,8 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
     const hits = site.length ? site : open.filter((o) => /^(?:online )?job boards?$/i.test(o.trim()));
     return hits.length === 1 ? { answer: hits[0], basis } : null;
   }
+  const noTexts = declineTexts(f);
+  if (noTexts) return { answer: noTexts, basis: 'You are not signed up to text messages' };
   if (MAILING_RE.test(n) && JOINS_RE.test(n) && isChoice(f)) {
     const no = yesNo(false, f);
     return no ? { answer: no, basis: 'You are not signed up to mailing lists' } : null;

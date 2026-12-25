@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveAnswer } from './answer-resolver';
 import { currencyFor, isTimeZone, rolesFromResume } from './auto-setup';
-import { degreeLevel, resumeFacts } from './resume-facts';
+import { degreeLevel, historyAnswer, monthOf, resumeFacts } from './resume-facts';
 
 const content = {
   education: [
@@ -58,4 +58,23 @@ describe('settings from the resume', () => {
     expect([currencyFor('India'), currencyFor('Atlantis'), currencyFor(null)]).toEqual(['INR', null, null]);
     expect([isTimeZone('Asia/Kolkata'), isTimeZone('Mars/Base')]).toEqual([true, false]);
   });
+});
+
+describe('the latest job, box by box', () => {
+  const facts = (job: Record<string, string>) => resumeFacts({ education: content.education, experience: [{ company: 'Acme', role: 'Engineer', ...job }] });
+  const all = (f: ReturnType<typeof facts>) =>
+    ['company-name-0', 'title-0', 'start-date-month-0', 'start-date-year-0', 'end-date-month-0', 'end-date-year-0', 'current-role-0_1'].map((k) => historyAnswer(k, f));
+
+  it('a job the user still has: no end date', () => {
+    expect(all(facts({ startDate: 'Jul 2021', endDate: 'Present' }))).toEqual(['Acme', 'Engineer', 'July', '2021', 'skip', 'skip', 'true']);
+    expect(all(facts({ startDate: '2021-07' }))).toEqual(['Acme', 'Engineer', 'July', '2021', 'skip', 'skip', 'true']);
+  });
+  it('a job that ended', () => expect(all(facts({ startDate: '07/2021', endDate: 'March 2024' }))).toEqual(['Acme', 'Engineer', 'July', '2021', 'March', '2024', 'skip']));
+  it('asks for what the resume does not say', () => {
+    expect(all(facts({ startDate: '2021', endDate: '2024' }))).toEqual(['Acme', 'Engineer', null, '2021', null, '2024', 'skip']);
+    expect(all(facts({}))).toEqual(['Acme', 'Engineer', null, null, null, null, 'skip']);
+    expect(historyAnswer('start-date-month-0', undefined)).toBeNull();
+  });
+  it('the highest course', () => expect(['start-month--0', 'start-year--0', 'end-month--0', 'end-year--0'].map((k) => historyAnswer(k, facts({})))).toEqual(['August', '2015', 'May', '2019']));
+  it.each([['Sept 2020', 'September'], ['2020', null], ['2020-13', null]])('%s', (d, m) => expect(monthOf(d)).toBe(m));
 });

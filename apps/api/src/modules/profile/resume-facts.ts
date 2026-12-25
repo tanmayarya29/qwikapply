@@ -5,7 +5,7 @@ export interface ResumeFacts {
   /** The highest qualification on the resume, or null when it lists none. */
   education: EducationFact | null;
   /** The job listed first: the current one, or the last one held. */
-  latestJob: { company: string; title: string } | null;
+  latestJob: { company: string; title: string; start?: string; end?: string } | null;
   /** Every course on the resume has an end date in the past. Unset when one has none. */
   studiesEnded?: boolean;
 }
@@ -37,6 +37,16 @@ export function yearOf(date: string): string | null {
   return /\b(19|20)\d{2}\b/.exec(date)?.[0] ?? null;
 }
 
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The month in "Jul 2023", "2023-07" or "07/2023"; null when only a year is given. */
+export function monthOf(date: string): string | null {
+  const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.exec(date)?.[1].toLowerCase();
+  if (named) return MONTHS.find((m) => m.toLowerCase().startsWith(named)) ?? null;
+  const n = Number(/^\s*(?:19|20)\d{2}[-/.](\d{1,2})\b/.exec(date)?.[1] ?? /^\s*(\d{1,2})[-/.](?:19|20)\d{2}\s*$/.exec(date)?.[1] ?? 0);
+  return MONTHS[n - 1] ?? null;
+}
+
 /** The skills list of a resume, whichever way it is stored. A name in it is a technology, not an employer. */
 export function resumeSkills(contentJson: unknown): string[] {
   const names = (v: unknown): string[] =>
@@ -57,8 +67,31 @@ export function resumeFacts(contentJson: unknown, now = new Date()): ResumeFacts
     .filter((e) => e.school || e.degree)
     .sort((a, b) => rank(a.degree) - rank(b.degree));
   const job = list(c?.experience)[0];
-  const latestJob = job ? { company: str(job.company), title: str(job.role) || str(job.title) } : null;
+  const [start, end] = [str(job?.startDate) || str(job?.start), str(job?.endDate) || str(job?.end)];
+  const latestJob = job ? { company: str(job.company), title: str(job.role) || str(job.title), ...(start ? { start } : {}), ...(end ? { end } : {}) } : null;
   const ends = education.map((e) => Number(yearOf(e.end) ?? Infinity));
   const studiesEnded = ends.length > 0 && ends.every((y) => y < now.getFullYear());
   return { education: education[0] ?? null, latestJob, ...(studiesEnded ? { studiesEnded } : {}) };
+}
+
+/** Greenhouse's own names for the boxes about the latest job and the highest course. */
+const HISTORY_KEY = /^(company-name|title|start-date-month|start-date-year|end-date-month|end-date-year|current-role)-0(?:_1)?$|^(start|end)-(month|year)--0$/;
+export const isHistoryField = (key: string): boolean => HISTORY_KEY.test(key);
+
+/**
+ * What the resume says for one of those boxes: null when it does not say, 'skip' when there is nothing to fill in (the
+ * end of a job the user still has: the form closes those boxes once "Current role" is ticked).
+ */
+export function historyAnswer(key: string, facts: ResumeFacts | undefined): string | null | 'skip' {
+  const [, job, edge, unit] = HISTORY_KEY.exec(key) ?? [];
+  const part = (date: string | undefined, month: boolean) => (date ? (month ? monthOf(date) : yearOf(date)) : null);
+  if (edge) return part(facts?.education?.[edge as 'start' | 'end'], unit === 'month');
+  const j = facts?.latestJob;
+  if (!j) return job === 'current-role' ? 'skip' : null;
+  const current = !!j.start && (!j.end || /\b(?:present|current|now|today|ongoing|till date)\b/i.test(j.end));
+  if (job === 'company-name') return j.company || null;
+  if (job === 'title') return j.title || null;
+  if (job === 'current-role') return current ? 'true' : 'skip';
+  if (job?.startsWith('start')) return part(j.start, job.endsWith('month'));
+  return current ? 'skip' : part(j.end, job?.endsWith('month') ?? false);
 }

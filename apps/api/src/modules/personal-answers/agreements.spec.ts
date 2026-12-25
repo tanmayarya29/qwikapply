@@ -27,6 +27,12 @@ describe('job contact', () => {
   });
 });
 
+it('keeping a resume on file for a year is the job contact promise', () => {
+  const f = { label: 'Data Consent', fieldType: 'radio', options: ['I agree', 'No, I do not agree'], description: 'I consent to Acme retaining my resume and contact information on file for 12 months to be considered for future employment opportunities. I can withdraw this consent at any time. Note: The consent period lasts for 1 year' };
+  expect(agreementAnswer(f, ALL)).toBe('I agree');
+  expect(agreementKind({ ...f, description: f.description.replace('12 months', '5 years') })).toBeNull();
+});
+
 describe('no AI in live interviews', () => {
   it('promises exactly that', () => {
     expect(agreementAnswer(q(live), ALL)).toBe('Yes');

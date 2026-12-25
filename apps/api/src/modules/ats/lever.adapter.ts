@@ -202,17 +202,16 @@ export class LeverAdapter implements AtsAdapter {
   private async pickLocationSuggestion(scope: Scope, input: Locator, value: string, required: boolean): Promise<void> {
     const items = scope.locator('.dropdown-results .dropdown-location, .dropdown-container .dropdown-location');
     const city = norm(value.split(',')[0]);
-    let texts: string[] = [];
-    try {
-      await items.first().waitFor({ state: 'visible', timeout: 1500 });
-      texts = (await items.allTextContents()).map((t) => t.trim());
-    } catch {
-      // no suggestions rendered
-    }
-    const idx = city ? texts.findIndex((t) => norm(t).includes(city)) : -1;
-    if (idx >= 0) {
-      await items.nth(idx).click();
-      return;
+    // Lever looks the place up as you type, which can take several seconds; until then it may show older results.
+    for (const until = Date.now() + (required ? 10_000 : 3_000); city; ) {
+      const texts = (await items.allTextContents().catch(() => [] as string[])).map((t) => t.trim());
+      const idx = texts.findIndex((t) => norm(t).includes(city));
+      if (idx >= 0 && (await items.nth(idx).isVisible().catch(() => false))) {
+        await items.nth(idx).click();
+        return;
+      }
+      if (Date.now() >= until) break;
+      await input.page().waitForTimeout(200);
     }
     if (required) {
       await input.fill('').catch(() => undefined);

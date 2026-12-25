@@ -29,7 +29,7 @@ const MORE = /\barbitrat\w+|\bterms (?:of|and)\b|\bnon disclosure\b|\bnda\b|\bco
 /** The app helps to write applications, so it never says the user wrote them alone. */
 const ALONE = /\b(?:my|your) own\b|\bpersonally\b|\boriginal work\b|\bthinking\b|\bwithout (?:the )?(?:use|help|assistance)\b/;
 
-const CONTACT = /\bcontact (?:me|you)\b.*\b(?:opportunit\w+|openings|vacanc\w+|roles?|positions?)\b|\b(?:retain|keep|hold)\b.*\bfuture (?:\w+ ){0,2}(?:opportunit\w+|openings|vacanc\w+|roles?|positions?)\b/;
+const CONTACT = /\bcontact (?:me|you)\b.*\b(?:opportunit\w+|openings|vacanc\w+|roles?|positions?)\b|\b(?:retain|keep|hold)(?:ing)?\b.*\bfuture (?:\w+ ){0,2}(?:opportunit\w+|openings|vacanc\w+|roles?|positions?)\b/;
 const PERIOD = /\b(\d+|one|two|three|four|five|six|twelve|eighteen|twenty four)(?: \d+)? (day|month|year)s?\b/g;
 const NUMBER: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12, eighteen: 18, 'twenty four': 24 };
 const DAYS: Record<string, number> = { day: 1, month: 30.5, year: 365 };
