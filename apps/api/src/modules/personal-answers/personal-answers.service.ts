@@ -98,6 +98,8 @@ export class PersonalAnswersService {
       dto.use,
     );
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersSaved, meta: { ...dto.use } });
+    // Forms set aside because only the user could finish them may be ready now, so autopilot opens them again.
+    await this.prisma.application.updateMany({ where: { userId, status: AppStatus.MATCHED, needsYouCheckedAt: { not: null } }, data: { needsYouCheckedAt: null } });
     return { resumed: (await this.resumeWaiting(userId, dto.use)) + (await this.settleQuestions(userId)) };
   }
 

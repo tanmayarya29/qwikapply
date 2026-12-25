@@ -95,9 +95,9 @@ export class AutopilotSchedulerService {
     const userId = settings.userId;
     // Left out here rather than deferred one by one: they can wait for weeks and would crowd out the jobs that can go now.
     const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
-    const waiting = [...resting, ...(await this.companiesWaitingForUser(userId))];
     // Forms already found to need the user come back only when there is room to hand them over.
     const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
+    const waiting = [...resting, ...(await this.companiesWaitingForUser(userId, room))];
     const allowed = await sponsoredForAutopilot(this.prisma, userId);
     const allRows = await this.prisma.application.findMany({
       where: {
@@ -313,10 +313,20 @@ export class AutopilotSchedulerService {
     return [...new Set(rows.map((r) => r.job.companyId))];
   }
 
-  /** Companies with several forms already stopped on a question to the user. An answer sends those forms on, not new ones. */
-  private async companiesWaitingForUser(userId: string): Promise<string[]> {
+  /**
+   * Companies with several forms already stopped on a question to the user. An answer sends those forms on, not new ones.
+   * While there is no room to hand forms over, the ones set aside for that reason count too.
+   */
+  private async companiesWaitingForUser(userId: string, room: boolean): Promise<string[]> {
     const rows = await this.prisma.application.findMany({
-      where: { userId, status: AppStatus.NEEDS_INPUT, archivedAt: null, inboxItems: { some: { status: 'open', kind: { in: ['question', 'login'] } } } },
+      where: {
+        userId,
+        archivedAt: null,
+        OR: [
+          { status: AppStatus.NEEDS_INPUT, inboxItems: { some: { status: 'open', kind: { in: ['question', 'login'] } } } },
+          ...(room ? [] : [{ status: AppStatus.MATCHED, needsYouCheckedAt: { not: null } }]),
+        ],
+      },
       select: { job: { select: { companyId: true } } },
     });
     const count = new Map<string, number>();

@@ -130,10 +130,20 @@ describe('AutopilotSchedulerService', () => {
     const t = build([]);
     const list = t.prisma.application.findMany.getMockImplementation();
     const at = (companyId: string) => ({ job: { companyId } });
-    t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.inboxItems?.some ? [at('affirm'), at('affirm'), at('okta')] : list(a)));
+    t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.OR?.[0]?.inboxItems ? [at('affirm'), at('affirm'), at('okta')] : list(a)));
     await t.svc.runOnce(WED);
     const matched = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
     expect(matched.job.companyId).toEqual({ notIn: ['affirm'] });
+  });
+
+  it('counts forms set aside for the user only while no more can be handed over', async () => {
+    const asked = async (waiting: number) => {
+      const t = build([], baseSettings, [], null, waiting);
+      await t.svc.runOnce(WED);
+      return t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.OR?.[0]?.inboxItems).OR;
+    };
+    expect(await asked(0)).toHaveLength(1);
+    expect((await asked(20))[1]).toEqual({ status: 'matched', needsYouCheckedAt: { not: null } });
   });
 
   it('closes an open approval request when autopilot applies without needing it', async () => {
@@ -166,7 +176,7 @@ describe('AutopilotSchedulerService', () => {
     const t = build([], baseSettings, [], { abroadIfSponsored: true });
     t.prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
     await t.svc.runOnce(WED);
-    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status && !w.inboxItems).job;
+    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status).job;
     expect(asked('matched').AND[0]).toEqual({ countries: { isEmpty: false } });
     expect(asked('needs_input').countries).toEqual({ isEmpty: false });
     const off = build([]);
