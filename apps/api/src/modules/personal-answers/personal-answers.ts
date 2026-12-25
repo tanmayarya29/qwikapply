@@ -5,6 +5,7 @@
  * Every rule returns null when the question is not plainly the one the user answered. A wrong answer here is worse than
  * asking, so doubt always means asking.
  */
+import { asksToText, declineTexts } from '../../common/form-rules/text-messages';
 import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText } from '../../common/form-rules/question-text';
@@ -507,6 +508,8 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
     if (promised) return promised;
   }
   if (kind === 'signature') return null;
+  const noTexts = kind === 'terms' ? declineTexts(f) : null;
+  if (noTexts) return noTexts;
   const text = textOf(f);
   if (kind === 'terms' && isSurveyConsent(text)) return ctx.use.surveyConsent && f.fieldType === 'checkbox' ? 'true' : null;
   if (kind === 'terms' && ctx.use.privacyNotices) {
@@ -533,7 +536,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
  */
 export function canSettle(label: string, use: PersonalUse): boolean {
   const f: PersonalField = { key: '', label, fieldType: 'select', required: true };
-  if (mayUse(f, use) || mayAgree(label, use)) return true;
+  if (mayUse(f, use) || mayAgree(label, use) || asksToText(label)) return true;
   if (personalKind(f) !== 'terms') return false;
   return isSurveyConsent(textOf(f)) ? use.surveyConsent : use.privacyNotices && isPrivacyNotice(f, textOf(f));
 }

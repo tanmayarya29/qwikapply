@@ -48,6 +48,19 @@ describe('saving the answers only the user can give', () => {
     expect(items.map((i) => i.status)).toEqual(['answered', 'open']);
   });
 
+  it('opens forms again that the app can finish by now, once', async () => {
+    const old = new Date('2026-12-24T00:00:00Z');
+    const card = (id: string, payload: object, createdAt = old) => ({ id, userId: 'u1', kind: 'login', status: 'open', applicationId: `app-${id}`, createdAt, payload });
+    const only = (...onlyYou: string[]) => ({ reason: 'user_only_questions', onlyYou });
+    const texts = 'I consent to receive recruiting SMS messages from Acme';
+    const { svc, items, prisma } = setup([]);
+    items.push(card('1', only(texts)), card('2', only(texts, 'Signature')), card('3', { reason: 'fill_failed' }), card('4', only(texts), new Date('2030-01-01')));
+    prisma.inboxItem.findMany = vi.fn(async ({ where }: any) => items.filter((i) => i.status === 'open' && i.createdAt < where.createdAt.lt && where.OR.some((o: any) => o.payload.equals === i.payload.reason)));
+    expect(await svc.retryAfterUpdate()).toBe(2);
+    expect(items.map((i) => i.status)).toEqual(['answered', 'open', 'answered', 'open']);
+    expect(await svc.retryAfterUpdate()).toBe(0);
+  });
+
   it('leaves an application alone that is no longer waiting', async () => {
     const { svc, items } = setup([question('1', [VISA])], 0);
     expect(await svc.save('u1', dto())).toEqual({ resumed: 0 });

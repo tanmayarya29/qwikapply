@@ -36,6 +36,10 @@ const standingRows = ({ standing }: SavedPersonal) =>
   });
 
 /** Keeps the user's own work permit, legal and personal answers: encrypted, never sent to AI, deletable at any time. */
+/** When the rules for filling forms last changed in a way that lets stopped forms go on. Move it with such a change, never past the release. */
+const RULES_AS_OF = new Date('2026-12-25T19:20:00Z');
+const RETRY_REASONS = ['user_only_questions', 'fill_failed'];
+
 @Injectable()
 export class PersonalAnswersService {
   constructor(
@@ -188,6 +192,30 @@ export class PersonalAnswersService {
     return resumed;
   }
 
+  /**
+   * Opens forms again that stopped before the app learned to do what stopped them: a question it can settle by now, or a
+   * box it could not fill. Only cards from before RULES_AS_OF, so a form that stops again is not opened over and over.
+   */
+  async retryAfterUpdate(): Promise<number> {
+    const items = await this.prisma.inboxItem.findMany({
+      where: { status: 'open', createdAt: { lt: RULES_AS_OF }, applicationId: { not: null }, OR: RETRY_REASONS.map((equals) => ({ payload: { path: ['reason'], equals } })) },
+      select: { id: true, userId: true, applicationId: true, payload: true },
+      take: 500,
+    });
+    const uses = new Map<string, PersonalUse>();
+    let released = 0;
+    for (const item of items) {
+      const labels = (item.payload as { onlyYou?: string[] } | null)?.onlyYou;
+      if (labels) {
+        const use = uses.get(item.userId) ?? (await this.open(item.userId)).use;
+        uses.set(item.userId, use);
+        if (!labels.length || !labels.every((l) => canSettle(l, use))) continue;
+      }
+      if (await this.release(item.userId, item, 'The app can do more on forms now, so autopilot can try this one again')) released++;
+    }
+    return released;
+  }
+
   /** Takes what the saved answers settle out of the questions asked in the Inbox, and releases a form with none left. */
   private async settleQuestions(userId: string): Promise<number> {
     const ctx = await this.context(userId);
@@ -212,7 +240,7 @@ export class PersonalAnswersService {
     return released;
   }
 
-  private async release(userId: string, item: { id: string; applicationId: string | null }): Promise<boolean> {
+  private async release(userId: string, item: { id: string; applicationId: string | null }, details = 'You saved your answers, so autopilot can try this one again'): Promise<boolean> {
     const moved = await this.prisma.application.updateMany({
       where: { id: item.applicationId!, userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, archivedAt: null },
       data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null, needsYouCheckedAt: null },
@@ -220,7 +248,7 @@ export class PersonalAnswersService {
     if (!moved.count) return false;
     await this.prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', response: { savedAnswers: true }, resolvedAt: new Date() } });
     await this.prisma.applicationTimeline.create({
-      data: { applicationId: item.applicationId!, status: 'USER', details: 'You saved your answers, so autopilot can try this one again', automated: false },
+      data: { applicationId: item.applicationId!, status: 'USER', details, automated: false },
     });
     return true;
   }

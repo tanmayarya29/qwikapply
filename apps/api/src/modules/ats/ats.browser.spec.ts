@@ -142,6 +142,25 @@ const ghValues = () => [
   { key: 'question_104[]', value: ['I acknowledge the Privacy Notice'] },
 ];
 
+describe('Lever location', () => {
+  it('waits for a slow lookup, past the results of an older one', async () => {
+    await page.goto(`${base}/lever/apply`);
+    await page.setContent('<form id="application-form"><input name="location"><input type="hidden" name="selectedLocation"><div class="dropdown-container"><div class="dropdown-results"><div class="dropdown-location">Berlin, DEU</div></div></div></form>');
+    await page.evaluate(() => {
+      const [box, picked] = [...document.querySelectorAll('input')];
+      const results = document.querySelector('.dropdown-results')!;
+      box.addEventListener('input', () => setTimeout(() => { results.innerHTML = '<div class="dropdown-location">Pune, Maharashtra, IND</div>'; }, 2500));
+      results.addEventListener('click', (e) => { picked.value = (e.target as HTMLElement).textContent ?? ''; });
+    });
+    const lever = new LeverAdapter(opts);
+    await (lever as any).pickLocationSuggestion(page, page.locator('input[name=location]'), 'Pune, India', true).catch(() => undefined);
+    expect(await page.locator('input[name=selectedLocation]').inputValue()).toBe('');
+    await page.locator('input[name=location]').fill('Pune, India');
+    await (lever as any).pickLocationSuggestion(page, page.locator('input[name=location]'), 'Pune, India', true);
+    expect(await page.locator('input[name=selectedLocation]').inputValue()).toBe('Pune, Maharashtra, IND');
+  }, 30_000);
+});
+
 describe('Greenhouse education section', () => {
   const gh = new GreenhouseAdapter(opts);
   const education = async () => {
@@ -186,6 +205,23 @@ describe('Greenhouse education section', () => {
     expect(await chosen('school--0')).toBe('Sample Institute of Technology');
     expect(await chosen('degree--0')).toBe("Bachelor's Degree");
     expect(await page.locator('[id="end-year--0"]').inputValue()).toBe('2021');
+  });
+
+  it('reads the boxes about the latest job, and offers months', async () => {
+    await page.goto(`${base}/gh`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      const text = (id: string, label: string) => `<label for="${id}">${label}*</label><input id="${id}" type="text" aria-required="true">`;
+      const list = (id: string, label: string) => `<div class="select"><label for="${id}">${label}*</label><input id="${id}" type="text" role="combobox" aria-required="true"></div>`;
+      d.innerHTML = text('company-name-0', 'Company name') + list('start-date-month-0', 'Start date month') + text('start-date-year-0', 'Start date year')
+        + '<input type="checkbox" id="current-role-0_1"><label for="current-role-0_1">Current role</label>';
+      document.querySelector('form')!.prepend(d);
+    });
+    const by = Object.fromEntries((await gh.discoverFields(page, ghPlan())).fields.map((f) => [f.key, f]));
+    expect(by['company-name-0']).toMatchObject({ label: 'Your latest job: company name', fieldType: 'text', required: true });
+    expect(by['start-date-month-0']).toMatchObject({ label: 'Your latest job: start date month', fieldType: 'select' });
+    expect(by['start-date-month-0'].options).toHaveLength(12);
+    expect(by['current-role-0_1']).toMatchObject({ fieldType: 'checkbox', required: false });
   });
 
   it('uses the site’s own "Other" for a school that is not on its list', async () => {

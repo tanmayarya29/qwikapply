@@ -9,6 +9,7 @@ import type { PersonalContext, PersonalField } from '../personal-answers/persona
 import { HEARD_RE, RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, saysTooLittle, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import { homeRegion } from '../profile/home-region';
+import { historyAnswer, isHistoryField } from '../profile/resume-facts';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
 import { takesSeveral } from '../inbox/inbox.types';
@@ -188,6 +189,14 @@ export function resolveFields(
         out.values.push(toFilledValue(f, own));
         out.personalKeys.push(f.key);
       } else (personal && mayUse(pf, personal.use) ? out.personal : out.userOnly).push(f);
+      continue;
+    }
+    if (isHistoryField(f.key)) {
+      const fact = historyAnswer(f.key, ctx?.facts);
+      if (fact && fact !== 'skip') {
+        out.values.push(toFilledValue(f, fact));
+        out.bases[f.key] = 'From your resume';
+      } else if (!fact && f.required) out.mustAsk.push(f);
       continue;
     }
     if (notAQuestion(f.label, f.key)) continue;

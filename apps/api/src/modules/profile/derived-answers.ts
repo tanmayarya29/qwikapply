@@ -23,6 +23,7 @@ import {
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
 import { matchOption } from '../../common/form-rules/option-match';
+import { declineTexts } from '../../common/form-rules/text-messages';
 import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
 import { degreeLevel, yearOf } from './resume-facts';
@@ -281,6 +282,22 @@ function techExperience(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return { answer: null, block: true };
 }
 
+/** "7+ years building software", "at least 5 years with AWS". */
+const MIN_YEARS = /(?:\b(?:at least|minimum(?: of)?|more than|over)\s+(\d{1,2})\s*\+?|\b(\d{1,2})\s*\+)\s*(?:years?|yrs?)\b/gi;
+
+/** Nobody has more years in one field than in all: 4 in total is "No" to "7+ years with AWS". The rest stays a question. */
+function moreYearsThanWorked(f: ResolverField, _n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const total = ctx.profile.yearsExperience;
+  const twoWays = f.fieldType === 'checkbox' ? f.options?.length === 2 : isChoice(f);
+  if (total === null || total === undefined || !twoWays || !/\bexperience\b/i.test(f.label)) return undefined;
+  // "5+ years, or 3+ with a Master's" can be met another way; a school year or an age is no work.
+  if (/\bor\b[^.;]*(?:\d|\bdegree|\bequivalent|\bmaster|\bbachelor|\bph\.?d)|\bif (?:yes|so|no)\b/i.test(f.label)) return undefined;
+  const wanted = [...f.label.matchAll(MIN_YEARS)].map((m) => Number(m[1] ?? m[2]));
+  if (!wanted.length || total + 1 > Math.max(...wanted)) return undefined;
+  const answer = yesNo(false, f);
+  return answer ? { answer, basis: `${total} years of experience in total` } : undefined;
+}
+
 // ------------------------------------------------------------------ 3-5. location
 
 const CURRENT_OPT = /\b(currently|presently|already)\b.*\b(in|based|located|living)\b|\b(based|located|living) in\b/i;
@@ -517,6 +534,8 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
     const hits = site.length ? site : open.filter((o) => /^(?:online )?job boards?$/i.test(o.trim()));
     return hits.length === 1 ? { answer: hits[0], basis } : null;
   }
+  const noTexts = declineTexts(f);
+  if (noTexts) return { answer: noTexts, basis: 'You are not signed up to text messages' };
   if (MAILING_RE.test(n) && JOINS_RE.test(n) && isChoice(f)) {
     const no = yesNo(false, f);
     return no ? { answer: no, basis: 'You are not signed up to mailing lists' } : null;
@@ -528,7 +547,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
+  const rules = [employment, workFrom, moreYearsThanWorked, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

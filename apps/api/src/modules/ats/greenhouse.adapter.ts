@@ -23,6 +23,7 @@
  *  - EU region (job-boards.eu.greenhouse.io) is not supported (parseUrl returns null).
  * NOT verified against a live submit (never submit to real companies); fill/confirm verified against local fixtures.
  */
+import { MONTHS } from '../profile/resume-facts';
 import * as path from 'path';
 import * as cheerio from 'cheerio';
 import type { Locator, Page } from 'patchright';
@@ -67,6 +68,8 @@ const SECURITY_INPUT = 'input[id^="security-input"]';
 const SECURITY_ANY = '[id^="security-input"]';
 /** #school--0, #degree--0...: rendered by the form but not in the API's question list. */
 const EDUCATION_FIELD = /^(school|degree|discipline|start-month|start-year|end-month|end-year)--0$/;
+/** #company-name-0, #start-date-month-0...: the latest job, on boards that ask for it. */
+const JOB_FIELD = /^(company-name|title|(?:start|end)-date-(?:month|year)|current-role)-0(?:_1)?$/;
 const API = 'https://boards-api.greenhouse.io/v1/boards';
 const FORM_SELECTOR = 'form#application-form, form.application--form, #application_form';
 
@@ -572,8 +575,14 @@ export class GreenhouseAdapter implements AtsAdapter {
     const known = new Set(plan.fields.map((f) => (f.selector === '#candidate-location' ? 'candidate-location' : f.key)));
     const required = new Set(inputs.filter((i) => i.required).map((i) => i.id));
     const extra: ApplyField[] = [];
+    const asksJob = inputs.some((i) => i.required && JOB_FIELD.test(i.id));
     for (const i of inputs) {
       const education = EDUCATION_FIELD.exec(i.id)?.[1];
+      // Ticking "Current role" is what closes the end date, so it is read even though it is optional.
+      if (asksJob && i.type === 'checkbox' && JOB_FIELD.test(i.id)) {
+        extra.push({ key: i.id, label: i.label || 'Current role', fieldType: 'checkbox', required: false, selector: attr('id', i.id), meta: { domOnly: true } });
+        continue;
+      }
       // A box the form insists on, such as the consent below the survey. Boxes of a known question have its name first.
       if (i.type === 'checkbox' && i.required && i.label && !/^question_/.test(i.id)) {
         extra.push({ key: i.id, label: i.label, fieldType: 'checkbox', required: true, selector: attr('id', i.id), meta: { domOnly: true } });
@@ -582,7 +591,8 @@ export class GreenhouseAdapter implements AtsAdapter {
       if (known.has(i.id) || !i.label || (!education && (!i.required || !['', 'text', 'number', 'email', 'tel', 'url'].includes(i.type)))) continue;
       extra.push({
         key: i.id,
-        label: i.label,
+        // "Start date month" alone reads as the day the user could start.
+        label: JOB_FIELD.test(i.id) ? `Your latest job: ${i.label.toLowerCase()}` : i.label,
         fieldType: i.combobox && education !== 'school' ? 'select' : i.type === 'number' ? 'number' : 'text',
         required: i.required,
         selector: attr('id', i.id),
@@ -591,6 +601,7 @@ export class GreenhouseAdapter implements AtsAdapter {
     }
     for (const f of extra) {
       const list = f.key.startsWith('degree--') ? 'degrees' : f.key.startsWith('discipline--') ? 'disciplines' : null;
+      if (/^(?:start|end)-(?:date-month-0|month--0)$/.test(f.key)) f.options = MONTHS.map((m) => ({ label: m, value: m }));
       if (list) f.options = await this.educationOptions(plan.ref.boardToken, list);
     }
     return { ...plan, fields: [...plan.fields.map((f) => (required.has(f.key) ? { ...f, required: true } : f)), ...extra] };
