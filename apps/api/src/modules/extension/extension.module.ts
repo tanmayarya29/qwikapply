@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AtsModule } from '../ats/ats.module';
 import { AutopilotModule } from '../autopilot/autopilot.module';
+import { JobLeadsModule } from '../job-leads/job-leads.module';
 import { MatchingModule } from '../matching/matching.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EasyApplyController } from './easy-apply.controller';
@@ -9,14 +10,15 @@ import { ExtensionController } from './extension.controller';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { LinkedInDiscoverService } from './linkedin-discover.service';
 import { PageApplyService } from './page-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
-  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule],
+  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule],
   controllers: [ExtensionController, EasyApplyController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, PageApplyService, ExtensionDeviceGuard],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, PageApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

@@ -81,8 +81,13 @@ Settings and accepts that warning (`PUT /easy-apply {enabled, acceptRisk}`).
 
 **Connect LinkedIn** in the popup asks Chrome for access to `www.linkedin.com`. After that, on LinkedIn pages the user opens,
 `linkedin.js` tells the server only whether they are signed in (from the page's address and its sign-in or member links), and
-on a job with Easy Apply it offers a **Fill this form** button when the limits and the user's rules allow it. It opens no pages,
-presses nothing and collects nothing. **Disconnect** gives the access back.
+on a job with Easy Apply it offers a **Fill this form** button when the limits and the user's rules allow it. It presses
+nothing, collects nothing and opens no page by itself. **Disconnect** gives the access back.
+
+**Discover and apply** in the popup (and on the app's LinkedIn page) opens LinkedIn's own search for the user's roles and place:
+last 24 hours, Easy Apply only. It also lists jobs from the user's alert emails, best fit first. On a job the user opens, the
+page shows how well it fits and what is known about a visa. Both are worked out in the browser: the job's description is never
+sent anywhere. **Next job** opens the next one from the list, only when the user presses it.
 
 1. The user opens a LinkedIn job and clicks **Fill this form** on the page, or **Fill this Easy Apply form** in the popup.
 2. The script checks the open page against the user's rules (years, graduation year, keyword lists) and stops with the

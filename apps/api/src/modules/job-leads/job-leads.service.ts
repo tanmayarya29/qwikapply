@@ -27,9 +27,9 @@ export class JobLeadsService {
     private readonly gmail: GmailService,
   ) {}
 
-  list(userId: string) {
+  list(userId: string, source?: 'linkedin' | 'indeed') {
     return this.prisma.jobLead.findMany({
-      where: { userId, dismissedAt: null, emailedAt: { gte: new Date(Date.now() - SHOW_DAYS * DAY) } },
+      where: { userId, dismissedAt: null, ...(source ? { source } : {}), emailedAt: { gte: new Date(Date.now() - SHOW_DAYS * DAY) } },
       orderBy: [{ emailedAt: 'desc' }, { id: 'asc' }],
       take: 50,
       select: PUBLIC_FIELDS,

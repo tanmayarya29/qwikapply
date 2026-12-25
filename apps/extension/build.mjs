@@ -19,6 +19,8 @@ const realLogins = String(process.env.QWIKAPPLY_REAL_LOGINS === 'true');
 const hash = createHash('sha256').update(realLogins);
 for (const f of (await readdir(join(root, 'src'), { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort()) hash.update(await readFile(f));
 hash.update(await readFile(join(root, 'manifest.json')));
+// Code shared with the app is bundled too.
+for (const f of ['../../packages/shared/src/eligibility.ts', '../api/src/modules/matching/rules-match.ts', '../api/src/common/sponsorship.ts', '../api/src/modules/matching/places.ts', '../api/src/modules/resumes/tech-terms.ts']) hash.update(await readFile(join(root, f)));
 
 await build({
   entryPoints: {

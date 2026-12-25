@@ -1,7 +1,7 @@
 import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, linkedInJobUrl } from '../shared/linkedin';
 import { isOfficialPage } from '../shared/official';
-import type { BgRequest, BgResponse, EasyApplyStatus, Task } from '../shared/types';
+import type { BgRequest, BgResponse, EasyApplyStatus, LinkedInQueue, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -62,6 +62,43 @@ async function renderEasy(tabUrl: string | undefined) {
   $<HTMLButtonElement>('easyFill').disabled = !s.allowed;
 }
 
+const MAX_SHOWN = 3;
+const VISA: Record<string, string> = { may_sponsor: 'may sponsor a visa' };
+
+/** One button for LinkedIn's own search, and the best jobs from the user's alert emails. */
+async function renderDiscover() {
+  const q = await bg<LinkedInQueue>({ type: 'linkedInDiscover' });
+  const off = q.easyApply.code === 'off';
+  $('discoverText').textContent = off
+    ? 'Easy Apply is off. This opens the page where you read the warning and turn it on.'
+    : 'Opens your LinkedIn search for the last 24 hours. Open a job to see how well it fits.';
+  $('discoverGo').onclick = guard(async () => {
+    await chrome.tabs.create({ url: off ? q.setupUrl : q.searchUrl });
+    window.close();
+  });
+  $('discoverJobs').replaceChildren(
+    ...(off ? [] : q.jobs.slice(0, MAX_SHOWN)).map((j) => {
+      const div = document.createElement('div');
+      div.className = 'task';
+      const b = document.createElement('b');
+      b.textContent = j.title;
+      const s = document.createElement('span');
+      s.textContent = [j.company, j.location, j.visa && VISA[j.visa]].filter(Boolean).join(', ');
+      const open = document.createElement('button');
+      open.textContent = 'Open';
+      open.setAttribute('aria-label', `Open ${j.title}`);
+      open.style.marginTop = '6px';
+      open.onclick = guard(async () => {
+        await chrome.tabs.create({ url: j.url });
+        window.close();
+      });
+      div.append(b, s, open);
+      return div;
+    }),
+  );
+  show('discover', true);
+}
+
 async function render() {
   const { linked, apiBase, build } = await bg<{ linked: boolean; apiBase: string; build?: string }>({ type: 'state' });
   const old = build !== __QWIKAPPLY_BUILD__;
@@ -83,6 +120,8 @@ async function render() {
   const connected = await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS });
   show('liOff', !connected);
   show('liOn', connected);
+  if (connected) await renderDiscover().catch(() => show('discover', false)); // an app that is not updated yet has no such list
+  else show('discover', false);
   if (connected) void bg({ type: 'linkedInSync' }).catch((e: Error) => msg(e.message, true));
   const stored = (await chrome.storage.local.get('activeTask')).activeTask as Task | undefined;
   current = (tab && tasks.find((t) => samePage(t.url, tab.url))) || (stored && tasks.find((t) => t.applicationId === stored.applicationId)) || null;

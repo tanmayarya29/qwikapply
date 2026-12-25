@@ -42,6 +42,32 @@ export interface EasyApplyStatus {
   rules: { excludeKeywords: string[]; includeKeywords: string[]; maxYearsRequired: number | null; graduationYears: number[] } | null;
 }
 
+export interface LinkedInQueueJob {
+  title: string;
+  company: string | null;
+  location: string | null;
+  url: string;
+  visa: string | null;
+  matchesRole: boolean;
+}
+
+/** From GET /extension/linkedin/discover: jobs from the user's alert emails, best first, and a ready-made search. */
+export interface LinkedInQueue {
+  searchUrl: string;
+  setupUrl: string;
+  easyApply: Omit<EasyApplyStatus, 'rules'>;
+  jobs: LinkedInQueueJob[];
+  withoutVisa: number;
+}
+
+/** From POST /extension/linkedin/job. */
+export interface LinkedInJobFacts {
+  profile: { skills: string[]; roles: string[]; years: number | null } | null;
+  home: string[];
+  countries: string[];
+  sponsorCountries: string[];
+}
+
 export type StopReason =
   | 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'resume_unavailable' | 'resume_upload_failed' | 'form_changed' | 'closed' | 'error';
 
@@ -119,6 +145,10 @@ export type BgRequest =
   /** The user pressed the button on the LinkedIn job page they have open. */
   | { type: 'easyRun' }
   | { type: 'easyStatus' }
+  | { type: 'linkedInDiscover' }
+  | { type: 'linkedInJob'; url: string; company?: string }
+  /** The user pressed "Next job" on a LinkedIn page: that tab opens the next one. */
+  | { type: 'linkedInNext' }
   /** From the Easy Apply script, on the job page the user has open. */
   | { type: 'easyStart'; url: string; title?: string; company?: string }
   | { type: 'resumeFile'; applicationId: string }

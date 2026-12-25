@@ -5,9 +5,10 @@ import { PageHeader, Skeleton } from '@/components/ui/card';
 import { LinkedInView, toLinkedInTab } from '@/components/app/linkedin-view';
 
 function View() {
-  const tab = toLinkedInTab(useSearchParams().get('tab'));
+  const params = useSearchParams();
+  const tab = toLinkedInTab(params.get('tab'));
   // The address keeps the tab, so a link or a reload opens the same one.
-  return <LinkedInView tab={tab} onTab={(t) => window.history.replaceState(null, '', t === 'jobs' ? '/linkedin' : `/linkedin?tab=${t}`)} />;
+  return <LinkedInView tab={tab} turnOn={params.has('turn-on')} onTab={(t) => window.history.replaceState(null, '', t === 'jobs' ? '/linkedin' : `/linkedin?tab=${t}`)} />;
 }
 
 export default function LinkedInPage() {

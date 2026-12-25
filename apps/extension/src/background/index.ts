@@ -1,7 +1,8 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, PageOutcome, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, LinkedInQueue, PageOutcome, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
+import { OPENED_KEY, nextStop, withOpened } from '../shared/linkedin-queue';
 import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
@@ -142,6 +143,9 @@ chrome.permissions.onAdded.addListener(() => {
   })().catch(() => undefined);
 });
 
+const opened = async () => ((await chrome.storage.session.get(OPENED_KEY))[OPENED_KEY] as string[] | undefined) ?? [];
+const markOpened = async (url: string) => chrome.storage.session.set({ [OPENED_KEY]: withOpened(await opened(), url) });
+
 async function runEasyApply(tabId: number) {
   await chrome.scripting.executeScript({ target: { tabId }, files: ['easyapply.js'] });
   await chrome.tabs.sendMessage(tabId, { type: 'qwik:easyapply' });
@@ -209,6 +213,20 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       return runEasyApply(tabId);
     case 'easyStatus':
       return api('/extension/easy-apply');
+    case 'linkedInDiscover':
+      return api('/extension/linkedin/discover');
+    case 'linkedInJob':
+      await markOpened(req.url);
+      return api('/extension/linkedin/job', { method: 'POST', body: { url: req.url, company: req.company } });
+    case 'linkedInNext': {
+      if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
+      const here = linkedInJobUrl(senderUrl ?? '');
+      if (here) await markOpened(here);
+      const url = nextStop((await api('/extension/linkedin/discover')) as LinkedInQueue, await opened());
+      if (!isLinkedIn(url)) throw new Error('That address is not on LinkedIn.');
+      await chrome.tabs.update(tabId, { url });
+      return { ok: true };
+    }
     case 'easyStart':
       return api('/extension/easy-apply/start', { method: 'POST', body: { url: req.url, title: req.title, company: req.company } });
     case 'easyResult':

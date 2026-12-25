@@ -1,13 +1,14 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
+import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { LinkedInDiscoverService } from './linkedin-discover.service';
 import { PageApplyService } from './page-apply.service';
 
 @Controller('extension')
@@ -17,6 +18,7 @@ export class ExtensionController {
     private readonly tasks: ExtensionTasksService,
     private readonly easyApply: EasyApplyService,
     private readonly page: PageApplyService,
+    private readonly linkedin: LinkedInDiscoverService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -125,6 +127,23 @@ export class ExtensionController {
   @ApiOkResponse({ type: OkDto })
   setLinkedIn(@CurrentUser('sub') userId: string, @Req() req: { extensionDevice: { id: string } }, @Body() dto: LinkedInStateDto) {
     return this.devices.setLinkedIn(userId, req.extensionDevice.id, dto.state);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Get('linkedin/discover')
+  @ApiOkResponse({ type: LinkedInDiscoverDto })
+  linkedInDiscover(@CurrentUser('sub') userId: string) {
+    return this.linkedin.discover(userId);
+  }
+
+  /** What the browser needs to compare the job the user has open with their resume and visa rule. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/job')
+  @ApiCreatedResponse({ type: LinkedInJobFactsDto })
+  linkedInJob(@CurrentUser('sub') userId: string, @Body() dto: LinkedInJobDto) {
+    return this.linkedin.jobFacts(userId, dto);
   }
 
   /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */
