@@ -105,7 +105,7 @@ export class ExtensionTasksService {
       this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
-        select: { job: { select: { location: true, company: { select: { name: true } } } } },
+        select: { job: { select: { location: true, countries: true, company: { select: { name: true } } } } },
       }),
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
     ]);
@@ -113,7 +113,7 @@ export class ExtensionTasksService {
     const ctx = { companyName: app?.job?.company?.name ?? null, facts: resumeFacts(resume?.contentJson) };
 
     // Only on a form of the user's own application: another page could ask just to collect them. Promises stay with the user.
-    const personal = app && this.personal ? await this.personal.context(userId, app.job.location, profile?.country) : null;
+    const personal = app && this.personal ? await this.personal.context(userId, app.job, profile?.country) : null;
     if (personal) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false };
 
     const answers = fields.map((f) => {
