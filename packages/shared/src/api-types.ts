@@ -3461,6 +3461,8 @@ export interface components {
             category: string;
             /** @description user (you typed it), ai, resume, or pending_review (needs your check). */
             source: string;
+            /** @description Says too little for what is asked, so no form uses it until it is longer. */
+            tooShort: boolean;
             usageCount: number;
             /** Format: date-time */
             lastUsedAt: string | null;
@@ -3817,6 +3819,8 @@ export interface components {
             personal?: boolean;
             /** @description An answer AI wrote from the resume, for the user to check. */
             draft?: string;
+            /** @description What the user said before, when it was too short to use. */
+            tooShort?: string;
         };
         InboxPreviewRowDto: {
             label: string;

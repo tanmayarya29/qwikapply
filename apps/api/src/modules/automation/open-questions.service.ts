@@ -133,7 +133,7 @@ export class OpenQuestionsService implements OnModuleInit {
         if (!asked) return q;
         const draft = checkedDraft(res.drafts.find((d) => d.key === asked.key), resume);
         if (draft) kept++;
-        return { ...q, draftTried: true, ...(draft ? { draft } : {}) };
+        return { ...q, draftTries: (q.draftTries ?? 0) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft } : {}) };
       });
       await this.write(item.id, item.payload, questions, item.application?.job);
     }

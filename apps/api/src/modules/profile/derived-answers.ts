@@ -36,6 +36,8 @@ export interface DerivedContext {
   resumeText?: string | null;
   /** experience[].company from the master resume. */
   resumeCompanies?: string[];
+  /** The skills list of the master resume. */
+  resumeSkills?: string[];
   /** JobPreference.locations, parsed. */
   preferredLocations?: string[];
   /** Education and latest job from the master resume. */
@@ -142,15 +144,18 @@ const normCompany = (s: string) => normalizeQuestion(s).replace(LEGAL_SUFFIX, ' 
 const hasWord = (haystack: string, needle: string) => !!needle && ` ${haystack} `.includes(` ${needle} `);
 
 /**
- * 'maybe' when the name is on the resume but not as an employer. MongoDB as a skill is not a job at MongoDB, and only the
- * user knows what "Meta" in a project line means.
+ * 'maybe' when the name is on the resume but not as an employer: only the user knows what "Meta" in a project line means.
+ * MongoDB in the skills list is a database, not a job at MongoDB.
  */
 function inWorkHistory(company: string, ctx: DerivedContext): 'yes' | 'maybe' | 'no' {
   const c = normCompany(company);
   const employers = (ctx.resumeCompanies ?? []).map(normCompany).filter(Boolean);
   if (employers.includes(c)) return 'yes';
-  if (employers.some((e) => hasWord(e, c) || hasWord(c, e)) || hasWord(normalizeQuestion(ctx.resumeText ?? ''), c)) return 'maybe';
-  return 'no';
+  if (employers.some((e) => hasWord(e, c) || hasWord(c, e))) return 'maybe';
+  const text = normalizeQuestion(ctx.resumeText ?? '');
+  if (!hasWord(text, c)) return 'no';
+  const aSkill = (ctx.resumeSkills ?? []).some((s) => normCompany(s) === c);
+  return aSkill && !new RegExp(`\\b(?:at|joined|employed by|client|clients) ${c}\\b`).test(text) ? 'no' : 'maybe';
 }
 
 /** Asks whether the user has worked there, or does now. Wanting to, or being open to it, is another question. */
@@ -163,7 +168,7 @@ const WORKED_THERE = new RegExp([
 const NOT_ABOUT_HISTORY = /\b(?:want|like|love|hope|willing|open to|interested|excite\w*|comfortable|able to|agree|relatives?|relationships?|related|family|familial|spouse|partner|friends?|anyone|someone|know|conflicts?|outside|investments?|government|public official|referr\w*)\b/;
 
 /** "Have you ever worked here?": only the work history or the user may answer it. */
-export const asksWorkedThere = (n: string) => WORKED_THERE.test(n) && !NOT_ABOUT_HISTORY.test(n);
+export const asksWorkedThere = (n: string) => WORKED_THERE.test(n) && !NOT_ABOUT_HISTORY.test(n.replace(/\blet us know\b/g, ' '));
 
 const NAME = "[A-Z][\\w&.'’-]*";
 const NAMES_AFTER = new RegExp(`\\b(?:at|for|by|with|within(?: the)?|from)\\s+(?:the )?(${NAME}(?:\\s+(?:of |and |& )?${NAME})*)`, 'g');
@@ -316,7 +321,9 @@ function officeAvailability(f: ResolverField, n: string, ctx: DerivedContext): D
 const BASED_RE = /\b(?:based|located|living|residing|reside|live)\s+(?:currently\s+)?(?:in|at|near|within)\s+(.+?)[?.!]*\s*$/i;
 
 function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
-  const m = BASED_RE.exec(f.label.trim());
+  // "This is a hybrid role based in Chennai. Are you currently based in Chennai?": only the question counts.
+  const asked = f.label.trim().split(/(?<=[.!)])\s+(?=[A-Z])/).filter((s) => s.endsWith('?')).pop() ?? f.label.trim();
+  const m = BASED_RE.exec(asked);
   if (!m) return undefined;
   if (isChoice(f) && !yesNo(true, f)) return undefined;
   const profile = ctx.profile;
@@ -345,6 +352,9 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   }
   const basis = matched ? `Your profile city is ${profile.city}, ${profile.country}` : `You are based in ${profile.city}, ${profile.country}`;
   const ans = yesNo(matched, f);
+  if (ans && !matched && !isChoice(f) && f.fieldType !== 'checkbox' && profile.willingToRelocate === true) {
+    return { answer: `No, I live in ${profile.city}, but I am willing to relocate.`, basis };
+  }
   return ans ? { answer: ans, basis } : { answer: null };
 }
 
@@ -356,7 +366,7 @@ export function livesAtJob(profile: ResolverProfile, jobLocation: string | null 
 }
 
 /** "Which countries do you anticipate working in for this role?", "What city will you work from?" */
-export const RE_WORK_FROM = /\b(?:country|countries|city|location)\b.*\b(?:(?:anticipate|intend|plan|expect)\w* (?:to |on )?work\w*|will you work)\b/;
+export const RE_WORK_FROM = /\b(?:country|countries|city|location)\b.*\b(?:(?:anticipate|intend|plan|expect)\w* (?:to |on )?work\w*|will you work)\b|^where (?:do|will|would) you (?:(?:plan|intend|expect)\w* (?:to |on )?)?work\w* from\b/;
 
 /** The countries the job is in, as far as its posting says. */
 function countriesOfJob(ctx: Pick<DerivedContext, 'jobLocation' | 'jobCountries'>): string[] {
@@ -423,7 +433,7 @@ function askedFor(n: string): string {
 }
 
 const RECENT = '(?:current|present|most recent|latest|last|previous)(?: (?:or|and) (?:your )?(?:current|present|most recent|latest|last|previous|past))?';
-const EMPLOYER_RE = new RegExp(`^${RECENT}(?: | (?:place|company) of )(?:employer|company|employment|organi[sz]ation)(?: name)?$|^where (?:are you|do you) currently (?:employed|work)(?: or (?:where )?(?:were you|did you) (?:last|previously|most recently) (?:employed|work))?$`);
+const EMPLOYER_RE = new RegExp(`^${RECENT}(?: | (?:place|company) of )(?:employer|company|employment|organi[sz]ation)(?: name)?$|^where have you (?:most recently|last) (?:worked|been employed)$|^where (?:are you|do you) currently (?:employed|work)(?: or (?:where )?(?:were you|did you) (?:last|previously|most recently) (?:employed|work))?$`);
 const TITLE_RE = new RegExp(`^${RECENT} (?:job )?(?:title|role|position|designation)$`);
 const SCHOOL_RE = /^(?:what|which) (?:university|college|school)(?: or (?:university|college|school))? (?:did you (?:last )?attend|are you (?:currently )?attending or did you last attend)\b/;
 
@@ -459,6 +469,15 @@ function fromResume(f: ResolverField, n: string, ctx: DerivedContext): DerivedAn
 /** "Start year" alone could be a job's; it counts as education only by its key or when graduation is named. */
 const isEducationKey = (f: ResolverField, n: string) => /graduation/.test(n) || /^(?:start|end)-year--\d+$/.test(f.key);
 
+const STUDYING = /^(?:are|do) you (?:\w+ ){0,2}(?:currently|presently|still) (?:\w+ ){0,3}(?:(?:full time|part time) (?:education|student)|a student|enrolled (?:in|at) (?:a |an |any )?(?:\w+ ){0,2}(?:university|college|school|degree|education))\b/;
+
+/** "Are you currently in full-time education?" once every course on the resume has ended. */
+function studying(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  if (!STUDYING.test(n) || !ctx.facts?.studiesEnded) return undefined;
+  const no = yesNo(false, f);
+  return no ? { answer: no, basis: FROM_RESUME } : undefined;
+}
+
 // ------------------------------------------------------------------ 7. where the job was found, and mailing lists
 
 export const HEARD_RE = /\bhow did you (?:first |initially )?(?:hear|find|learn|come across)\b|\bhow you heard\b|\bwhere (?:did|have) you (?:first |see or )?(?:hear|heard|find|found|learn\w*)\b/;
@@ -492,7 +511,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, techExperience, situation, officeAvailability, currentlyBased, fromResume];
+  const rules = [employment, workFrom, techExperience, situation, officeAvailability, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

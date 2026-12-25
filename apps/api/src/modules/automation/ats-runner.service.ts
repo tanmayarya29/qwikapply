@@ -21,7 +21,7 @@ import type { PersonalContext } from '../personal-answers/personal-answers';
 import { SubmitGateService } from './submit-gate.service';
 import { TelegramCodesService } from '../telegram-inbox/telegram-codes.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
-import { resumeFacts, type ResumeFacts } from '../profile/resume-facts';
+import { resumeFacts, resumeSkills, type ResumeFacts } from '../profile/resume-facts';
 import {
   FIELD_DECISION_SCHEMA,
   FIELD_DECISION_SYSTEM,
@@ -413,7 +413,7 @@ export class AtsRunnerService {
     ]);
     return (job, questions) => {
       const ctx = {
-        companyName: job.company?.name ?? null, resumeText: resume.text, resumeCompanies: resume.companies, facts: resume.facts,
+        companyName: job.company?.name ?? null, resumeText: resume.text, resumeCompanies: resume.companies, resumeSkills: resume.skills, facts: resume.facts,
         fromCareersPage: true, jobLocation: job.location, jobCountries: job.countries, preferredLocations,
       };
       const { values } = resolveFields(questions.map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [] });
@@ -466,6 +466,7 @@ export class AtsRunnerService {
         companyName: app.job.company?.name ?? null,
         resumeText: resume.text,
         resumeCompanies: resume.companies,
+        resumeSkills: resume.skills,
         facts: resume.facts,
         fromCareersPage: true,
         jobLocation: app.job.location,
@@ -556,7 +557,7 @@ export class AtsRunnerService {
   private async loadResume(
     userId: string,
     resumeId?: string | null,
-  ): Promise<{ fileKey: string | null; text: string; companies: string[]; facts: ResumeFacts; source: ResumeSource; resumeName: string | null }> {
+  ): Promise<{ fileKey: string | null; text: string; companies: string[]; skills: string[]; facts: ResumeFacts; source: ResumeSource; resumeName: string | null }> {
     const applicationResume = resumeId
       ? await this.prisma.resume.findFirst({ where: { id: resumeId, userId } })
       : null;
@@ -570,6 +571,7 @@ export class AtsRunnerService {
     const companies = [...new Set([master, applicationResume].flatMap((r) => (r ? resumeCompanies(r.contentJson) : [])))];
     return {
       companies,
+      skills: resumeSkills(master?.contentJson),
       facts: resumeFacts(master?.contentJson),
       fileKey: picked.fileKey,
       source: picked.source,

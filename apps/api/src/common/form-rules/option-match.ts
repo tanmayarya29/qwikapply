@@ -41,7 +41,10 @@ export function matchDaysOption(days: number, options: string[]): string | null 
     const unit = /\bmonths?\b/i.test(o) ? 30 : /\bweeks?\b/i.test(o) ? 7 : 1;
     return matchNumberOption(days, [o.replace(/\d+(?:\.\d+)?/g, (d) => String(Number(d) * unit))]) !== null;
   });
-  return hits.length === 1 ? hits[0] : null;
+  if (hits.length) return hits.length === 1 ? hits[0] : null;
+  // 30 days falls between "up to 4 weeks" and "5-8 weeks": the fifth week has begun.
+  const weeks = options.filter((o) => /\bweeks?\b/i.test(o));
+  return weeks.length > 1 && days % 7 ? matchNumberOption(Math.ceil(days / 7), weeks) : null;
 }
 
 export function matchOption(answer: string, options: string[]): string | null {

@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { saveAnswers } from '../profile/saved-answers';
 import { choiceLimit, joinChoices, splitChoices } from '../../common/form-rules/multi-choice';
 import { isUserOnly } from '../../common/form-rules/user-only';
-import { questionIdentity } from '../profile/answer-resolver';
+import { questionIdentity, saysTooLittle } from '../profile/answer-resolver';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { STANDING_QUESTIONS, standingKey, standingValue, type StandingKey } from '../personal-answers/standing';
 import { traitKey, type PersonalField } from '../personal-answers/personal-answers';
@@ -55,7 +55,7 @@ function fits(q: InboxQuestion, answer: string): boolean {
   return chosen.length > 0 && chosen.length <= (takesSeveral(q) ? limitOf(q) : 1) && chosen.every((c) => q.options!.includes(c));
 }
 /** The question as the Inbox shows it. */
-function shown({ draftTried: _tried, ...q }: InboxQuestion): InboxQuestion {
+function shown({ draftTries: _tries, draftTriedAt: _at, ...q }: InboxQuestion): InboxQuestion {
   if (!isChoice(q) || !takesSeveral(q)) return q;
   const max = limitOf(q);
   return { ...q, multiple: true, ...(max < q.options!.length ? { max } : {}) };
@@ -336,6 +336,10 @@ export class InboxService {
         errors.push(isChoice(q) && takesSeveral(q) && limitOf(q) < splitChoices(val).length ? `Choose at most ${limitOf(q)} for "${q.label}"` : `Answer for "${q.label}" must be one of: ${q.options!.join(', ')}`);
         continue;
       }
+      if (!isChoice(q) && !q.personal && saysTooLittle(q.label, val)) {
+        errors.push(`"${val.slice(0, 40)}" is too short for "${q.label.slice(0, 80)}". Write a sentence or two about what you did.`);
+        continue;
+      }
       answers[q.key] = isChoice(q) ? joinChoices(splitChoices(val)) : val;
     }
     if (errors.length) throw new BadRequestException(errors);
@@ -441,7 +445,12 @@ export class InboxService {
    * then personal details, then the same question word for word. What was said and still did not fit a form is asked as it is.
    */
   private async groups(userId: string): Promise<(InboxQuestionGroupDto & { standing?: StandingKey })[]> {
-    const [items, known] = await Promise.all([this.openQuestionItems(userId), this.personal?.known(userId)]);
+    const [items, known, saved] = await Promise.all([
+      this.openQuestionItems(userId),
+      this.personal?.known(userId),
+      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
+    ]);
+    const short = new Map(saved.filter((e) => saysTooLittle(e.question, e.answer)).map((e) => [questionIdentity(e.question, null), e.answer]));
     const topicOf = (q: InboxQuestion): { id: string; standing?: StandingKey } => {
       const standing = known && standingKey(fieldOf(q));
       if (standing && known.standing[standing] === undefined) return { id: topicId(standing), standing };
@@ -456,6 +465,8 @@ export class InboxService {
         const group = groups.get(id) ?? { id, question: { ...(ours ?? shown(q)), key: id }, jobs: [], ...(standing ? { standing } : {}) };
         if (q.required) group.question.required = true;
         if (!standing && q.draft) group.question.draft ??= q.draft;
+        const before = !standing && !q.personal && short.get(questionIdentity(q.label, q.key));
+        if (before) group.question.tooShort = before;
         const job = item.application?.job;
         if (job && item.applicationId && !group.jobs.some((j) => j.applicationId === item.applicationId)) {
           group.jobs.push({ applicationId: item.applicationId, title: job.title, company: job.company.name });

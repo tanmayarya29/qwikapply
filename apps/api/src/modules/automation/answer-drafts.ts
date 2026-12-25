@@ -35,9 +35,13 @@ export const DRAFT_SYSTEM = [
 
 const OPEN = /\b(?:why|motivat\w+|interest\w*|excite\w*|experience|describe|walk us|tell us|project|built|worked (?:on|with)|example|background|accomplish\w*|proud|challeng\w+|technical)\b/i;
 
+/** The model does not always find the quotes, so an empty try is worth another one later. */
+const MAX_TRIES = 3;
+const RETRY_AFTER = 12 * 3_600_000;
+
 /** Paragraph questions, and shorter ones about what the user has done. Pay, visas, relatives and other personal matters are never drafted. */
-export const mayDraft = (q: InboxQuestion): boolean =>
-  !q.personal && !q.draft && !q.draftTried && !q.options?.length && (q.fieldType === 'textarea' || (q.fieldType === 'text' && OPEN.test(q.label)))
+export const mayDraft = (q: InboxQuestion, now = Date.now()): boolean =>
+  !q.personal && !q.draft && (q.draftTries ?? 0) < MAX_TRIES && now - Date.parse(q.draftTriedAt ?? '1970-01-01') >= RETRY_AFTER && !q.options?.length && (q.fieldType === 'textarea' || (q.fieldType === 'text' && OPEN.test(q.label)))
   && !/\b(?:salary|compensation|pay|visa|sponsor\w*|relatives?|family|relationship|notice|address|cover letter|start date|referr\w+|links?|urls?)\b/i.test(q.label);
 
 export const draftPrompt = (questions: InboxQuestion[], resume: string): string =>

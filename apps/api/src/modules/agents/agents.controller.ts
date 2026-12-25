@@ -7,6 +7,7 @@ import { QALearnerAgent } from './specialized/qa-learner.agent';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { DeletedDto, QAEntryDto } from './dto/qa-response.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { saysTooLittle } from '../profile/answer-resolver';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
   AnswerBatchDto, AnswerQuestionDto, AtsScoreDto, ExpandKeywordsDto, LearnCorrectionDto,
@@ -121,10 +122,11 @@ export class AgentsController {
     const where: { userId: string; source?: string } = { userId };
     if (source) where.source = source;
 
-    return this.prisma.qAEntry.findMany({
+    const entries = await this.prisma.qAEntry.findMany({
       where,
       orderBy: [{ source: 'asc' }, { createdAt: 'desc' }],
     });
+    return entries.map((e) => ({ ...e, tooShort: saysTooLittle(e.question, e.answer) }));
   }
 
   /**
@@ -138,7 +140,7 @@ export class AgentsController {
     @Body() body: UpdateQAEntryDto,
   ) {
     await this.assertQAOwned(userId, id, true);
-    return this.prisma.qAEntry.update({
+    const entry = await this.prisma.qAEntry.update({
       where: { id },
       data: {
         answer: body.answer,
@@ -146,6 +148,7 @@ export class AgentsController {
         source: body.answer ? 'user' : 'pending_review',
       },
     });
+    return { ...entry, tooShort: saysTooLittle(entry.question, entry.answer) };
   }
 
   /**

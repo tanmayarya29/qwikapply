@@ -20,8 +20,11 @@ export interface InboxQuestion {
   country?: string | null;
   /** An answer AI wrote from the resume, for the user to check. Never sent unless they use it. */
   draft?: string;
-  /** A draft was tried already, whether or not the resume had enough for one. */
-  draftTried?: boolean;
+  /** How often a draft was tried without one worth keeping, and when last. */
+  draftTries?: number;
+  draftTriedAt?: string;
+  /** What the user said before, when it was too short to use. */
+  tooShort?: string;
 }
 
 /** Questions stored before `multiple` was kept say it only in their text. */

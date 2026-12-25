@@ -95,7 +95,9 @@ describe('work permit and sponsorship', () => {
   it('uses the country the job sync found when the location names none', () => {
     const f = q('Are you authorized to work in the country of this job?');
     expect(ask(f, { jobLocation: 'Chicago', jobCountries: ['united states'] })).toBe('No');
-    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['united states', 'canada'] })).toBeNull();
+    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['united states', 'india'] })).toBeNull();
+    // The same answer holds in every country the job is in.
+    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['united states', 'canada'] })).toBe('No');
     // Open to the whole world: done from home, where no sponsor is needed.
     const worldwide = { jobLocation: 'Remote, Global', jobCountries: ['worldwide'] };
     expect(ask(f, worldwide)).toBe('Yes');
@@ -115,7 +117,7 @@ describe('work permit and sponsorship', () => {
     expect(ask(q('Are you authorized to work in Ruritania?'))).toBeNull();
     expect(ask(q('Are you authorized to work in the US or Canada?'))).toBeNull();
     expect(ask(q('Are you authorized to work in the job location?'), { jobLocation: 'Remote' })).toBeNull();
-    expect(ask(q('Are you authorized to work in the job location?'), { jobLocation: 'London or Berlin' })).toBeNull();
+    expect(ask(q('Are you authorized to work in the job location?'), { jobLocation: 'London or Bengaluru, India' })).toBeNull();
     expect(ask(q('Are you authorized to work in Spain?'), { saved: { work: saved.work } })).toBeNull();
   });
 
@@ -315,5 +317,40 @@ describe('an answer that contradicts what was saved', () => {
     const exact = [{ question: status.label, country: 'india', answer: status.options![2] }];
     expect(ask(status, { saved: { ...saved, exact } })).toBeNull();
     expect(ask(status, { saved: { ...saved, exact: [{ ...exact[0], answer: status.options![0] }] } })).toBe(status.options![0]);
+  });
+});
+
+describe('what the saved answers settle about where the user is from', () => {
+  const passport = (answer = 'India'): SavedPersonal => ({ ...saved, exact: [{ question: 'Passport Country', country: 'Remote, Global', answer }] });
+
+  it('asks for the passport once, whatever job it is for', () => {
+    expect(personalIdentity(q('Passport Country', []), abroad).country).toBeNull();
+    expect(ask(q('Passport Country', []), { ...abroad, saved: passport() })).toBe('India');
+  });
+
+  it('lists the countries the user may work in, also for a job abroad', () => {
+    expect(ask(q('In what countries do you have the unrestricted right to work?', []), abroad)).toBe('India');
+  });
+
+  const why = [
+    'I am authorized to work in the country due to my nationality.',
+    'I am authorized to work in the country based on a valid work permit. I do not need a company to sponsor my visa.',
+    'I am not authorized to work in the country and will need visa support.',
+  ];
+  it('says "due to my nationality" only for the country of the passport', () => {
+    const f = q('Are you legally authorized to work in that country without company support?', why, { fieldType: 'radio' });
+    expect(ask(f, { saved: passport() })).toBe(why[0]);
+    expect(ask(f, { saved: passport('Nepal') })).toBeNull();
+    expect(ask(f)).toBeNull();
+    expect(ask(f, { ...abroad, saved: passport() })).not.toBe(why[0]);
+  });
+
+  it('is no U.S. person when the user needs a sponsor there', () => {
+    expect(ask(q('Are you a US person?'))).toBe('No');
+    expect(ask(q('Are you a US person?'), { saved: { ...saved, elsewhere: null } })).toBeNull();
+    const own = 'None of the above; I am a citizen of a different country';
+    const f = q('Which of the following best describes your “U.S. person” status?', ['I am a U.S. person', 'I am a citizen of Cuba, Iran, North Korea, or Syria AND I am NOT a U.S. person', own]);
+    expect(ask(f)).toBe(own);
+    expect(ask(f, { saved: { ...saved, facts: {} } })).toBeNull();
   });
 });

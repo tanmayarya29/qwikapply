@@ -27,6 +27,8 @@ export class InboxQuestionDto {
   country?: string | null;
   /** An answer AI wrote from the resume, for the user to check. */
   draft?: string;
+  /** What the user said before, when it was too short to use. */
+  tooShort?: string;
 }
 
 export class InboxQuestionJobDto {
