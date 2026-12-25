@@ -20,7 +20,7 @@ const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const MAX_EMAILS_PER_READ = 25;
 const CLOCK_SLACK_MS = 5 * 60_000;
 
-export interface AlertEmail { html: string; date: Date; messageId: string | null }
+export interface AlertEmail { html: string; subject?: string; date: Date; messageId: string | null }
 
 /** The server said no, or was never reached: the email was certainly not sent. */
 export class MailNotSentError extends Error {}
@@ -726,7 +726,8 @@ export class GmailService implements OnModuleInit {
       if (!senders.has(addressOf(from))) continue;
       const html = this.htmlPart(data.payload);
       const messageId = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'message-id')?.value ?? null;
-      if (html) out.push({ html, messageId, date: new Date(Number(data.internalDate) || Date.now()) });
+      const subject = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'subject')?.value ?? '';
+      if (html) out.push({ html, subject, messageId, date: new Date(Number(data.internalDate) || Date.now()) });
     }
     return out;
   }
@@ -756,7 +757,7 @@ export class GmailService implements OnModuleInit {
           const parsed: ParsedMail = await simpleParser(all.body);
           const date = parsed.date ?? new Date();
           if (!parsed.html || date < since || !senders.has(addressOf(parsed.from?.text ?? ''))) continue;
-          out.push({ html: parsed.html, messageId: parsed.messageId ?? null, date });
+          out.push({ html: parsed.html, subject: parsed.subject, messageId: parsed.messageId ?? null, date });
         }
       }
       return out.sort((a, b) => b.date.getTime() - a.date.getTime());

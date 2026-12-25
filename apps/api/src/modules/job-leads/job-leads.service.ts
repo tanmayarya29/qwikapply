@@ -80,7 +80,7 @@ export class JobLeadsService {
       sources.length ? this.gmail.htmlEmailsFrom(userId, sources.flatMap((s) => ALERT_SENDERS[s]), new Date(now.getTime() - days * DAY)) : [];
     const emails = [...(await read(usual, 2)), ...(await read(unseen, ALERT_SITE_DAYS))];
     const data = emails.flatMap((e) =>
-      parseAlertEmail(e.html).flatMap((lead) => {
+      parseAlertEmail(e.html, e.subject).flatMap((lead) => {
         const url = lead.url ?? emailLink(e.messageId);
         return url ? [{ ...lead, url, userId, emailedAt: e.date }] : [];
       }),
