@@ -156,6 +156,7 @@ export type RecruiterEmailSettings = Schemas['RecruiterEmailSettingsDto'];
 export type RecruiterEmailUpdate = Partial<Pick<RecruiterEmail, 'subject' | 'body' | 'followUps' | 'attachResume'>>;
 export type PublishedAddress = Schemas['PublishedAddressDto'];
 export type JobLead = Schemas['JobLeadDto'];
+export type LinkedInDiscover = Schemas['LinkedInDiscoverDto'];
 export type JobFreshness = Schemas['JobFreshnessDto'];
 
 // notifications
@@ -316,6 +317,11 @@ export const api = {
   siteAccounts: {
     get: () => request<SiteAccountsStatus>('site-accounts'),
     set: (v: { signIn?: boolean; create?: boolean }) => request<SiteAccountsStatus>('site-accounts', { method: 'PUT', json: v }),
+  },
+
+  linkedin: {
+    /** Jobs from the user's alert emails, best first, and a ready-made LinkedIn search. */
+    discover: () => request<LinkedInDiscover>('linkedin/discover'),
   },
 
   easyApply: {

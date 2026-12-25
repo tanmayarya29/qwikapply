@@ -9,10 +9,10 @@ import { Card, ErrorState, Skeleton, StatusBadge } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
 import { Sheet } from '@/components/ui/sheet';
 import { tabIds, Tabs } from '@/components/ui/tabs';
-import { AlertLeads } from './alert-leads';
 import { ApplicationDetail } from './application-detail';
 import { EasyApplySettings } from './easy-apply-section';
 import { JobSearchLinks } from './job-search-links';
+import { LinkedInDiscoverPanel } from './linkedin-discover';
 import { LinkedInProfile } from './linkedin-profile';
 import { PeopleYouKnow } from './people-you-know';
 import { OutreachList } from './outreach-list';
@@ -30,19 +30,11 @@ export const toLinkedInTab = (v: string | null): LinkedInTab => LINKEDIN_TABS.fi
 
 const started = (a: Application) => new Date(a.easyApplyStartedAt!).getTime();
 
-function FindJobs() {
+function FindJobs({ onTurnOn }: { onTurnOn: () => void }) {
   const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
   return (
     <div className="space-y-10">
-      <AlertLeads
-        source="linkedin"
-        className=""
-        empty={
-          <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-            None in the last 7 days. Turn on job alerts on LinkedIn, and connect the inbox they go to in <Link href="/connections#email" className="text-primary underline">Settings</Link>. New jobs then show up here.
-          </p>
-        }
-      />
+      <LinkedInDiscoverPanel onTurnOn={onTurnOn} />
       {prefs.isLoading && <Skeleton className="h-40" />}
       {prefs.isError && <ErrorState message={errorMessage(prefs.error)} onRetry={() => prefs.refetch()} />}
       {prefs.data &&
@@ -124,7 +116,9 @@ function ProfileTab() {
 }
 
 /** Everything LinkedIn in one place. We never open or read LinkedIn from here: the user does that. */
-export function LinkedInView({ tab, onTab }: { tab: LinkedInTab; onTab: (tab: LinkedInTab) => void }) {
+export function LinkedInView({ tab, onTab, turnOn = false }: { tab: LinkedInTab; onTab: (tab: LinkedInTab) => void; turnOn?: boolean }) {
+  // "Discover and apply" was pressed while Easy Apply is off: show its warning straight away.
+  const [asking, setAsking] = useState(turnOn);
   const drafts = useQuery({ queryKey: keys.outreach, queryFn: () => api.outreach.list() });
   const toSend = drafts.data?.filter((m) => m.status === 'draft').length;
   const ids = tabIds('linkedin', tab);
@@ -134,13 +128,23 @@ export function LinkedInView({ tab, onTab }: { tab: LinkedInTab; onTab: (tab: Li
         label="LinkedIn"
         idPrefix="linkedin"
         value={tab}
-        onChange={(id) => onTab(toLinkedInTab(id))}
+        onChange={(id) => {
+          setAsking(false);
+          onTab(toLinkedInTab(id));
+        }}
         tabs={LINKEDIN_TABS.map((t) => (t.id === 'messages' && toSend ? { ...t, count: toSend } : t))}
         className="mb-6"
       />
       <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab}>
-        {tab === 'jobs' && <FindJobs />}
-        {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings /><EasyApplyHistory /></div>}
+        {tab === 'jobs' && (
+          <FindJobs
+            onTurnOn={() => {
+              setAsking(true);
+              onTab('easy-apply');
+            }}
+          />
+        )}
+        {tab === 'easy-apply' && <div className="space-y-10"><EasyApplySettings ask={asking} onTurnedOn={asking ? () => onTab('jobs') : undefined} /><EasyApplyHistory /></div>}
         {tab === 'people' && <PeopleYouKnow />}
         {tab === 'messages' && <Messages />}
         {tab === 'profile' && <ProfileTab />}

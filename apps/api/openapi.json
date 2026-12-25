@@ -3859,6 +3859,59 @@
         ]
       }
     },
+    "/api/v1/extension/linkedin/discover": {
+      "get": {
+        "operationId": "ExtensionController_linkedInDiscover",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInDiscoverDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/job": {
+      "post": {
+        "operationId": "ExtensionController_linkedInJob",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInJobFactsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "What the browser needs to compare the job the user has open with their resume and visa rule.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/easy-apply": {
       "get": {
         "operationId": "ExtensionController_easyApplyStatus",
@@ -3950,6 +4003,28 @@
         },
         "tags": [
           "Extension"
+        ]
+      }
+    },
+    "/api/v1/linkedin/discover": {
+      "get": {
+        "operationId": "EasyApplyController_discover",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInDiscoverDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "LinkedIn jobs from the user's alert emails, best first, and a ready-made LinkedIn search.",
+        "tags": [
+          "EasyApply"
         ]
       }
     },
@@ -4052,6 +4127,54 @@
         "summary": "Stops or restarts Easy Apply for every user at once.",
         "tags": [
           "EasyApply"
+        ]
+      }
+    },
+    "/api/v1/job-leads": {
+      "get": {
+        "operationId": "JobLeadsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobLeadDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Jobs from the user's own alert emails in the last 7 days.",
+        "tags": [
+          "JobLeads"
+        ]
+      }
+    },
+    "/api/v1/job-leads/{id}/dismiss": {
+      "post": {
+        "operationId": "JobLeadsController_dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "JobLeads"
         ]
       }
     },
@@ -5003,54 +5126,6 @@
         },
         "tags": [
           "LinkedInConnections"
-        ]
-      }
-    },
-    "/api/v1/job-leads": {
-      "get": {
-        "operationId": "JobLeadsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/JobLeadDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "Jobs from the user's own alert emails in the last 7 days.",
-        "tags": [
-          "JobLeads"
-        ]
-      }
-    },
-    "/api/v1/job-leads/{id}/dismiss": {
-      "post": {
-        "operationId": "JobLeadsController_dismiss",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "JobLeads"
         ]
       }
     },
@@ -10845,6 +10920,224 @@
           "state"
         ]
       },
+      "EasyApplyStateDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "false when an admin has stopped Easy Apply for everyone."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string",
+            "description": "ok | stopped_for_everyone | off | held | daily_limit | too_soon"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Plain words for the user; empty when allowed."
+          },
+          "nextAllowedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "startedToday": {
+            "type": "number"
+          },
+          "dailyLimit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "allowed",
+          "code",
+          "reason",
+          "nextAllowedAt",
+          "startedToday",
+          "dailyLimit"
+        ]
+      },
+      "LinkedInDiscoverJobDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "indeed"
+            ]
+          },
+          "visa": {
+            "type": "string",
+            "nullable": true,
+            "description": "may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.",
+            "enum": [
+              "not_needed",
+              "may_sponsor",
+              "unknown"
+            ]
+          },
+          "matchesRole": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "visa",
+          "matchesRole",
+          "id",
+          "title",
+          "company",
+          "location",
+          "url",
+          "emailedAt"
+        ]
+      },
+      "LinkedInDiscoverDto": {
+        "type": "object",
+        "properties": {
+          "searchUrl": {
+            "type": "string",
+            "description": "LinkedIn's own search for the user's roles and place: last 24 hours, Easy Apply only. The user opens it."
+          },
+          "setupUrl": {
+            "type": "string",
+            "description": "Where Easy Apply is turned on, with its warning."
+          },
+          "easyApply": {
+            "$ref": "#/components/schemas/EasyApplyStateDto"
+          },
+          "jobs": {
+            "description": "Best first. Jobs already applied to, and jobs the user's rules leave out, are not in it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDiscoverJobDto"
+            }
+          },
+          "withoutVisa": {
+            "type": "number",
+            "description": "Jobs abroad left out because nothing shows the employer sponsors a visa."
+          }
+        },
+        "required": [
+          "searchUrl",
+          "setupUrl",
+          "easyApply",
+          "jobs",
+          "withoutVisa"
+        ]
+      },
+      "LinkedInJobDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "LinkedInProfileDto": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "years": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "skills",
+          "roles",
+          "years"
+        ]
+      },
+      "LinkedInJobFactsDto": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "nullable": true,
+            "description": "The user's own skills and roles, for their own extension. Null without a resume or wanted roles.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedInProfileDto"
+              }
+            ]
+          },
+          "home": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "countries": {
+            "description": "From the alert email, when the job came with one.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sponsorCountries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "profile",
+          "home",
+          "countries",
+          "sponsorCountries"
+        ]
+      },
       "EasyApplyRulesDto": {
         "type": "object",
         "properties": {
@@ -11038,6 +11331,48 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "JobLeadDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "indeed"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "id",
+          "title",
+          "company",
+          "location",
+          "url",
+          "emailedAt"
         ]
       },
       "SiteAccountsStatusDto": {
@@ -11888,48 +12223,6 @@
         },
         "required": [
           "asked"
-        ]
-      },
-      "JobLeadDto": {
-        "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "enum": [
-              "linkedin",
-              "indeed"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "company": {
-            "type": "string",
-            "nullable": true
-          },
-          "location": {
-            "type": "string",
-            "nullable": true
-          },
-          "url": {
-            "type": "string"
-          },
-          "emailedAt": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "id",
-          "title",
-          "company",
-          "location",
-          "url",
-          "emailedAt"
         ]
       },
       "GovAgeLimitsDto": {

@@ -52,16 +52,19 @@ function Limits({ enabled }: { enabled: boolean }) {
   );
 }
 
-export function EasyApplySettings() {
+/** `ask` opens with the warning showing. `onTurnedOn` runs once the user has accepted it. */
+export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; onTurnedOn?: () => void } = {}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: keys.easyApply, queryFn: api.easyApply.get });
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(ask);
   const set = useMutation({
     mutationFn: (on: boolean) => api.easyApply.set(on),
     onSuccess: (d) => {
       qc.setQueryData(keys.easyApply, d);
       setAsking(false);
+      void qc.invalidateQueries({ queryKey: keys.linkedinDiscover });
       toast.success(d.enabled ? 'Easy Apply is on.' : 'Easy Apply is off.');
+      if (d.enabled) onTurnedOn?.();
     },
     onError: (e) => toast.error(errorMessage(e)),
   });

@@ -1931,6 +1931,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/linkedin/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExtensionController_linkedInDiscover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the browser needs to compare the job the user has open with their resume and visa rule. */
+        post: operations["ExtensionController_linkedInJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/easy-apply": {
         parameters: {
             query?: never;
@@ -1981,6 +2014,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linkedin/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** LinkedIn jobs from the user's alert emails, best first, and a ready-made LinkedIn search. */
+        get: operations["EasyApplyController_discover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/easy-apply": {
         parameters: {
             query?: never;
@@ -2009,6 +2059,39 @@ export interface paths {
         /** Stops or restarts Easy Apply for every user at once. */
         put: operations["EasyApplyController_setSwitch"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs from the user's own alert emails in the last 7 days. */
+        get: operations["JobLeadsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-leads/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobLeadsController_dismiss"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2432,39 +2515,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LinkedInConnectionsController_setAsked"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/job-leads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Jobs from the user's own alert emails in the last 7 days. */
-        get: operations["JobLeadsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/job-leads/{id}/dismiss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["JobLeadsController_dismiss"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4175,6 +4225,66 @@ export interface components {
             /** @enum {string} */
             state: "connected" | "signed_in" | "signed_out" | "off";
         };
+        EasyApplyStateDto: {
+            /** @description false when an admin has stopped Easy Apply for everyone. */
+            available: boolean;
+            enabled: boolean;
+            allowed: boolean;
+            /** @description ok | stopped_for_everyone | off | held | daily_limit | too_soon */
+            code: string;
+            /** @description Plain words for the user; empty when allowed. */
+            reason: string;
+            /** Format: date-time */
+            nextAllowedAt: string | null;
+            startedToday: number;
+            dailyLimit: number;
+        };
+        LinkedInDiscoverJobDto: {
+            /** @enum {string} */
+            source: "linkedin" | "indeed";
+            /**
+             * @description may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.
+             * @enum {string|null}
+             */
+            visa: "not_needed" | "may_sponsor" | "unknown" | null;
+            matchesRole: boolean;
+            id: string;
+            title: string;
+            company: string | null;
+            location: string | null;
+            url: string;
+            /** Format: date-time */
+            emailedAt: string;
+        };
+        LinkedInDiscoverDto: {
+            /** @description LinkedIn's own search for the user's roles and place: last 24 hours, Easy Apply only. The user opens it. */
+            searchUrl: string;
+            /** @description Where Easy Apply is turned on, with its warning. */
+            setupUrl: string;
+            easyApply: components["schemas"]["EasyApplyStateDto"];
+            /** @description Best first. Jobs already applied to, and jobs the user's rules leave out, are not in it. */
+            jobs: components["schemas"]["LinkedInDiscoverJobDto"][];
+            /** @description Jobs abroad left out because nothing shows the employer sponsors a visa. */
+            withoutVisa: number;
+        };
+        LinkedInJobDto: {
+            /** Format: uri */
+            url: string;
+            company?: string;
+        };
+        LinkedInProfileDto: {
+            skills: string[];
+            roles: string[];
+            years: number | null;
+        };
+        LinkedInJobFactsDto: {
+            /** @description The user's own skills and roles, for their own extension. Null without a resume or wanted roles. */
+            profile: components["schemas"]["LinkedInProfileDto"] | null;
+            home: string[];
+            /** @description From the alert email, when the job came with one. */
+            countries: string[];
+            sponsorCountries: string[];
+        };
         EasyApplyRulesDto: {
             excludeKeywords: string[];
             includeKeywords: string[];
@@ -4230,6 +4340,17 @@ export interface components {
         };
         FeatureSwitchDto: {
             enabled: boolean;
+        };
+        JobLeadDto: {
+            /** @enum {string} */
+            source: "linkedin" | "indeed";
+            id: string;
+            title: string;
+            company: string | null;
+            location: string | null;
+            url: string;
+            /** Format: date-time */
+            emailedAt: string;
         };
         SiteAccountsStatusDto: {
             /** @description false when an admin has stopped it for everyone. */
@@ -4466,17 +4587,6 @@ export interface components {
         };
         AskedDto: {
             asked: boolean;
-        };
-        JobLeadDto: {
-            /** @enum {string} */
-            source: "linkedin" | "indeed";
-            id: string;
-            title: string;
-            company: string | null;
-            location: string | null;
-            url: string;
-            /** Format: date-time */
-            emailedAt: string;
         };
         GovAgeLimitsDto: {
             /** @description Highest age in years by category: UR, EWS, OBC, SC, ST. */
@@ -7753,6 +7863,48 @@ export interface operations {
             };
         };
     };
+    ExtensionController_linkedInDiscover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInDiscoverDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_linkedInJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInJobDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInJobFactsDto"];
+                };
+            };
+        };
+    };
     ExtensionController_easyApplyStatus: {
         parameters: {
             query?: never;
@@ -7816,6 +7968,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_discover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInDiscoverDto"];
                 };
             };
         };
@@ -7901,6 +8072,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EasyApplySwitchDto"];
                 };
+            };
+        };
+    };
+    JobLeadsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLeadDto"][];
+                };
+            };
+        };
+    };
+    JobLeadsController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -8596,44 +8805,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["KnownPersonDto"];
                 };
-            };
-        };
-    };
-    JobLeadsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobLeadDto"][];
-                };
-            };
-        };
-    };
-    JobLeadsController_dismiss: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

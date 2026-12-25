@@ -70,7 +70,7 @@ async function run() {
       const asks = result.questions.map((q) => q.label).join('; ');
       banner(
         `${STOP_TEXT[result.reason]}${asks ? ` ${asks}` : ''}`,
-        CAN_CARRY_ON.includes(result.reason) ? { label: 'Carry on filling', run: () => void run() } : undefined,
+        ...(CAN_CARRY_ON.includes(result.reason) ? [{ label: 'Carry on filling', run: () => void run() }] : []),
       );
       await report('stopped', result.reason);
       return;
@@ -85,7 +85,10 @@ async function run() {
     const end = await waitForUser(document);
     if (end === 'submitted') {
       await report('submitted');
-      banner('Sent, and recorded in QwikApply.');
+      banner('Sent, and recorded in QwikApply.', {
+        label: 'Next job',
+        run: () => void send({ type: 'linkedInNext' }).catch((e: Error) => banner(e.message)),
+      });
     } else if (end !== 'timeout') {
       banner(STOP_TEXT[end]);
       await report('stopped', end);

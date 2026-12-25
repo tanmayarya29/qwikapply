@@ -19,6 +19,7 @@ export const keys = {
   govDetails: ['gov', 'details'] as const,
   govPersonal: ['gov', 'personal'] as const,
   jobLeads: ['job-leads'] as const,
+  linkedinDiscover: ['linkedin-discover'] as const,
   outreach: ['outreach'] as const,
   linkedInConnections: ['linkedin-connections'] as const,
   recruiterEmails: ['recruiter-emails'] as const,

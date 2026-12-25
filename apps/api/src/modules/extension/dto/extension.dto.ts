@@ -74,6 +74,12 @@ export class EasyApplyStartDto {
   @IsOptional() @IsString() @MaxLength(200) company?: string;
 }
 
+/** The LinkedIn job page the user has open. Its description is not sent. */
+export class LinkedInJobDto {
+  @IsUrl() @MaxLength(2048) url!: string;
+  @IsOptional() @IsString() @MaxLength(200) company?: string;
+}
+
 export const EASY_APPLY_OUTCOMES = ['ready', 'submitted', 'stopped'] as const;
 export const EASY_APPLY_STOPS = [
   'captcha', 'warning', 'login_wall', 'question_unanswered', 'resume_unavailable', 'resume_upload_failed', 'form_changed', 'closed', 'error',

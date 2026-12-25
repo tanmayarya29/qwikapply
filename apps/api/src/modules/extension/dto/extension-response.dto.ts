@@ -1,3 +1,6 @@
+import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { JobLeadDto } from '../../job-leads/dto/job-lead.dto';
+
 export class LinkCodeDto {
   code: string;
   expiresInSeconds: number;
@@ -43,6 +46,42 @@ export class EasyApplyStatusDto {
   dailyLimit: number;
   /** null: the user turned "only jobs that fit" off. */
   rules: EasyApplyRulesDto | null;
+}
+
+export class EasyApplyStateDto extends OmitType(EasyApplyStatusDto, ['rules']) {}
+
+export class LinkedInDiscoverJobDto extends JobLeadDto {
+  /** may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is. */
+  @ApiProperty({ enum: ['not_needed', 'may_sponsor', 'unknown'], nullable: true })
+  visa: string | null;
+  matchesRole: boolean;
+}
+
+export class LinkedInDiscoverDto {
+  /** LinkedIn's own search for the user's roles and place: last 24 hours, Easy Apply only. The user opens it. */
+  searchUrl: string;
+  /** Where Easy Apply is turned on, with its warning. */
+  setupUrl: string;
+  easyApply: EasyApplyStateDto;
+  /** Best first. Jobs already applied to, and jobs the user's rules leave out, are not in it. */
+  jobs: LinkedInDiscoverJobDto[];
+  /** Jobs abroad left out because nothing shows the employer sponsors a visa. */
+  withoutVisa: number;
+}
+
+export class LinkedInProfileDto {
+  skills: string[];
+  roles: string[];
+  years: number | null;
+}
+
+export class LinkedInJobFactsDto {
+  /** The user's own skills and roles, for their own extension. Null without a resume or wanted roles. */
+  profile: LinkedInProfileDto | null;
+  home: string[];
+  /** From the alert email, when the job came with one. */
+  countries: string[];
+  sponsorCountries: string[];
 }
 
 export class EasyApplyStartedDto {
