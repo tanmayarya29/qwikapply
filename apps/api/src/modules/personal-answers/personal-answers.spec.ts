@@ -28,6 +28,51 @@ describe('work permit and sponsorship', () => {
     expect(ask(q(label), abroad)).toBe(away);
   });
 
+  // Asked the other way round, these were once answered with "am I allowed to work?".
+  it.each([
+    'Do you require a work permit, visa or additional right to work support for the country where you are applying to work?',
+    'Will you now or in the future require a work permit, visa or additional right to work support for the country where you are applying to work?',
+    'Do you require a visa to legally work in this country?',
+    'Do you need work authorization for this role?',
+  ])('needing a permit is not having one: %s', (label) => {
+    expect(ask(q(label))).toBe('No');
+    expect(ask(q(label), abroad)).toBe('Yes');
+  });
+
+  it('asks when "right to work" is part of some other question', () => {
+    expect(ask(q('Do you have any restrictions on your right to work?'))).toBeNull();
+    expect(ask(q('Have you applied for the right to work here?'))).toBeNull();
+    expect(ask(q('Please share your right to work', []))).toBeNull();
+    expect(ask(q('Do you need help with your right to work?'), { saved: { work: { india: { authorized: true, sponsorship: true } } } })).toBeNull();
+  });
+
+  it('picks the sentence that says the same as the saved answer', () => {
+    const status = q('Work Authorization', ['I am authorized to work for any employer in this country.', "I require Example's sponsorship to work here (e.g. H-1B)", 'My status is unknown.']);
+    expect(ask(status)).toBe(status.options![0]);
+    expect(ask(status, abroad)).toBe(status.options![1]);
+    const reasons = q('Your authorization to work in the country', ['I am authorized to work due to my nationality', 'I am authorized to work on a valid work permit and need no sponsorship', 'My valid work permit needs to be sponsored by the company']);
+    expect(ask(reasons)).toBeNull();
+    expect(ask(reasons, abroad)).toBeNull();
+  });
+
+  it('needs sponsorship now, not later, where the user may not work yet', () => {
+    const f = q('Will you now or in the future require sponsorship?', ['Yes, I will require sponsorship now to work here.', 'Yes, I will require sponsorship in the future to work here.', 'No, I do not and will not require sponsorship.']);
+    expect(ask(f)).toBe(f.options![2]);
+    expect(ask(f, abroad)).toBe(f.options![0]);
+    expect(ask(f, { ...abroad, saved: { elsewhere: { authorized: true, sponsorship: true } } })).toBeNull();
+  });
+
+  it('is not put off by examples in brackets', () => {
+    expect(ask(q('Are you authorized to work in the country of this job (e.g. you are a citizen, you have a visa)?'))).toBe('Yes');
+  });
+
+  it('uses the country the job sync found when the location names none', () => {
+    const f = q('Are you authorized to work in the country of this job?');
+    expect(ask(f, { jobLocation: 'Chicago', jobCountries: ['united states'] })).toBe('No');
+    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['united states', 'canada'] })).toBeNull();
+    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['worldwide'] })).toBeNull();
+  });
+
   it('uses the country the question names, not the job’s', () => {
     expect(ask(q('Are you legally authorized to work in Germany?'))).toBe('No');
     expect(ask(q('Are you legally authorized to work in the United States?'))).toBe('No');
@@ -48,7 +93,6 @@ describe('work permit and sponsorship', () => {
     expect(ask(q('If yes, what type of visa sponsorship do you require?', []))).toBeNull();
     expect(ask(q('Are you authorized to work here, and will you require sponsorship?'))).toBeNull();
     expect(ask(q('What is your citizenship?', []))).toBeNull();
-    expect(ask(q('Will you require sponsorship?', ['Yes, now', 'Yes, later', 'No']), abroad)).toBeNull();
     expect(ask(q('I am not authorized to work in India', ['Yes', 'No']))).toBeNull();
   });
 
@@ -74,6 +118,17 @@ describe('legal facts', () => {
     ['Do you consent to BrightHire recording your interviews?', 'Yes'],
   ])('%s', (label, answer) => expect(ask(q(label))).toBe(answer));
 
+  it('ticks "None of the above" on a list of sanctioned countries, and only there', () => {
+    const list = ['Citizen of Cuba, Iran, North Korea or Syria', 'Resident of Russia or Belarus', 'None of the above'];
+    const f = q('Please confirm whether any of these applies to you, for U.S. sanctions and export controls', list, { fieldType: 'select' });
+    expect(ask(f)).toBe('None of the above');
+    expect(ask(f, { saved: { facts: { restrictedCountry: true } } })).toBeNull();
+    expect(ask(f, { saved: { facts: {} } })).toBeNull();
+    expect(ask(q(f.label, ['Citizen of Cuba', 'Convicted of a crime', 'None of the above']))).toBeNull();
+    const next = q('If you selected a response to the prior question other than “none of the above,” please confirm which applies', ['U.S. citizen', 'Citizen of a country other than Cuba, Iran or Syria', 'Not applicable (i.e., I selected “none of the above” for the prior question)']);
+    expect(ask(next)).toBe(next.options![2]);
+  });
+
   it('asks when the user’s wide answer was yes, because the form’s question may be narrower', () => {
     expect(ask(q('Do you have a non-compete agreement?'), { saved: { facts: { boundByAgreement: true } } })).toBeNull();
   });
@@ -92,6 +147,18 @@ describe('personal questions', () => {
     expect(ask(q('Are you Hispanic/Latino?', ['Yes', 'No', 'Decline To Self Identify']))).toBe('No');
     expect(ask(q('Veteran Status', ['I am not a protected veteran', 'I identify as one or more of the classifications of a protected veteran', "I don't wish to answer"]))).toBe('I am not a protected veteran');
   });
+  it('knows a gender question by its choices, and prefers the plain word', () => {
+    expect(ask(q('What do you identify as?', ['Male', 'Female', 'Prefer not to say']))).toBe('Female');
+    expect(ask(q('What do you identify as?', ['Morning person', 'Night owl']))).toBeNull();
+    expect(ask(q('How do you identify? (gender identity)', ['Cis-man', 'Cis-woman', 'Man', 'Woman']))).toBe('Woman');
+    expect(ask(q('Você tem deficiência (Do you have a disability?)', ['Sim (Yes)', 'Não (No)', 'Prefiro não responder']), { saved: { traits: { disability: 'no' } } })).toBe('Não (No)');
+    expect(ask(q('Protected Veteran Status', ['I am not a protected veteran', 'I identify as a veteran but not a protected veteran']))).toBe('I am not a protected veteran');
+  });
+  it('says the follow-up about several races does not apply', () => {
+    const f = q('If you selected “Two or More Races” above, please select which races you identify with', ['Black', 'South Asian', 'Does not apply']);
+    expect(ask(f)).toBe('Does not apply');
+    expect(ask(f, { saved: { traits: { race: 'two or more' } } })).toBeNull();
+  });
   it('declines only where the form has exactly one way to', () => {
     expect(ask(q('Disability Status', ['Yes, I have a disability', 'No, I do not have a disability', 'I do not want to answer']))).toBe('I do not want to answer');
     expect(ask(q('Disability Status', ['Yes', 'No']))).toBeNull();
@@ -107,6 +174,18 @@ describe('privacy notices', () => {
     expect(ask(q('I acknowledge the candidate privacy notice', ['I acknowledge']))).toBe('I acknowledge');
     expect(ask(q('Please read our Privacy Policy', ['Yes, I agree', 'No']))).toBe('Yes, I agree');
     expect(ask(q('I have read the privacy notice', [], { fieldType: 'checkbox' }))).toBe('true');
+  });
+  it('knows a notice by its only choice or its help text', () => {
+    expect(ask(q('Please review the linked document:', ['I acknowledge that I have read and understood the terms of the Example Candidate Privacy Notice.']))).toMatch(/^I acknowledge/);
+    expect(ask(q('Point of Data Transfer', ['Acknowledge/Confirm'], { description: 'How we handle your data is in our Applicant Privacy Notice.' }))).toBe('Acknowledge/Confirm');
+    expect(ask(q('Code of conduct', ['I agree'], { description: 'See also our Privacy Notice.' }))).toBeNull();
+    expect(ask(q('Confidential Information', ['I agree'], { description: 'I will not disclose confidential data. See our Privacy Notice.' }))).toBeNull();
+  });
+  it('leaves real choices about the user’s data to the user', () => {
+    const agree = ['Agree', 'Do not agree'];
+    expect(ask(q('(Optional) I agree that my personal information is given to an affiliate or subsidiary', agree))).toBeNull();
+    expect(ask(q('I consent to reference checks on my personal information', agree))).toBeNull();
+    expect(ask(q('May we share your personal data with third-party providers?', ['Yes', 'No']))).toBeNull();
   });
   it('ticks the survey box only when the user allowed exactly that', () => {
     const box = q('By checking this box, I consent to Example Corp collecting, storing, and processing my responses to the demographic data surveys above.*', [], { fieldType: 'checkbox' });

@@ -564,7 +564,7 @@ export class OrchestratorService {
           const p = await this.browser.getPage(`user:${application.userId}`, platform);
           trackPage(p);
           return p;
-        }, { userId, jobLocation: application.job.location });
+        }, { userId, job: application.job });
         // The user lets us ask these here: one answer covers every form that asks the same.
         if (ask.length && !onlyYou.length) {
           const abort = await this.parking.parkQuestions(userId, application, ask);

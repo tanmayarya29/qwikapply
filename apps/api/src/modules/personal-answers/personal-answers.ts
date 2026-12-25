@@ -8,6 +8,7 @@
 import { matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText } from '../../common/form-rules/question-text';
 import { onlyPromises, userOnlyKind, type UserOnlyKind } from '../../common/form-rules/user-only';
+import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
 import { NO_RE, YES_RE, questionIdentity, yesNo } from '../profile/answer-resolver';
 import type { ResolverField } from '../profile/answer-resolver';
@@ -59,6 +60,8 @@ export interface PersonalContext {
   saved: SavedPersonal;
   use: PersonalUse;
   jobLocation?: string | null;
+  /** Where the job sync placed the job, for locations such as "Chicago" that name no country. */
+  jobCountries?: string[];
   homeCountry?: string | null;
 }
 
@@ -86,6 +89,10 @@ export function personalKind(f: PersonalField): UserOnlyKind | null {
 
 const AUTHORIZED = /\bauthori[sz](?:ed|ation)\b.*\bwork\b|\bwork\b.*\bauthori[sz]ation\b|\b(?:eligible|entitled|permitted|allowed|legally able) to (?:legally )?work\b|\b(?:legal )?right to (?:legally )?work\b|\blegally work\b/;
 const NEEDS_SPONSOR = /\b(?:requires?|need|needing|requiring|request)\b.*\bsponsor\w*|\bsponsor\w* (?:be )?(?:required|needed)\b/;
+/** "Do you require a visa or work permit?" is about needing one: the opposite of "are you allowed to work?". */
+const NEEDS_PERMIT = /\b(?:requires?|need)\b.*\b(?:visas?|(?:work|employment) permits?|right to work|work authori[sz]ation)\b/;
+/** Words that turn "right to work" into another question than whether the user has it. */
+const NOT_PLAIN = /\b(?:requir\w+|need\w*|obtain\w*|extend\w*|restrict\w*|limit\w*|assist\w*|support|without|unable|lack\w*|appl(?:y|ied) for)\b/;
 const WITHOUT_SPONSOR = /\bwithout\b.*\b(?:sponsor\w*|visa|restrictions?)\b/;
 /** Asks for more than yes or no, or about someone's papers. */
 const DETAILS = /^if\b|\bif (?:so|yes|you)\b|\b(?:what|which) (?:type|kind|visa|is your)\b|\bexpir\w+|\bplease (?:explain|describe|specify|list)\b|\bnationality\b|\bcitizen\w*|\bpassport\b|\bimmigration status\b|\bpermanent residen\w+/;
@@ -98,20 +105,48 @@ function questionCountry(f: PersonalField, text: string, ctx: PersonalContext): 
   if (named.size) return named.size === 1 ? [...named][0] : null;
   // A region, or a place we do not know, is not the job's country.
   if (REGION.test(text) || /\b(?:work|working|sponsorship|visa|status) in (?:the )?[A-Z]/.test(f.label)) return null;
-  const place = HOME.test(text) ? ctx.homeCountry : ctx.jobLocation;
-  const found = countriesIn(place ?? '');
+  const home = HOME.test(text);
+  const found = countriesIn((home ? ctx.homeCountry : ctx.jobLocation) ?? '');
+  if (!found.size && !home && ctx.jobCountries?.length === 1 && ctx.jobCountries[0] !== WORLDWIDE) return ctx.jobCountries[0];
   return found.size === 1 ? [...found][0] : null;
 }
 
 export const workRight = (saved: SavedPersonal, country: string | null): WorkRight | null =>
   country ? saved.work?.[country] ?? saved.elsewhere ?? null : null;
 
+const OPTION_SPONSOR = /\b(?:requir\w+|need)\b.*\bsponsor\w*|\bsponsor\w* required\b/;
+const OPTION_NO_SPONSOR = /\b(?:not|dont|no|never|without)(?: \w+){0,3} (?:requir\w+|need|sponsor\w*)\b/;
+/** Describes a permit the user would already hold, or a need that only comes later. */
+const OPTION_HOLDS_PERMIT = /\b(?:valid|current|holder|hold|future|later|renewal|extend|extension)\b/;
+const OPTION_FREE = /\b(?:authori[sz]ed|eligible|entitled|permitted) to work\b|\b(?:unlimited|unrestricted) right to work\b/;
+/** Says why the user may work there, which their saved answer does not. */
+const OPTION_REASON = /\bnot\b|\bsponsor\w*|\bvisas?\b|\bpermits?\b|\bcitizen\w*|\bnational\w*|\bresiden\w+/;
+
+/** Forms that offer sentences instead of yes and no: "I am authorized to work here", "I will require sponsorship". */
+function workOption(f: PersonalField, text: string, right: WorkRight): string | null {
+  const options = (f.options ?? []).map((o) => ({ o, t: plain(o.replace(/\([^)]*\)/g, ' ')) }));
+  if (options.length < 2 || right.authorized === right.sponsorship) return null;
+  const hits = right.authorized
+    ? options.filter(({ t }) => OPTION_FREE.test(t) && !OPTION_REASON.test(t))
+    : options.filter(({ t }) => !OPTION_NO_SPONSOR.test(t) && !OPTION_HOLDS_PERMIT.test(t)
+      && (OPTION_SPONSOR.test(t) || (NEEDS_SPONSOR.test(text) && /^yes\b.*\bnow\b/.test(t))));
+  return hits.length === 1 ? hits[0].o : null;
+}
+
 function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): string | null {
+  if (/^if\b/.test(text)) return null;
+  const right = workRight(ctx.saved, questionCountry(f, text, ctx));
+  return workYesNo(f, text, ctx) ?? (right && workOption(f, text, right));
+}
+
+function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string | null {
   if (LISTS_COUNTRIES.test(text) && (f.fieldType === 'text' || f.fieldType === 'textarea')) {
     const free = Object.entries(ctx.saved.work ?? {}).filter(([, w]) => w.authorized && !w.sponsorship).map(([c]) => c);
     return free.length ? free.map((c) => c.replace(/\b\w/g, (l) => l.toUpperCase())).join(', ') : null;
   }
-  if (DETAILS.test(text) || /\bnot (?:authori[sz]ed|eligible|require|need)\b/.test(text)) return null;
+  // "(e.g. you are a citizen, you have a visa)" only explains the question.
+  const asked = plain(cleanQuestionText(f.label).replace(/\(\s*(?:e\.?g\.?|i\.?e\.?|for example)\b[^)]*\)/gi, ' '));
+  if (DETAILS.test(asked) || /\bnot (?:authori[sz]ed|eligible|require|need)\b/.test(text)) return null;
   const right = workRight(ctx.saved, questionCountry(f, text, ctx));
   if (!right) return null;
   const needs = NEEDS_SPONSOR.test(text);
@@ -122,7 +157,10 @@ function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): strin
     return yesNo(right.sponsorship, f);
   }
   if (/\bsponsor\w*/.test(text)) return null;
-  return AUTHORIZED.test(text) ? yesNo(right.authorized, f) : null;
+  if (NEEDS_PERMIT.test(asked)) return right.authorized === right.sponsorship ? null : yesNo(right.sponsorship, f);
+  // "Please share your right to work" with an empty box wants a sentence, not a yes.
+  if (!f.options?.length && f.fieldType !== 'checkbox' && !/^(?:are|do|does|will|would|is|can|have)\b/.test(asked)) return null;
+  return AUTHORIZED.test(asked) && !NOT_PLAIN.test(asked) ? yesNo(right.authorized, f) : null;
 }
 
 // ------------------------------------------------------------------ legal facts
@@ -141,6 +179,23 @@ function factFor(text: string): FactKey | null {
 /** The saved question is wider than any form's, so only a "No" to it settles the form's question as well. */
 const WIDE: FactKey[] = ['restrictedCountry', 'boundByAgreement', 'publicOfficial'];
 
+/**
+ * "Do any of these apply to you?" where every choice is about a sanctioned country, and the follow-up for those who
+ * ticked one. A user who said no to all of them ticks "None of the above".
+ */
+function sanctionsList(f: PersonalField, saved: SavedPersonal): string | null {
+  if (saved.facts?.restrictedCountry !== false) return null;
+  const options = (f.options ?? []).map((o) => ({ o, t: plain(o) }));
+  const about = (t: string) => (t.match(LISTED) ?? []).length > 0;
+  if (/^if you selected\b.*\bother than none of the above\b/.test(textOf(f))) {
+    const skip = options.filter(({ t }) => /^(?:not applicable|n a)\b.*\bselected none of the above\b/.test(t));
+    return skip.length === 1 && options.some(({ t }) => about(t)) ? skip[0].o : null;
+  }
+  const none = options.filter(({ t }) => /^none of (?:the (?:above|below)|these)$/.test(t));
+  const rest = options.filter((x) => !none.includes(x));
+  return none.length === 1 && rest.length > 0 && rest.every(({ t }) => about(t)) ? none[0].o : null;
+}
+
 function factAnswer(f: PersonalField, text: string, saved: SavedPersonal): string | null {
   const key = factFor(text);
   const value = key ? saved.facts?.[key] : undefined;
@@ -158,7 +213,7 @@ const TRAITS: [TraitKey, RegExp][] = [
   ['pronouns', /\bpronouns?\b/],
   ['veteran', /\bveteran\b|\bmilitary (?:status|service)\b/],
   ['disability', /\bdisabilit\w+|\bdisabled\b/],
-  ['race', /\brace\b|\bracial\b|\bethnic\w*/],
+  ['race', /\braces?\b|\bracial\b|\bethnic\w*/],
   ['hispanic', /\bhispanic\b|\blatin[oax]\b/],
   ['gender', /\bgender\b|\bsex\b/],
 ];
@@ -167,8 +222,8 @@ const DECLINES = /\bprefer not\b|\bdecline\b|\brather not\b|\b(?:do not|dont) (?
 
 const TRAIT_OPTIONS: Partial<Record<TraitKey, Record<string, RegExp[]>>> = {
   gender: {
-    man: [/^(?:cis(?:gender)? )?(?:man|male)$/, /^(?:man|male)\b(?!.*\b(?:trans|female|woman)\b)/, /^(?:homem|masculino)\b/],
-    woman: [/^(?:cis(?:gender)? )?(?:woman|female)$/, /^(?:woman|female)\b(?!.*\btrans\b)/, /^(?:mulher|feminino)\b/],
+    man: [/^(?:man|male)$/, /^cis(?:gender)? (?:man|male)$/, /^(?:man|male)\b(?!.*\b(?:trans|female|woman)\b)/, /^(?:homem|masculino)\b/],
+    woman: [/^(?:woman|female)$/, /^cis(?:gender)? (?:woman|female)$/, /^(?:woman|female)\b(?!.*\btrans\b)/, /^(?:mulher|feminino)\b/],
     nonbinary: [/^non ?binary\b/, /\bnon binary\b/],
   },
   race: {
@@ -181,8 +236,8 @@ const TRAIT_OPTIONS: Partial<Record<TraitKey, Record<string, RegExp[]>>> = {
     'middle eastern': [/^middle eastern\b/],
     'two or more': [/\btwo or more\b|^multi ?racial\b|^mixed\b/],
   },
-  veteran: { no: [/\bnot (?:a |an )?(?:protected )?veteran\b/, /^no\b/] },
-  disability: { no: [/^no\b/], yes: [/^yes\b/] },
+  veteran: { no: [/^(?:no )?i am not (?:a |an )?(?:protected )?veteran\b/, /\bnot (?:a |an )?(?:protected )?veteran\b/, /^no\b/] },
+  disability: { no: [/^(?:no|não)\b/], yes: [/^(?:yes|sim)\b/] },
   hispanic: { no: [/^no\b/, /\bnot hispanic\b/], yes: [/^yes\b/, /^hispanic\b/] },
   transgender: { no: [/^no\b/], yes: [/^yes\b/] },
 };
@@ -205,6 +260,8 @@ const one = (options: string[], re: RegExp): string | null => {
 
 function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): string | null {
   const hits = TRAITS.filter(([, re]) => re.test(text)).map(([k]) => k);
+  // "What do you identify as?" says what it is about only through its choices.
+  if (!hits.length && /\bidentify as\b/.test(text) && ['male', 'female'].every((g) => f.options?.some((o) => plain(o) === g))) hits.push('gender');
   // "Race/ethnicity (Hispanic or Latino...)" is about race; any other mix is two questions in one.
   const key = hits.length === 1 ? hits[0] : hits.length === 2 && hits.includes('race') && hits.includes('hispanic') ? 'race' : null;
   const value = key ? saved.traits?.[key] : undefined;
@@ -214,6 +271,8 @@ function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): stri
     if (f.fieldType !== 'text' && f.fieldType !== 'textarea') return null;
     return value === DECLINE ? 'Prefer not to say' : TRAIT_VALUES[key] ? null : value;
   }
+  // "If you selected two or more races above, which ones?" for someone who did not.
+  if (key === 'race' && /^if you selected two or more\b/.test(text)) return value === 'two or more' || value === DECLINE ? null : one(options, /^(?:does not apply|not applicable|n a)$/);
   const declining = options.filter((o) => DECLINES.test(plain(o)));
   if (value === DECLINE) return declining.length === 1 ? declining[0] : null;
   const rest = options.filter((o) => !declining.includes(o));
@@ -232,11 +291,21 @@ const PRIVACY = /\bprivacy\b|\bgdpr\b|\bdata protection\b|\bpersonal (?:data|inf
 /** The box under a survey the user's own answers go into: "I consent to X collecting, storing, and processing my responses". */
 const SURVEY_CONSENT = /\bconsent to\b.*\bcollecting storing and processing my responses to the demographic data surveys?\b/;
 /** Anything that binds the user to more than having seen how their data is used. */
-const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b/;
-const AGREES = /^(?:yes|(?:i )?(?:have read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand))\b/;
+const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b|\breference checks?\b|\bsimilar positions\b|\bbackground verification\b/;
+/** Asks to pass the data on, or offers a refusal the user may prefer: a choice, not a notice. */
+const A_CHOICE = /\bthird part(?:y|ies)\b|\baffiliate or subsidiary\b|\boptional\b/;
+/** "The terms of our privacy notice" are still only the notice. */
+const NOTICE_TERMS = /\bterms (?:and conditions )?(?:of|in) (?:the |our )?(?:\w+ ){0,5}privacy (?:notice|policy|statement)\b/g;
+const AGREES = /^(?:yes|ive read|aceito|(?:i )?(?:have read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand))\b/;
 
-const isPrivacyNotice = (f: PersonalField, text: string) =>
-  PRIVACY.test(text) && !MORE_THAN_PRIVACY.test(`${text} ${plain((f.options ?? []).join(' '))} ${plain(f.description ?? '')}`);
+function isPrivacyNotice(f: PersonalField, text: string): boolean {
+  const options = plain((f.options ?? []).join(' '));
+  const description = plain(f.description ?? '');
+  // "Please review the linked document" with the notice named in its only choice, or "Data transfer" with it in the help text.
+  const about = PRIVACY.test(text)
+    || (f.options?.length === 1 && onlyPromises(f.options) && (PRIVACY.test(options) || (/\bdata\b/.test(text) && PRIVACY.test(description))));
+  return about && !A_CHOICE.test(`${text} ${options}`) && !MORE_THAN_PRIVACY.test(`${text} ${options} ${description}`.replace(NOTICE_TERMS, 'privacy notice'));
+}
 
 const isSurveyConsent = (text: string) => SURVEY_CONSENT.test(text) && !MORE_THAN_PRIVACY.test(text);
 
@@ -250,7 +319,7 @@ function privacyAnswer(f: PersonalField, text: string): string | null {
 // ------------------------------------------------------------------ entry points
 
 /** The question's identity, with the country for work permit questions. */
-export function personalIdentity(f: PersonalField, ctx: Pick<PersonalContext, 'jobLocation' | 'homeCountry'>): { question: string; country: string | null } {
+export function personalIdentity(f: PersonalField, ctx: Pick<PersonalContext, 'jobLocation' | 'jobCountries' | 'homeCountry'>): { question: string; country: string | null } {
   const text = textOf(f);
   const country = personalKind(f) === 'work_eligibility' ? questionCountry(f, text, { saved: {}, use: NO_USE, ...ctx }) ?? (ctx.jobLocation?.trim() || null) : null;
   return { question: questionIdentity(f.label, f.key), country };
@@ -288,6 +357,8 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   if (!mayUse(f, ctx.use)) return null;
   const own = exactAnswer(f, ctx);
   if (own) return own;
+  const none = ctx.use.legal ? sanctionsList(f, ctx.saved) : null;
+  if (none) return none;
   // The list of sanctioned countries is asked as citizenship, residence or location; one saved answer covers all three.
   if (factFor(text) === 'restrictedCountry') return ctx.use.legal ? factAnswer(f, text, ctx.saved) : null;
   if (kind === 'work_eligibility') return workAnswer(f, text, ctx);

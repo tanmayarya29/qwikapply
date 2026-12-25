@@ -121,7 +121,7 @@ export class AtsRunnerService {
     adapter: AtsAdapter,
     ref: AtsJobRef,
     newPage: () => Promise<Page>,
-    who: { userId: string; jobLocation?: string | null },
+    who: { userId: string; job?: { location?: string | null; countries?: string[] } | null },
   ): Promise<{ onPage: string[]; ask: InboxQuestion[] }> {
     try {
       let plan = await adapter.plan(ref);
@@ -130,7 +130,7 @@ export class AtsRunnerService {
         await page.goto(plan.applyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
         plan = await adapter.discoverFields(page, plan);
       }
-      const ctx = await this.personalContext(who.userId, who.jobLocation);
+      const ctx = await this.personalContext(who.userId, who.job);
       const { userOnly, personal } = resolveFields(plan.fields.filter((f) => f.fieldType !== 'file' && isUserOnlyField(f)), {}, [], null, undefined, ctx);
       return { onPage: userOnly.map((f) => f.label || f.key), ask: personal.map((f) => toPersonalQuestion(f, ctx!)) };
     } catch (err: any) {
@@ -140,10 +140,10 @@ export class AtsRunnerService {
   }
 
   /** The user's own work permit, legal and personal answers, as far as they allow their use. */
-  private async personalContext(userId: string, jobLocation?: string | null): Promise<PersonalContext | null> {
+  private async personalContext(userId: string, job?: { location?: string | null; countries?: string[] } | null): Promise<PersonalContext | null> {
     if (!this.personal) return null;
     const profile = await this.profiles.get(userId);
-    return this.personal.context(userId, jobLocation, profile?.country);
+    return this.personal.context(userId, job, profile?.country);
   }
 
   async run(input: AtsRunInput): Promise<RunOutcome> {
@@ -403,7 +403,7 @@ export class AtsRunnerService {
         fromCareersPage: true,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
-      const personalCtx = await this.personalContext(userId, app.job.location);
+      const personalCtx = await this.personalContext(userId, app.job);
       const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, personalCtx);
 
       if (resolved.userOnly.length > 0) {

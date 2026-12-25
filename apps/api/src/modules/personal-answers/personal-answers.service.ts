@@ -44,9 +44,9 @@ export class PersonalAnswersService {
     };
   }
 
-  async context(userId: string, jobLocation?: string | null, homeCountry?: string | null): Promise<PersonalContext> {
+  async context(userId: string, job?: { location?: string | null; countries?: string[] } | null, homeCountry?: string | null): Promise<PersonalContext> {
     const { use, saved } = await this.open(userId);
-    return { use, saved, jobLocation: jobLocation ?? null, homeCountry: homeCountry ?? null };
+    return { use, saved, jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null };
   }
 
   /** Whether autopilot should leave this job alone because the user needs a visa sponsor and none is known. */
