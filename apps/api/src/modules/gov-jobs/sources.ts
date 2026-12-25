@@ -47,7 +47,7 @@ export function postName(raw: string): string {
   const s = squash(raw).replace(/\s*\.$/, '');
   const short = s
     .replace(/\s*,? ?\(?\bAdvertisement No\.?.*$/i, '')
-    .replace(/^(?:notification for |advertisement for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
+    .replace(/^(?:notification for |notice of |advertisement for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
   const name = short.length >= 4 ? short : s;
   const cut = name.length > 180 ? `${name.slice(0, 180).replace(/\s\S*$/, '')}…` : name;
   return cut[0].toUpperCase() + cut.slice(1);
@@ -262,4 +262,38 @@ export function parseBhel(html: string): Opening[] {
       };
     });
   });
+}
+
+// ------------------------------------------------------------------ Staff Selection Commission
+
+const SSC = 'https://ssc.gov.in/';
+
+/** SSC's notice board, newest first, ten at a time, asked for the way its own page does. */
+export const sscNotices = (pageNo: number) =>
+  `${SSC}api/general-website/portal/notice-boards?${new URLSearchParams({
+    page: String(pageNo), limit: '10', contentType: 'notice-boards', key: 'createdAt', order: 'DESC', isAttachment: 'true', language: 'english',
+    attributes: 'id,headline,examId,contentType,redirectUrl,startDate,endDate,language,createdAt',
+  })}`;
+
+/** Most notices are results, marks and changes. Only new recruitment open to the public is taken; its dates are in the PDF. */
+export function parseSsc(reply: unknown): { openings: Opening[]; oldest: Date | null } {
+  const rows = (reply as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) throw new Error('the notice board no longer looks the way we know it');
+  const openings: Opening[] = [];
+  let oldest: Date | null = null;
+  for (const r of rows as { id?: string; headline?: string; createdAt?: string; attachments?: { path?: string }[] }[]) {
+    const put = new Date(r.createdAt ?? '');
+    if (!Number.isNaN(put.getTime()) && (!oldest || put < oldest)) oldest = put;
+    const headline = squash(r.headline ?? '');
+    const path = r.attachments?.find((a) => /\.pdf$/i.test(a.path ?? ''))?.path;
+    if (!r.id || !path || !/^(?:notice of|notification for recruitment|recruitment of)\b/i.test(headline)) continue;
+    if (/limited departmental|\bretired\b|\bresults?\b|\bmarks\b|answer key|\bcorrigendum\b|\baddendum\b|\bschedule\b|postpone|cancel/i.test(headline)) continue;
+    const pdf = own(`/api/attachment/${path.replace(/\\/g, '/')}`, SSC);
+    if (!pdf) continue;
+    openings.push({
+      ref: r.id, title: postName(headline), recruiter: 'SSC', organisation: 'Staff Selection Commission', sector: 'central', noticeNo: null,
+      opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: SSC, pdfUrl: pdf,
+    });
+  }
+  return { openings, oldest };
 }

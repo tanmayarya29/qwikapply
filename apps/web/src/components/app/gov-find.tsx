@@ -252,7 +252,7 @@ export function GovFind() {
                 {s.name} <ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
               </a>
               <span className="block text-muted-foreground">{s.covers}</span>
-              <span className={`block ${s.listed ? 'text-success' : 'text-muted-foreground'}`}>{s.listed ? `Listed above, read ${closesText(s.readAt!)}` : 'Link only.'}{s.note ? `${s.listed ? '. ' : ' '}${s.note}` : ''}</span>
+              <span className={`block ${s.listed ? 'text-success' : 'text-muted-foreground'}`}>{s.listed ? `Read ${closesText(s.readAt!)}` : 'Link only.'}{s.note ? `${s.listed ? '. ' : ' '}${s.note}` : ''}</span>
             </li>
           ))}
         </ul>

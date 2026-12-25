@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAges, parseNotice, parseNumericDate } from './notice-facts';
-import { parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseUppsc, postName } from './sources';
+import { parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseSsc, parseUppsc, postName } from './sources';
 
 // Made-up pages in the layout each site uses (checked by hand against the live pages on 2026-12-25).
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
@@ -75,7 +75,34 @@ it('BHEL: pairs each name with its own notices, though the tags do not close', (
   expect(() => parseBhel('<p>Moved</p>')).toThrow();
 });
 
+it('SSC: takes new public recruitment only', () => {
+  const row = (id: string, headline: string, createdAt: string) => ({ id, headline, createdAt, attachments: [{ path: `uploads\\masterData\\NoticeBoards\\${id}.pdf` }] });
+  const { openings, oldest } = parseSsc({ data: [
+    row('a', "Addendum to the Notice of Grade 'C' Examination, 2030", '2030-01-04T09:00:00.000Z'), row('b', "Notice of Grade 'C' Stenographers Limited Departmental Competitive Examination, 2030", '2030-01-03T09:00:00.000Z'),
+    row('c', 'Notice of Sub-Inspector in Delhi Police Examination, 2030.', '2030-01-02T09:00:00.000Z'), row('d', 'Sub-Inspector Examination: declaration of result', '2030-01-01T09:00:00.000Z'),
+  ] });
+  expect(openings.map((o) => [o.title, o.pdfUrl])).toEqual([['Sub-Inspector in Delhi Police Examination, 2030', 'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/c.pdf']]);
+  expect(iso(oldest)).toBe('2030-01-01T09:00:00.000Z');
+  expect(() => parseSsc({ message: 'x' })).toThrow();
+});
+
 describe('a notice', () => {
+  it('reads SSC’s wording, and not its correction window', () => {
+    const f = parseNotice(`Dates for submission of online applications 10.09.2029 to 30.09.2029 Last date and time for receipt of online applications 30.09.2029 (23:00 hrs) Last date and time for online fee payment 01.10.2029 (23:00 hrs) Window for correction 08.10.2029 to 10.10.2029 (23:00 hrs)
+      Age Limit (as on 01.08.2029) Age limit for all posts except one is 20-25 years. Age limit for that one is 18-30 years. SC/ST 5 years OBC 3 years
+      9.1 Fee payable: Rs.100/- (Rupees One Hundred only). 9.2 Women candidates and candidates belonging to Scheduled Castes (SC), Scheduled Tribes (ST) and Ex-Servicemen eligible for reservation are exempted from payment of fee.`);
+    expect([iso(f.opensAt), iso(f.closesAt)]).toEqual(['2029-09-09T18:30:00.000Z', '2029-09-30T17:30:00.000Z']);
+    expect(f).toMatchObject({ ageLimits: null, feeRupees: 100, feeExempt: 'women, SC, ST and eligible ex-servicemen' });
+  });
+  it('reads BHEL’s two ways of giving age relaxations', () => {
+    const pwd = 'by 10 years for General / - by 13 years for OBC (NCL) /- by 15 years for SC/ST.';
+    const st = `27 Years (Candidates born before 01/11/2002 are not eligible to apply) • SC/ST: - by 5 years • OBC (NCL): – by 3 years • Persons with Disabilities Candidates: - ${pwd}`;
+    expect(parseAges(st)).toEqual({ limits: { UR: 27, EWS: 27, OBC: 30, SC: 32, ST: 32 }, extraForDisability: 10, minimum: null, on: '2029-11-01' });
+    expect(parseAges(`UPPER AGE LIMIT : 32 Years as on 01.11.2029 relaxable by: • 5 Years for SC/ST candidates • 3 Years for OBC (Non-Creamy Layer) Persons with Disabilities Candidates: - ${pwd.replace(/ \/ ?-/g, ',')}`))
+      .toEqual({ limits: { UR: 32, EWS: 32, OBC: 35, SC: 37, ST: 37 }, extraForDisability: 10, minimum: null, on: '2029-11-01' });
+    expect(parseAges(st.replace('to apply)', 'to apply) 29 Years for candidates having two years’ Post Graduation'))).toBeNull(); // two limits
+  });
+
   it('reads BHEL’s wording', () => {
     const f = parseNotice(`Recruitment of 215* Supervisor Trainees Opening of On-line submission of application 25th November, 2029 at 10:00 AM Closing of On-line submission of application 28th December, 2029 at 11:45 PM Date of Examination* 27th January, 2030
       Full time regular Diploma in Engineering in the disciplines of Mechanical or Civil. UR/EWS/OBC Rs 600 Rs 400 +GST Rs 1072 SC/ST/PWD/Ex-Servicemen NIL Rs 400 +GST Rs 472`);

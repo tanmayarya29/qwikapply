@@ -4,13 +4,13 @@ import { GovJob, Prisma } from '@prisma/client';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
-import { ATS_USER_AGENT, atsFetchText } from '../ats/ats-http';
+import { ATS_USER_AGENT, atsFetchJson, atsFetchText } from '../ats/ats-http';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
 import { parseNotice, type NoticeFacts } from './notice-facts';
 import { OFFICIAL_SITES, checkLink } from './official-sites';
-import { BARC, BHEL, IBPS, ISRO, RRC_WR, UPPSC, parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseUppsc, postName, type Opening } from './sources';
+import { BARC, BHEL, IBPS, ISRO, RRC_WR, UPPSC, parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseSsc, parseUppsc, postName, sscNotices, type Opening } from './sources';
 import { UPSC_ADVERTS, UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
 
 const DAY = 86_400_000;
@@ -80,7 +80,7 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
       const readAt = run?.ok ? run.finishedAt : kept;
       const partly = !!run && !!kept && kept >= run.startedAt;
       const late = run?.ok !== false ? null : partly ? 'Some of its notices could not be opened, so details may be missing.' : 'We could not read its list last time. Check the site itself.';
-      return { ...site, listed: reads && !!readAt, readAt, note: late ?? (reads ? null : (why ?? null)) };
+      return { ...site, listed: reads && !!readAt, readAt, note: late ?? (!reads ? (why ?? null) : readAt && !rows.some((j) => j.source === source && !j.ownerId) ? 'Nothing open right now.' : null) };
     });
     const readAt = sites.reduce<Date | null>((latest, s) => (s.readAt && (!latest || s.readAt > latest) ? s.readAt : latest), null);
     return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites, readAt };
@@ -167,6 +167,7 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
     barc: async () => this.keepOpenings('barc', parseBarc(await page(BARC))),
     'rrc-wr': async () => this.keepOpenings('rrc-wr', parseRrcWr(await page(RRC_WR), new Date())),
     bhel: async () => this.keepOpenings('bhel', parseBhel(await page(BHEL))),
+    ssc: () => this.readSsc(),
     uppsc: async () => this.keepOpenings('uppsc', parseUppsc(await page(UPPSC))),
   };
 
@@ -185,6 +186,17 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
       });
     }
     return this.keepOpenings('ibps', openings, unread);
+  }
+
+  /** SSC takes applications for about a month, so notices from the last 45 days are enough. */
+  private async readSsc(now = new Date()): Promise<number> {
+    const openings: Opening[] = [];
+    for (let pageNo = 1; pageNo <= 8; pageNo++) {
+      const read = parseSsc(await atsFetchJson(sscNotices(pageNo), { timeoutMs: 30_000 }));
+      openings.push(...read.openings.filter((o) => !openings.some((known) => known.ref === o.ref)));
+      if (!read.oldest || now.getTime() - read.oldest.getTime() > UNDATED_FOR) break;
+    }
+    return this.keepOpenings('ssc', openings, [], now);
   }
 
   private readNotice = async (url: string): Promise<NoticeFacts> => parseNotice(await pdfText(await fetchPdf(url)));

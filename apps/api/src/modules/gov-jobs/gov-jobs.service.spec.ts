@@ -39,7 +39,7 @@ describe('GovJobsService', () => {
     for (const k of Object.keys(readers)) readers[k] = vi.fn(async () => 1);
     readers.barc = vi.fn(async () => { throw new Error('down'); });
     (service as any).ephemeral = { acquireLock: async () => true };
-    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'bhel', 'uppsc']); // IBPS is fresh, Western Railway refused, BARC failed alone
+    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'bhel', 'ssc', 'uppsc']); // IBPS is fresh, Western Railway refused, BARC failed alone
   });
 
   it('says which sites are listed, when they were read, and why the others are not', async () => {
@@ -50,7 +50,7 @@ describe('GovJobsService', () => {
     const { sites, readAt } = await service.list('u1', NOW);
     const site = (n: string) => sites.find((s) => s.name === n);
     expect(readAt).toEqual(NOW);
-    expect(site('IBPS')).toMatchObject({ listed: true, readAt: NOW, note: null });
+    expect(site('IBPS')).toMatchObject({ listed: true, readAt: NOW, note: 'Nothing open right now.' });
     expect(site('ISRO')).toMatchObject({ listed: true, readAt: inDays(-1), note: expect.stringContaining('could not read') });
     expect(site('BARC')).toMatchObject({ listed: false, readAt: null });
     expect(site('Union Public Service Commission')).toMatchObject({ listed: false, note: expect.stringContaining('refuses') });
