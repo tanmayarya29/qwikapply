@@ -6,6 +6,8 @@ export interface ResumeFacts {
   education: EducationFact | null;
   /** The job listed first: the current one, or the last one held. */
   latestJob: { company: string; title: string } | null;
+  /** Every course on the resume has an end date in the past. Unset when one has none. */
+  studiesEnded?: boolean;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -35,7 +37,14 @@ export function yearOf(date: string): string | null {
   return /\b(19|20)\d{2}\b/.exec(date)?.[0] ?? null;
 }
 
-export function resumeFacts(contentJson: unknown): ResumeFacts {
+/** The skills list of a resume, whichever way it is stored. A name in it is a technology, not an employer. */
+export function resumeSkills(contentJson: unknown): string[] {
+  const names = (v: unknown): string[] =>
+    typeof v === 'string' ? v.split(/[,;|]/) : Array.isArray(v) ? v.flatMap(names) : v && typeof v === 'object' ? Object.values(v).flatMap(names) : [];
+  return names(asJsonObject(contentJson)?.skills).map((s) => s.trim()).filter(Boolean);
+}
+
+export function resumeFacts(contentJson: unknown, now = new Date()): ResumeFacts {
   const c = asJsonObject(contentJson);
   const education = list(c?.education)
     .map((e) => ({
@@ -49,5 +58,7 @@ export function resumeFacts(contentJson: unknown): ResumeFacts {
     .sort((a, b) => rank(a.degree) - rank(b.degree));
   const job = list(c?.experience)[0];
   const latestJob = job ? { company: str(job.company), title: str(job.role) || str(job.title) } : null;
-  return { education: education[0] ?? null, latestJob };
+  const ends = education.map((e) => Number(yearOf(e.end) ?? Infinity));
+  const studiesEnded = ends.length > 0 && ends.every((y) => y < now.getFullYear());
+  return { education: education[0] ?? null, latestJob, ...(studiesEnded ? { studiesEnded } : {}) };
 }

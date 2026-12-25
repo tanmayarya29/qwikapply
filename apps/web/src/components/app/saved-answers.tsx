@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { ConfirmDialog } from './confirm-dialog';
 
-export type SourceFilter = 'all' | 'user' | 'ai' | 'resume' | 'review';
+export type SourceFilter = 'all' | 'user' | 'ai' | 'resume' | 'review' | 'short';
 
-export function sourceKind(source: string): Exclude<SourceFilter, 'all'> | 'other' {
+export function sourceKind(source: string): Exclude<SourceFilter, 'all' | 'short'> | 'other' {
   if (source === 'user') return 'user';
   if (source === 'ai' || source === 'ai_generated') return 'ai';
   if (source === 'resume') return 'resume';
@@ -28,7 +28,7 @@ export function filterAnswers(entries: QAEntry[], f: { search: string; category:
   const q = f.search.trim().toLowerCase();
   return entries.filter((e) => {
     if (f.category !== 'all' && e.category !== f.category) return false;
-    if (f.source !== 'all' && sourceKind(e.source) !== f.source) return false;
+    if (f.source === 'short' ? !e.tooShort : f.source !== 'all' && sourceKind(e.source) !== f.source) return false;
     if (q && !`${e.question}\n${e.answer}`.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -50,6 +50,7 @@ export function SavedAnswers() {
   const shown = useMemo(() => filterAnswers(entries, { search, category, source }), [entries, search, category, source]);
   const dirty = entries.filter((e) => drafts[e.id] !== undefined && drafts[e.id] !== e.answer);
   const needsReview = entries.filter((e) => sourceKind(e.source) === 'review').length;
+  const tooShort = entries.filter((e) => e.tooShort).length;
   const toConfirm = source === 'review' ? shown.filter((e) => (drafts[e.id] ?? e.answer).trim()) : [];
 
   const patch = (u: QAEntry) => qc.setQueryData<QAEntry[]>(keys.qa, (old) => old?.map((e) => (e.id === u.id ? { ...e, ...u } : e)));
@@ -113,6 +114,7 @@ export function SavedAnswers() {
             <option value="ai">AI</option>
             <option value="resume">From your resume</option>
             <option value="review">Needs review{needsReview ? ` (${needsReview})` : ''}</option>
+            <option value="short">Too short{tooShort ? ` (${tooShort})` : ''}</option>
           </Select>
         </Field>
       </Card>
@@ -121,6 +123,13 @@ export function SavedAnswers() {
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warning-bg p-3 text-sm">
           <p>{needsReview === 1 ? '1 answer is' : `${needsReview} answers are`} waiting for you to check. No form uses them until you do.</p>
           <Button variant="outline" size="sm" onClick={() => setSource('review')}>Check them</Button>
+        </div>
+      )}
+
+      {tooShort > 0 && source !== 'short' && (
+        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warning-bg p-3 text-sm">
+          <p>{tooShort === 1 ? '1 answer is' : `${tooShort} answers are`} too short for the question. No form uses them until you add a sentence or two.</p>
+          <Button variant="outline" size="sm" onClick={() => setSource('short')}>Show them</Button>
         </div>
       )}
 
@@ -154,10 +163,11 @@ export function SavedAnswers() {
                     <h3 className="min-w-0 flex-1 text-sm font-semibold">{e.question}</h3>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="neutral">{categoryLabel(e.category)}</Badge>
+                      {e.tooShort && <Badge tone="warning">Too short</Badge>}
                       <Badge tone={SOURCE_TONE[kind]}>{SOURCE_LABEL[kind]}</Badge>
                     </div>
                   </div>
-                  <Field label="Answer" htmlFor={`qa-${e.id}`} hint={kind === 'review' ? 'Check this one. No form uses it until you do.' : undefined}>
+                  <Field label="Answer" htmlFor={`qa-${e.id}`} hint={kind === 'review' ? 'Check this one. No form uses it until you do.' : e.tooShort ? 'This says too little for the question, so no form uses it. Add a sentence or two.' : undefined}>
                     <Textarea id={`qa-${e.id}`} className="min-h-16" value={value} onChange={(ev) => setDrafts((d) => ({ ...d, [e.id]: ev.target.value }))} />
                   </Field>
                   <div className="flex flex-wrap items-center justify-between gap-2">

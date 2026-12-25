@@ -106,11 +106,13 @@ const HOME = /\b(?:your|the) current (?:location|country)\b|\bcurrently (?:live|
 const LISTS_COUNTRIES = /\b(?:what|which) countr(?:y|ies)\b.*\b(?:right|authori[sz]\w+|eligible|permitted) (?:\w+ )?(?:to work|work)\b/;
 const REGION = /\b(?:eu|e u|eea|european|europe|emea|schengen|gcc|apac|latam|region)\b/;
 
+const NAMES_PLACE = /\b(?:work|working|sponsorship|visa|status) in (?:the )?[A-Z]/;
+
 function questionCountry(f: PersonalField, text: string, ctx: PersonalContext): string | null {
   const named = countriesIn(cleanQuestionText(f.label));
   if (named.size) return named.size === 1 ? [...named][0] : null;
   // A region, or a place we do not know, is not the job's country.
-  if (REGION.test(text) || /\b(?:work|working|sponsorship|visa|status) in (?:the )?[A-Z]/.test(f.label)) return null;
+  if (REGION.test(text) || NAMES_PLACE.test(f.label)) return null;
   const home = HOME.test(text);
   const found = countriesIn((home ? ctx.homeCountry : ctx.jobLocation) ?? '');
   if (!found.size && !home && ctx.jobCountries?.length === 1) {
@@ -124,6 +126,42 @@ function questionCountry(f: PersonalField, text: string, ctx: PersonalContext): 
 
 export const workRight = (saved: SavedPersonal, country: string | null): WorkRight | null =>
   country ? saved.work?.[country] ?? saved.elsewhere ?? null : null;
+
+/**
+ * The user's right to work where the job is. A job in several countries counts when the answer is the same in all of
+ * them, and only when the question names no place of its own.
+ */
+function rightHere(f: PersonalField, text: string, ctx: PersonalContext): WorkRight | null {
+  const country = questionCountry(f, text, ctx);
+  if (country) return workRight(ctx.saved, country);
+  if (HOME.test(text) || countriesIn(cleanQuestionText(f.label)).size || REGION.test(text) || NAMES_PLACE.test(f.label)) return null;
+  const named = [...countriesIn(ctx.jobLocation ?? '')];
+  const places = named.length ? named : ctx.jobCountries ?? [];
+  if (places.length < 2 || places.includes(WORLDWIDE)) return null;
+  const rights = places.map((c) => workRight(ctx.saved, c));
+  const [first] = rights;
+  return first && rights.every((r) => r?.authorized === first.authorized && r.sponsorship === first.sponsorship) ? first : null;
+}
+
+/** The passport the user holds asks the same thing whatever job it is for. */
+const CITIZENSHIP = /^(?:(?:what|which) (?:is|are) )?(?:your )?(?:(?:country|countries) of )?(?:passport|citizenship|nationality)(?: country)?$/;
+
+/** The one country the user said they are a citizen of. */
+function citizenOf(saved: SavedPersonal): string | null {
+  const said = new Set((saved.exact ?? []).filter((e) => CITIZENSHIP.test(plain(e.question))).flatMap((e) => [...countriesIn(e.answer)]));
+  return said.size === 1 ? [...said][0] : null;
+}
+
+const US_PERSON = /\bu ?s person\b/;
+
+/** Citizens, permanent residents and refugees of the US need no sponsor there, so someone who does is no "U.S. person". */
+function usPerson(f: PersonalField, saved: SavedPersonal): string | null {
+  if (!workRight(saved, 'united states')?.sponsorship) return null;
+  const options = f.options ?? [];
+  const other = options.filter((o) => /^none of the above\b.*\bcitizen of a different country$/.test(plain(o)));
+  if (other.length === 1 && options.some((o) => /^i am a u ?s person$/.test(plain(o)))) return saved.facts?.restrictedCountry === false ? other[0] : null;
+  return /^are you a u ?s person\b/.test(textOf(f)) ? yesNo(false, f) : null;
+}
 
 const OPTION_SPONSOR = /\b(?:requir\w+|need)\b.*\bsponsor\w*|\bsponsor\w* required\b/;
 const OPTION_NO_SPONSOR = /\b(?:not|dont|no|never|without)(?: \w+){0,3} (?:requir\w+|need|sponsor\w*)\b/;
@@ -149,8 +187,10 @@ function workOption(f: PersonalField, text: string, right: WorkRight): string | 
 }
 
 function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): string | null {
-  const right = workRight(ctx.saved, questionCountry(f, text, ctx));
+  if (US_PERSON.test(text)) return usPerson(f, ctx.saved);
+  const right = rightHere(f, text, ctx);
   const picked = workYesNo(f, text, ctx);
+  if (picked && LISTS_COUNTRIES.test(text)) return picked;
   // "I can work for any US employer without sponsorship" is about the US, wherever the job is.
   if (picked && right && [...countriesIn(picked)].some((c) => workRight(ctx.saved, c)?.sponsorship !== right.sponsorship)) return null;
   if (picked && right && saysOf(picked) && saysOf(picked) !== truthOf(right)) {
@@ -158,7 +198,15 @@ function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): strin
     const same = (f.options ?? []).filter((o) => saysOf(o) === truthOf(right) && !OPTION_HOLDS_PERMIT.test(plain(o)));
     return same.length === 1 ? same[0] : null;
   }
-  return picked ?? (right && !DETAILS_ONLY.test(text) ? workOption(f, text, right) : null);
+  return picked ?? (right && !DETAILS_ONLY.test(text) ? byNationality(f, text, right, ctx) ?? workOption(f, text, right) : null);
+}
+
+/** "I am authorized to work in the country due to my nationality", for a job in the country of the user's passport. */
+function byNationality(f: PersonalField, text: string, right: WorkRight, ctx: PersonalContext): string | null {
+  const country = questionCountry(f, text, ctx);
+  if (!country || !right.authorized || right.sponsorship || citizenOf(ctx.saved) !== country) return null;
+  const hits = (f.options ?? []).filter((o) => OPTION_FREE.test(plain(o)) && /\b(?:nationality|citizenship|citizen)\b/.test(plain(o)) && !/\b(?:not|or|permit|visa)\b/.test(plain(o)));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /** What an option states about sponsorship in words, whatever "Yes" or "No" it starts with. */
@@ -191,7 +239,7 @@ function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string
   // "(e.g. you are a citizen, you have a visa)" only explains the question.
   const asked = plain(cleanQuestionText(f.label).replace(/\(\s*(?:e\.?g\.?|i\.?e\.?|for example)\b[^)]*\)/gi, ' '));
   if (DETAILS.test(asked) || /\bnot (?:authori[sz]ed|eligible|require|need)\b/.test(text)) return null;
-  const right = workRight(ctx.saved, questionCountry(f, text, ctx));
+  const right = rightHere(f, text, ctx);
   if (!right) return null;
   const needs = NEEDS_SPONSOR.test(text);
   if (WITHOUT_SPONSOR.test(text)) return needs || !AUTHORIZED.test(text) ? null : yesNo(right.authorized && !right.sponsorship, f);
@@ -399,13 +447,13 @@ function privacyAnswer(f: PersonalField, text: string): string | null {
 /** The question's identity, with the country for work permit questions. */
 export function personalIdentity(f: PersonalField, ctx: Pick<PersonalContext, 'jobLocation' | 'jobCountries' | 'homeCountry'>): { question: string; country: string | null } {
   const text = textOf(f);
-  const country = personalKind(f) === 'work_eligibility' ? questionCountry(f, text, { saved: {}, use: NO_USE, ...ctx }) ?? (ctx.jobLocation?.trim() || null) : null;
+  const country = personalKind(f) === 'work_eligibility' && !CITIZENSHIP.test(text) ? questionCountry(f, text, { saved: {}, use: NO_USE, ...ctx }) ?? (ctx.jobLocation?.trim() || null) : null;
   return { question: questionIdentity(f.label, f.key), country };
 }
 
 function exactAnswer(f: PersonalField, ctx: PersonalContext): string | null {
   const id = personalIdentity(f, ctx);
-  const hit = ctx.saved.exact?.find((e) => questionIdentity(e.question, null) === id.question && e.country === id.country);
+  const hit = ctx.saved.exact?.find((e) => questionIdentity(e.question, null) === id.question && (e.country === id.country || CITIZENSHIP.test(id.question)));
   if (!hit || clashesWithSaved(f, hit.answer, ctx)) return null;
   if (f.options?.length) return matchChoices(hit.answer, f.options, f.multiple);
   if (f.fieldType === 'checkbox') return YES_RE.test(hit.answer) ? 'true' : NO_RE.test(hit.answer) ? 'false' : null;

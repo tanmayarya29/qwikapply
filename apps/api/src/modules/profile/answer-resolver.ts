@@ -82,7 +82,21 @@ export function normalizeKey(key: string): string {
  * Q&A-bank entries up by it and the Inbox saves answers under it, so a saved answer is always found again.
  */
 export function questionIdentity(label: string | null | undefined, key: string | null | undefined): string {
-  return normalizeQuestion(cleanQuestionText(label)) || normalizeKey(key ?? '');
+  return sameMeaning(normalizeQuestion(cleanQuestionText(label)) || normalizeKey(key ?? ''));
+}
+
+const FILLER = '(?:what|whats|s|is|are|the|your|you|please|provide|enter|state|share|tell|us|for|this|role|position|current|home|primary|residence|of|and|or)';
+const POSTAL_CODE = new RegExp(`^(?:${FILLER} )*(?:zip|postal|zip postal|postal zip|zip or postal)(?: code)?(?: ${FILLER})*$`);
+const EXPECTED_PAY = new RegExp(`^(?:${FILLER} )*(?:expected (?:salary|pay)|desired (?:salary|pay)|(?:salary|pay) expectations?)(?: ${FILLER})*$`);
+
+/**
+ * One wording for questions that every company asks in its own words. Only when nothing else is in the question: pay per
+ * month, pay now, or total compensation is something else and stays as it is.
+ */
+function sameMeaning(n: string): string {
+  if (POSTAL_CODE.test(n)) return 'postal code';
+  const [, asked, place] = /^(.*?)( job in .+)?$/.exec(n) ?? [];
+  return asked && !/\bcurrent\b/.test(asked) && EXPECTED_PAY.test(asked) ? `salary expectations${place ?? ''}` : n;
 }
 
 function tokens(s: string): Set<string> {
@@ -153,7 +167,7 @@ const RE_MOVE_HELP = /\brelocation (?:assistance|support|package|allowance|bonus
 const RE_WOULD_MOVE = /\b(?:willing|open|able|ready|happy|comfortable|interested|planning|prepared|consider\w*)\b/;
 export const isRelocationQuestion = (n: string) =>
   /\brelocat/.test(n) && !RE_NEEDS_MOVE.test(n) && (!RE_MOVE_HELP.test(n) || RE_WOULD_MOVE.test(n));
-export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$/;
+export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b/;
 export const RE_START_DATE = /\b(start date|earliest start|available to start|when can you start|availability date|date available)\b/;
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
 const RE_LATE_B = /\b(us|u s|pst|pt|est|et|cst|pacific|eastern|central|time ?zones?|north america\w*|overseas|onshore|hours|shifts?)\b/;
@@ -190,6 +204,26 @@ const OPEN_RE = /\b(?:why|what|how|when|where|which|who|describe|explain|elabora
 export function wantsMoreThanYesNo(label: string): boolean {
   const n = normalizeQuestion(label);
   return /^if (?:so|yes|other|you (?:answered|chose|selected))\b/.test(n) || OPEN_RE.test(n.split(/\bif (?:so|yes)\b/)[0]);
+}
+
+const ASKS_FOR_TEXT = /\b(?:describe|explain|walk us|example of|share an example|give an example|in detail|tell us (?:about|one|how|why)|what worked)\b|^why\b|\bwhy (?:do|are|would|did) you\b|\b(?:what|which) (?:attract|excite|interest|motivat|draw|drew)\w*|\bwhat (?:is|has been) your experience\b|^(?:your )?experience (?:with|in)\b/;
+/** A few words can be a full answer to these. */
+const SHORT_IS_FINE = /^if\b|\bif (?:any|applicable|yes|so|not)\b|\baccommodat\w*|\banything else\b|\b(?:location|based|link|url|notice|salary|date|name|pronouns?|one word|hear|heard)\b/;
+const PLACE_IS_OPEN = /^(?:anywhere|any|remote(?:ly)?|flexible)$/;
+
+/**
+ * An answer that says too little for what is asked, such as "agents" to "Describe your experience with...". It is not
+ * used on a form, and the user is asked again.
+ */
+export function saysTooLittle(question: string, answer: string): boolean {
+  const n = normalizeQuestion(question);
+  const a = normalizeQuestion(answer);
+  if (!a) return false;
+  if (BARE_RE.test(a) && wantsMoreThanYesNo(question)) return true;
+  if (a === 'yes' && /\bif (?:so|yes)\b(?: please)? (?:name|which|what|where|when|who|how|describe|explain|specify|list|share|tell|provide|give)\b/.test(n)) return true;
+  if (/^where\b.*\bwork\w* from\b/.test(n) && PLACE_IS_OPEN.test(a)) return true;
+  if (/\bhow many years (?:\w+ ){0,4}each\b/.test(n) && /^\d+(?: \d+)?(?: years?)?$/.test(a)) return true;
+  return ASKS_FOR_TEXT.test(n) && !SHORT_IS_FINE.test(n) && a.split(' ').length < 4;
 }
 
 const isBareForOpen = (answer: string, f: ResolverField) =>
@@ -278,6 +312,9 @@ function noticePeriod(n: string, f: ResolverField, days: number | null | undefin
   return days === 0 ? 'Immediately' : `${days} days`;
 }
 
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const AT_LEAST = new RegExp(`\\b(?:at least|a minimum of|minimum) (\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})(?= years?\\b)`);
+
 /** Words of a question about the whole career. Anything else names a field ("in people management"), which the total does not answer. */
 const WHOLE_CAREER = new Set(
   ('how many years year yrs of total overall full part time professional professionally work working relevant industry experience do you have in a an the your '
@@ -319,6 +356,14 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
     const free = isoDate(new Date(Date.now() + (p.noticePeriodDays ?? 0) * 86_400_000))!;
     return saved && free > saved ? free : saved;
   }
+  const least = AT_LEAST.exec(n);
+  if (least && isChoice(f) && p.yearsExperience !== null && p.yearsExperience !== undefined && isWholeCareer(n.replace(AT_LEAST, ' ').replace(/\s+/g, ' ').trim())) {
+    const wanted = Number(least[1]) || NUMBER_WORDS.indexOf(least[1]);
+    if (p.yearsExperience < wanted) return yesNo(false, f);
+    // The total may count internships, so "full time" also has to fit in the years since the degree.
+    const since = /\bfull time\b/.test(n) ? yearsSinceDegree(ctx.facts) : Infinity;
+    return since !== null && since >= wanted ? yesNo(true, f) : null;
+  }
   if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b/.test(n)) {
     if (asksYesNo(f) || !isWholeCareer(n)) return undefined;
     if (p.yearsExperience === null || p.yearsExperience === undefined) return null;
@@ -337,7 +382,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (/\bfirst(?: name)?(?: and)? last\b/.test(n)) return full;
   if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b/.test(n)) return p.firstName ?? null;
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
-  if (/^(your |full |legal |full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
+  if (/^(?:what is )?(?:your |full |legal |full legal |your legal |your full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
 
   // "Rank these roles: Associate Mobile Engineer..." and "Have you used GitHub Actions?" are not contact details.
   if (/\b(?:rank|experience|familiar|used|describe|built|roles)\b/.test(n) && !/\b(?:link|url|profile|number)\b/.test(n)) return undefined;
@@ -356,7 +401,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
   if (/\bcountry\b/.test(n)) return isChoice(f) ? countryOption(p.country, f.options!) : p.country ?? null;
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
-  if (/\blocation\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
+  if (/\blocation\b|^where (?:do|will|would) you .*\bwork\w* from\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
     const parts = [p.city, p.country].filter(Boolean);
     return parts.length ? parts.join(', ') : null;
   }
@@ -379,6 +424,7 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
     .sort((a, b) => b.score - a.score);
   for (const { e, score } of scored) {
     const answer = conform(e.answer.trim(), f);
+    if ((f.fieldType === 'text' || f.fieldType === 'textarea') && saysTooLittle(f.label, e.answer)) continue;
     if (answer && !isBareForOpen(answer, f)) return { answer, source: 'qa', confidence: score === 1 ? 0.9 : Math.round(score * 85) / 100 };
   }
   return null;

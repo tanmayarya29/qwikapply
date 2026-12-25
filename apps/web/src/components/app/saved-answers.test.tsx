@@ -6,7 +6,7 @@ import { SavedAnswers, filterAnswers, sourceKind } from './saved-answers';
 import type { QAEntry } from '@/lib/api';
 
 const entry = (o: Partial<QAEntry>): QAEntry => ({
-  id: 'x', userId: 'u', question: 'Q', answer: 'A', category: 'custom', source: 'user', usageCount: 0, lastUsedAt: null,
+  id: 'x', userId: 'u', question: 'Q', answer: 'A', category: 'custom', source: 'user', tooShort: false, usageCount: 0, lastUsedAt: null,
   createdAt: '2026-01-01T00:00:00Z' as never, updatedAt: '2026-01-01T00:00:00Z' as never, ...o,
 });
 const data: QAEntry[] = [

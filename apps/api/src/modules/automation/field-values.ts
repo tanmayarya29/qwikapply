@@ -7,7 +7,7 @@ import { standingAnswer, standingKey } from '../personal-answers/standing';
 import { answerPersonal, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { HEARD_RE, RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
-import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
+import { normalizeQuestion, resolveAnswer, saysTooLittle, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import { homeRegion } from '../profile/home-region';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
@@ -283,7 +283,7 @@ export function buildFieldDecisionPrompt(args: {
 /** Q/A pairs as plain text; shared by the prompt and the grounding corpus so a quote from either verifies. */
 export function formatQa(qa: ResolverQAEntry[]): string {
   return qa
-    .filter((e) => e.question?.trim() && e.answer?.trim() && !isUserOnly(e.question))
+    .filter((e) => e.question?.trim() && e.answer?.trim() && !isUserOnly(e.question) && !saysTooLittle(e.question, e.answer))
     .slice(0, 200)
     .map((e) => `Q: ${e.question.trim()}\nA: ${e.answer.trim()}`)
     .join('\n');

@@ -88,7 +88,7 @@ export function QuestionInput({
   return (
     <div className="space-y-1.5">
       {context}
-      <Field label={label} htmlFor={id} error={error} hint={q.draft && value === q.draft ? 'AI wrote this from your resume. Check it and change what you like.' : undefined}>
+      <Field label={label} htmlFor={id} error={error} hint={q.draft && value === q.draft ? 'AI wrote this from your resume. Check it and change what you like.' : q.tooShort ? `You wrote “${q.tooShort}” before, which is too short for this question. Add a sentence or two.` : undefined}>
         {choices ? (
           <Select {...control} onChange={(e) => onChange(e.target.value)}>
             <option value="" disabled>Choose one</option>

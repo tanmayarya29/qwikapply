@@ -14,7 +14,10 @@ describe('drafts for paragraph questions', () => {
 
   it('leaves personal questions and those tried before alone', () => {
     expect(mayDraft(q('Describe a project', { personal: true }))).toBe(false);
-    expect(mayDraft(q('Describe a project', { draftTried: true }))).toBe(false);
+    const now = Date.parse('2026-01-02T00:00:00Z');
+    expect(mayDraft(q('Describe a project', { draftTries: 1, draftTriedAt: '2026-01-01T20:00:00Z' }), now)).toBe(false);
+    expect(mayDraft(q('Describe a project', { draftTries: 1, draftTriedAt: '2026-01-01T08:00:00Z' }), now)).toBe(true);
+    expect(mayDraft(q('Describe a project', { draftTries: 3, draftTriedAt: '2025-01-01T08:00:00Z' }), now)).toBe(false);
   });
 
   it('keeps only what the resume shows', () => {

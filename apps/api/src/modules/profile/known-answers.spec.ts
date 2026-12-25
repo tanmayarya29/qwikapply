@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { matchDaysOption } from '../../common/form-rules/option-match';
+import { questionIdentity, resolveAnswer, saysTooLittle, type ResolverField, type ResolverProfile } from './answer-resolver';
+import { resumeFacts, resumeSkills } from './resume-facts';
+
+const YN = ['Yes', 'No'];
+const profile: ResolverProfile = { firstName: 'Asha', lastName: 'Rao', city: 'Pune', country: 'India', willingToRelocate: true, noticePeriodDays: 30, yearsExperience: 4 };
+const facts = { education: { school: 'S', degree: 'B.Tech', field: 'CS', start: '2015', end: '2019' }, latestJob: { company: 'Acme', title: 'Engineer' }, studiesEnded: true };
+const ctx = { companyName: 'Redis', resumeCompanies: ['Acme'], resumeSkills: ['Redis', 'Python'], resumeText: 'Built caches with Redis at Acme.', facts };
+const ask = (label: string, options?: string[], over: { profile?: ResolverProfile; ctx?: object; qa?: { question: string; answer: string }[]; type?: ResolverField['fieldType'] } = {}) =>
+  resolveAnswer({ key: 'q', label, fieldType: over.type ?? (options ? 'select' : 'text'), options, required: true }, over.profile ?? profile, over.qa ?? [], { ...ctx, ...over.ctx }).answer;
+
+describe('questions the resume and profile already settle', () => {
+  it('a technology in the skills list is not an employer', () => {
+    expect(ask('Have you ever worked at Redis before?', YN)).toBe('No');
+    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeSkills: [] } })).toBeNull();
+    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeText: 'Contracted at Redis for a year.' } })).toBeNull();
+    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeCompanies: ['Redis'] } })).toBe('Yes');
+  });
+
+  it('an auditor named in a long question', () => {
+    const no = 'No - I have never been employed by PwC';
+    expect(ask('Please let us know whether you have previously worked at, or if currently working at PricewaterhouseCoopers (PwC), who is our auditor.', ['Yes - I have worked at PwC', no])).toBe(no);
+  });
+
+  it('latest employer, studies and legal name', () => {
+    expect(ask('Where have you most recently worked?')).toBe('Acme');
+    expect(ask('Are you currently in full-time education?', YN)).toBe('No');
+    expect(ask('Are you currently a student?', YN, { ctx: { facts: { ...facts, studiesEnded: undefined } } })).toBeNull();
+    expect(ask('What is your Legal Name?')).toBe('Asha Rao');
+  });
+
+  it('a least number of years', () => {
+    expect(ask("Do you have at least four years' experience?", YN)).toBe('Yes');
+    expect(ask('Do you have at least 6 years of full time experience?', YN)).toBe('No');
+    // Four years in total, but the degree ended too recently for four full-time ones.
+    expect(ask('Do you have at least 4 years of full time experience?', YN, { ctx: { facts: { ...facts, education: { ...facts.education, end: String(new Date().getFullYear() - 1) } } } })).toBeNull();
+    expect(ask('Do you have at least 2 years of experience shipping LLM applications?', YN)).toBeNull();
+  });
+
+  it('where the user lives, when the job’s own city comes first', () => {
+    const label = 'This is a Hybrid role based in Chennai (2 days at office per week). Are you currently based in Chennai?';
+    expect(ask(label)).toBe('No, I live in Pune, but I am willing to relocate.');
+    expect(ask(label, undefined, { profile: { ...profile, city: 'Chennai' } })).toBe('Yes');
+  });
+
+  it('a wish the user gave before, also for a job abroad', () => {
+    const label = 'If this role offers the option to work from a remote location, do you plan to work remotely?';
+    const yes = 'Yes, I intend to work remotely.';
+    const abroad = { jobLocation: 'San Francisco, CA', jobCountries: ['united states'] };
+    expect(ask(label, [yes, 'No, I intend to work from an office location.'], { ctx: abroad, qa: [{ question: label, answer: yes }] })).toBe(yes);
+  });
+
+  it('where the job was found, when only "Job board" fits', () => {
+    const how = (options: string[]) => ask('How did you hear about Acme?', options, { ctx: { fromCareersPage: true } });
+    expect(how(["I'm a user", 'Job board', 'Referral', 'Other (please specify)'])).toBe('Job board');
+    expect(how(['Company website', 'Job board'])).toBe('Company website');
+    expect(how(["I'm a user", 'Referral'])).toBeNull();
+  });
+
+  it('notice period in weeks and in other words', () => {
+    expect(matchDaysOption(30, ['Immediately', 'Up to 4 weeks', '5-8 weeks'])).toBe('5-8 weeks');
+    expect(ask('How soon are you able to join if selected?')).toBe('30 days');
+  });
+});
+
+describe('resume facts', () => {
+  it('knows when all studies ended', () => {
+    const at = (end: string) => resumeFacts({ education: [{ school: 'S', degree: 'B.Tech', endDate: end }] }, new Date('2026-06-01')).studiesEnded;
+    expect(at('2023')).toBe(true);
+    expect(at('Present')).toBeUndefined();
+    expect(at('2026')).toBeUndefined();
+  });
+
+  it('reads skills however they are stored', () => {
+    expect(resumeSkills({ skills: ['Go', 'Redis'] })).toEqual(['Go', 'Redis']);
+    expect(resumeSkills({ skills: { databases: ['MongoDB'], tools: 'Docker, Git' } })).toEqual(['MongoDB', 'Docker', 'Git']);
+    expect(resumeSkills({ skills: [{ name: 'Rust' }] })).toEqual(['Rust']);
+  });
+});
+
+describe('one question in other words', () => {
+  const same = (a: string, b: string) => questionIdentity(a, null) === questionIdentity(b, null);
+
+  it('postal code and expected salary', () => {
+    expect(same('What is your home Zip Code?', "What's your postal code?")).toBe(true);
+    expect(same('What are your salary expectations?', 'Salary Expectation')).toBe(true);
+    expect(same('Salary Expectations? (job in United States: amount in USD)', 'What are your salary expectations? (job in United States: amount in USD)')).toBe(true);
+  });
+
+  it.each([
+    ['Salary Expectations? (job in United States: amount in USD)', 'Salary Expectations? (job in Germany: amount in EUR)'],
+    ['Salary Expectations?', 'Current salary and salary expectations'],
+    ['Salary Expectations?', 'What are your monthly salary expectations?'],
+    ['Salary Expectations?', 'Total compensation expectations'],
+    ['Zip code', 'Zip code of your employer'],
+  ])('%s is not %s', (a, b) => expect(same(a, b)).toBe(false));
+});
+
+describe('answers that say too little', () => {
+  it.each([
+    ['Describe your experience with GPU clusters', 'agents'],
+    ['Tell us about working remotely: what worked and what did not?', 'Multiuser management'],
+    ['Have you worked at a product company? If yes, name the company and your tenure', 'Yes'],
+    ['Why do you want to work at Palantir?', 'na'],
+    ['Where do you plan on working from (for payroll tax purposes)?', 'anywhere'],
+    ['How many years on each skill?', '4'],
+  ])('%s: %s', (label, answer) => {
+    expect(saysTooLittle(label, answer)).toBe(true);
+    expect(ask(label, undefined, { qa: [{ question: label, answer }], type: 'textarea' })).not.toBe(answer);
+  });
+
+  it.each([
+    ['Have you worked at a product company? If yes, name the company', 'No'],
+    ['If yes, please describe', 'N/A'],
+    ['Describe any accommodations you need', 'None'],
+    ['Reason for job change', 'culture'],
+    ['How did you hear about us?', 'LinkedIn'],
+    ['Which city do you live in?', 'Pune'],
+    ['Describe a tool you built', 'A deploy tool in Go'],
+  ])('%s: %s is enough', (label, answer) => expect(saysTooLittle(label, answer)).toBe(false));
+});

@@ -17,6 +17,7 @@ function makeDb() {
   const match = (row: any, where: any = {}) =>
     Object.entries(where).every(([k, v]: [string, any]) => {
       if (v && typeof v === 'object' && 'not' in v) return row[k] !== v.not;
+      if (v && typeof v === 'object' && 'in' in v) return v.in.includes(row[k]);
       return row[k] === v;
     });
   const prisma: any = {
@@ -116,16 +117,16 @@ describe('InboxService', () => {
       const item = await svc.createQuestionItem('u1', 'a1', [Q('why', 'Why Acme?')]);
       db.items[0].payload.questions.push(Q('v', VISA));
       expect(((await svc.list('u1')).items[0].payload as any).questions.map((q: any) => q.key)).toEqual(['why']);
-      await svc.answer('u1', item.id, { answers: { why: 'Love it', v: 'No' } } as any);
+      await svc.answer('u1', item.id, { answers: { why: 'I love the mission', v: 'No' } } as any);
       expect(db.qa.map((q) => q.question)).toEqual(['Why Acme?']);
-      expect(db.items[0].response).toEqual({ answers: { why: 'Love it' } });
+      expect(db.items[0].response).toEqual({ answers: { why: 'I love the mission' } });
     });
     it('another application that also needs one is not resolved by the batch', async () => {
       const a = await svc.createQuestionItem('u1', 'a1', [Q('why', 'Why Acme?')]);
       await svc.createQuestionItem('u1', 'a2', [Q('why2', 'Why Acme?')]);
       await svc.createQuestionItem('u1', 'a3', [Q('why3', 'Why Acme?')]);
       db.items[2].payload.questions.push(Q('v', VISA));
-      const res = await svc.answer('u1', a.id, { answers: { why: 'Love it' } } as any);
+      const res = await svc.answer('u1', a.id, { answers: { why: 'I love the mission' } } as any);
       expect(res.resolvedApplicationIds.sort()).toEqual(['a1', 'a2']);
     });
   });
@@ -208,39 +209,46 @@ describe('InboxService', () => {
     });
     it('answers, saves to QA bank, returns resolved application ids', async () => {
       const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why Acme?'), Q('k2', 'Hobby', { required: false })]);
-      const res = await svc.answer('u1', i.id, { answers: { k1: ' Mission ' } });
+      const res = await svc.answer('u1', i.id, { answers: { k1: ' The mission fits me ' } });
       expect(res.resolvedApplicationIds).toEqual(['a1']);
-      expect(db.items[0]).toMatchObject({ status: 'answered', response: { answers: { k1: 'Mission' } } });
+      expect(db.items[0]).toMatchObject({ status: 'answered', response: { answers: { k1: 'The mission fits me' } } });
       expect(db.items[0].resolvedAt).toBeInstanceOf(Date);
-      expect(db.qa).toEqual([expect.objectContaining({ userId: 'u1', question: 'Why Acme?', answer: 'Mission', source: 'user', category: 'custom' })]);
+      expect(db.qa).toEqual([expect.objectContaining({ userId: 'u1', question: 'Why Acme?', answer: 'The mission fits me', source: 'user', category: 'custom' })]);
     });
     it('updates an existing QA entry matched by normalized question', async () => {
       db.qa.push({ id: 'old', userId: 'u1', question: 'why acme', answer: 'old', source: 'ai', category: 'custom' });
       db.qa.push({ id: 'theirs', userId: 'u2', question: 'Why Acme?', answer: 'x', source: 'user', category: 'custom' });
       const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why Acme? *')]);
-      await svc.answer('u1', i.id, { answers: { k1: 'new' } });
+      await svc.answer('u1', i.id, { answers: { k1: 'new long enough answer' } });
       expect(db.qa).toHaveLength(2);
-      expect(db.qa[0]).toMatchObject({ id: 'old', answer: 'new', source: 'user' });
+      expect(db.qa[0]).toMatchObject({ id: 'old', answer: 'new long enough answer', source: 'user' });
       expect(db.qa[1].answer).toBe('x');
     });
     it('does not store file-type answers in the QA bank', async () => {
       const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Cover letter', { fieldType: 'file' })]);
-      await svc.answer('u1', i.id, { answers: { k1: 'path' } });
+      await svc.answer('u1', i.id, { answers: { k1: 'path long enough answer' } });
       expect(db.qa).toHaveLength(0);
+    });
+    it('does not take or reuse an answer that says too little, and shows what was said', async () => {
+      const label = 'Describe your experience with GPU clusters';
+      db.qa.push({ id: 'q', userId: 'u1', question: label, answer: 'agents', source: 'user', category: 'custom' });
+      const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', label)]);
+      expect((await svc.questions('u1'))[0].question).toMatchObject({ tooShort: 'agents' });
+      await expect(svc.answer('u1', i.id, { answers: { k1: 'agents' } })).rejects.toBeInstanceOf(BadRequestException);
     });
     it('cannot answer twice', async () => {
       const i = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why?')]);
-      await svc.answer('u1', i.id, { answers: { k1: 'a' } });
-      await expect(svc.answer('u1', i.id, { answers: { k1: 'b' } })).rejects.toBeInstanceOf(ConflictException);
+      await svc.answer('u1', i.id, { answers: { k1: 'a long enough answer' } });
+      await expect(svc.answer('u1', i.id, { answers: { k1: 'b long enough answer' } })).rejects.toBeInstanceOf(ConflictException);
     });
     it('batches: resolves other open items fully covered by the same answers', async () => {
       const i1 = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why do you want to work here?'), Q('k2', 'Salary?')]);
       await svc.createQuestionItem('u1', 'a2', [Q('other-key', 'why do you want to work here')]); // covered
       await svc.createQuestionItem('u1', 'a3', [Q('z', 'Why do you want to work here?'), Q('y', 'Unrelated question')]); // not covered
-      const res = await svc.answer('u1', i1.id, { answers: { k1: 'Growth', k2: '100k' } });
+      const res = await svc.answer('u1', i1.id, { answers: { k1: 'Room for real growth', k2: '100k' } });
       expect(res.resolvedApplicationIds.sort()).toEqual(['a1', 'a2']);
       const a2 = db.items.find((i) => i.applicationId === 'a2');
-      expect(a2).toMatchObject({ status: 'answered', response: { answers: { 'other-key': 'Growth' } } });
+      expect(a2).toMatchObject({ status: 'answered', response: { answers: { 'other-key': 'Room for real growth' } } });
       expect(db.items.find((i) => i.applicationId === 'a3').status).toBe('open');
     });
     it('batching respects options of the other item', async () => {
@@ -252,7 +260,7 @@ describe('InboxService', () => {
     it('batching never touches other users', async () => {
       const i1 = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why?')]);
       db.items.push({ id: 'foreign', userId: 'u2', applicationId: 'x1', kind: 'question', status: 'open', payload: { questions: [Q('k1', 'Why?')] } });
-      await svc.answer('u1', i1.id, { answers: { k1: 'a' } });
+      await svc.answer('u1', i1.id, { answers: { k1: 'a long enough answer' } });
       expect(db.items.find((i) => i.id === 'foreign').status).toBe('open');
     });
   });
@@ -290,7 +298,7 @@ describe('InboxService', () => {
       const off = svc.onResolved(good);
       const i1 = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why?')]);
       await svc.createQuestionItem('u1', 'a2', [Q('k1', 'Why?')]);
-      await svc.answer('u1', i1.id, { answers: { k1: 'a' } });
+      await svc.answer('u1', i1.id, { answers: { k1: 'a long enough answer' } });
       expect(good).toHaveBeenCalledWith({ userId: 'u1', kind: 'question', applicationIds: ['a1', 'a2'] });
       expect(bad).toHaveBeenCalled();
 

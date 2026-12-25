@@ -7973,6 +7973,10 @@
             "type": "string",
             "description": "user (you typed it), ai, resume, or pending_review (needs your check)."
           },
+          "tooShort": {
+            "type": "boolean",
+            "description": "Says too little for what is asked, so no form uses it until it is longer."
+          },
           "usageCount": {
             "type": "number"
           },
@@ -7997,6 +8001,7 @@
           "answer",
           "category",
           "source",
+          "tooShort",
           "usageCount",
           "lastUsedAt",
           "createdAt",
@@ -9251,6 +9256,10 @@
           "draft": {
             "type": "string",
             "description": "An answer AI wrote from the resume, for the user to check."
+          },
+          "tooShort": {
+            "type": "string",
+            "description": "What the user said before, when it was too short to use."
           }
         },
         "required": [

@@ -183,7 +183,7 @@ describe('questions only the user may answer', () => {
   });
   it('never reach the model, not even as a previous answer', () => {
     expect(isLlmEligible(visa)).toBe(false);
-    expect(formatQa([{ question: visa.label, answer: 'No' }, { question: 'Why us?', answer: 'The product' }])).toBe('Q: Why us?\nA: The product');
+    expect(formatQa([{ question: visa.label, answer: 'No' }, { question: 'Why us?', answer: 'I use the product' }])).toBe('Q: Why us?\nA: I use the product');
   });
 });
 
