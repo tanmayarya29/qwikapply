@@ -310,7 +310,9 @@ describe('GreenhouseAdapter DOM', () => {
       a.textContent = 'Something went wrong';
       document.body.appendChild(a);
     });
-    expect((await gh.confirm(page)).status).toBe('unknown');
+    const res = await gh.confirm(page);
+    expect(res.status).toBe('unknown');
+    expect(res.messages?.length).toBeGreaterThan(0);
   }, 30_000);
 
   it('confirm polls: a success signal that appears late wins over an early alert', async () => {

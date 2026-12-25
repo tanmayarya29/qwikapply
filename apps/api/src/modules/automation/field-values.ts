@@ -4,7 +4,7 @@ import { isUserOnly } from '../../common/form-rules/user-only';
 import { LONGEST_READ } from '../personal-answers/agreements';
 import { answerPersonal, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
-import { normalizeQuestion, resolveAnswer } from '../profile/answer-resolver';
+import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
 import type { InboxQuestion } from '../inbox/inbox.types';
@@ -28,7 +28,7 @@ export function fileRole(f: Pick<ApplyField, 'key' | 'label'>): FileRole {
 }
 
 /** Beyond the user-only questions, the model never decides these either: they are the user's own choices. */
-const PERSONAL_CHOICE_RE = /salary|compensation|legal name|postal code|zip code|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer|\b(?:relatives?|family members?|close family)\b|\b(?:related to|relationship with)\b[^?]*\b(?:works?|working|employ\w*)\b|\backnowledge and agree\b|\b(?:any|with the) government\b|state-(?:owned|controlled)/i;
+const PERSONAL_CHOICE_RE = /salary|compensation|legal name|postal code|zip code|relocat|notice period|\b(?:in|from) (?:the |our )?office\b|hybrid (?:schedule|role)|contact your current employer|\b(?:relatives?|family members?|close family)\b|\b(?:related to|relationship with)\b[^?]*\b(?:works?|working|employ\w*)\b|\backnowledge and agree\b|\b(?:any|with the) government\b|state-(?:owned|controlled)|\boutside (?:business|professional|employment|work)\b|\bconflicts? of interest\b/i;
 
 /** Only the user may answer this, on the employer's page. */
 export const isUserOnlyField = (f: ApplyField): boolean => personalKind(toPersonalField(f)) !== null;
@@ -296,6 +296,8 @@ export function acceptLlmAnswers(
     } else if (answer && (f.fieldType === 'select' || f.fieldType === 'radio' || f.fieldType === 'multiselect')) {
       answer = ''; // a choice field without a known option list cannot be validated
     }
+    // "No" is never an answer to "Why do you want to work here?", whoever wrote it.
+    if (/^(?:yes|no)\.?$/i.test(answer) && !f.options?.length && wantsMoreThanYesNo(f.label)) answer = '';
     if (answer && grounded) accepted.push(toFilledValue(f, answer));
     else rejectedKeys.push(f.key);
   }

@@ -145,11 +145,19 @@ function inWorkHistory(company: string, ctx: DerivedContext): boolean {
   return hasWord(normalizeQuestion(ctx.resumeText ?? ''), c);
 }
 
+/** Asks whether the user has worked there, or does now. Wanting to, or being open to it, is another question. */
+const WORKED_THERE = new RegExp([
+  '\\byou (?:\\w+ ){0,8}(?:employed|worked|interned|consulted|contracted)\\b',
+  '\\b(?:are|were) you (?:\\w+ ){0,7}(?:employee|contractor|intern)\\b',
+  '\\b(?:do|did) you (?:\\w+ ){0,3}work (?:for|at)\\b',
+  '\\b(?:previous|prior|past|former) employment\\b',
+].join('|'));
+const NOT_ABOUT_HISTORY = /\b(?:want|like|love|hope|willing|open to|interested|excite\w*|comfortable|able to|agree|relatives?|relationships?|related|family|familial|spouse|partner|friends?|anyone|someone|know|conflicts?|outside|investments?|government|public official|referr\w*)\b/;
+
 function employment(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   const company = ctx.companyName ? normCompany(ctx.companyName) : '';
   if (!company || !hasWord(n, company)) return undefined;
-  if (!/\b(employ\w*|worked|work for|work at|contract\w*|consult\w*|interned|intern at|services)\b/.test(n)) return undefined;
-  if (/\b(relative|family|spouse|partner|friend|government|public official|referr\w*)\b/.test(n)) return undefined;
+  if (/^if\b/.test(n) || !WORKED_THERE.test(n) || NOT_ABOUT_HISTORY.test(n)) return undefined;
   if (!(ctx.resumeCompanies ?? []).length) return { answer: null }; // no work history on file: no evidence either way
 
   const display = ctx.companyName!.trim();
@@ -249,6 +257,8 @@ const cap = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 function officeAvailability(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   if (!/\b(work|working|be|come|commute)\b/.test(n) || !/\boffice\b|\bon ?site\b|\bin ?person\b/.test(n)) return undefined;
+  // "This role works from Gurugram. Are you currently based there?" asks where the user lives.
+  if (/\bcurrently (?:based|located|living|residing)\b|\bare you (?:based|located)\b/.test(n)) return undefined;
   const cities = citiesIn(f.label, ctx);
   if (cities.length !== 1) return undefined;
   const place = cities[0];
