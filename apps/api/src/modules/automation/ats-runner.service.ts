@@ -37,7 +37,7 @@ import {
 export interface AtsApplication extends ParkApp {
   userId: string;
   resumeId?: string | null;
-  job: ParkApp['job'] & { description: string; location?: string | null; externalId?: string | null };
+  job: ParkApp['job'] & { description: string; location?: string | null; countries?: string[]; externalId?: string | null };
 }
 
 export interface AtsRunInput {
@@ -401,6 +401,8 @@ export class AtsRunnerService {
         resumeCompanies: resume.companies,
         facts: resume.facts,
         fromCareersPage: true,
+        jobLocation: app.job.location,
+        jobCountries: app.job.countries,
         preferredLocations: await this.loadPreferredLocations(userId),
       };
       const personalCtx = await this.personalContext(userId, app.job);
