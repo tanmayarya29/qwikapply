@@ -12,6 +12,7 @@ import { ApplicationProfileService } from '../profile/application-profile.servic
 import type { ApplyField, ApplyPlan, AtsAdapter, AtsJobRef, FilledValue } from '../ats/ats.types';
 import type { ConfirmResult } from '../ats/ats.types';
 import { AtsRegistry } from '../ats/ats.registry';
+import { EDUCATION } from '../ats/ashby.adapter';
 import { GmailService } from '../gmail/gmail.service';
 import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-outcome';
 import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
@@ -417,7 +418,8 @@ export class AtsRunnerService {
         fromCareersPage: true, jobLocation: job.location, jobCountries: job.countries, preferredLocations,
       };
       const { values } = resolveFields(questions.map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [] });
-      return new Set(values.map((v) => v.key));
+      // Ashby's education block was once asked as a single question; the form is now read box by box.
+      return new Set([...values.map((v) => v.key), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
     };
   }
 

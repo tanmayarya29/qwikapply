@@ -36,6 +36,7 @@ import type {
 import { ashbyPlaces, placeOf } from './board-places';
 import { assertSafeToken, atsFetchJson } from './ats-http';
 import { formatPay, payPeriod } from './pay-range';
+import { MONTHS } from '../profile/resume-facts';
 import {
   allScopes,
   asFilePath,
@@ -62,6 +63,19 @@ import {
 const API = 'https://api.ashbyhq.com/posting-api/job-board';
 const ENTRY = (key: string) => attr('data-field-path', key, 'div');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One wrapper around a whole block (school, degree, field of study, dates), of which only the school must be filled in. */
+export const EDUCATION = '_systemfield_education_history';
+const EDUCATION_BOXES: { part: string; label: string; date?: 'startDate' | 'endDate'; unit?: 0 | 1 }[] = [
+  { part: 'school', label: 'School' },
+  { part: 'degree', label: 'Degree' },
+  { part: 'major', label: 'Field of study' },
+  // Named like Greenhouse's date boxes, which the resume's own dates already answer.
+  { part: 'start-month--0', label: 'Education start month', date: 'startDate', unit: 0 },
+  { part: 'start-year--0', label: 'Education start year', date: 'startDate', unit: 1 },
+  { part: 'end-month--0', label: 'Education end month', date: 'endDate', unit: 0 },
+  { part: 'end-year--0', label: 'Education end year', date: 'endDate', unit: 1 },
+];
 
 interface AshbyJob {
   id: string;
@@ -235,6 +249,15 @@ export class AshbyAdapter implements AtsAdapter {
     const fields: ApplyField[] = [];
     for (const r of raw) {
       if (!r.key) continue;
+      if (r.key === EDUCATION) {
+        for (const { part, label, date } of EDUCATION_BOXES) {
+          fields.push({
+            key: `${EDUCATION}-${part}`, label, fieldType: date ? 'select' : 'text', required: part === 'school' && r.required, selector: ENTRY(EDUCATION),
+            ...(part.includes('month') ? { options: MONTHS.map((m) => ({ label: m, value: m })) } : {}),
+          });
+        }
+        continue;
+      }
       const base = { key: r.key, label: r.label || r.key, required: r.required, selector: ENTRY(r.key) };
       let f: ApplyField;
       if (r.hasFile) f = { ...base, fieldType: 'file' };
@@ -266,6 +289,7 @@ export class AshbyAdapter implements AtsAdapter {
       return { filled: [], failed: values.map((v) => ({ key: v.key, error: 'Ashby application form not found on page' })) };
     }
     return runFill(plan, values, async (field, value) => {
+      if (field.key.startsWith(`${EDUCATION}-`)) return this.fillEducation(scope, field.key.slice(EDUCATION.length + 1), asString(value));
       const entry = scope.locator(ENTRY(field.key)).first();
       await entry.waitFor({ state: 'attached', timeout: this.pacer.stepTimeout });
       switch (field.fieldType) {
@@ -290,6 +314,38 @@ export class AshbyAdapter implements AtsAdapter {
           return fillText(entry.locator('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea'), asString(value), this.pacer);
       }
     });
+  }
+
+  private async fillEducation(scope: Scope, part: string, value: string): Promise<void> {
+    const entry = scope.locator(ENTRY(EDUCATION)).first();
+    const box = EDUCATION_BOXES.find((b) => b.part === part);
+    if (box?.date) {
+      const select = entry.locator(`${attr('id', `${EDUCATION}-${box.date}`)} select`).nth(box.unit!);
+      await select.selectOption({ label: value }, { timeout: this.pacer.stepTimeout });
+      return this.pacer.pause();
+    }
+    if (part !== 'school') return fillText(entry.locator(attr('id', `${EDUCATION}-${part}`)), value, this.pacer);
+    // Ashby keeps only a school picked from its search, which always lists something: take the same name or none.
+    const input = entry.locator('input[role="combobox"]').first();
+    const options = scope.locator('[role="option"]');
+    const plain = (s: string) => norm(s.replace(/\([^)]*\)/g, ' ')).replace(/^the /, '');
+    const wanted = [value, value.split(',')[0]].map(plain).filter(Boolean);
+    await input.click({ timeout: this.pacer.stepTimeout });
+    await input.fill('');
+    await input.pressSequentially(value.split(/[,(]/)[0].trim().slice(0, 80), { delay: this.pacer.typeDelay });
+    for (const until = Date.now() + Math.max(this.pacer.stepTimeout, 5000); Date.now() < until; ) {
+      // The name comes first, then the country and the website.
+      const names = await options.evaluateAll((els) => els.map((e) => e.querySelector('span')?.textContent ?? e.textContent ?? '')).catch(() => [] as string[]);
+      const index = names.findIndex((n) => wanted.includes(plain(n)));
+      if (index >= 0) {
+        await options.nth(index).click({ timeout: this.pacer.stepTimeout });
+        return this.pacer.pause();
+      }
+      await input.page().waitForTimeout(250);
+    }
+    await input.fill('').catch(() => undefined);
+    await input.press('Escape').catch(() => undefined);
+    throw new Error(`"${value}" is not in the list of schools`);
   }
 
   /** Yes/No button pair backed by a hidden checkbox. */

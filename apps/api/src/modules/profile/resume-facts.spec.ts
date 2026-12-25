@@ -75,6 +75,7 @@ describe('the latest job, box by box', () => {
     expect(all(facts({}))).toEqual(['Acme', 'Engineer', null, null, null, null, 'skip']);
     expect(historyAnswer('start-date-month-0', undefined)).toBeNull();
   });
+  it("Ashby's dates of the highest course", () => expect(historyAnswer('_systemfield_education_history-end-year--0', facts({}))).toBe('2019'));
   it('the highest course', () => expect(['start-month--0', 'start-year--0', 'end-month--0', 'end-year--0'].map((k) => historyAnswer(k, facts({})))).toEqual(['August', '2015', 'May', '2019']));
   it.each([['Sept 2020', 'September'], ['2020', null], ['2020-13', null]])('%s', (d, m) => expect(monthOf(d)).toBe(m));
 });

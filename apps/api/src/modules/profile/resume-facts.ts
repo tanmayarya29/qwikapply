@@ -74,8 +74,8 @@ export function resumeFacts(contentJson: unknown, now = new Date()): ResumeFacts
   return { education: education[0] ?? null, latestJob, ...(studiesEnded ? { studiesEnded } : {}) };
 }
 
-/** Greenhouse's own names for the boxes about the latest job and the highest course. */
-const HISTORY_KEY = /^(company-name|title|start-date-month|start-date-year|end-date-month|end-date-year|current-role)-0(?:_1)?$|^(start|end)-(month|year)--0$/;
+/** Greenhouse's own names for the boxes about the latest job and the highest course. Ashby's dates are given the same ones. */
+const HISTORY_KEY = /^(company-name|title|start-date-month|start-date-year|end-date-month|end-date-year|current-role)-0(?:_1)?$|^(?:_systemfield_education_history-)?(start|end)-(month|year)--0$/;
 export const isHistoryField = (key: string): boolean => HISTORY_KEY.test(key);
 
 /**

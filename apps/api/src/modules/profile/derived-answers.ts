@@ -531,7 +531,9 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
     // "Acme Website", "Acme's website"
     const site = careers.length ? careers : open.filter((o) => /\bweb ?site$/i.test(o.trim()));
     // The careers page is the company's job board, so that fits when the form offers nothing closer.
-    const hits = site.length ? site : open.filter((o) => /^(?:online )?job boards?$/i.test(o.trim()));
+    const boards = site.length ? site : open.filter((o) => /^(?:online )?job boards?$/i.test(o.trim()));
+    // A list with no careers page and no job board has "Other" for it.
+    const hits = boards.length ? boards : open.filter((o) => /^other$/i.test(o.trim()));
     return hits.length === 1 ? { answer: hits[0], basis } : null;
   }
   const noTexts = declineTexts(f);
