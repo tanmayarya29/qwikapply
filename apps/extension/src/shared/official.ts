@@ -1,5 +1,5 @@
 /** Official recruiters' addresses, for showing the button. The server checks again with its own list (gov-jobs/official-sites.ts). */
-const OFFICIAL = /(^|\.)(gov\.in|nic\.in|mil\.in|ibps\.in|rbi\.org\.in|sbi\.co\.in|sbi\.bank\.in)$/;
+const OFFICIAL = /(^|\.)(gov\.in|nic\.in|mil\.in|ibps\.in|rbi\.org\.in|sbi\.co\.in|sbi\.bank\.in|bhel\.in|bhel\.com|barcocesexam\.in|rrc-wr\.com|ntpc\.co\.in)$/;
 
 export function isOfficialPage(href: string | undefined): boolean {
   try {

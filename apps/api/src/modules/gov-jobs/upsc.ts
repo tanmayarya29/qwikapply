@@ -16,6 +16,11 @@ export interface AgeLimits {
   /** By category as the notice names it: UR, EWS, OBC, SC, ST. */
   limits: Record<string, number>;
   extraForDisability: number | null;
+  minimum?: number | null;
+  /** The day the age is counted on (YYYY-MM-DD), when it is not the closing date. */
+  on?: string;
+  /** The notice wants people who have not yet reached the limit, rather than up to it. */
+  under?: boolean;
 }
 
 export interface UpscVacancy {

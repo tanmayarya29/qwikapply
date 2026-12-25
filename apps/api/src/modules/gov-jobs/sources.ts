@@ -1,0 +1,216 @@
+import * as cheerio from 'cheerio';
+import { parseNumericDate } from './notice-facts';
+import { parseNamedDate } from './upsc';
+
+export const SECTORS = ['central', 'banking', 'railway', 'research', 'psu', 'state'] as const;
+export type Sector = (typeof SECTORS)[number];
+
+/** One opening as the recruiter's own list gives it. Facts only, in our words, always with a link back. */
+export interface Opening {
+  /** Stays the same between reads. */
+  ref: string;
+  title: string;
+  recruiter: string;
+  organisation: string | null;
+  sector: Sector;
+  noticeNo: string | null;
+  opensAt: Date | null;
+  closesAt: Date | null;
+  noticeUrl: string;
+  applyUrl: string;
+  /** The notice itself, when it can be read for eligibility. */
+  pdfUrl: string | null;
+}
+
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** A page that has changed must fail loudly, not look like a recruiter with nothing open. */
+function must(html: string, marker: RegExp) {
+  if (!marker.test(html)) throw new Error('the page no longer looks the way we know it');
+}
+
+/** An address on the page, only when it stays on the recruiter's own site. */
+function own(href: string | undefined, page: string): string | null {
+  if (!href) return null;
+  try {
+    const url = new URL(href, page);
+    return url.protocol === 'https:' && url.hostname === new URL(page).hostname ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Recruitment to the post of Scientist" says no more than "Scientist". */
+export function postName(raw: string): string {
+  const s = squash(raw).replace(/\s*\.$/, '');
+  const short = s
+    .replace(/\s*,? ?\(?\bAdvertisement No\.?.*$/i, '')
+    .replace(/^(?:notification for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
+  const name = short.length >= 4 ? short : s;
+  const cut = name.length > 180 ? `${name.slice(0, 180).replace(/\s\S*$/, '')}…` : name;
+  return cut[0].toUpperCase() + cut.slice(1);
+}
+
+// ------------------------------------------------------------------ IBPS: public banks and some public companies
+
+export const IBPS = 'https://www.ibps.in/';
+
+/** Recruiters IBPS shows by initials. Anything not here is shown as IBPS writes it. */
+const IBPS_NAMES: Record<string, [string, Sector]> = {
+  SBI: ['State Bank of India', 'banking'],
+  BOM: ['Bank of Maharashtra', 'banking'],
+  BOB: ['Bank of Baroda', 'banking'],
+  BOI: ['Bank of India', 'banking'],
+  PNB: ['Punjab National Bank', 'banking'],
+  NABARD: ['NABARD', 'banking'],
+  IPPB: ['India Post Payments Bank', 'banking'],
+  IPPBL: ['India Post Payments Bank', 'banking'],
+  RCF: ['Rashtriya Chemicals and Fertilizers', 'psu'],
+  NSEL: ['NSEL', 'psu'],
+  DPA: ['Deendayal Port Authority', 'psu'],
+};
+
+/** The recruitments IBPS is running now. The closing date is on each one's registration page. */
+export function parseIbps(html: string): { name: string; sector: Sector; post: string; opensAt: Date | null; url: string }[] {
+  must(html, /id="appl_list"/);
+  const $ = cheerio.load(html);
+  const out: ReturnType<typeof parseIbps> = [];
+  $('#appl_list a[href]').each((_, el) => {
+    const url = $(el).attr('href')!.trim();
+    const name = squash($(el).find('.heading').first().text());
+    const lines = $(el).find('.sub-heading').map((_i, p) => squash($(p).text())).get();
+    if (!/^https:\/\/ibpsreg\.ibps\.in\/[a-z0-9_]+\/$/i.test(url) || !name || !lines[0] || out.some((o) => o.url === url)) return;
+    const known = IBPS_NAMES[name.toUpperCase()];
+    const from = /(\d{1,2})-([a-z]{3})[a-z]*-(\d{2,4})$/i.exec(lines.at(-1)!);
+    out.push({
+      name: known?.[0] ?? name,
+      sector: known?.[1] ?? 'banking',
+      post: lines[0],
+      opensAt: from ? parseNamedDate(`${from[1]} ${from[2]} ${from[3].length === 2 ? `20${from[3]}` : from[3]}`) : null,
+      url,
+    });
+  });
+  return out;
+}
+
+export function parseIbpsRegistration(html: string): { title: string | null; noticeNo: string | null; opensAt: Date | null; closesAt: Date | null } {
+  // Neighbouring cells must not run together.
+  const $ = cheerio.load(html.replace(/</g, ' <'));
+  $('script, style, noscript, title').remove();
+  const text = squash($.root().text());
+  const after = (label: string) => {
+    const at = text.indexOf(label);
+    return at < 0 ? '' : text.slice(at + label.length, at + label.length + 40).replace(/^\s*(?:End Date)?\s*/, '');
+  };
+  const title = /^(.{8,300}?) (?:\1 )?Important Events/.exec(text)?.[1] ?? null;
+  return {
+    title,
+    noticeNo: title ? (/Advertisement No\.? ?([A-Z0-9][A-Z0-9/-]{3,40})/i.exec(title)?.[1] ?? null) : null,
+    opensAt: parseNumericDate(after('Commencement of online registration of application')),
+    closesAt: parseNumericDate(after('Closure of registration of application'), 23, 59),
+  };
+}
+
+// ------------------------------------------------------------------ ISRO and its centres
+
+export const ISRO = 'https://www.isro.gov.in/ViewAllOpportunities.html';
+
+export function parseIsro(html: string): Opening[] {
+  must(html, /class="advNo"/);
+  const $ = cheerio.load(html);
+  const out: Opening[] = [];
+  $('tr').each((_, tr) => {
+    const cell = (name: string) => squash($(tr).children(`td.${name}`).text());
+    const post = cell('post');
+    const noticeNo = cell('advNo');
+    if (!post || !noticeNo) return;
+    const page = /location\.href\s*=\s*'([^']+)'/.exec($(tr).find('td.moreDetails [onclick]').attr('onclick') ?? '')?.[1] ?? $(tr).find('td.moreDetails a[href]').attr('href');
+    const url = own(page, ISRO) ?? ISRO;
+    out.push({
+      ref: noticeNo, title: postName(post), recruiter: 'ISRO', organisation: cell('location').replace(/ ?,/g, ', ').replace(/, $/, '').replace(/\s+/g, ' ') || null, sector: 'research', noticeNo,
+      opensAt: monthFirst(cell('openDate')), closesAt: monthFirst(cell('closeDate'), 23, 59), noticeUrl: url, applyUrl: url, pdfUrl: null,
+    });
+  });
+  return out;
+}
+
+/** "December 15, 2026" or "Sept 15,2026". */
+function monthFirst(text: string, hour = 0, minute = 0): Date | null {
+  const m = /([a-z]{3})[a-z]*\.? ?(\d{1,2}) ?, ?(\d{4})/i.exec(text);
+  return m ? parseNamedDate(`${m[2]} ${m[1]} ${m[3]}`, hour, minute) : null;
+}
+
+// ------------------------------------------------------------------ BARC
+
+export const BARC = 'https://www.barc.gov.in/careers/recruitment.html';
+
+export function parseBarc(html: string): Opening[] {
+  must(html, /Last Date/);
+  const $ = cheerio.load(html);
+  const out: Opening[] = [];
+  $('table tr').each((_, tr) => {
+    const cells = $(tr).children('td');
+    const pdf = own(cells.last().find('a[href$=".pdf"]').attr('href'), BARC);
+    if (cells.length !== 4 || !pdf) return;
+    const apply = cells.eq(1).find('a[href^="https://"]').attr('href');
+    const said = squash(cells.eq(1).clone().find('a').remove().end().text()).replace(/ ?to Apply Online\s*$/i, '');
+    const closesAt = parseNamedDate(cells.eq(2).text().replace(/-/g, ' '), 23, 59);
+    // BARC asks for permission before its text is copied, so only the name of the post or scheme is taken.
+    const name = /recruitment as (.{4,80}?)(?: \(|,|\.| through\b)/i.exec(said)?.[1] ?? /admission to (.{4,80}?)(?: programme)? of /i.exec(said)?.[1] ?? /\bposts? of (.{4,80}?)(?:,|\.| at\b| in\b| on\b|$)/i.exec(said)?.[1];
+    const scheme = [...new Set(said.match(/\b[A-Z]{3,6}-20\d{2}\b/g) ?? [])].join(' and ');
+    out.push({
+      ref: `${pdf.split('/').pop()}:${closesAt?.toISOString().slice(0, 10) ?? 'open'}`,
+      title: name ? `${name}${scheme ? ` (${scheme})` : ''}` : 'BARC vacancy, see the notice for the post',
+      recruiter: 'BARC', organisation: 'Department of Atomic Energy', sector: 'research', noticeNo: null, opensAt: null, closesAt,
+      noticeUrl: pdf, applyUrl: apply ?? BARC, pdfUrl: pdf,
+    });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ Railway Recruitment Cell, Western Railway
+
+export const RRC_WR = 'https://www.rrc-wr.com/';
+
+/** English notifications put up in the last 90 days. Their dates are inside the notice. */
+export function parseRrcWr(html: string, now: Date): Opening[] {
+  must(html, /Railway Recruitment Cell/i);
+  const $ = cheerio.load(html);
+  const out: Opening[] = [];
+  $('a[href$=".pdf"]').each((_, a) => {
+    const text = squash($(a).text());
+    const pdf = own($(a).attr('href'), RRC_WR);
+    const put = parseNumericDate(/Uploaded on (\S+)/i.exec(text)?.[1] ?? '');
+    if (!pdf || !put || !/\bNotification\b.*\bEnglish\b/i.test(text) || now.getTime() - put.getTime() > 90 * 86_400_000) return;
+    const heading = squash($(a).closest('ul').prevAll('.card').first().find('.card-header').text());
+    if (!heading) return;
+    out.push({
+      ref: pdf.split('/').pop()!, title: postName(heading), recruiter: 'RRC Western Railway', organisation: 'Ministry of Railways', sector: 'railway', noticeNo: null,
+      opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: RRC_WR, pdfUrl: pdf,
+    });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ Uttar Pradesh Public Service Commission
+
+export const UPPSC = 'https://uppsc.up.nic.in/CandidatePages/Notifications.aspx';
+
+export function parseUppsc(html: string): Opening[] {
+  must(html, /Notifications\/Advertisements|GridView1/);
+  const $ = cheerio.load(html);
+  const out: Opening[] = [];
+  $('table[id$="GridView1"] tr').each((_, tr) => {
+    const span = (id: string) => squash($(tr).find(`span[id$="${id}"]`).text());
+    const title = span('Lbl_Exam_Name');
+    const noticeNo = span('Lbl_Adv_number');
+    if (!title || !noticeNo) return;
+    const notice = $(tr).find('a[href*="View_Advertisement"]').attr('href');
+    out.push({
+      ref: noticeNo, title, recruiter: 'UPPSC', organisation: 'Government of Uttar Pradesh', sector: 'state', noticeNo,
+      opensAt: parseNumericDate(span('Lbl_Gazette_Date')), closesAt: parseNumericDate(span('Lbl_ApplicationFormRegistration_LastDate'), 23, 59),
+      noticeUrl: own(notice, UPPSC) ?? UPPSC, applyUrl: UPPSC, pdfUrl: null,
+    });
+  });
+  return out;
+}

@@ -8,11 +8,17 @@ import { ATS_USER_AGENT, atsFetchText } from '../ats/ats-http';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
+import { parseNotice, type NoticeFacts } from './notice-facts';
 import { OFFICIAL_SITES, checkLink } from './official-sites';
+import { BARC, IBPS, ISRO, RRC_WR, UPPSC, parseBarc, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseUppsc, postName, type Opening } from './sources';
 import { UPSC_ADVERTS, UPSC_APPLY, UPSC_EXAMS, UPSC_FEED, indiaTime, parseAdvert, parseExams, parseFeed, pdfText } from './upsc';
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const SYNC_JOB = 'gov-jobs-read';
+const jobName = (source: string) => (source === 'upsc' ? SYNC_JOB : `gov-read:${source}`);
+/** An opening whose list gives no last date is shown this long after it was published. */
+const UNDATED_FOR = 45 * DAY;
 const MAX_PDF = 15 * 1024 * 1024;
 const REMIND_AT = [1, 3, 7];
 
@@ -22,7 +28,9 @@ const REMIND_AT = [1, 3, 7];
  */
 const mayReadUpsc = () => process.env.UPSC_READ_ALLOWED === 'true';
 
-type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'>;
+const page = (url: string) => atsFetchText(url, { accept: 'text/html', timeoutMs: 30_000 });
+
+type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'> & { source?: string };
 
 @Injectable()
 export class GovJobsService {
@@ -38,21 +46,40 @@ export class GovJobsService {
 
   /** Everything still open, and everything this user saved. */
   async list(userId: string, now = new Date()): Promise<GovJobsDto> {
-    const [rows, run] = await Promise.all([
+    const sources = OFFICIAL_SITES.map((s) => s.source).filter((s): s is string => !!s && (s !== 'upsc' || mayReadUpsc()));
+    const [rows, runs, seen] = await Promise.all([
       this.prisma.govJob.findMany({
         where: {
           AND: [
             { OR: [{ ownerId: null }, { ownerId: userId }] },
-            { OR: [{ closesAt: { gt: now } }, { saves: { some: { userId } } }] },
+            {
+              OR: [
+                { closesAt: { gt: now } },
+                { saves: { some: { userId } } },
+                // No last date on the list: only while the recruiter still lists it, and not for ever.
+                { closesAt: null, ownerId: null, opensAt: { gt: new Date(now.getTime() - UNDATED_FOR) }, checkedAt: { gt: new Date(now.getTime() - 3 * DAY) } },
+              ],
+            },
           ],
         },
         include: { saves: { where: { userId }, select: { status: true } } },
         orderBy: [{ closesAt: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }],
         take: 500,
       }),
-      this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } }),
+      this.prisma.scheduledJob.findMany({ where: { name: { in: sources.map(jobName) } } }),
+      this.prisma.govJob.groupBy({ by: ['source'], where: { ownerId: null }, _max: { checkedAt: true } }),
     ]);
-    return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites: OFFICIAL_SITES.map((s) => ({ ...s, listed: s.listed && mayReadUpsc() })), readAt: run?.ok ? run.finishedAt : null };
+const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
+      const reads = source !== null && sources.includes(source);
+      const run = reads ? runs.find((r) => r.name === jobName(source)) : undefined;
+      const kept = reads ? (seen.find((r) => r.source === source)?._max.checkedAt ?? null) : null;
+      const readAt = run?.ok ? run.finishedAt : kept;
+      const partly = !!run && !!kept && kept >= run.startedAt;
+      const late = run?.ok !== false ? null : partly ? 'Some of its notices could not be opened, so details may be missing.' : 'We could not read its list last time. Check the site itself.';
+      return { ...site, listed: reads && !!readAt, readAt, note: late ?? (reads ? null : (why ?? null)) };
+    });
+    const readAt = sites.reduce<Date | null>((latest, s) => (s.readAt && (!latest || s.readAt > latest) ? s.readAt : latest), null);
+    return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites, readAt };
   }
 
   checkLink = checkLink;
@@ -116,13 +143,74 @@ export class GovJobsService {
 
   // ---------------------------------------------------------------- reading official lists
 
-  /** Every six hours, or an hour after a failed read. Checked often, so a computer that was asleep catches up. */
+  /** Each list every six hours, or three after a failed read. Checked often, so a computer that was asleep catches up. */
   @Cron('*/10 * * * *')
-  async readOnSchedule(now = new Date()): Promise<number | null> {
-    if (!mayReadUpsc()) return null;
-    const last = await this.prisma.scheduledJob.findUnique({ where: { name: SYNC_JOB } });
-    if (last && now.getTime() - last.startedAt.getTime() < (last.ok === false ? 1 : 6) * 3_600_000) return null;
-    return runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, SYNC_JOB, 9 * 60, () => this.readUpsc());
+  async readOnSchedule(now = new Date()): Promise<string[]> {
+    const read: string[] = [];
+    const readers: Record<string, () => Promise<number>> = { ...this.readers, ...(mayReadUpsc() ? { upsc: () => this.readUpsc() } : {}) };
+    for (const [source, reader] of Object.entries(readers)) {
+      const last = await this.prisma.scheduledJob.findUnique({ where: { name: jobName(source) } });
+      if (last && now.getTime() - last.startedAt.getTime() < (last.ok === false ? 3 : 6) * HOUR) continue;
+      if ((await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, jobName(source), 9 * 60, reader)) !== null) read.push(source);
+    }
+    return read;
+  }
+
+  /** The recruiters' own public lists. Add one only after reading its terms, and note them in official-sites.ts. */
+  private readonly readers: Record<string, () => Promise<number>> = {
+    ibps: () => this.readIbps(),
+    isro: async () => this.keepOpenings('isro', parseIsro(await page(ISRO))),
+    barc: async () => this.keepOpenings('barc', parseBarc(await page(BARC))),
+    'rrc-wr': async () => this.keepOpenings('rrc-wr', parseRrcWr(await page(RRC_WR), new Date())),
+    uppsc: async () => this.keepOpenings('uppsc', parseUppsc(await page(UPPSC))),
+  };
+
+  /** IBPS lists what is running; each one's dates are on its registration page. */
+  private async readIbps(): Promise<number> {
+    const openings: Opening[] = [];
+    const unread: string[] = [];
+    for (const l of parseIbps(await page(IBPS))) {
+      const reg = await page(l.url).then(parseIbpsRegistration, (err: Error) => {
+        unread.push(`${l.url} (${err.message})`);
+        return null;
+      });
+      openings.push({
+        ref: l.url, title: postName(reg?.title ?? l.post), recruiter: l.name, organisation: null, sector: l.sector, noticeNo: reg?.noticeNo ?? null,
+        opensAt: reg?.opensAt ?? l.opensAt, closesAt: reg?.closesAt ?? null, noticeUrl: l.url, applyUrl: l.url, pdfUrl: null,
+      });
+    }
+    return this.keepOpenings('ibps', openings, unread);
+  }
+
+  /** Saves what a list says, adding what the notice itself says about age, fee and qualification when it can be read. */
+  async keepOpenings(source: string, openings: Opening[], unread: string[] = [], now = new Date()): Promise<number> {
+    let kept = 0;
+    for (const { ref, pdfUrl, ...o } of openings) {
+      if (o.closesAt && o.closesAt < now) continue;
+      let facts: NoticeFacts | null = null;
+      if (pdfUrl) {
+        facts = await fetchPdf(pdfUrl).then(pdfText).then(parseNotice).catch((err: Error) => {
+          unread.push(`${pdfUrl} (${err.message})`);
+          return null;
+        });
+        if (!facts) {
+          // Keep what an earlier read found in the notice; still show a new opening the list itself dates.
+          const known = await this.prisma.govJob.updateMany({ where: { sourceRef: `${source}:${ref}` }, data: { checkedAt: now, ...(o.closesAt ? { closesAt: o.closesAt } : {}) } });
+          if (known.count || !o.closesAt) continue;
+        }
+      }
+      const closesAt = o.closesAt ?? facts?.closesAt ?? null;
+      const opensAt = o.opensAt ?? facts?.opensAt ?? null;
+      if (closesAt ? closesAt < now : !opensAt) continue;
+      await this.keep(`${source}:${ref}`, now, {
+        ...o, source, kind: 'post', closesAt, opensAt, noticeNo: o.noticeNo ?? facts?.noticeNo ?? null,
+        vacancies: facts?.vacancies ?? null, qualifications: facts?.qualifications ?? [], feeRupees: facts?.feeRupees ?? null, feeExempt: facts?.feeExempt ?? null,
+        ageLimits: facts?.ageLimits ? { ...facts.ageLimits } : Prisma.DbNull,
+      });
+      kept++;
+    }
+    if (unread.length) throw new Error(`could not read ${unread.join(', ')}`);
+    return kept;
   }
 
   /** Reads UPSC's feed, new advertisements and examinations. A part that cannot be read leaves what we have alone. */
@@ -183,7 +271,7 @@ export class GovJobsService {
 
   private async keep(sourceRef: string, checkedAt: Date, facts: NewGovJob) {
     const before = await this.prisma.govJob.findUnique({ where: { sourceRef }, select: { id: true, closesAt: true } });
-    await this.prisma.govJob.upsert({ where: { sourceRef }, create: { ...facts, source: 'upsc', sourceRef, checkedAt }, update: { ...facts, checkedAt } });
+    await this.prisma.govJob.upsert({ where: { sourceRef }, create: { source: 'upsc', ...facts, sourceRef, checkedAt }, update: { ...facts, checkedAt } });
     // A new last date (often an extension) starts the reminders again.
     if (before && before.closesAt?.getTime() !== (facts.closesAt as Date | null)?.getTime()) {
       await this.prisma.govJobSave.updateMany({ where: { govJobId: before.id }, data: { remindedDays: null } });

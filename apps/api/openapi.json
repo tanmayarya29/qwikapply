@@ -12253,6 +12253,18 @@
           "extraForDisability": {
             "type": "number",
             "nullable": true
+          },
+          "minimum": {
+            "type": "number",
+            "nullable": true
+          },
+          "on": {
+            "type": "string",
+            "description": "The day the age is counted on (YYYY-MM-DD). Without it, the closing date."
+          },
+          "under": {
+            "type": "boolean",
+            "description": "True when the limit itself is already too old."
           }
         },
         "required": [
@@ -12263,11 +12275,15 @@
       "GovJobDto": {
         "type": "object",
         "properties": {
-          "source": {
+          "sector": {
             "type": "string",
             "enum": [
-              "upsc",
-              "user"
+              "central",
+              "banking",
+              "railway",
+              "research",
+              "psu",
+              "state"
             ]
           },
           "kind": {
@@ -12297,6 +12313,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The reader it came from, or \"user\" when the user added it."
           },
           "title": {
             "type": "string"
@@ -12364,11 +12384,12 @@
           }
         },
         "required": [
-          "source",
+          "sector",
           "kind",
           "ageLimits",
           "status",
           "id",
+          "source",
           "title",
           "organisation",
           "recruiter",
@@ -12400,14 +12421,28 @@
             "type": "string"
           },
           "listed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether its openings are listed here."
+          },
+          "readAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its list was last read without an error."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it is only linked, or why its list is out of date."
           }
         },
         "required": [
           "name",
           "covers",
           "url",
-          "listed"
+          "listed",
+          "readAt",
+          "note"
         ]
       },
       "GovJobsDto": {
@@ -12429,7 +12464,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the official lists were last read without an error."
+            "description": "When any official list was last read without an error."
           }
         },
         "required": [
