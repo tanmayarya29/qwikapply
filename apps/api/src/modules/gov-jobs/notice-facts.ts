@@ -70,6 +70,13 @@ const SCHOOL: [string, RegExp][] = [
   ['10th pass', /\bmatriculation\b|\b10th (?:class|pass|standard)\b|\bSSLC\b/i],
 ];
 
+/** The first date in either style. */
+const firstDate = (text: string, hour = 0, minute = 0) => {
+  const numeric = text.search(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\b/);
+  const named = text.search(/\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?,?\s+\d{4}\b/i);
+  return numeric >= 0 && (named < 0 || numeric < named) ? parseNumericDate(text, hour, minute) : parseNamedDate(text, hour, minute);
+};
+
 /** Reads the wording these recruiters use. Whatever is not found with certainty stays empty. */
 export function parseNotice(raw: string): NoticeFacts {
   const text = raw.replace(/\s+/g, ' ');
@@ -77,13 +84,17 @@ export function parseNotice(raw: string): NoticeFacts {
     const m = re.exec(text);
     return m ? text.slice(m.index + m[0].length, m.index + m[0].length + length) : '';
   };
-  const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700);
-  const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text);
-  const free = /No fee is required to be paid by ([A-Za-z/, ]{2,60}?) (?:applicants|candidates)/i.exec(text);
-  const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b/gi)].map((m) => +m[1].replace(/,/g, ''));
+  const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '');
+  const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
+    /processing fee of (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
+    /\bUR ?\/ ?EWS ?\/ ?OBC (?:(?:₹|Rs\.?) ?\d+ ){2}\+ ?GST (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text); // examination fee, processing fee, then the total
+  const free = /No fee is required to be paid by ([A-Za-z/, ]{2,60}?) (?:applicants|candidates)/i.exec(text) ?? /((?:[A-Za-z-]+\/)+[A-Za-z-]+) (?:candidates )?are exempted/.exec(text);
+  const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b|\brecruitment of ([\d,]{1,7})\*? [A-Z]|\b(\d{1,5}) positions of\b|\bnumber of vacancies ?: ?(\d{1,5})\b/gi)].map((m) => +(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/,/g, ''));
   return {
-    opensAt: parseNumericDate(after(/\bopening date(?: and time)?/i, 40)),
-    closesAt: parseNumericDate(after(/\bclosing date and time/i, 40), 23, 59),
+    opensAt: parseNumericDate(after(/\bopening date(?: and time)?/i, 40)) ?? firstDate(after(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40)),
+    closesAt: parseNumericDate(after(/\bclosing date and time/i, 40), 23, 59)
+      ?? firstDate(after(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40), 23, 59)
+      ?? firstDate(after(/\blast date for receipt of applications?\b/i, 60), 23, 59),
     noticeNo: /\bnotification no\.? ?([A-Z0-9][A-Z0-9/-]{4,40}\d)\b/i.exec(text)?.[1] ?? null,
     vacancies: only(seats),
     ageLimits: parseAges(text),

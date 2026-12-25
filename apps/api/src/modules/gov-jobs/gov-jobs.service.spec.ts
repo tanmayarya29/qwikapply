@@ -39,7 +39,7 @@ describe('GovJobsService', () => {
     for (const k of Object.keys(readers)) readers[k] = vi.fn(async () => 1);
     readers.barc = vi.fn(async () => { throw new Error('down'); });
     (service as any).ephemeral = { acquireLock: async () => true };
-    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'uppsc']); // IBPS is fresh, Western Railway refused, BARC failed alone
+    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'bhel', 'uppsc']); // IBPS is fresh, Western Railway refused, BARC failed alone
   });
 
   it('says which sites are listed, when they were read, and why the others are not', async () => {
@@ -65,6 +65,21 @@ describe('GovJobsService', () => {
     ], [], NOW);
     expect(kept).toBe(2);
     expect(prisma.govJob.upsert.mock.calls.map((c: any[]) => [c[0].where.sourceRef, c[0].create.source, c[0].create.sector])).toEqual([['isro:open', 'isro', 'research'], ['isro:undated', 'isro', 'research']]);
+  });
+
+  it('takes a new last date from a later notice, and drops the old one when the new one cannot be read', async () => {
+    const { service, prisma } = setup();
+    const facts = (closesAt: Date | null) => ({ opensAt: inDays(-10), closesAt, noticeNo: null, vacancies: null, ageLimits: null, qualifications: [], feeRupees: null, feeExempt: null });
+    const texts: Record<string, any> = { first: facts(inDays(-1)), extended: facts(inDays(9)), unclear: facts(null), empty: { ...facts(null), opensAt: null } };
+    (service as any).readNotice = vi.fn(async (u: string) => texts[u]);
+    const o = { title: 'T', recruiter: 'BHEL', organisation: null, sector: 'psu' as const, noticeNo: null, opensAt: null, closesAt: null, noticeUrl: 'x', applyUrl: 'x', pdfUrl: 'first' };
+    const read = service.keepOpenings('bhel', [
+      { ...o, ref: 'closed' }, { ...o, ref: 'longer', change: { url: 'extended', extended: true } },
+      { ...o, ref: 'unknown', change: { url: 'unclear', extended: true } }, { ...o, ref: 'other change', change: { url: 'unclear', extended: false } },
+      { ...o, ref: 'no dates', pdfUrl: 'empty' },
+    ], [], NOW);
+    await expect(read).rejects.toThrow('could not read empty (no dates found)');
+    expect(prisma.govJob.upsert.mock.calls.map((c: any[]) => [c[0].where.sourceRef, c[0].create.closesAt])).toEqual([['bhel:longer', inDays(9)], ['bhel:unknown', null]]);
   });
 
   it('refuses a file that is not a UPSC advertisement, and saves nothing', async () => {
