@@ -119,6 +119,7 @@ export function parseIbpsRegistration(html: string): { title: string | null; not
 /** IBPS leaves out eligibility. These recruiters link the same registration beside their own notice. */
 export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans or in a font that comes out garbled, so we only link to them. */ scans?: true }> = {
   'Rashtriya Chemicals and Fertilizers': { page: 'https://www.rcfltd.com/hrrecruitment/recruitment-1' },
+  'State Bank of India': { page: 'https://sbi.bank.in/web/careers/current-openings' },
   'India Post Payments Bank': { page: 'https://ippbonline.bank.in/web/ippb/current-openings', scans: true },
   'Col. R. D. Nikam Sainik Sahakari Bank (co-operative)': { page: 'https://sainik.bank.in/bank_career', scans: true },
 };
@@ -133,7 +134,10 @@ export function noticeFor(html: string, page: string, registration: string): { u
   if (!wanted || !link) return { url: null, departmental: false };
   const others = (el: ReturnType<typeof $>) => el.find('a[href]').get().some((a) => ![undefined, wanted].includes(code($(a).attr('href'))));
   const advert = (as: typeof links) => {
-    const a = as.find((x) => /\.pdf$/i.test($(x).attr('href')!) && /advertisement|advt/i.test(`${$(x).attr('href')} ${$(x).text()}`) && !/hindi/i.test($(x).text()));
+    const a = as.find((x) => {
+      const said = `${$(x).attr('href')} ${$(x).text()} ${$(x).attr('aria-label') ?? ''}`;
+      return /\.pdf(?:$|[/?])/i.test($(x).attr('href')!) && !/hindi/i.test(said) && /advertisement|advt/i.test(`${said} ${$(x).closest('li').text()}`);
+    });
     return a ? own($(a).attr('href'), page) : null;
   };
   // Everything around the link, up to where another registration begins.

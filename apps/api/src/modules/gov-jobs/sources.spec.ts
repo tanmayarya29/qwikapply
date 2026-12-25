@@ -106,6 +106,16 @@ it('finds the notice on either side of the link, and posts filled by deputation'
   expect(noticeFor(html, page, 'https://ibpsreg.ibps.in/bbb/')).toEqual({ url: 'https://ippbonline.bank.in/d/2.pdf', departmental: false });
 });
 
+it('State Bank: takes the English notice from a line that holds both languages', () => {
+  const card = (n: number, code: string) => `<div id="jobLinks"><div class="card"><p>ADVERTISEMENT NO: CRPD/SCO/2026-27/${n}</p><ul>
+    <li>DOWNLOAD ADVERTISEMENT(<a href="/documents/1/${n}_ADV+-+Hindi.pdf/e230-b9c?t=17">Hindi/ </a><a aria-label="Download English document" href="/documents/1/${n}_Detail_+ADV_CRPD.pdf/d805-9b1?t=18">English </a>)</li>
+    <li><a href="https://ibpsreg.ibps.in/${code}/">APPLY ONLINE</a></li><li><a href="/documents/1/Corrigendum.pdf/62c3?t=19">CORRIGENDUM</a></li></ul>
+    <a href="https://ibpsreg.ibps.in/${code}/">Apply Now</a></div></div>`;
+  const page = 'https://sbi.bank.in/web/careers/current-openings';
+  const html = `<body><main>${card(32, 'aaa')}${card(31, 'bbb')}</main></body>`;
+  expect(['aaa', 'bbb'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`).url)).toEqual([32, 31].map((n) => `https://sbi.bank.in/documents/1/${n}_Detail_+ADV_CRPD.pdf/d805-9b1?t=18`));
+});
+
 it('Southern Railway: leaves out what its table says is closed', () => {
   const row = (no: string, what: string, state: string) => `<tr><td></td><td>${no}</td><td>${what}</td><td><a href="downloads/${what.slice(-6)}.pdf">Download</a></td><td>${state}</td></tr>`;
   const html = `<h2>Open Market Recruitment - Notifications</h2><table><tr><th>S.No</th><th>Notification No</th><th>Subject</th><th>Notifications</th><th>Registration</th></tr>${row('RRC-03/2030', 'Recruitment Against Cultural Quota 203031', 'Closed')}${row('RRC-04/2030', 'Recruitment Against Sports Quota 203031', 'Apply')}</table>`;
