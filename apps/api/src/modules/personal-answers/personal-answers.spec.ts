@@ -206,6 +206,7 @@ describe('privacy notices', () => {
   it('leaves real choices about the user’s data to the user', () => {
     const agree = ['Agree', 'Do not agree'];
     expect(ask(q('(Optional) I agree that my personal information is given to an affiliate or subsidiary', agree))).toBeNull();
+    expect(ask(q('I consent to Example using my data. It will be retained for up to 2 years.', ['I consent'], { description: 'See our privacy notice.' }))).toBeNull();
     expect(ask(q('I consent to reference checks on my personal information', agree))).toBeNull();
     expect(ask(q('May we share your personal data with third-party providers?', ['Yes', 'No']))).toBeNull();
   });

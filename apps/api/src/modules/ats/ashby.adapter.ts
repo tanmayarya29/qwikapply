@@ -180,6 +180,7 @@ export class AshbyAdapter implements AtsAdapter {
         return {
           key,
           label,
+          help: e.querySelector('.ashby-application-form-question-description')?.innerHTML ?? '',
           // Yes/No buttons carry no "required" of their own: the only sign is the label's class, which draws the star.
           required:
             !!e.querySelector('[required], [aria-required="true"]') ||
@@ -218,7 +219,8 @@ export class AshbyAdapter implements AtsAdapter {
         )[r.type];
         f = { ...base, fieldType: ft ?? 'text' };
       }
-      fields.push(f);
+      // "Data Consent" says what it is about only in the text under it.
+      fields.push(r.help ? { ...f, meta: { ...f.meta, descriptionHtml: r.help } } : f);
     }
     return fields.length ? { ...plan, fields } : plan;
   }
