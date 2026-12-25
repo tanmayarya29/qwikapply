@@ -21,7 +21,7 @@ const registerSchema = z.object({
   acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy to continue' }),
 });
 
-export function AuthForm({ mode, referralCode }: { mode: 'login' | 'register'; referralCode?: string }) {
+export function AuthForm({ mode, referralCode, signups = true }: { mode: 'login' | 'register'; referralCode?: string; signups?: boolean }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const schema = mode === 'login' ? loginSchema : registerSchema;
@@ -133,7 +133,7 @@ export function AuthForm({ mode, referralCode }: { mode: 'login' | 'register'; r
           {mode === 'login' ? 'Sign in' : 'Create account'}
         </Button>
       </form>
-      <p className="mt-4 text-center text-sm text-muted-foreground">
+      {(mode === 'register' || signups) && <p className="mt-4 text-center text-sm text-muted-foreground">
         {mode === 'login' ? (
           <>
             New here?{' '}
@@ -149,7 +149,7 @@ export function AuthForm({ mode, referralCode }: { mode: 'login' | 'register'; r
             </Link>
           </>
         )}
-      </p>
+      </p>}
     </Card>
   );
 }

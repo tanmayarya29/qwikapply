@@ -14,7 +14,7 @@ const START: Crop = { zoom: 1, x: 0, y: 0 };
 const SIZES = [['width', 'Width (pixels)', 50, 2000], ['height', 'Height (pixels)', 50, 2000], ['minKb', 'Smallest size (KB)', 0, 2000], ['maxKb', 'Largest size (KB)', 5, 4000]] as const;
 
 /** Crops and sizes a photo, signature or thumb print to a form's exact rules. The picture is only cropped and resized. */
-export function GovPhoto() {
+export function GovPhoto({ saves = true }: { /** False on the public page, where there is no account to save to. */ saves?: boolean }) {
   const qc = useQueryClient();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [preset, setPreset] = useState<Preset>(PRESETS[0]);
@@ -101,7 +101,7 @@ export function GovPhoto() {
               <div role="status" className="text-sm">{made && `Ready: ${kb(made.file.size)}, inside the limit.`}</div>
               <div className="flex flex-wrap gap-2">
                 {!made && <Button loading={make.isPending} disabled={!sizesOk} onClick={() => make.mutate()}>Make the file</Button>}
-                {made && <Button loading={save.isPending} onClick={() => save.mutate()}>Save to my documents</Button>}
+                {made && saves && <Button loading={save.isPending} onClick={() => save.mutate()}>Save to my documents</Button>}
                 {made && <a className="inline-flex min-h-10 items-center px-2 text-sm font-medium text-primary underline underline-offset-2" href={made.url} download={made.file.name}>Download</a>}
               </div>
             </div>

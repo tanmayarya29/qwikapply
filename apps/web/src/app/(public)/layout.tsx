@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { CreateAccount } from '@/components/app/public-parts';
 import { buttonVariants } from '@/components/ui/button';
+import { signupsOpen } from '@/lib/site';
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -8,14 +10,16 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
         <Link href="/" className="text-xl font-bold tracking-tight text-primary">QwikApply</Link>
         <nav aria-label="Account" className="flex items-center gap-2">
           <Link href="/login" className={buttonVariants({ variant: 'ghost' })}>Sign in</Link>
-          <Link href="/register" className={buttonVariants({ variant: 'outline' })}>Create account</Link>
+          {signupsOpen() && <CreateAccount variant="outline" />}
         </nav>
       </header>
       <main id="main" tabIndex={-1}>{children}</main>
       <footer className="border-t border-border">
         <nav aria-label="More pages" className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-3 px-4 py-8 text-sm text-muted-foreground sm:px-6">
           <Link href="/autofill-job-applications" className="hover:text-foreground">Fill in job applications</Link>
+          <Link href="/is-auto-apply-safe" className="hover:text-foreground">Is auto-apply safe?</Link>
           <Link href="/jobs-with-visa-sponsorship" className="hover:text-foreground">Jobs with visa sponsorship</Link>
+          <Link href="/photo-signature-resizer" className="hover:text-foreground">Photo and signature resizer</Link>
           <Link href="/terms" className="hover:text-foreground">Terms</Link>
           <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
         </nav>

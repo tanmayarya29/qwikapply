@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
-import { FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
+import { CreateAccount, FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
 import { shareCard, siteUrl } from '@/lib/site';
 
 const description = 'QwikApply finds software jobs on company career pages, fills in each application from your resume and saved answers, and sends it within limits you set.';
@@ -17,7 +17,7 @@ const QUESTIONS = [
   { q: 'Does it send applications without asking me?', a: 'Only if you choose that. You start by approving each one. You can later let it send strong matches, or everything that passes your filters, up to a daily limit you set. You can pause it at any time.' },
   { q: 'What happens with a question it can’t answer?', a: 'It stops and asks you. Your answer is saved, so the same question is filled in next time. It never makes up experience that isn’t on your resume.' },
   { q: 'Does it get past CAPTCHAs?', a: 'No. When a site checks that you’re human, the application waits in your Inbox and you finish it yourself.' },
-  { q: 'Can it apply on LinkedIn?', a: 'The browser extension can fill in Easy Apply forms in your own browser. You check the form and press Submit. We never ask for your LinkedIn password.' },
+  { q: 'Can it apply on LinkedIn?', a: 'The browser extension can fill in Easy Apply forms in your own browser. You check the form and press Submit. It is off until you turn it on, because LinkedIn doesn’t allow extensions that automate activity and may restrict accounts that use them. We never ask for your LinkedIn password.' },
   { q: 'Which job sites does it send to by itself?', a: 'Career pages that run on Greenhouse, Lever, Ashby and Workable. For other sites it gets your answers ready and you send the form.' },
 ];
 
@@ -33,7 +33,7 @@ export default function WelcomePage() {
             QwikApply finds software jobs that fit you, fills in the forms from your resume and saved answers, and sends them within limits you set. You only answer what’s new.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register" className={buttonVariants({ size: 'lg' })}>Create account</Link>
+            <CreateAccount size="lg" />
             <Link href="/autofill-job-applications" className={buttonVariants({ size: 'lg', variant: 'ghost' })}>See how filling works</Link>
           </div>
         </div>
@@ -64,13 +64,13 @@ export default function WelcomePage() {
         <div>
           <h2 className="text-3xl font-bold tracking-tight">You stay in charge of what goes out</h2>
           <p className="mt-4 max-w-prose text-muted-foreground">
-            An application has your name on it. So signatures, contracts and human checks always come to you, and you can see every answer that was sent.
+            An application has your name on it. So signatures, contracts and human checks always come to you, and you can see every answer that was sent. <Link href="/is-auto-apply-safe" className="text-primary underline">Is auto-apply safe?</Link>
           </p>
         </div>
         <ul className="space-y-5">
           <li><h3 className="font-semibold">A referral before you apply</h3><p className="text-muted-foreground">Add your LinkedIn connections file and each job shows who you know there, with a message ready to send.</p></li>
           <li><h3 className="font-semibold">Jobs abroad that can sponsor you</h3><p className="text-muted-foreground">Keep only jobs whose post offers a visa, or whose employer is on an official sponsor list. <Link href="/jobs-with-visa-sponsorship" className="text-primary underline">How we check</Link></p></li>
-          <li><h3 className="font-semibold">Government jobs in India</h3><p className="text-muted-foreground">Keep your details and photo ready in the sizes the forms ask for, and open the official site to apply.</p></li>
+          <li><h3 className="font-semibold">Government jobs in India</h3><p className="text-muted-foreground">Keep your details and photo ready in the sizes the forms ask for, and open the official site to apply. <Link href="/photo-signature-resizer" className="text-primary underline">Resize a photo now</Link></p></li>
         </ul>
       </section>
 

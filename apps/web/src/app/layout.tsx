@@ -10,6 +10,7 @@ const site = siteUrl();
 export const metadata: Metadata = {
   metadataBase: site ? new URL(site) : undefined,
   robots: site ? undefined : { index: false },
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
   twitter: { card: 'summary_large_image' },
   title: { default: 'QwikApply', template: '%s · QwikApply' },
   manifest: '/manifest.webmanifest',
