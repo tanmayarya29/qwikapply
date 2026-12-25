@@ -33,6 +33,7 @@ import type {
   FilledValue,
   FillReport,
 } from './ats.types';
+import { ashbyPlaces, placeOf } from './board-places';
 import { assertSafeToken, atsFetchJson } from './ats-http';
 import { formatPay, payPeriod } from './pay-range';
 import {
@@ -68,6 +69,8 @@ interface AshbyJob {
   department?: string;
   team?: string;
   location?: string;
+  address?: { postalAddress?: { addressCountry?: string } | null } | null;
+  secondaryLocations?: { location?: string; address?: { postalAddress?: { addressCountry?: string } | null } | null }[] | null;
   isListed?: boolean;
   isRemote?: boolean;
   workplaceType?: string;
@@ -138,6 +141,7 @@ export class AshbyAdapter implements AtsAdapter {
     return (data.jobs ?? [])
       .filter((j) => j.isListed !== false)
       .map((j) => {
+        const { country, places, remoteFrom } = ashbyPlaces(j);
         const posted = j.publishedAt ? new Date(j.publishedAt) : undefined;
         return {
           ats: 'ashby',
@@ -145,7 +149,8 @@ export class AshbyAdapter implements AtsAdapter {
           externalId: j.id,
           title: j.title,
           url: j.jobUrl,
-          location: j.location,
+          location: placeOf(j.location, places, country),
+          remoteFrom,
           department: j.department ?? j.team,
           descriptionHtml: j.descriptionHtml,
           descriptionText: j.descriptionPlain,

@@ -15,6 +15,8 @@ export interface DiscoveredJob {
   title: string;
   url: string;
   location?: string;
+  /** For a remote job: where the board says it is open, when the location line doesn't. */
+  remoteFrom?: string[];
   department?: string;
   descriptionHtml?: string;
   descriptionText?: string;

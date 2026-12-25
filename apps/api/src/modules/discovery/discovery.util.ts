@@ -30,7 +30,7 @@ export function cleanKeywords(keywords: string[] | undefined): string[] {
 }
 
 /** The columns that say who can take a job: from where, and whether a visa is offered. Read again on every sync. */
-export function whoCanApply(job: { title: string; location?: string | null; description: string }) {
+export function whoCanApply(job: { title: string; location?: string | null; description: string; remoteFrom?: string[] }) {
   const countries = reach(job);
   const visa = readSponsorship(job.description, new Set(countries));
   return { remote: isRemote(job), countries, sponsorship: visa?.says ?? null, sponsorshipQuote: visa?.quote ?? null };

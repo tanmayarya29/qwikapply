@@ -203,7 +203,7 @@ export class DiscoveryService implements OnApplicationBootstrap {
       await Promise.all(
         chunk.map(async (j) => {
           const description = j.descriptionText?.trim() || stripHtml(j.descriptionHtml) || j.title;
-          const who = whoCanApply({ title: j.title, location: j.location, description });
+          const who = whoCanApply({ title: j.title, location: j.location, description, remoteFrom: j.remoteFrom });
           try {
             await this.prisma.jobListing.upsert({
               where: { url: j.url },

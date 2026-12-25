@@ -38,6 +38,7 @@ import type {
   FillReport,
 } from './ats.types';
 import { assertSafeToken, atsFetchJson } from './ats-http';
+import { greenhousePlaces, placeOf } from './board-places';
 import { formatPay } from './pay-range';
 import {
   allScopes,
@@ -86,6 +87,8 @@ interface GhJob {
   absolute_url: string;
   location?: { name?: string };
   departments?: { name: string }[];
+  offices?: { name?: string | null; location?: string | null }[];
+  metadata?: { name?: string; value?: unknown }[] | null;
   updated_at?: string;
   first_published?: string;
   content?: string;
@@ -160,7 +163,8 @@ export class GreenhouseAdapter implements AtsAdapter {
     const data = await atsFetchJson<{ jobs?: GhJob[] }>(`${API}/${t}/jobs?content=true&pay_transparency=true`, { signal });
     return (data.jobs ?? []).map((j) => {
       const html = j.content ? decodeEntities(j.content) : undefined;
-      const loc = j.location?.name;
+      const { places, remoteFrom } = greenhousePlaces(j);
+      const loc = placeOf(j.location?.name, places);
       return {
         ats: 'greenhouse',
         boardToken: t,
@@ -168,6 +172,7 @@ export class GreenhouseAdapter implements AtsAdapter {
         title: j.title,
         url: j.absolute_url,
         location: loc,
+        remoteFrom,
         department: j.departments?.[0]?.name,
         descriptionHtml: html,
         descriptionText: html ? htmlToText(html) : undefined,
