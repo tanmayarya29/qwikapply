@@ -93,9 +93,10 @@ const NEEDS_SPONSOR = /\b(?:requires?|need|needing|requiring|request)\b.*\bspons
 const NEEDS_PERMIT = /\b(?:requires?|need)\b.*\b(?:visas?|(?:work|employment) permits?|right to work|work authori[sz]ation)\b/;
 /** Words that turn "right to work" into another question than whether the user has it. */
 const NOT_PLAIN = /\b(?:requir\w+|need\w*|obtain\w*|extend\w*|restrict\w*|limit\w*|assist\w*|support|without|unable|lack\w*|appl(?:y|ied) for)\b/;
-const WITHOUT_SPONSOR = /\bwithout\b.*\b(?:sponsor\w*|visa|restrictions?)\b/;
+const WITHOUT_SPONSOR = /\bwithout\b.*\b(?:sponsor\w*|visa|restrictions?|(?:company|employer) support)\b/;
 /** Asks for more than yes or no, or about someone's papers. */
-const DETAILS = /^if\b|\bif (?:so|yes|you)\b|\b(?:what|which) (?:type|kind|visa|is your)\b|\bexpir\w+|\bplease (?:explain|describe|specify|list)\b|\bnationality\b|\bcitizen\w*|\bpassport\b|\bimmigration status\b|\bpermanent residen\w+/;
+const DETAILS = /^if\b(?! (?:hired|you are hired|offered)\b)|\bif (?:so|yes|you)\b|\b(?:what|which) (?:type|kind|visa|is your)\b|\bexpir\w+|\bplease (?:explain|describe|specify|list)\b|\bnationality\b|\bcitizen\w*|\bpassport\b|\bimmigration status\b|\bpermanent residen\w+/;
+const DETAILS_ONLY = /^if\b(?! (?:hired|you are hired|offered)\b)/;
 const HOME = /\b(?:your|the) current (?:location|country)\b|\bcurrently (?:live|reside|based|located|living|residing)\b|\bcountry (?:of residence|where you (?:live|reside)|you (?:live|reside))\b/;
 const LISTS_COUNTRIES = /\b(?:what|which) countr(?:y|ies)\b.*\b(?:right|authori[sz]\w+|eligible|permitted) (?:\w+ )?(?:to work|work)\b/;
 const REGION = /\b(?:eu|e u|eea|european|europe|emea|schengen|gcc|apac|latam|region)\b/;
@@ -126,6 +127,10 @@ const OPTION_REASON = /\bnot\b|\bsponsor\w*|\bvisas?\b|\bpermits?\b|\bcitizen\w*
 function workOption(f: PersonalField, text: string, right: WorkRight): string | null {
   const options = (f.options ?? []).map((o) => ({ o, t: plain(o.replace(/\([^)]*\)/g, ' ')) }));
   if (options.length < 2 || right.authorized === right.sponsorship) return null;
+  // "Yes", "Yes, but I will need sponsorship later", "No": a plain yes is the free one.
+  if (right.authorized && AUTHORIZED.test(text) && !NEEDS_PERMIT.test(text) && !NEEDS_SPONSOR.test(text) && !NOT_PLAIN.test(text) && options.some(({ t }) => /^yes\b/.test(t) && OPTION_SPONSOR.test(t))) {
+    return options.find(({ t }) => t === 'yes')?.o ?? null;
+  }
   const hits = right.authorized
     ? options.filter(({ t }) => OPTION_FREE.test(t) && !OPTION_REASON.test(t))
     : options.filter(({ t }) => !OPTION_NO_SPONSOR.test(t) && !OPTION_HOLDS_PERMIT.test(t)
@@ -134,9 +139,8 @@ function workOption(f: PersonalField, text: string, right: WorkRight): string | 
 }
 
 function workAnswer(f: PersonalField, text: string, ctx: PersonalContext): string | null {
-  if (/^if\b/.test(text)) return null;
   const right = workRight(ctx.saved, questionCountry(f, text, ctx));
-  return workYesNo(f, text, ctx) ?? (right && workOption(f, text, right));
+  return workYesNo(f, text, ctx) ?? (right && !DETAILS_ONLY.test(text) ? workOption(f, text, right) : null);
 }
 
 function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string | null {
@@ -291,9 +295,9 @@ const PRIVACY = /\bprivacy\b|\bgdpr\b|\bdata protection\b|\bpersonal (?:data|inf
 /** The box under a survey the user's own answers go into: "I consent to X collecting, storing, and processing my responses". */
 const SURVEY_CONSENT = /\bconsent to\b.*\bcollecting storing and processing my responses to the demographic data surveys?\b/;
 /** Anything that binds the user to more than having seen how their data is used. */
-const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b|\breference checks?\b|\bsimilar positions\b|\bbackground verification\b/;
+const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b|\breference checks?\b|\bsimilar positions\b|\bbackground verification\b|\bnotetaker\w*|\bnote taker\w*|\brecordings?\b|\btranscri\w+/;
 /** Asks to pass the data on, or offers a refusal the user may prefer: a choice, not a notice. */
-const A_CHOICE = /\bthird part(?:y|ies)\b|\baffiliate or subsidiary\b|\boptional\b/;
+const A_CHOICE = /\bthird part(?:y|ies)\b|\baffiliate or subsidiary\b|\boptional\b|\bopt (?:in|out)\b/;
 /** "The terms of our privacy notice" are still only the notice. */
 const NOTICE_TERMS = /\bterms (?:and conditions )?(?:of|in) (?:the |our )?(?:\w+ ){0,5}privacy (?:notice|policy|statement)\b/g;
 const AGREES = /^(?:yes|ive read|aceito|(?:i )?(?:have read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand))\b/;
