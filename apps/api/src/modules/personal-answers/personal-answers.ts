@@ -297,7 +297,7 @@ const SURVEY_CONSENT = /\bconsent to\b.*\bcollecting storing and processing my r
 /** Anything that binds the user to more than having seen how their data is used. */
 const MORE_THAN_PRIVACY = /\barbitrat\w+|\bterms (?:of|and)\b|\bagreement\b|\bnon disclosure\b|\bnda\b|\bconfidential\w*|\bcertify\b|\battest\w*|\bai (?:policy|usage)\b|\bwaive\w*|\bmarketing\b|\bnewsletter\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles|positions)\b|\btalent (?:pool|community|network)\b|\bretain\b|\bbackground check\b|\bsms\b|\btext messages?\b|\breference checks?\b|\bsimilar positions\b|\bbackground verification\b|\bnotetaker\w*|\bnote taker\w*|\brecordings?\b|\btranscri\w+/;
 /** Asks to pass the data on, or offers a refusal the user may prefer: a choice, not a notice. */
-const A_CHOICE = /\bthird part(?:y|ies)\b|\baffiliate or subsidiary\b|\boptional\b|\bopt (?:in|out)\b/;
+const A_CHOICE = /\bthird part(?:y|ies)\b|\baffiliate or subsidiary\b|\boptional\b|\bretained\b|\bopt (?:in|out)\b/;
 /** "The terms of our privacy notice" are still only the notice. */
 const NOTICE_TERMS = /\bterms (?:and conditions )?(?:of|in) (?:the |our )?(?:\w+ ){0,5}privacy (?:notice|policy|statement)\b/g;
 const AGREES = /^(?:yes|ive read|aceito|(?:i )?(?:have read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand))\b/;

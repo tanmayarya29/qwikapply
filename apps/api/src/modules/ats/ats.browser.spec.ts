@@ -488,6 +488,19 @@ describe('AshbyAdapter DOM', () => {
     expect(by['a76e67f9-eeb8-4d06-a9a5-b1596a9726e7']).toMatchObject({ fieldType: 'multiselect' });
   }, 30_000);
 
+  it('keeps the explanation under a question', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('data-field-path', 'consent');
+      d.innerHTML = '<label for="consent">Data Consent</label><div class="ashby-application-form-question-description"><p>May we contact you for 2 years?</p></div><input type="radio" id="c1" name="consent"><label for="c1">I agree</label><input type="radio" id="c2" name="consent"><label for="c2">No, I do not agree</label>';
+      document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+    });
+    const plan = await ashby.discoverFields!(page, base0());
+    expect(plan.fields.find((f) => f.key === 'consent')?.meta?.descriptionHtml).toContain('May we contact you for 2 years?');
+    expect(plan.fields.find((f) => f.key === '_systemfield_name')?.meta?.descriptionHtml).toBeUndefined();
+  }, 30_000);
+
   it('sees that a Yes/No question is required from the star its label draws', async () => {
     await page.goto(`${base}/ashby`);
     await page.evaluate(() => {
