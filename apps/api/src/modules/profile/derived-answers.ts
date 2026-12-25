@@ -348,11 +348,14 @@ export function yearsSinceDegree(facts: ResumeFacts | undefined, now = new Date(
   return years >= 0 ? years : null;
 }
 
+/** Boards write "N/A", "TBD" or a dash when a posting has no place. */
+const NO_PLACE = /^[\s\-–—.]*(?:n\/?\.?a\.?|none|null|tbd|tba|unknown|not (?:specified|applicable|available)|various|multiple(?: locations)?)?[\s\-–—.]*$/i;
+
 function workFrom(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   if (!RE_WORK_FROM.test(n)) return undefined;
   const countries = countriesOfJob(ctx);
   const home = countriesIn(ctx.profile.country ?? '');
-  if (!countries.length && !ctx.jobLocation?.trim() && /\b(?:role|position|job)\b/.test(n)) return { answer: null, final: true };
+  if (!countries.length && NO_PLACE.test(ctx.jobLocation ?? '') && /\b(?:role|position|job)\b/.test(n)) return { answer: null, final: true };
   if (!countries.length || countries.some((c) => home.has(c))) return undefined; // from home, as the profile says
   if (countries.length > 1 || /\bcity\b|\blocation\b/.test(n) || ctx.profile.willingToRelocate !== true) return { answer: null, final: true };
   const [country] = countries;
