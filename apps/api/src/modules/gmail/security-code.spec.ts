@@ -20,6 +20,15 @@ describe('extractSecurityCode', () => {
     expect(extractSecurityCode('x', 'security code: 48291735')).toBe('48291735');
   });
 
+  it('reads an all-digit code at the end of the sentence that asks for it', () => {
+    const say = 'Copy and paste this code into the security code field on your application:';
+    const rest = 'After you enter the code, resubmit your application. Your application ID is 87654321.';
+    const subject = 'Security code for your application to Acme';
+    expect(extractSecurityCode(subject, `Hi Ada,\n\n${say}\n\n04820917\n\n${rest}`)).toBe('04820917');
+    expect(extractSecurityCode(subject, `<p>${say}</p><h1>04820917</h1><p>${rest}</p>`)).toBe('04820917');
+    expect(extractSecurityCode(subject, `We got your application. ${rest}`)).toBeNull();
+  });
+
   it('does not mistake words, dates or order numbers for the code', () => {
     expect(extractSecurityCode('Order shipped', 'Order 20261117 on 2026-11-17. Tracking AB123456 arrives soon.')).toBeNull();
     // no security phrase near: "Security" itself and "Applicant" style words are not codes

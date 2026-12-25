@@ -23,5 +23,8 @@ describe('drafts for paragraph questions', () => {
     expect(checkedDraft({ draft: 'I cut release time by 60%.', evidence }, RESUME)).toBeNull();
     expect(checkedDraft({ draft: 'I led a team.', evidence: ['led a team of engineers'] }, RESUME)).toBeNull();
     expect(checkedDraft({ draft: 'I built it.', evidence: [] }, RESUME)).toBeNull();
+    expect(checkedDraft({ draft: 'I cut release time by forty percent.', evidence }, RESUME)).toMatch(/forty/);
+    expect(checkedDraft({ draft: 'I cut release time by sixty percent.', evidence }, RESUME)).toBeNull();
+    expect(checkedDraft({ draft: 'Yes, I built a deployment tool in Go.', evidence }, RESUME)).toBeNull();
   });
 });

@@ -67,6 +67,13 @@ describe('resolveFields', () => {
 });
 
 describe('acceptLlmAnswers', () => {
+  it('refuses a written "Yes, ..." to a question that asks for more than the resume shows', () => {
+    const field = f({ key: 'q', label: 'Do you have experience running Kubernetes at scale for AI workloads?', fieldType: 'textarea' });
+    const say = (answer: string) => acceptLlmAnswers([field], [{ key: 'q', answer, evidence: 'Deployed services on Kubernetes' }], 'Deployed services on Kubernetes.').accepted.length;
+    expect(say('Yes, I deployed services on Kubernetes.')).toBe(0);
+    expect(say('I deployed services on Kubernetes.')).toBe(1);
+  });
+
   it('refuses a bare yes or no to an open question, however well quoted', () => {
     const why = f({ key: 'q', label: 'Why do you want to work here?', fieldType: 'textarea' });
     const does = f({ key: 'q', label: 'Have you used Rust?' });

@@ -487,6 +487,10 @@ export class InboxService {
     const ordinary = questions.filter((q) => !q.personal);
     if (personal.length) {
       if (!this.personal) throw new BadRequestException('These answers cannot be saved here');
+      const [clash] = await this.personal.clashes(userId, personal.map((q) => ({ question: fieldOf(q), answer: answers[q.key] })));
+      if (clash) {
+        throw new BadRequestException(`This says the opposite of your saved work permit answer${clash.country ? ` for ${clash.country.replace(/\b\w/g, (c) => c.toUpperCase())}` : ''}. Choose another answer, or change the saved one under "Answers only you can give".`);
+      }
       await this.personal.saveExact(userId, personal.map((q) => ({ question: q.label, country: q.country ?? null, answer: answers[q.key] })));
     }
     await this.saveToQABank(userId, ordinary, answers);

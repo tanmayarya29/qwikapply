@@ -10,7 +10,7 @@ import { questionIdentity } from '../profile/answer-resolver';
 import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-answers.dto';
 import { lacksSponsorship, type PlacedJob } from './abroad';
 import { STANDING_KEYS, STANDING_QUESTIONS, type StandingKey } from './standing';
-import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
+import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, clashesWithSaved, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
 
 interface AskedQuestion {
   key: string;
@@ -121,6 +121,14 @@ export class PersonalAnswersService {
     const byId = new Map((saved.exact ?? []).map((e) => [exactId(e), e]));
     for (const { question, country, answer } of answers) byId.set(exactId({ question, country }), { question, country, answer });
     await this.write(userId, { ...saved, exact: [...byId.values()].slice(-300) });
+  }
+
+  /** The questions whose answer contradicts what the user saved about working in that country. */
+  async clashes(userId: string, given: { question: AskedQuestion; answer: string }[]): Promise<AskedQuestion[]> {
+    const ctx = await this.context(userId);
+    return given
+      .filter(({ question: q, answer }) => clashesWithSaved({ key: q.key, label: q.label, fieldType: q.fieldType, required: !!q.required, options: q.options }, answer, { ...ctx, jobLocation: q.country ?? null }))
+      .map(({ question }) => question);
   }
 
   /** What the user has said once for every employer, and which personal details are saved. */

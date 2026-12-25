@@ -338,6 +338,7 @@ describe('questions asked once for every waiting application', () => {
     const db = makeDb();
     const known: any = { standing: {}, traits: [] };
     const personal: any = {
+      clashes: vi.fn(async () => [] as unknown[]),
       saveExact: vi.fn(async () => undefined),
       known: vi.fn(async () => known),
       saveStanding: vi.fn(async (_u: string, given: any) => { Object.assign(known.standing, given); }),

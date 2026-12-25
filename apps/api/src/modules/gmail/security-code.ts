@@ -44,6 +44,9 @@ export function extractSecurityCode(subject: string, body: string): string | nul
     // Direct form: "security code: AbCd1234" / "security code is AbCd1234"
     const direct = /^\s*(?:is|:|-|—)?\s*:?\s*["“'`]?([A-Za-z0-9]{8})(?![A-Za-z0-9])/.exec(after);
     if (direct && looksLikeCode(direct[1], true)) return direct[1];
+    // Greenhouse: "paste this code into the security code field on your application: 48291735". Often all digits.
+    const labelled = /^[^.:]{0,80}:\s*([A-Za-z0-9]{8})(?![A-Za-z0-9])/.exec(after);
+    if (labelled && looksLikeCode(labelled[1], true)) return labelled[1];
     TOKEN.lastIndex = 0;
     let t: RegExpExecArray | null;
     while ((t = TOKEN.exec(after))) {

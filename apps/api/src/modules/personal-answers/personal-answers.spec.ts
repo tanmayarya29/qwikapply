@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPersonal, canSettle, mayUse, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
+import { answerPersonal, canSettle, clashesWithSaved, mayUse, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
 
 const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
 const saved: SavedPersonal = {
@@ -96,7 +96,11 @@ describe('work permit and sponsorship', () => {
     const f = q('Are you authorized to work in the country of this job?');
     expect(ask(f, { jobLocation: 'Chicago', jobCountries: ['united states'] })).toBe('No');
     expect(ask(f, { jobLocation: 'Remote', jobCountries: ['united states', 'canada'] })).toBeNull();
-    expect(ask(f, { jobLocation: 'Remote', jobCountries: ['worldwide'] })).toBeNull();
+    // Open to the whole world: done from home, where no sponsor is needed.
+    const worldwide = { jobLocation: 'Remote, Global', jobCountries: ['worldwide'] };
+    expect(ask(f, worldwide)).toBe('Yes');
+    expect(ask(q('Will you require sponsorship?'), worldwide)).toBe('No');
+    expect(ask(f, { ...worldwide, homeCountry: null })).toBeNull();
   });
 
   it('uses the country the question names, not the job’s', () => {
@@ -279,5 +283,31 @@ describe('answers given to one employer', () => {
     const f = q('Do you identify as a member of the LGBTQ+ community?');
     expect(ask(f, { saved: { traits: { orientation: 'Straight', transgender: 'no' } } })).toBe('No');
     expect(ask(f, { saved: { traits: { orientation: 'Straight' } } })).toBeNull();
+  });
+});
+
+describe('an answer that contradicts what was saved', () => {
+  const status = q('What is your work authorization status?', [
+    'I am authorized to work in this country due to my nationality', 'I have a valid work permit. I will not need to be sponsored', 'I have a valid work permit. I will need to be sponsored',
+  ]);
+  const needs = q('Will you now or in the future require sponsorship?');
+
+  it('is noticed for the country it is about', () => {
+    expect(clashesWithSaved(status, status.options![2], ctx())).toBe(true);
+    expect(clashesWithSaved(status, status.options![0], ctx())).toBe(false);
+    expect(clashesWithSaved(status, status.options![2], ctx(abroad))).toBe(false);
+    expect(clashesWithSaved(needs, 'Yes', ctx())).toBe(true);
+    expect(clashesWithSaved(needs, 'No', ctx(abroad))).toBe(true);
+  });
+
+  it('is not claimed without a saved answer or for other questions', () => {
+    expect(clashesWithSaved(needs, 'Yes', ctx({ saved: {} }))).toBe(false);
+    expect(clashesWithSaved(q('Gender', ['Man', 'Woman']), 'Man', ctx())).toBe(false);
+  });
+
+  it('is not used again from an earlier form', () => {
+    const exact = [{ question: status.label, country: 'india', answer: status.options![2] }];
+    expect(ask(status, { saved: { ...saved, exact } })).toBeNull();
+    expect(ask(status, { saved: { ...saved, exact: [{ ...exact[0], answer: status.options![0] }] } })).toBe(status.options![0]);
   });
 });

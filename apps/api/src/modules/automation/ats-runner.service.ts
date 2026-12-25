@@ -6,6 +6,7 @@ import { StorageService } from '../storage/storage.service';
 import { screenshotKey } from '../storage/storage-keys';
 import { LlmService } from '../llm/llm.service';
 import { LlmError } from '../llm/llm.types';
+import { withPayPlace } from '../profile/answer-resolver';
 import type { ResolverQAEntry } from '../profile/answer-resolver';
 import { ApplicationProfileService } from '../profile/application-profile.service';
 import type { ApplyField, ApplyPlan, AtsAdapter, AtsJobRef, FilledValue } from '../ats/ats.types';
@@ -252,6 +253,10 @@ export class AtsRunnerService {
         // already in flight (marker set): never click it again; only enter the code in the challenge.
         result = await this.resolveSecurityCode(input, page, submitStartedAt, label);
       }
+      // A picture challenge can open seconds after the click, and it holds the submission back.
+      if (result.status === 'unknown' && (await detectCaptchaChallenge(page))) {
+        throw await this.parking.parkCaptcha(userId, app, { submitNotSent: true });
+      }
       if (result.status === 'submitted') {
         // The submit is confirmed: a failing bookkeeping write must never undo it.
         try {
@@ -497,7 +502,7 @@ export class AtsRunnerService {
         stillUnknown = [...stillUnknown, ...resolved.needsLlm.filter((f) => rejected.has(f.key))];
       }
 
-      const questions = [...resolved.personal.map((f) => toPersonalQuestion(f, personalCtx!)), ...stillUnknown.map(toInboxQuestion)];
+      const questions = [...resolved.personal.map((f) => toPersonalQuestion(f, personalCtx!)), ...stillUnknown.map((f) => toInboxQuestion(withPayPlace(f, derivedCtx, profile?.country)))];
       if (questions.length > 0) throw await this.parking.parkQuestions(userId, app, questions);
       return { values, resumeCleanup, personalKeys: resolved.personalKeys };
     } catch (err) {

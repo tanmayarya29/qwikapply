@@ -177,7 +177,8 @@ export class TelegramQuestionsService implements OnModuleInit {
       freed = (await this.inbox.answerQuestions(r.userId, { [g.id]: answer })).resolvedApplicationIds.length;
     } catch (err) {
       if (!(err instanceof BadRequestException)) throw err;
-      await this.telegram.sendWithButtons(r.chatId, 'We couldn’t save that answer. Try again, or answer it in your Inbox.');
+      const why = (err.getResponse() as { message?: unknown })?.message;
+      await this.telegram.sendWithButtons(r.chatId, typeof why === 'string' && why.length < 400 ? why : 'We couldn’t save that answer. Try again, or answer it in your Inbox.');
       return;
     }
     await this.mark(r.userId, g.id, questionMessageId, 'answered');
