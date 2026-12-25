@@ -14,7 +14,7 @@ import { ProfileCheck } from './profile-check';
 
 type Site = JobSite['site'];
 
-const SITES: { id: Site; label: string; rules: string }[] = [
+export const SITES: { id: Site; label: string; rules: string }[] = [
   { id: 'instahyre', label: 'Instahyre', rules: 'Instahyre doesn’t allow apps on its site, so we can’t apply there or open your profile.' },
   { id: 'naukri', label: 'Naukri', rules: 'Naukri doesn’t allow apps or direct links to its pages, so we can’t apply there or open your profile.' },
   { id: 'foundit', label: 'Foundit', rules: 'Foundit doesn’t allow apps to copy its pages or link straight to them, so we can’t open your profile there, and you send each application yourself.' },
@@ -103,7 +103,7 @@ export function JobSitesView({ site, onSite }: { site: Site; onSite: (site: Site
     <>
       <Tabs label="Job sites" idPrefix="job-sites" tabs={SITES} value={site} onChange={(id) => onSite(toJobSite(id))} className="mb-5" />
       <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} key={site} className="space-y-8">
-        <p className="max-w-prose text-sm">{rules} When a company also lists the job on its own site, “Apply for me” sends the application there.</p>
+        <p className="max-w-prose text-sm">{rules} When a company also lists the job on its own site, “Apply for me” sends the application there. We look for those listings every hour.</p>
         <section aria-labelledby={`${site}-jobs`}>
           <h2 id={`${site}-jobs`} className="mb-1 text-lg font-semibold">Jobs {label} sent you</h2>
           <Jobs site={site} label={label} />
