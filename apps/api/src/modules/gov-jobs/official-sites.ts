@@ -3,7 +3,7 @@
  * `.nic.in` are only given to government bodies; the rest are the recruiters' own domains, listed one by one.
  */
 const RESERVED = ['gov.in', 'nic.in', 'mil.in'];
-const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in'];
+const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in', 'bhel.in', 'bhel.com', 'barcocesexam.in', 'rrc-wr.com', 'ntpc.co.in'];
 
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
@@ -38,18 +38,30 @@ export interface OfficialSite {
   name: string;
   covers: string;
   url: string;
-  /** Whether we list this site's openings here, or only link to it. */
-  listed: boolean;
+  /** The reader that lists this site's openings here. Without one we only link to it, and `why` says the reason. */
+  source: string | null;
+  why?: string;
 }
 
+/**
+ * Terms read on 2026-12-24 and 25. SSC, UPPSC and ISRO's launch centre let their material be reused with the source named.
+ * IBPS and Western Railway publish no reuse rule. BARC and UPSC want permission before their text is copied, so only facts
+ * are kept (post, dates, age limit, fee) with a link to the notice. A site that refuses our reader is only linked.
+ */
 export const OFFICIAL_SITES: OfficialSite[] = [
-  { name: 'Union Public Service Commission', covers: 'Civil services, defence, engineering and specialist posts', url: 'https://www.upsc.gov.in/', listed: true },
-  { name: 'Staff Selection Commission', covers: 'CGL, CHSL, GD Constable, MTS and other central posts', url: 'https://ssc.gov.in/', listed: false },
-  { name: 'Railway Recruitment Boards', covers: 'Railway jobs in every zone', url: 'https://www.rrbapply.gov.in/', listed: false },
-  { name: 'IBPS', covers: 'Public sector banks and regional rural banks', url: 'https://www.ibps.in/', listed: false },
-  { name: 'Reserve Bank of India', covers: 'Grade B officers, assistants and other RBI posts', url: 'https://opportunities.rbi.org.in/', listed: false },
-  { name: 'ISRO', covers: 'Scientists, engineers and technicians', url: 'https://www.isro.gov.in/Careers.html', listed: false },
-  { name: 'DRDO', covers: 'Defence research posts and fellowships', url: 'https://www.drdo.gov.in/', listed: false },
-  { name: 'National Career Service', covers: 'Government and private jobs from the labour ministry', url: 'https://www.ncs.gov.in/', listed: false },
-  { name: 'Employment News', covers: 'The government’s weekly jobs paper', url: 'https://www.employmentnews.gov.in/', listed: false },
+  { name: 'IBPS', covers: 'NABARD, SBI and other public banks, and some public companies', url: 'https://www.ibps.in/', source: 'ibps' },
+  { name: 'ISRO', covers: 'Scientists, engineers and technicians at every centre', url: 'https://www.isro.gov.in/Careers.html', source: 'isro' },
+  { name: 'BARC', covers: 'Scientific officers, fellowships and technical posts', url: 'https://www.barc.gov.in/careers/recruitment.html', source: 'barc' },
+  { name: 'Railway Recruitment Cell, Western Railway', covers: 'Apprentices, sports quota and Level 1 posts', url: 'https://www.rrc-wr.com/', source: 'rrc-wr' },
+  { name: 'UPPSC', covers: 'Uttar Pradesh state services', url: 'https://uppsc.up.nic.in/', source: 'uppsc' },
+  { name: 'Union Public Service Commission', covers: 'Civil services, defence, engineering and specialist posts', url: 'https://www.upsc.gov.in/', source: 'upsc', why: 'Its site refuses our reader. Add its notice as a PDF.' },
+  { name: 'Staff Selection Commission', covers: 'CGL, CHSL, GD Constable, MTS and other central posts', url: 'https://ssc.gov.in/', source: null },
+  { name: 'Railway Recruitment Boards', covers: 'Railway jobs in every zone', url: 'https://www.rrbapply.gov.in/', source: null },
+  { name: 'BHEL', covers: 'Engineers, supervisors, artisans and apprentices', url: 'https://careers.bhel.in/', source: null },
+  { name: 'Reserve Bank of India', covers: 'Grade B officers, assistants and other RBI posts', url: 'https://opportunities.rbi.org.in/', source: null, why: 'Its site blocks automatic readers.' },
+  { name: 'DRDO', covers: 'Defence research posts and fellowships', url: 'https://www.drdo.gov.in/', source: null },
+  { name: 'DSSSB', covers: 'Delhi teachers, clerks and technical posts', url: 'https://dsssb.delhi.gov.in/', source: null, why: 'It asks for permission before its content is reused.' },
+  { name: 'NTPC', covers: 'Power sector engineers and trainees', url: 'https://careers.ntpc.co.in/', source: null, why: 'Its terms do not allow reuse.' },
+  { name: 'National Career Service', covers: 'Government and private jobs from the labour ministry', url: 'https://www.ncs.gov.in/', source: null },
+  { name: 'Employment News', covers: 'The government’s weekly jobs paper', url: 'https://www.employmentnews.gov.in/', source: null },
 ];

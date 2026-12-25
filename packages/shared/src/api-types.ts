@@ -4679,16 +4679,23 @@ export interface components {
                 [key: string]: number;
             };
             extraForDisability: number | null;
+            minimum?: number | null;
+            /** @description The day the age is counted on (YYYY-MM-DD). Without it, the closing date. */
+            on?: string;
+            /** @description True when the limit itself is already too old. */
+            under?: boolean;
         };
         GovJobDto: {
             /** @enum {string} */
-            source: "upsc" | "user";
+            sector: "central" | "banking" | "railway" | "research" | "psu" | "state";
             /** @enum {string} */
             kind: "exam" | "post";
             ageLimits: components["schemas"]["GovAgeLimitsDto"] | null;
             /** @enum {string|null} */
             status: "saved" | "applying" | "applied" | null;
             id: string;
+            /** @description The reader it came from, or "user" when the user added it. */
+            source: string;
             title: string;
             organisation: string | null;
             recruiter: string;
@@ -4714,14 +4721,22 @@ export interface components {
             name: string;
             covers: string;
             url: string;
+            /** @description Whether its openings are listed here. */
             listed: boolean;
+            /**
+             * Format: date-time
+             * @description When its list was last read without an error.
+             */
+            readAt: string | null;
+            /** @description Why it is only linked, or why its list is out of date. */
+            note: string | null;
         };
         GovJobsDto: {
             jobs: components["schemas"]["GovJobDto"][];
             sites: components["schemas"]["OfficialSiteDto"][];
             /**
              * Format: date-time
-             * @description When the official lists were last read without an error.
+             * @description When any official list was last read without an error.
              */
             readAt: string | null;
         };

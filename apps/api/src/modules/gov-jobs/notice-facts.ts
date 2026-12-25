@@ -1,0 +1,94 @@
+import { indiaTime, namedQualifications, parseCount, parseNamedDate, type AgeLimits } from './upsc';
+
+export interface NoticeFacts {
+  opensAt: Date | null;
+  closesAt: Date | null;
+  noticeNo: string | null;
+  vacancies: number | null;
+  ageLimits: AgeLimits | null;
+  qualifications: string[];
+  feeRupees: number | null;
+  feeExempt: string | null;
+}
+
+/** "24/12/2026", "24-12-2026 05:00 PM", "24/12/2026 at 10:00 AM" or "23/01/2027 @ 17.00 hrs", day first. */
+export function parseNumericDate(text: string, defaultHour = 0, defaultMinute = 0): Date | null {
+  const m = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b(?:\s*(?:at|@)?\s*(\d{1,2})[:.](\d{2})\s*([ap]m|hrs)\b)?/i.exec(text);
+  if (!m) return null;
+  if (!m[4]) return indiaTime(+m[3], +m[2], +m[1], defaultHour, defaultMinute);
+  const half = m[6].toLowerCase();
+  return indiaTime(+m[3], +m[2], +m[1], half === 'hrs' ? +m[4] : (+m[4] % 12) + (half === 'pm' ? 12 : 0), +m[5]);
+}
+
+const day = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+const only = (values: number[]) => (new Set(values).size === 1 ? values[0] : null);
+const numbers = (text: string, re: RegExp) => [...text.matchAll(re)].map((m) => +m[1]);
+
+/** "1 August 2027", "August 1, 2027", "Aug. 1, 2027" or "23/01/2027". */
+function anyDate(text: string): Date | null {
+  const us = /^\s*([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})/i.exec(text);
+  return us ? parseNamedDate(`${us[2]} ${us[1]} ${us[3]}`) : /^\s*\d{1,2}[/.-]/.test(text) ? parseNumericDate(text) : parseNamedDate(text.slice(0, 24));
+}
+
+/**
+ * The age limit, only when the notice gives a single one for everybody and says what OBC and SC/ST candidates get. A
+ * notice with a limit for each post, or with wording we do not know, gives null: the user is sent to the notice instead.
+ */
+export function parseAges(text: string): AgeLimits | null {
+  const general = only([
+    ...numbers(text, /not (?:have )?attained (?:the age of )?(\d{2}) years/gi),
+    ...numbers(text, /\bage limit is (\d{2}) ?(?:yrs|years)/gi),
+    ...numbers(text, /\bgeneral category ?[-–—:]+ ?(\d{2}) ?years/gi),
+  ]);
+  if (general === null) return null;
+
+  const limits: Record<string, number> = { UR: general, EWS: general };
+  const both = /relaxable by (\w+) years for OBC(?:-NCL)? and by (\w+) years for SC\/ST/i.exec(text);
+  const obcStated = only(numbers(text, /\bOBC ?\([^)]*\) ?[-–—:]+ ?(\d{2}) ?years/gi));
+  const reservedStated = only(numbers(text, /\bSC ?\/ ?ST ?[-–—:]+ ?(\d{2}) ?years/gi));
+  const obcMore = both ? parseCount(both[1]) : only(numbers(text, /\bOBC candidates ?: ?upper age limit relaxed by (\d{1,2}) years/gi));
+  const reservedMore = both ? parseCount(both[2]) : only(numbers(text, /\bSC ?\/ ?ST candidates ?: ?upper age limit relaxed by (\d{1,2}) years/gi));
+  const obc = obcStated ?? (obcMore === null ? null : general + obcMore);
+  const reserved = reservedStated ?? (reservedMore === null ? null : general + reservedMore);
+  if (obc === null || reserved === null) return null; // a wrong "too old" is worse than none
+  Object.assign(limits, { OBC: obc, SC: reserved, ST: reserved });
+
+  const on = /\bage (?:criteria |limit )?(?:is \d{2} ?(?:yrs|years)\.? )?\(?(?:age )?as on (.{8,24})/i.exec(text);
+  const onDate = on ? anyDate(on[1]) : null;
+  return {
+    limits,
+    extraForDisability: only(numbers(text, /\bdisabilit(?:y|ies)\b[^.;:]{0,120}?(?:: ?upper age limit relaxed by|age relaxation of) (\d{1,2}) years/gi)),
+    minimum: only([...numbers(text, /completed (\d{2}) years of age/gi), ...numbers(text, /minimum age limit ?(?:\([^)]*\))? ?[-–—:]+ ?(\d{2}) years/gi)]),
+    ...(onDate ? { on: day(onDate) } : {}),
+    ...(/not (?:have )?attained/i.test(text) ? { under: true } : {}),
+  };
+}
+
+const SCHOOL: [string, RegExp][] = [
+  ['ITI', /\bI\.?T\.?I\b/],
+  ['12th pass', /\b12th\b(?! ?pay)|\bclass XII\b|\bhigher secondary\b/i],
+  ['10th pass', /\bmatriculation\b|\b10th (?:class|pass|standard)\b|\bSSLC\b/i],
+];
+
+/** Reads the wording these recruiters use. Whatever is not found with certainty stays empty. */
+export function parseNotice(raw: string): NoticeFacts {
+  const text = raw.replace(/\s+/g, ' ');
+  const after = (re: RegExp, length: number) => {
+    const m = re.exec(text);
+    return m ? text.slice(m.index + m[0].length, m.index + m[0].length + length) : '';
+  };
+  const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700);
+  const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text);
+  const free = /No fee is required to be paid by ([A-Za-z/, ]{2,60}?) (?:applicants|candidates)/i.exec(text);
+  const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b/gi)].map((m) => +m[1].replace(/,/g, ''));
+  return {
+    opensAt: parseNumericDate(after(/\bopening date(?: and time)?/i, 40)),
+    closesAt: parseNumericDate(after(/\bclosing date and time/i, 40), 23, 59),
+    noticeNo: /\bnotification no\.? ?([A-Z0-9][A-Z0-9/-]{4,40}\d)\b/i.exec(text)?.[1] ?? null,
+    vacancies: only(seats),
+    ageLimits: parseAges(text),
+    qualifications: [...namedQualifications(qualification), ...SCHOOL.filter(([, re]) => re.test(qualification)).map(([name]) => name)],
+    feeRupees: fee ? +fee[1].replace(/,/g, '') : null,
+    feeExempt: fee && free ? free[1].replace(/PwBD/i, 'PwBD').split('/').map((s) => (s === 'Women' ? 'women' : s)).join(', ') : null,
+  };
+}

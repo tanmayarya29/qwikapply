@@ -28,10 +28,42 @@ describe('GovJobsService', () => {
     expect(prisma.govJob.findFirst.mock.calls[0][0].where).toMatchObject({ OR: [{ ownerId: null }, { ownerId: 'u1' }] });
   });
 
-  it('does not read UPSC’s site while UPSC refuses it', async () => {
-    const { service } = setup();
-    expect(await service.readOnSchedule(NOW)).toBeNull();
-    expect((await setup({ govJob: { findMany: async () => [] }, scheduledJob: { findUnique: async () => null } }).service.list('u1')).sites.some((s) => s.listed)).toBe(false);
+  it('reads each list on its own clock, and never UPSC’s while it refuses us', async () => {
+    const runs: Record<string, any> = {
+      'gov-read:ibps': { ok: true, startedAt: new Date(NOW.getTime() - 5 * 3_600_000) },
+      'gov-read:isro': { ok: false, startedAt: new Date(NOW.getTime() - 4 * 3_600_000) },
+    };
+    const { service } = setup({ scheduledJob: { findUnique: vi.fn(async (a: any) => runs[a.where.name] ?? null), upsert: vi.fn() } });
+    const readers = (service as any).readers;
+    for (const k of Object.keys(readers)) readers[k] = vi.fn(async () => 1);
+    readers.barc = vi.fn(async () => { throw new Error('down'); });
+    (service as any).ephemeral = { acquireLock: async () => true };
+    expect(await service.readOnSchedule(NOW)).toEqual(['isro', 'rrc-wr', 'uppsc']); // IBPS is fresh, BARC failed alone
+  });
+
+  it('says which sites are listed, when they were read, and why the others are not', async () => {
+    const { service } = setup({
+      govJob: { findMany: async () => [], groupBy: async () => [{ source: 'isro', _max: { checkedAt: inDays(-1) } }] },
+      scheduledJob: { findMany: async () => [{ name: 'gov-read:ibps', ok: true, finishedAt: NOW }, { name: 'gov-read:isro', ok: false, startedAt: NOW, finishedAt: NOW }] },
+    });
+    const { sites, readAt } = await service.list('u1', NOW);
+    const site = (n: string) => sites.find((s) => s.name === n);
+    expect(readAt).toEqual(NOW);
+    expect(site('IBPS')).toMatchObject({ listed: true, readAt: NOW, note: null });
+    expect(site('ISRO')).toMatchObject({ listed: true, readAt: inDays(-1), note: expect.stringContaining('could not read') });
+    expect(site('BARC')).toMatchObject({ listed: false, readAt: null });
+    expect(site('Union Public Service Commission')).toMatchObject({ listed: false, note: expect.stringContaining('refuses') });
+  });
+
+  it('keeps open and undated openings, and drops closed ones', async () => {
+    const { service, prisma } = setup();
+    const o = { title: 'T', recruiter: 'R', organisation: null, sector: 'research' as const, noticeNo: null, noticeUrl: 'https://x.gov.in/', applyUrl: 'https://x.gov.in/', pdfUrl: null };
+    const kept = await service.keepOpenings('isro', [
+      { ...o, ref: 'open', opensAt: null, closesAt: inDays(3) }, { ...o, ref: 'closed', opensAt: null, closesAt: inDays(-3) },
+      { ...o, ref: 'undated', opensAt: inDays(-3), closesAt: null }, { ...o, ref: 'nothing', opensAt: null, closesAt: null },
+    ], [], NOW);
+    expect(kept).toBe(2);
+    expect(prisma.govJob.upsert.mock.calls.map((c: any[]) => [c[0].where.sourceRef, c[0].create.source, c[0].create.sector])).toEqual([['isro:open', 'isro', 'research'], ['isro:undated', 'isro', 'research']]);
   });
 
   it('refuses a file that is not a UPSC advertisement, and saves nothing', async () => {

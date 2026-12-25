@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { byteRange, fitJpeg, padJpeg, place, PRESETS, setDpi } from './gov-image';
-import { ageCheck, deadline } from './gov-jobs';
+import { ageCheck, ageText, deadline } from './gov-jobs';
 
 const NOW = new Date('2030-01-10T06:00:00Z');
 const job = { closesAt: '2030-02-03T12:30:00.000Z', opensAt: null, ageLimits: { limits: { UR: 30, SC: 35 }, extraForDisability: 10 } };
@@ -17,6 +17,14 @@ describe('ageCheck', () => {
     expect(ageCheck(job, { ...born, category: 'SC' })?.ok).toBe(true);
     expect(ageCheck(job, { ...born, disability: true })?.ok).toBe(true);
     expect(ageCheck(job, { ...born, category: 'OBC' })).toMatchObject({ ok: false, text: expect.stringContaining('no OBC seats') });
+  });
+  it('counts on the day the notice names, and knows a youngest age and "not yet 24"', () => {
+    const j = { closesAt: '2030-02-03T12:30:00.000Z', ageLimits: { limits: { UR: 24, OBC: 27 }, extraForDisability: null, minimum: 15, on: '2030-08-01', under: true } };
+    expect(ageCheck(j, { ...me, birthDate: '2006-08-02' })).toMatchObject({ ok: true, text: 'You will be 23 on 1 Aug 2030. The limit is under 24.' });
+    expect(ageCheck(j, { ...me, birthDate: '2006-08-01' })?.ok).toBe(false);
+    expect(ageCheck(j, { ...me, birthDate: '2016-01-01' })).toMatchObject({ ok: false, text: 'You will be 14 on 1 Aug 2030. The youngest allowed is 15.' });
+    expect(ageText(j)).toBe('15 or older, under 24 (OBC 27), counted on 1 Aug 2030');
+    expect(ageText(job)).toBe('Up to 30 (SC 35)');
   });
   it('says nothing when it cannot tell', () => {
     expect(ageCheck({ ...job, ageLimits: null }, me)).toBeNull();

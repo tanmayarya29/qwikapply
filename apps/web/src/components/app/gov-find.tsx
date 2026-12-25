@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink, Landmark, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type GovJob, type GovLinkCheck, type GovStatus } from '@/lib/api';
-import { ageCheck, CATEGORY_LABELS, closesText, dayText, deadline, type AboutMe, type Category } from '@/lib/gov-jobs';
+import { ageCheck, ageText, CATEGORY_LABELS, closesText, dayText, deadline, SECTOR_LABELS, type AboutMe, type Category } from '@/lib/gov-jobs';
 import { errorMessage, keys } from '@/lib/queries';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui/card';
@@ -35,13 +35,15 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
   const due = deadline(job);
   const age = ageCheck(job, me);
   const facts: [string, string | null][] = [
-    ['Last date', job.closesAt && closesText(job.closesAt)],
+    ['Opens', job.opensAt && dayText(job.opensAt)],
+    ['Last date', job.closesAt ? closesText(job.closesAt) : 'Not on the recruiter’s list. Check the notice.'],
     ['Exam date', job.examDate && dayText(job.examDate)],
-    ['Seats', job.vacancies === null ? null : String(job.vacancies)],
+    ['Seats', job.vacancies === null ? null : job.vacancies.toLocaleString('en-IN')],
     ['Pay level', job.payLevel],
     ['Qualification includes', job.qualifications.join(', ') || null],
-    ['Upper age', job.ageLimits && Object.keys(CATEGORY_LABELS).filter((c) => c in job.ageLimits!.limits).map((c) => `${c} ${job.ageLimits!.limits[c]}`).join(', ')],
-    ['Fee', job.feeRupees === null ? null : `₹${job.feeRupees}${job.feeExempt ? ` (none for ${job.feeExempt})` : ''}`],
+    ['Age', ageText(job)],
+    ['Fee', job.feeRupees === null ? null : `₹${job.feeRupees}${job.feeExempt ? ` (none for ${job.feeExempt})` : '. Check the notice for who is exempt.'}`],
+    ['Eligibility', job.qualifications.length || job.ageLimits ? null : 'Not read. See the official notice.'],
   ];
   return (
     <Card className="p-4">
@@ -62,10 +64,10 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
           </div>
         ))}
       </dl>
-      {age && <p className={`mt-3 text-sm ${age.ok ? 'text-success' : 'text-danger'}`}>{age.ok ? 'Within the age limit.' : 'Over the age limit.'} {age.text}</p>}
+      {age && <p className={`mt-3 text-sm ${age.ok ? 'text-success' : 'text-danger'}`}>{age.ok ? 'Within the age limit.' : 'Outside the age limit.'} {age.text}</p>}
       {job.departmental && <p className="mt-3 text-sm text-warning">Only for people already in the department.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <OutLink href={job.noticeUrl} name={job.title} primary>Official notice</OutLink>
+        <OutLink href={job.noticeUrl} name={job.title} primary>{job.applyUrl === job.noticeUrl ? 'Official page' : 'Official notice'}</OutLink>
         {job.applyUrl !== job.noticeUrl && <OutLink href={job.applyUrl} name={job.title}>Application site</OutLink>}
         {job.status ? (
           <>
@@ -78,7 +80,7 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
             <Button variant="ghost" loading={set.isPending} onClick={() => set.mutate('none')} aria-label={`Remove ${job.title}`}>Remove</Button>
           </>
         ) : (
-          <Button variant="outline" loading={set.isPending} onClick={() => set.mutate('saved')} aria-label={`Save ${job.title} and remind me`}>Save and remind me</Button>
+          <Button variant="outline" loading={set.isPending} onClick={() => set.mutate('saved')} aria-label={`Save and remind me: ${job.title}`}>Save and remind me</Button>
         )}
       </div>
     </Card>
@@ -167,6 +169,7 @@ export function GovFind() {
   const saved = useQuery({ queryKey: keys.govPersonal, queryFn: api.gov.personal });
   const [typed, setTyped] = useState<Partial<AboutMe>>({});
   const [text, setText] = useState('');
+  const [sector, setSector] = useState('');
   const [qualification, setQualification] = useState('');
   const [fits, setFits] = useState(false);
   const [departmental, setDepartmental] = useState(false);
@@ -180,17 +183,18 @@ export function GovFind() {
   if (jobs.isError) return <ErrorState message={errorMessage(jobs.error)} onRetry={() => jobs.refetch()} />;
   const open = jobs.data.jobs.filter((j) => deadline(j).text !== 'Closed');
   const qualifications = [...new Set(open.flatMap((j) => j.qualifications))].sort();
+  const sectors = (Object.keys(SECTOR_LABELS) as GovJob['sector'][]).filter((k) => open.some((j) => j.sector === k));
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = open.filter((j) =>
     (departmental || !j.departmental) &&
+    (!sector || j.sector === sector) &&
     (!qualification || j.qualifications.includes(qualification)) &&
     (!fits || ageCheck(j, me)?.ok !== false) &&
-    words.every((w) => `${j.title} ${j.organisation ?? ''} ${j.recruiter}`.toLowerCase().includes(w)),
+    words.every((w) => `${j.title} ${j.organisation ?? ''} ${j.recruiter} ${SECTOR_LABELS[j.sector]}`.toLowerCase().includes(w)),
   );
 
   return (
     <div className="space-y-5">
-      <NoticeReader />
       <Card className="p-4">
         <h2 className="text-base font-semibold">Check my age limit</h2>
         <p className="mt-1 text-sm text-muted-foreground">Worked out in your browser. What you type here is not saved.</p>
@@ -210,13 +214,19 @@ export function GovFind() {
 
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Search" htmlFor="gov-search" className="min-w-0 flex-1 basis-48"><Input id="gov-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Post or department" /></Field>
+        <Field label="Kind of job" htmlFor="gov-sector">
+          <Select id="gov-sector" value={sector} onChange={(e) => setSector(e.target.value)}>
+            <option value="">All</option>
+            {sectors.map((k) => <option key={k} value={k}>{SECTOR_LABELS[k]}</option>)}
+          </Select>
+        </Field>
         <Field label="Qualification" htmlFor="gov-qual">
           <Select id="gov-qual" value={qualification} onChange={(e) => setQualification(e.target.value)}>
             <option value="">Any</option>
             {qualifications.map((q) => <option key={q}>{q}</option>)}
           </Select>
         </Field>
-        <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={fits} disabled={!me.birthDate} onChange={(e) => setFits(e.target.checked)} /> Hide posts I’m too old for</label>
+        <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={fits} disabled={!me.birthDate} onChange={(e) => setFits(e.target.checked)} /> Hide posts outside my age</label>
         <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={departmental} onChange={(e) => setDepartmental(e.target.checked)} /> Show exams for serving staff</label>
       </div>
 
@@ -226,21 +236,23 @@ export function GovFind() {
       {shown.length ? (
         <ul className="space-y-3">{shown.map((j) => <li key={j.id}><GovJobCard job={j} me={me} /></li>)}</ul>
       ) : (
-        <EmptyState icon={Landmark} title="Nothing open matches" description="Add a UPSC notice above, or save one from another official site by its link." />
+        <EmptyState icon={Landmark} title="Nothing open matches" description={open.length ? 'Clear a filter above to see more.' : 'We read the official lists below every six hours. Until something shows here, add a UPSC notice or save one by its link.'} />
       )}
 
+      <NoticeReader />
       <LinkChecker />
 
       <Card className="p-4">
-        <h2 className="text-base font-semibold">Where official openings are published</h2>
-        <p className="mt-1 text-sm text-muted-foreground">We don’t collect openings from these sites by ourselves. Look there, then save the ones you want here.</p>
+        <h2 className="text-base font-semibold">Official sites</h2>
+        <p className="mt-1 text-sm text-muted-foreground">We keep only the facts and a link to each notice. Openings on the sites marked “link only” are not shown above, so look there too.</p>
         <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {jobs.data.sites.filter((s) => !s.listed).map((s) => (
+          {jobs.data.sites.map((s) => (
             <li key={s.url} className="text-sm">
               <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2">
                 {s.name} <ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
               </a>
               <span className="block text-muted-foreground">{s.covers}</span>
+              <span className={`block ${s.listed ? 'text-success' : 'text-muted-foreground'}`}>{s.listed ? `Listed above, read ${closesText(s.readAt!)}` : 'Link only.'}{s.note ? `${s.listed ? '. ' : ' '}${s.note}` : ''}</span>
             </li>
           ))}
         </ul>

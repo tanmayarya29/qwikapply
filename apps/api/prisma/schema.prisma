@@ -1057,8 +1057,10 @@ model AppSecret {
 /// A government job in India: facts from an official notice, with a link to it.
 model GovJob {
   id             String       @id @default(uuid())
-  /// upsc | user (added by its owner)
+  /// The reader it came from (upsc, ibps, isro, barc, rrc-wr, uppsc), or user when its owner added it
   source         String
+  /// central | banking | railway | research | psu | state
+  sector         String       @default("central")
   sourceRef      String       @unique
   /// Set when a user added it; only they see it.
   ownerId        String?
@@ -1071,7 +1073,7 @@ model GovJob {
   noticeNo       String?
   vacancies      Int?
   payLevel       String?
-  /// { limits: { UR: 30, ... }, extraForDisability: 10 | null }; null = not read from the notice
+  /// { limits: { UR: 30, ... }, extraForDisability: 10 | null, minimum?, on?, under? }; null = not read from the notice
   ageLimits      Json?
   qualifications String[]     @default([])
   feeRupees      Int?

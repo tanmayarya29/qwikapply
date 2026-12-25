@@ -31,7 +31,7 @@ function View() {
 export default function GovJobsPage() {
   return (
     <>
-      <PageHeader title="Government jobs" description="Official notices in India, their last dates, and your documents ready for the form." />
+      <PageHeader title="Government jobs" description="Open posts from official sites in India, with last dates and eligibility, and your documents ready for the form." />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <View />
       </Suspense>

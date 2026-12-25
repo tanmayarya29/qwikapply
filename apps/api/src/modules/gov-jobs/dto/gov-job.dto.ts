@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { SECTORS } from '../sources';
 
 export const GOV_STATUSES = ['saved', 'applying', 'applied'] as const;
 export type GovStatus = (typeof GOV_STATUSES)[number];
@@ -9,12 +10,19 @@ export class GovAgeLimitsDto {
   @ApiProperty({ type: 'object', additionalProperties: { type: 'number' } })
   limits: Record<string, number>;
   extraForDisability: number | null;
+  minimum?: number | null;
+  /** The day the age is counted on (YYYY-MM-DD). Without it, the closing date. */
+  on?: string;
+  /** True when the limit itself is already too old. */
+  under?: boolean;
 }
 
 export class GovJobDto {
   id: string;
-  @ApiProperty({ enum: ['upsc', 'user'] })
+  /** The reader it came from, or "user" when the user added it. */
   source: string;
+  @ApiProperty({ enum: SECTORS })
+  sector: string;
   @ApiProperty({ enum: ['exam', 'post'] })
   kind: string;
   title: string;
@@ -43,13 +51,18 @@ export class OfficialSiteDto {
   name: string;
   covers: string;
   url: string;
+  /** Whether its openings are listed here. */
   listed: boolean;
+  /** When its list was last read without an error. */
+  readAt: Date | null;
+  /** Why it is only linked, or why its list is out of date. */
+  note: string | null;
 }
 
 export class GovJobsDto {
   jobs: GovJobDto[];
   sites: OfficialSiteDto[];
-  /** When the official lists were last read without an error. */
+  /** When any official list was last read without an error. */
   readAt: Date | null;
 }
 
