@@ -7,7 +7,7 @@ const inDays = (d: number) => new Date(NOW.getTime() + d * 86_400_000);
 
 function setup(over: Record<string, any> = {}) {
   const prisma: any = {
-    govJob: { findFirst: vi.fn(async () => null), findUnique: vi.fn(async () => null), upsert: vi.fn(async (a: any) => ({ id: 'j1', ...a.create })), deleteMany: vi.fn() },
+    govJob: { findFirst: vi.fn(async () => null), findUnique: vi.fn(async () => null), upsert: vi.fn(async (a: any) => ({ id: 'j1', ...a.create })), updateMany: vi.fn(async () => ({ count: 0 })), deleteMany: vi.fn() },
     govJobSave: { findMany: vi.fn(async () => []), update: vi.fn(), updateMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
     ...over,
   };
@@ -31,7 +31,7 @@ describe('GovJobsService', () => {
   it('reads each list on its own clock, and never UPSC’s while it refuses us', async () => {
     const runs: Record<string, any> = {
       'gov-read:ibps': { ok: true, startedAt: new Date(NOW.getTime() - 5 * 3_600_000) },
-      'gov-read:isro': { ok: false, error: 'fetch failed', startedAt: new Date(NOW.getTime() - 40 * 60_000) },
+      'gov-read:isro': { ok: false, error: 'fetch failed', startedAt: new Date(NOW.getTime() - 30 * 60_000 + 37) },
       'gov-read:rrc-wr': { ok: false, error: 'HTTP 403 for https://www.rrc-wr.com/', startedAt: new Date(NOW.getTime() - 5 * 3_600_000) },
     };
     const { service } = setup({ scheduledJob: { findUnique: vi.fn(async (a: any) => runs[a.where.name] ?? null), upsert: vi.fn() } });
@@ -45,13 +45,14 @@ describe('GovJobsService', () => {
   it('says which sites are listed, when they were read, and why the others are not', async () => {
     const { service } = setup({
       govJob: { findMany: async () => [], groupBy: async () => [{ source: 'isro', _max: { checkedAt: inDays(-1) } }] },
-      scheduledJob: { findMany: async () => [{ name: 'gov-read:ibps', ok: true, finishedAt: NOW }, { name: 'gov-read:isro', ok: false, startedAt: NOW, finishedAt: NOW }] },
+      scheduledJob: { findMany: async () => [{ name: 'gov-read:ibps', ok: true, finishedAt: NOW }, { name: 'gov-read:isro', ok: false, startedAt: NOW, finishedAt: NOW }, { name: 'gov-read:bhel', ok: false, error: 'no dates in https://x.pdf', startedAt: NOW, finishedAt: NOW }] },
     });
     const { sites, readAt } = await service.list('u1', NOW);
     const site = (n: string) => sites.find((s) => s.name === n);
     expect(readAt).toEqual(NOW);
     expect(site('IBPS')).toMatchObject({ listed: true, readAt: NOW, note: 'Nothing open right now.' });
     expect(site('ISRO')).toMatchObject({ listed: true, readAt: inDays(-1), note: expect.stringContaining('could not read') });
+    expect(site('BHEL')).toMatchObject({ listed: true, readAt: NOW, note: expect.stringContaining('no dates we can read') });
     expect(site('BARC')).toMatchObject({ listed: false, readAt: null });
     expect(site('Union Public Service Commission')).toMatchObject({ listed: false, note: expect.stringContaining('refuses') });
   });
@@ -78,8 +79,9 @@ describe('GovJobsService', () => {
       { ...o, ref: 'unknown', change: { url: 'unclear', extended: true } }, { ...o, ref: 'other change', change: { url: 'unclear', extended: false } },
       { ...o, ref: 'no dates', pdfUrl: 'empty' },
     ], [], NOW);
-    await expect(read).rejects.toThrow('could not read empty (no dates found)');
+    await expect(read).rejects.toThrow('no dates in empty');
     expect(prisma.govJob.upsert.mock.calls.map((c: any[]) => [c[0].where.sourceRef, c[0].create.closesAt])).toEqual([['bhel:longer', inDays(9)], ['bhel:unknown', null]]);
+    expect(prisma.govJob.updateMany).toHaveBeenCalledWith({ where: { sourceRef: 'bhel:closed' }, data: { closesAt: inDays(-1) } }); // one we already show goes too
   });
 
   it('refuses a file that is not a UPSC advertisement, and saves nothing', async () => {

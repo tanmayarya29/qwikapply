@@ -42,7 +42,7 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
     ['Pay level', job.payLevel],
     ['Qualification includes', job.qualifications.join(', ') || null],
     ['Age', ageText(job)],
-    ['Fee', job.feeRupees === null ? null : `₹${job.feeRupees}${job.feeExempt ? ` (none for ${job.feeExempt})` : '. Check the notice for who is exempt.'}`],
+    ['Fee', job.feeRupees === null ? null : `₹${job.feeRupees}${job.feeExempt ? ` (none for ${job.feeExempt})` : '. Check the notice for who pays less or nothing.'}`],
     ['Eligibility', job.qualifications.length || job.ageLimits ? null : 'Not read. See the official notice.'],
   ];
   return (

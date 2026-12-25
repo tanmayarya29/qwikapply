@@ -233,19 +233,28 @@ export function parseBhel(html: string): Opening[] {
   const $ = cheerio.load(html);
   const groups: { name: string; adverts: { label: string; url: string }[]; changes: { url: string | null; extended: boolean }[] }[] = [];
   const start = (name: string) => groups.push({ name, adverts: [], changes: [] });
+  let marked = false; // the page puts an arrow before many of its names
   const walk = (nodes: ReturnType<typeof $>) =>
     nodes.each((_, node) => {
       if (node.type === 'text') {
         const text = squash($(node).text());
-        if (text.length >= 25 && /\b(?:recruitment|engagement)\b/i.test(text)) start(text.replace(/[\s:(]+$/, ''));
+        // A name either says what it is or ends in a colon before its links.
+        if ((marked && text.length >= 10) || (text.length >= 25 && (/\b(?:recruitment|engagement)\b/i.test(text) || /:\s*\(?$/.test(text)))) {
+          start(text.replace(/[\s:(]+$/, ''));
+          marked = false;
+        }
+      } else if (node.type === 'tag' && node.name === 'img') {
+        marked = /arrow/i.test($(node).attr('src') ?? '');
       } else if (node.type === 'tag' && node.name === 'a') {
+        marked = false;
         const text = squash($(node).text());
         const href = $(node).attr('href')?.trim();
         const group = groups.at(-1);
         const pdf = /\.pdf$/i.test(href ?? '') ? own(href, BHEL) : null;
         if (BHEL_CHANGE.test(text)) group?.changes.push({ url: pdf, extended: /extension|extended/i.test(text) });
         else if (BHEL_ADVERT.test(text)) {
-          if (group && pdf && !/hindi/i.test(text)) group.adverts.push({ label: text, url: pdf });
+          // The short newspaper version repeats the detailed one.
+          if (group && pdf && !/hindi/i.test(text) && !/employment(?:%20| )news/i.test(pdf)) group.adverts.push({ label: text, url: pdf });
         } else if (href === '#' || /\b(?:recruitment|engagement)\b/i.test(text)) start(text);
       } else if (node.type === 'tag' && !['strong', 'h2', 'script', 'style'].includes(node.name)) walk($(node).contents());
     });

@@ -32,7 +32,8 @@ const page = (url: string) => atsFetchText(url, { accept: 'text/html', timeoutMs
 
 /** A dropped connection is tried again after half an hour. A refusal, or a list we read in part, waits as long as a good read. */
 const waitAfter = (last: { ok: boolean | null; error: string | null }) =>
-  last.ok === false && !/HTTP 4\d\d|^could not read /.test(last.error ?? '') ? HOUR / 2 : 6 * HOUR;
+  // A minute less, or a run that starts a moment early on the clock would wait for the next one.
+  (last.ok === false && !/HTTP 4\d\d|^could not read |^no dates in /.test(last.error ?? '') ? HOUR / 2 : 6 * HOUR) - 60_000;
 
 type NewGovJob = Omit<Prisma.GovJobUncheckedCreateInput, 'id' | 'source' | 'sourceRef' | 'checkedAt'> & { source?: string };
 
@@ -77,9 +78,10 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
       const reads = source !== null && sources.includes(source);
       const run = reads ? runs.find((r) => r.name === jobName(source)) : undefined;
       const kept = reads ? (seen.find((r) => r.source === source)?._max.checkedAt ?? null) : null;
-      const readAt = run?.ok ? run.finishedAt : kept;
+      const undated = run?.ok === false && !!run.error?.startsWith('no dates in ');
+      const readAt = run?.ok || undated ? run!.finishedAt : kept;
       const partly = !!run && !!kept && kept >= run.startedAt;
-      const late = run?.ok !== false ? null : partly ? 'Some of its notices could not be opened, so details may be missing.' : 'We could not read its list last time. Check the site itself.';
+      const late = run?.ok !== false ? null : undated ? 'Some of its notices give no dates we can read, so they are not shown. Check the site itself.' : partly ? 'Some of its notices could not be opened, so details may be missing.' : 'We could not read its list last time. Check the site itself.';
       return { ...site, listed: reads && !!readAt, readAt, note: late ?? (!reads ? (why ?? null) : readAt && !rows.some((j) => j.source === source && !j.ownerId) ? 'Nothing open right now.' : null) };
     });
     const readAt = sites.reduce<Date | null>((latest, s) => (s.readAt && (!latest || s.readAt > latest) ? s.readAt : latest), null);
@@ -204,10 +206,10 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
   /** Saves what a list says, adding what the notice itself says about age, fee and qualification when it can be read. */
   async keepOpenings(source: string, openings: Opening[], unread: string[] = [], now = new Date()): Promise<number> {
     let kept = 0;
+    const undated: string[] = [];
     for (const { ref, pdfUrl, change, ...o } of openings) {
-      if (o.closesAt && o.closesAt < now) continue;
       let facts: NoticeFacts | null = null;
-      if (pdfUrl) {
+      if (pdfUrl && !(o.closesAt && o.closesAt < now)) {
         facts = await this.readNotice(pdfUrl).catch((err: Error) => {
           unread.push(`${pdfUrl} (${err.message})`);
           return null;
@@ -227,8 +229,13 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
         closesAt = later ?? (change.extended ? null : closesAt); // the first date no longer holds, so say none
       }
       const opensAt = o.opensAt ?? facts?.opensAt ?? null;
-      if (pdfUrl && !closesAt && !opensAt) unread.push(`${pdfUrl} (no dates found)`);
-      if (closesAt ? closesAt < now : !opensAt) continue;
+      if (pdfUrl && !closesAt && !opensAt) undated.push(pdfUrl);
+      if (closesAt && closesAt < now) {
+        // We may be showing it still, with a later last date or none.
+        await this.prisma.govJob.updateMany({ where: { sourceRef: `${source}:${ref}` }, data: { closesAt } });
+        continue;
+      }
+      if (!closesAt && !opensAt) continue;
       await this.keep(`${source}:${ref}`, now, {
         ...o, source, kind: 'post', closesAt, opensAt, noticeNo: o.noticeNo ?? facts?.noticeNo ?? null,
         vacancies: facts?.vacancies ?? null, qualifications: facts?.qualifications ?? [], feeRupees: facts?.feeRupees ?? null, feeExempt: facts?.feeExempt ?? null,
@@ -237,6 +244,7 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
       kept++;
     }
     if (unread.length) throw new Error(`could not read ${unread.join(', ')}`);
+    if (undated.length) throw new Error(`no dates in ${undated.join(', ')}`);
     return kept;
   }
 

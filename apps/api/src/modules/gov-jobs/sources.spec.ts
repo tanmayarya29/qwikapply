@@ -64,13 +64,17 @@ it('BHEL: pairs each name with its own notices, though the tags do not close', (
     <LI><a href="et/ST Ad.pdf" >Detailed Advertisement – Supervisor Trainees</a><LI><a href="https://forms.example/"> Apply Online </a>
     <a href="#"> Artisan Recruitment – 2030</a><UL><LI><a href="ar/AD.pdf">Detailed Advertisement</a> (<a href="ar/C.pdf">Corrigendum to Detailed AD</a>)
     <br>Advertisement for engagement of Assistant Consultants at BHEL, Haridwar (03/2030) : (<a href="static/A_Hindi.pdf">Hindi </a>) / (<a href="static/A_English.pdf">English</a>)
-    <br>Engagement of Engineers for Bengaluru : (<a href="static/S.pdf">Advertisement </a>) / (<a href="static/SX.pdf">Corrigendum : Extension of last date </a>)</div>`);
+    <br>Engagement of Engineers for Bengaluru : (<a href="static/S.pdf">Advertisement </a>) / (<a href="static/SX.pdf">Corrigendum : Extension of last date </a>)
+    <br>Hindi Translator on fixed tenure, Corporate office : (<a href="static/H.pdf">Advertisement </a>)
+    <br><img src="arrow3.gif"><b>Advertisement for the post of  Clerk GR III - Corp. R&D </b>(<a href="static/R.pdf">Advt.</a> )<br/><a href="static/Employment News R.pdf">Advt. short</a></div>`);
   expect(list.map((o) => [o.title, o.pdfUrl, o.change ?? null])).toEqual([
     ['Engineer Trainees', 'https://careers.bhel.in/et/ET%20Ad.pdf', null],
     ['Supervisor Trainees', 'https://careers.bhel.in/et/ST%20Ad.pdf', null],
     ['Artisan Recruitment – 2030', 'https://careers.bhel.in/ar/AD.pdf', { url: 'https://careers.bhel.in/ar/C.pdf', extended: false }],
     ['Assistant Consultants at BHEL, Haridwar', 'https://careers.bhel.in/static/A_English.pdf', null],
     ['Engineers for Bengaluru', 'https://careers.bhel.in/static/S.pdf', { url: 'https://careers.bhel.in/static/SX.pdf', extended: true }],
+    ['Hindi Translator on fixed tenure, Corporate office', 'https://careers.bhel.in/static/H.pdf', null],
+    ['Clerk GR III - Corp. R&D', 'https://careers.bhel.in/static/R.pdf', null],
   ]);
   expect(() => parseBhel('<p>Moved</p>')).toThrow();
 });
@@ -94,6 +98,17 @@ describe('a notice', () => {
     expect([iso(f.opensAt), iso(f.closesAt)]).toEqual(['2029-09-09T18:30:00.000Z', '2029-09-30T17:30:00.000Z']);
     expect(f).toMatchObject({ ageLimits: null, feeRupees: 100, feeExempt: 'women, SC, ST and eligible ex-servicemen' });
   });
+  it('reads the other ways BHEL gives a last date, and not the dates beside them', () => {
+    const last = (text: string) => iso(parseNotice(text).closesAt);
+    expect(last('send the application through email to "x@bhel.example" so as to reach on or before 28.11.2029 (17.30 hrs). Dated:01.11.2029')).toBe('2029-11-28T12:00:00.000Z');
+    expect(last('Last Date for Submission of Applications: 26.08.2029 BHEL invites')).toBe('2029-08-26T18:29:00.000Z');
+    expect(last('by email with subject X on email id x@bhel.example , on or before 23.10.2029. After')).toBe('2029-10-23T18:29:00.000Z');
+    expect(last('(30/10/2029 तक) x@bhel.example पर 26.12.2029 तक भेज दें।')).toBe('2029-12-26T18:29:00.000Z');
+    expect(last('walk-in for Personal Interview on 14th & 15th December 2029 anytime')).toBe('2029-12-15T18:29:00.000Z');
+    expect(last('walk-in for Personal Interview on 22.10. 2029 between')).toBe('2029-10-22T18:29:00.000Z');
+    expect(last('Candidates must report for interviews from 08.10.2029 to 15.10.2029 as per')).toBe('2029-10-15T18:29:00.000Z');
+    expect(last('Dated:27.11.2029 as on 01.11.2029, issued on or after 01.08.2029, born on or before 01.01.2005, (30/10/2029 तक)')).toBeNull();
+  });
   it('reads BHEL’s two ways of giving age relaxations', () => {
     const pwd = 'by 10 years for General / - by 13 years for OBC (NCL) /- by 15 years for SC/ST.';
     const st = `27 Years (Candidates born before 01/11/2002 are not eligible to apply) • SC/ST: - by 5 years • OBC (NCL): – by 3 years • Persons with Disabilities Candidates: - ${pwd}`;
@@ -111,6 +126,7 @@ describe('a notice', () => {
     const g = parseNotice('Number of Vacancies : 06 (Six) Closing of online submission of applications 16.12.2029 A non-refundable processing fee of Rs 236/- is payable by UR and OBC (NCL) Candidates. SC/ST/PwD/Ex-Servicemen are exempted');
     expect(g).toMatchObject({ vacancies: 6, feeRupees: 236, feeExempt: 'SC, ST, PwD, Ex-Servicemen' });
     expect(iso(g.closesAt)).toBe('2029-12-16T18:29:00.000Z');
+    expect(iso(parseNotice('The closing of online submission of applications is extended as below. Closing of online submission of applications 23.12.2029').closesAt)).toBe('2029-12-23T18:29:00.000Z');
     expect(iso(parseNotice('Last date for receipt of Application with necessary documents 04.01.2030').closesAt)).toBe('2030-01-04T18:29:00.000Z');
   });
 

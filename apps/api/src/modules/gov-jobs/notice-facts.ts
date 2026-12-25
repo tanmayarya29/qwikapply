@@ -91,10 +91,18 @@ const firstDate = (text: string, hour = 0, minute = 0) => {
 
 /** Reads the wording these recruiters use. Whatever is not found with certainty stays empty. */
 export function parseNotice(raw: string): NoticeFacts {
-  const text = raw.replace(/\s+/g, ' ');
+  const text = raw.replace(/\s+/g, ' ').replace(/\b(\d{1,2}\.\d{1,2}\.) (20\d{2})\b/g, '$1$2');
   const after = (re: RegExp, length: number) => {
     const m = re.exec(text);
     return m ? text.slice(m.index + m[0].length, m.index + m[0].length + length) : '';
+  };
+  /** The date that follows these words. Notices often use the words once in a sentence before the table that has the date. */
+  const dateAfter = (re: RegExp, length: number, hour = 0, minute = 0) => {
+    for (const m of text.matchAll(new RegExp(re, 'gi'))) {
+      const date = firstDate(text.slice(m.index + m[0].length, m.index + m[0].length + length), hour, minute);
+      if (date) return date;
+    }
+    return null;
   };
   const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '');
   const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
@@ -105,11 +113,20 @@ export function parseNotice(raw: string): NoticeFacts {
   const sscFree = /\bWomen candidates and candidates belonging to Scheduled Castes ?\(SC\), Scheduled Tribes ?\(ST\) and Ex-Servicemen eligible for reservation are exempted/i.test(text);
   const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b|\brecruitment of ([\d,]{1,7})\*? [A-Z]|\b(\d{1,5}) positions of\b|\bnumber of vacancies ?: ?(\d{1,5})\b/gi)].map((m) => +(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/,/g, ''));
   return {
-    opensAt: parseNumericDate(after(/\bopening date(?: and time)?/i, 40)) ?? firstDate(after(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40))
-      ?? firstDate(after(/\bdates for submission of online applications\b/i, 30)),
-    closesAt: parseNumericDate(after(/\bclosing date and time/i, 40), 23, 59)
-      ?? firstDate(after(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/i, 40), 23, 59)
-      ?? firstDate(after(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/i, 60), 23, 59),
+    opensAt: dateAfter(/\bopening date(?: and time)?/, 40)
+      ?? dateAfter(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40)
+      ?? dateAfter(/\bdates for submission of online applications\b/, 30),
+    closesAt: dateAfter(/\bclosing date and time/, 40, 23, 59)
+      ?? dateAfter(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40, 23, 59)
+      ?? dateAfter(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/, 60, 23, 59)
+      ?? dateAfter(/\blast date (?:for|of) submission of (?:on-?line )?applications?\b/, 40, 23, 59)
+      ?? dateAfter(/\bso as to reach on or before\b/, 30, 23, 59)
+      ?? dateAfter(/\bby e-?mail\b.{0,140}?\bon or before\b/, 30, 23, 59)
+      // "send it by 26.12.2026" in Hindi. The word for "by" alone also follows the day the age is counted on.
+      ?? parseNumericDate(/(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}) तक भेज/.exec(text)?.[1] ?? '', 23, 59)
+      // Walk-in posts take nobody after the interview day.
+      ?? dateAfter(/\bwalk-in for personal interview on\b/, 40, 23, 59)
+      ?? dateAfter(/\breport for interviews from [\d./-]+ to\b/, 20, 23, 59),
     noticeNo: /\bnotification no\.? ?([A-Z0-9][A-Z0-9/-]{4,40}\d)\b/i.exec(text)?.[1] ?? null,
     vacancies: only(seats),
     ageLimits: parseAges(text),
