@@ -23,6 +23,8 @@ import {
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
 import { matchOption } from '../../common/form-rules/option-match';
+import { WORLDWIDE } from '../../common/remote-reach';
+import { countriesIn } from '../matching/places';
 import { degreeLevel, yearOf } from './resume-facts';
 import type { ResumeFacts } from './resume-facts';
 
@@ -40,6 +42,8 @@ export interface DerivedContext {
   facts?: ResumeFacts;
   /** The job came from the company's own job board, which is what "How did you hear about us?" asks. */
   fromCareersPage?: boolean;
+  jobLocation?: string | null;
+  jobCountries?: string[];
 }
 
 export interface DerivedAnswer {
@@ -47,6 +51,8 @@ export interface DerivedAnswer {
   basis?: string;
   /** The question was recognised but has no evidence: do not fall through to generic profile rules. */
   block?: boolean;
+  /** Only this job's own facts answer it: not the profile, nor what was said on another form. */
+  final?: boolean;
 }
 
 // ------------------------------------------------------------------ places
@@ -135,14 +141,16 @@ const LEGAL_SUFFIX = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|gm
 const normCompany = (s: string) => normalizeQuestion(s).replace(LEGAL_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
 const hasWord = (haystack: string, needle: string) => !!needle && ` ${haystack} `.includes(` ${needle} `);
 
-function inWorkHistory(company: string, ctx: DerivedContext): boolean {
+/**
+ * 'maybe' when the name is on the resume but not as an employer. MongoDB as a skill is not a job at MongoDB, and only the
+ * user knows what "Meta" in a project line means.
+ */
+function inWorkHistory(company: string, ctx: DerivedContext): 'yes' | 'maybe' | 'no' {
   const c = normCompany(company);
-  for (const h of ctx.resumeCompanies ?? []) {
-    const hn = normCompany(h);
-    if (hn && (hn === c || hasWord(hn, c) || hasWord(c, hn))) return true;
-  }
-  // Anywhere else on the resume (projects, summary) counts as a connection too: be conservative.
-  return hasWord(normalizeQuestion(ctx.resumeText ?? ''), c);
+  const employers = (ctx.resumeCompanies ?? []).map(normCompany).filter(Boolean);
+  if (employers.includes(c)) return 'yes';
+  if (employers.some((e) => hasWord(e, c) || hasWord(c, e)) || hasWord(normalizeQuestion(ctx.resumeText ?? ''), c)) return 'maybe';
+  return 'no';
 }
 
 /** Asks whether the user has worked there, or does now. Wanting to, or being open to it, is another question. */
@@ -154,14 +162,19 @@ const WORKED_THERE = new RegExp([
 ].join('|'));
 const NOT_ABOUT_HISTORY = /\b(?:want|like|love|hope|willing|open to|interested|excite\w*|comfortable|able to|agree|relatives?|relationships?|related|family|familial|spouse|partner|friends?|anyone|someone|know|conflicts?|outside|investments?|government|public official|referr\w*)\b/;
 
+/** "Have you ever worked here?": only the work history or the user may answer it. */
+export const asksWorkedThere = (n: string) => WORKED_THERE.test(n) && !NOT_ABOUT_HISTORY.test(n);
+
 function employment(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   const company = ctx.companyName ? normCompany(ctx.companyName) : '';
   if (!company || !hasWord(n, company)) return undefined;
-  if (/^if\b/.test(n) || !WORKED_THERE.test(n) || NOT_ABOUT_HISTORY.test(n)) return undefined;
+  if (/^if\b/.test(n) || !asksWorkedThere(n)) return undefined;
   if (!(ctx.resumeCompanies ?? []).length) return { answer: null }; // no work history on file: no evidence either way
 
   const display = ctx.companyName!.trim();
-  if (!inWorkHistory(display, ctx)) {
+  const worked = inWorkHistory(display, ctx);
+  if (worked === 'maybe') return { answer: null };
+  if (worked === 'no') {
     const basis = `${display} not in your work history`;
     const never = isChoice(f)
       ? f.options!.filter((o) => /\bnever\b|\bhave not (?:previously )?been\b/i.test(o) && /\b(employ\w*|work\w*|contract\w*|consult\w*)\b/i.test(o))
@@ -307,6 +320,23 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return ans ? { answer: ans, basis } : { answer: null };
 }
 
+/** "Which countries do you anticipate working in for this role?", "What city will you work from?" */
+export const RE_WORK_FROM = /\b(?:country|countries|city|location)\b.*\b(?:(?:anticipate|intend|plan|expect)\w* (?:to |on )?work\w*|will you work)\b/;
+
+function workFrom(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  if (!RE_WORK_FROM.test(n)) return undefined;
+  const named = [...countriesIn(ctx.jobLocation ?? '')];
+  const countries = (named.length ? named : ctx.jobCountries ?? []).filter((c) => c !== WORLDWIDE);
+  const home = countriesIn(ctx.profile.country ?? '');
+  if (!countries.length || countries.some((c) => home.has(c))) return undefined; // from home, as the profile says
+  if (countries.length > 1 || /\bcity\b|\blocation\b/.test(n) || ctx.profile.willingToRelocate !== true) return { answer: null, final: true };
+  const [country] = countries;
+  const answer = isChoice(f)
+    ? f.options!.filter((o) => { const c = countriesIn(o); return c.size === 1 && c.has(country); })
+    : [cap(country)];
+  return answer.length === 1 ? { answer: answer[0], basis: 'The job is there' } : { answer: null, final: true };
+}
+
 // ------------------------------------------------------------------ 6. education and latest job
 
 const FROM_RESUME = 'From your resume';
@@ -394,7 +424,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, techExperience, situation, officeAvailability, currentlyBased, fromResume];
+  const rules = [employment, workFrom, techExperience, situation, officeAvailability, currentlyBased, fromResume];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

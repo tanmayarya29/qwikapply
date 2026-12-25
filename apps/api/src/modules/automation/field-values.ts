@@ -4,6 +4,7 @@ import { isUserOnly } from '../../common/form-rules/user-only';
 import { LONGEST_READ } from '../personal-answers/agreements';
 import { answerPersonal, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
+import { RE_WORK_FROM, asksWorkedThere } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, wantsMoreThanYesNo } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
 import type { DerivedContext } from '../profile/derived-answers';
@@ -36,6 +37,9 @@ export const isUserOnlyField = (f: ApplyField): boolean => personalKind(toPerson
 const LLM_TYPES: ApplyField['fieldType'][] = ['text', 'textarea', 'select', 'radio', 'multiselect'];
 
 export function isLlmEligible(f: ApplyField): boolean {
+  const n = normalizeQuestion(f.label);
+  // A name on the resume can be a skill, and where the user would work from is theirs to say.
+  if (asksWorkedThere(n) || RE_WORK_FROM.test(n)) return false;
   return LLM_TYPES.includes(f.fieldType) && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
 }
 

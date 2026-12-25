@@ -135,3 +135,48 @@ describe('names and emails', () => {
     expect(ask('Please provide your university email address.')).toBeNull();
   });
 });
+
+describe('a name on the resume is not a job there', () => {
+  const at = (label: string, options: string[], qa: ResolverQAEntry[] = []) =>
+    resolveAnswer({ key: 'q', label, fieldType: 'select', options, required: true }, profile, qa, {
+      companyName: 'MongoDB', resumeText: 'Backend engineer. Skills: Python, MongoDB, Redis.', resumeCompanies: ['Initech'],
+    }).answer;
+  it('asks instead of saying yes, or no', () => {
+    expect(at('Have you ever worked at MongoDB before?', YN)).toBeNull();
+    expect(at('Have you ever worked at MongoDB before?', YN, [{ question: 'Have you ever worked at MongoDB before?', answer: 'No' }])).toBe('No');
+  });
+  it('does not take the answer given about another company', () => {
+    const label = (c: string) => `Have you ever previously been employed by or worked for ${c} in any capacity whatsoever?`;
+    expect(at(label('MongoDB'), YN, [{ question: label('Initech'), answer: 'Yes' }])).toBeNull();
+  });
+});
+
+describe('the country the work is in', () => {
+  const label = 'Please select the country or countries you anticipate working in for the role in which you are applying.';
+  const options = ['India', 'Ireland', 'Spain', 'Taiwan'];
+  const where = (jobLocation: string, over: Partial<ResolverProfile> = {}, l = label, qa: ResolverQAEntry[] = []) =>
+    resolveAnswer({ key: 'q', label: l, fieldType: 'select', options, required: true }, { ...profile, ...over }, qa, { companyName: 'Stripe', jobLocation, jobCountries: [] }).answer;
+  it('is the job\'s, not the user\'s', () => {
+    expect(where('Dublin, Ireland')).toBe('Ireland');
+    expect(where('Taipei, Taiwan')).toBe('Taiwan');
+    expect(where('Bengaluru, India')).toBe('India');
+    expect(where('Remote', {}, 'From which country will you work?')).toBe('India');
+  });
+  it('asks when it cannot tell, whatever was said on another form', () => {
+    expect(where('Dublin, Ireland; Barcelona, Spain', {}, label, [{ question: label, answer: 'India' }])).toBeNull();
+    expect(where('Dublin, Ireland', { willingToRelocate: false })).toBeNull();
+    expect(where('Dublin, Ireland', {}, 'What country do you live in?')).toBe('India');
+  });
+});
+
+describe('contact details', () => {
+  const phone = { phone: '+91 90000 00000', githubUrl: 'https://github.com/example' };
+  it('go only where they are asked for', () => {
+    expect(ask('Please rank the following roles in order of preference: Associate Mobile Engineer, Associate Web Engineer', {}, phone)).toBeNull();
+    expect(ask('How would you test a mobile app?', {}, phone)).toBeNull();
+    expect(ask('Which GitHub Actions features have you used?', {}, phone)).toBeNull();
+    expect(ask('Mobile number', {}, phone)).toBe(phone.phone);
+    expect(ask('Mobile', {}, phone)).toBe(phone.phone);
+    expect(ask('GitHub profile', {}, phone)).toBe(phone.githubUrl);
+  });
+});

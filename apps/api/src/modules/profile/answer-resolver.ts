@@ -6,7 +6,7 @@
 import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
-import { deriveAnswer, fallbackAnswer } from './derived-answers';
+import { asksWorkedThere, deriveAnswer, fallbackAnswer } from './derived-answers';
 import type { DerivedContext } from './derived-answers';
 
 export type FieldType =
@@ -295,9 +295,11 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | 
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
   if (/^(your |full |legal |full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
 
+  // "Rank these roles: Associate Mobile Engineer..." and "Have you used GitHub Actions?" are not contact details.
+  if (/\b(?:rank|experience|familiar|used|describe|built|roles)\b/.test(n) && !/\b(?:link|url|profile|number)\b/.test(n)) return undefined;
   if (/\be ?mail\b/.test(n)) return /\b(?:university|school|college|student|work|company)\b/.test(n) ? null : p.email ?? null;
   if (/\b(phone type|country code|phone extension)\b/.test(n)) return null;
-  if (/\b(phone|mobile|telephone|cell)\b/.test(n)) return p.phone ?? null;
+  if (/\b(?:phone|telephone)\b|\b(?:mobile|cell)(?: (?:number|no|contact))?$|\b(?:mobile|cell) (?:number|no)\b/.test(n)) return p.phone ?? null;
   if (/\blinkedin\b/.test(n)) return p.linkedinUrl ?? null;
   if (/\bgithub\b/.test(n)) return p.githubUrl ?? null;
   if (/\b(website|portfolio|personal (site|url|page))\b/.test(n)) return p.portfolioUrl ?? null;
@@ -322,7 +324,7 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
       const nq = questionIdentity(e.question, null);
       // An answer about one company must not go to another: the closest match has to name this one too.
       const otherCompany = !!company && ` ${n} `.includes(` ${company} `) && !` ${nq} `.includes(` ${company} `);
-      const score = nq === n ? 1 : otherCompany && !isChoice(f) ? 0 : jaccard(nq, n);
+      const score = nq === n ? 1 : otherCompany && (!isChoice(f) || asksWorkedThere(n)) ? 0 : jaccard(nq, n);
       return { e, score };
     })
     .filter((x) => x.score >= 0.8 && x.e.answer?.trim())
@@ -349,6 +351,7 @@ export function resolveAnswer(
   // 1. Derived from evidence (work history, location, resume tech).
   const d = deriveAnswer(field, n, { ...ctx, profile });
   if (d?.answer && !isBareForOpen(d.answer, field)) return { answer: d.answer, source: 'derived', confidence: 0.85, basis: d.basis };
+  if (d?.final) return NONE;
 
   // 2. Deterministic profile rules (skipped when a derived rule claimed the question but had no evidence).
   if (!d?.block && field.fieldType !== 'checkbox') {
