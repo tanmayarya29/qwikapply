@@ -137,6 +137,7 @@ export type BgRequest =
   | AccountRequest
   | VaultRequest
   | { type: 'state' }
+  | { type: 'finishUpdate' }
   | { type: 'link'; code: string; consent: boolean }
   | { type: 'unlink' }
   | { type: 'tasks' }

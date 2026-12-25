@@ -8,6 +8,7 @@ import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../share
 import type { EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker, findModal, readJobPage } from './easy-apply';
+import { updateWaiting } from './finish-update';
 import { pageProblem } from './job-fit';
 import { readJobDescription } from './job-text';
 import { GOOD_FIT, jobFit, jobVerdict } from './job-verdict';
@@ -100,6 +101,7 @@ async function offer(url: string, wanted = false) {
 }
 
 void (async () => {
+  if (linkedInJobUrl(location.href) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
   // LinkedIn draws its menu after the page has loaded.
   let state = signInState(document, location.href);
   for (let i = 0; !state && i < 20; i++) {
