@@ -53,6 +53,8 @@ describe('resolveFields', () => {
     expect(isLlmEligible(f({ key: 'x', label: 'Expected salary' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Gender' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Do you have any relatives working for our company?', fieldType: 'radio' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'Are you related to, or in a relationship with, anyone that works for Example? If yes, what is your relationship to them?' }))).toBe(false);
+    expect(isLlmEligible(f({ key: 'x', label: 'This role requires three office days a week. Do you acknowledge and agree to this requirement?', fieldType: 'select' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Have you held a position in any government or state-owned enterprise?', fieldType: 'select' }))).toBe(false);
     expect(isLlmEligible(f({ key: 'x', label: 'Which AI tools do you have experience with?' }))).toBe(true);
     expect(isLlmEligible(f({ key: 'x', label: 'Tell us about yourself', fieldType: 'textarea' }))).toBe(true);

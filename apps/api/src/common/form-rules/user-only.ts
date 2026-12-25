@@ -15,7 +15,7 @@ const RULES: [UserOnlyKind, RegExp][] = [
 ];
 
 const plain = (s: string) =>
-  s.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  s.toLowerCase().replace(/[’']/g, '').replace(/\bspon(?:s?or|ser|sour)(?=\w*\b)/g, 'sponsor').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** "I acknowledge this role is in the office three days a week": about where the user works, not about terms. */
 const OFFICE_DAYS = /\b(?:in|from) (?:the |our |an )?office\b|\bhybrid (?:schedule|role|work)|\bon ?site\b/;
