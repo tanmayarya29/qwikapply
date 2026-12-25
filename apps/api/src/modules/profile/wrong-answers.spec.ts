@@ -84,7 +84,7 @@ describe('moving and living', () => {
   it('does not answer an address or a commute with something else', () => {
     expect(ask('What is the address from which you plan on working? If you would need to relocate, please type "relocating".')).toBeNull();
     expect(ask('Are you comfortable commuting to and working from this location?')).toBeNull();
-    expect(ask('If located in the US, in what city and state do you reside?')).toBeNull();
+    expect(ask('If located in the US, in what city and state do you reside?')).toBe('Not applicable, I live in India');
     expect(ask('What country and time zone are you based in?')).toBeNull();
     expect(ask('What is your current location (City & Country)?')).toBe('Pune, India');
   });
@@ -139,15 +139,15 @@ describe('names and emails', () => {
 describe('a name on the resume is not a job there', () => {
   const at = (label: string, options: string[], qa: ResolverQAEntry[] = []) =>
     resolveAnswer({ key: 'q', label, fieldType: 'select', options, required: true }, profile, qa, {
-      companyName: 'MongoDB', resumeText: 'Backend engineer. Skills: Python, MongoDB, Redis.', resumeCompanies: ['Initech'],
+      companyName: 'Meta', resumeText: 'Backend engineer. Dashboards for Meta in Python.', resumeCompanies: ['Initech'],
     }).answer;
   it('asks instead of saying yes, or no', () => {
-    expect(at('Have you ever worked at MongoDB before?', YN)).toBeNull();
-    expect(at('Have you ever worked at MongoDB before?', YN, [{ question: 'Have you ever worked at MongoDB before?', answer: 'No' }])).toBe('No');
+    expect(at('Have you ever worked at Meta before?', YN)).toBeNull();
+    expect(at('Have you ever worked at Meta before?', YN, [{ question: 'Have you ever worked at Meta before?', answer: 'No' }])).toBe('No');
   });
   it('does not take the answer given about another company', () => {
     const label = (c: string) => `Have you ever previously been employed by or worked for ${c} in any capacity whatsoever?`;
-    expect(at(label('MongoDB'), YN, [{ question: label('Initech'), answer: 'Yes' }])).toBeNull();
+    expect(at(label('Meta'), YN, [{ question: label('Initech'), answer: 'Yes' }])).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ function setup() {
     qAEntry: {
       findFirst: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
-      update: vi.fn().mockImplementation(async (a: any) => ({ id: a.where.id, ...a.data })),
+      update: vi.fn().mockImplementation(async (a: any) => ({ id: a.where.id, question: 'Do you drive?', answer: '', ...a.data })),
       delete: vi.fn().mockResolvedValue({}),
     },
   };

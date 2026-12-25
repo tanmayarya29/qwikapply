@@ -143,9 +143,13 @@ const LEGAL_SUFFIX = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|gm
 const normCompany = (s: string) => normalizeQuestion(s).replace(LEGAL_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
 const hasWord = (haystack: string, needle: string) => !!needle && ` ${haystack} `.includes(` ${needle} `);
 
+/** Employers better known for what engineers build with. Their name in a project line is the product. */
+const PRODUCTS = new Set(('mongodb redis elastic docker gitlab github databricks snowflake confluent datadog grafana grafana labs hashicorp postman stripe twilio cloudflare '
+  + 'figma openai anthropic temporal supabase vercel sentry kong atlassian slack notion langchain pinecone newrelic neo4j airbyte cohere razorpay segment okta auth0 launchdarkly netlify').split(' '));
+
 /**
  * 'maybe' when the name is on the resume but not as an employer: only the user knows what "Meta" in a project line means.
- * MongoDB in the skills list is a database, not a job at MongoDB.
+ * MongoDB as a skill, or in a project line, is a database and not a job at MongoDB.
  */
 function inWorkHistory(company: string, ctx: DerivedContext): 'yes' | 'maybe' | 'no' {
   const c = normCompany(company);
@@ -154,8 +158,8 @@ function inWorkHistory(company: string, ctx: DerivedContext): 'yes' | 'maybe' | 
   if (employers.some((e) => hasWord(e, c) || hasWord(c, e))) return 'maybe';
   const text = normalizeQuestion(ctx.resumeText ?? '');
   if (!hasWord(text, c)) return 'no';
-  const aSkill = (ctx.resumeSkills ?? []).some((s) => normCompany(s) === c);
-  return aSkill && !new RegExp(`\\b(?:at|joined|employed by|client|clients) ${c}\\b`).test(text) ? 'no' : 'maybe';
+  const aSkill = PRODUCTS.has(c) || (ctx.resumeSkills ?? []).some((s) => normCompany(s) === c);
+  return aSkill && !new RegExp(`\\b(?:at|joined|employed by|intern with|contractor for|consultant for|client|clients) ${c}\\b`).test(text) ? 'no' : 'maybe';
 }
 
 /** Asks whether the user has worked there, or does now. Wanting to, or being open to it, is another question. */
@@ -470,6 +474,16 @@ function fromResume(f: ResolverField, n: string, ctx: DerivedContext): DerivedAn
 /** "Start year" alone could be a job's; it counts as education only by its key or when graduation is named. */
 const isEducationKey = (f: ResolverField, n: string) => /graduation/.test(n) || /^(?:start|end)-year--\d+$/.test(f.key);
 
+/** "If located in the US, in what city and state do you reside?", required of someone who lives elsewhere. */
+function locatedElsewhere(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const place = /^if (?:you (?:are|re) )?(?:currently )?(?:located|based|living|residing) in (?:the )?(.+?)(?: (?:in|please|what|which|where)\b|$)/.exec(n)?.[1];
+  const home = countriesIn(ctx.profile.country ?? '');
+  if (!place || !home.size || (f.fieldType !== 'text' && f.fieldType !== 'textarea')) return undefined;
+  const asked = countriesIn(place === 'us' ? 'United States' : place);
+  if (!asked.size || [...asked].some((c) => home.has(c))) return undefined;
+  return { answer: `Not applicable, I live in ${ctx.profile.country}`, basis: `You live in ${ctx.profile.country}` };
+}
+
 const STUDYING = /^(?:are|do) you (?:\w+ ){0,2}(?:currently|presently|still) (?:\w+ ){0,3}(?:(?:full time|part time) (?:education|student)|a student|enrolled (?:in|at) (?:a |an |any )?(?:\w+ ){0,2}(?:university|college|school|degree|education))\b/;
 
 /** "Are you currently in full-time education?" once every course on the resume has ended. */
@@ -514,7 +528,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, techExperience, situation, officeAvailability, currentlyBased, fromResume, studying];
+  const rules = [employment, workFrom, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

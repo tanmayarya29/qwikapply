@@ -12,10 +12,24 @@ const ask = (label: string, options?: string[], over: { profile?: ResolverProfil
 
 describe('questions the resume and profile already settle', () => {
   it('a technology in the skills list is not an employer', () => {
-    expect(ask('Have you ever worked at Redis before?', YN)).toBe('No');
-    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeSkills: [] } })).toBeNull();
-    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeText: 'Contracted at Redis for a year.' } })).toBeNull();
-    expect(ask('Have you ever worked at Redis before?', YN, { ctx: { resumeCompanies: ['Redis'] } })).toBe('Yes');
+    expect(ask('Have you ever worked at Acmedb before?', YN, { ctx: { companyName: 'Acmedb', resumeText: 'Caches with Acmedb.', resumeSkills: ['Acmedb'] } })).toBe('No');
+    expect(ask('Have you ever worked at Acmedb before?', YN, { ctx: { companyName: 'Acmedb', resumeText: 'Caches with Acmedb.', resumeSkills: [] } })).toBeNull();
+    expect(ask('Have you ever worked at Acmedb before?', YN, { ctx: { companyName: 'Acmedb', resumeSkills: ['Acmedb'], resumeText: 'Contracted at Acmedb for a year.' } })).toBeNull();
+    expect(ask('Have you ever worked at Acmedb before?', YN, { ctx: { companyName: 'Acmedb', resumeCompanies: ['Acmedb'] } })).toBe('Yes');
+  });
+
+  it('a company known for its product is not an employer because a project used it', () => {
+    const at = (resumeText: string) => ask('Have you ever worked at MongoDB before?', YN, { ctx: { companyName: 'MongoDB', resumeText } });
+    expect(at('Order service: Python, MongoDB, Docker.')).toBe('No');
+    expect(at('Worked at MongoDB on drivers.')).toBeNull();
+    expect(ask('Have you ever worked at Meta before?', YN, { ctx: { companyName: 'Meta', resumeText: 'Ads dashboard for Meta.' } })).toBeNull();
+  });
+
+  it('a follow-up for people in another country', () => {
+    const label = 'If located in the US, in what city and state do you reside?';
+    expect(ask(label)).toBe('Not applicable, I live in India');
+    expect(ask(label, undefined, { profile: { ...profile, country: 'United States' } })).toBeNull();
+    expect(ask('If located in India, in what city do you reside?')).toBeNull();
   });
 
   it('an auditor named in a long question', () => {
@@ -105,6 +119,10 @@ describe('answers that say too little', () => {
     ['Why do you want to work at Palantir?', 'na'],
     ['Where do you plan on working from (for payroll tax purposes)?', 'anywhere'],
     ['How many years on each skill?', '4'],
+    ['How many years on each skill?', 'Yes 4 years'],
+    ["If this company didn't exist, what would you do? (200 words)", 'na'],
+    ["Pick one AI workflow you've built. Walk us through what triggers it. (Please share a link or screenshot!)", 'ai k8s observability'],
+    ['Have you led a team? Please describe.', 'Yes'],
   ])('%s: %s', (label, answer) => {
     expect(saysTooLittle(label, answer)).toBe(true);
     expect(ask(label, undefined, { qa: [{ question: label, answer }], type: 'textarea' })).not.toBe(answer);
@@ -113,6 +131,9 @@ describe('answers that say too little', () => {
   it.each([
     ['Have you worked at a product company? If yes, name the company', 'No'],
     ['If yes, please describe', 'N/A'],
+    ['To the best of your knowledge, do you have any relatives at Acme? (A relative is defined as someone who is close.)', 'No'],
+    ['May we share your resume with partners who have open roles?', 'Yes'],
+    ['Tell us about something you built', 'https://acme.dev'],
     ['Describe any accommodations you need', 'None'],
     ['Reason for job change', 'culture'],
     ['How did you hear about us?', 'LinkedIn'],
