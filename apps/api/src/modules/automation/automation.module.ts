@@ -20,6 +20,7 @@ import { PersonalAnswersModule } from "../personal-answers/personal-answers.modu
 import { AtsRunnerService } from "./ats-runner.service";
 import { ParkingService } from "./parking.service";
 import { SubmitGateService } from "./submit-gate.service";
+import { OpenQuestionsService } from './open-questions.service';
 import { InboxResumeService } from "./inbox-resume.service";
 import { AutopilotSchedulerService } from "./autopilot-scheduler.service";
 
@@ -48,6 +49,7 @@ import { AutopilotSchedulerService } from "./autopilot-scheduler.service";
     ParkingService,
     SubmitGateService,
     InboxResumeService,
+    OpenQuestionsService,
     AutopilotSchedulerService,
   ],
   controllers: [AutomationController],

@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import { OpenQuestionsService } from './open-questions.service';
+
+const q = (key: string, label: string, over: any = {}) => ({ key, label, fieldType: 'textarea', required: true, ...over });
+
+function build(items: any[], knownKeys: string[], drafts: any[] = []) {
+  const rows = items.map((questions, i) => ({ id: `i${i}`, applicationId: `a${i}`, status: 'open', payload: { questions }, application: { job: { title: 'Engineer', company: { name: 'Acme' } } } }));
+  const timeline = vi.fn();
+  const prisma: any = {
+    inboxItem: {
+      findMany: async () => rows.filter((r) => r.status === 'open'),
+      updateMany: async ({ where, data }: any) => ({ count: rows.filter((r) => r.id === where.id && r.status === where.status).map((r) => Object.assign(r, data)).length }),
+    },
+    applicationTimeline: { create: timeline },
+  };
+  const generateJSON = vi.fn(async () => ({ drafts }));
+  const runner: any = {
+    knownAnswers: async () => (_job: any, qs: any[]) => new Set(qs.map((x) => x.key).filter((k) => knownKeys.includes(k))),
+    resumeText: async () => 'Built a deployment tool in Go.',
+  };
+  const svc = new OpenQuestionsService(prisma, {} as any, {} as any, runner, { isAvailableFor: async () => true, generateJSON } as any);
+  return { svc, rows, timeline, generateJSON };
+}
+
+describe('questions already waiting', () => {
+  it('takes out what is known and frees a form with nothing left', async () => {
+    const t = build([[q('a', 'One')], [q('a', 'One'), q('b', 'Two')], [q('b', 'Two')]], ['a']);
+    expect(await t.svc.settle('u1')).toEqual(['a0']);
+    expect(t.rows.map((r) => r.status)).toEqual(['answered', 'open', 'open']);
+    expect(t.rows[1]).toMatchObject({ title: '1 question for Engineer at Acme', payload: { questions: [{ key: 'b' }] } });
+    expect(t.timeline).toHaveBeenCalledTimes(1);
+  });
+
+  it('drafts a question once for every form that asks it, and does not try again', async () => {
+    const same = 'Describe a tool you built';
+    const t = build([[q('x', same)], [q('y', same)], [q('z', 'Tell us about a hard project')]], [], [{ key: 'q1', draft: 'I built a deployment tool in Go.', evidence: ['built a deployment tool'] }, { key: 'q2', draft: 'I ran 12 teams.', evidence: ['built a deployment tool'] }]);
+    await (t.svc as any).draft('u1');
+    expect(t.rows.map((r) => r.payload.questions[0].draft)).toEqual(['I built a deployment tool in Go.', 'I built a deployment tool in Go.', undefined]);
+    await (t.svc as any).draft('u1');
+    expect(t.generateJSON).toHaveBeenCalledTimes(1);
+  });
+});

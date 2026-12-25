@@ -5,6 +5,7 @@
  * Every rule returns null when the question is not plainly the one the user answered. A wrong answer here is worse than
  * asking, so doubt always means asking.
  */
+import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText } from '../../common/form-rules/question-text';
 import { onlyPromises, userOnlyKind, type UserOnlyKind } from '../../common/form-rules/user-only';
@@ -12,6 +13,7 @@ import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
 import { NO_RE, YES_RE, questionIdentity, yesNo } from '../profile/answer-resolver';
 import type { ResolverField } from '../profile/answer-resolver';
+import { saidRecording, standingAnswer, standingKey, type StandingKey } from './standing';
 import { agreementAnswer, agreementKind, mayAgree, type AgreementKey } from './agreements';
 
 export const FACT_KEYS = ['over18', 'restrictedCountry', 'boundByAgreement', 'publicOfficial', 'recording'] as const;
@@ -43,6 +45,8 @@ export interface SavedPersonal {
   facts?: Partial<Record<FactKey, boolean>>;
   traits?: Partial<Record<TraitKey, string>>;
   exact?: ExactAnswer[];
+  /** Said once for every employer; the recording one is kept with the facts. */
+  standing?: Partial<Record<Exclude<StandingKey, 'recording'>, boolean>>;
 }
 
 /** What the user allowed. Everything is off until they turn it on. */
@@ -180,6 +184,8 @@ function workYesNo(f: PersonalField, text: string, ctx: PersonalContext): string
   if (NEEDS_PERMIT.test(asked)) return right.authorized === right.sponsorship ? null : yesNo(right.sponsorship, f);
   // "Please share your right to work" with an empty box wants a sentence, not a yes.
   if (!f.options?.length && f.fieldType !== 'checkbox' && !/^(?:are|do|does|will|would|is|can|have)\b/.test(asked)) return null;
+  // Allowed to work in every other country and yet in need of a sponsor there: one of the two is a slip, so ask.
+  if (right === ctx.saved.elsewhere && right.authorized && right.sponsorship) return null;
   return AUTHORIZED.test(asked) && !NOT_PLAIN.test(asked) ? yesNo(right.authorized, f) : null;
 }
 
@@ -278,15 +284,47 @@ const one = (options: string[], re: RegExp): string | null => {
   return hits.length === 1 ? hits[0] : null;
 };
 
-function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): string | null {
+/** The one trait a question asks about, or null when it is about none or several. */
+function traitFor(f: PersonalField, text: string): TraitKey | null {
   const hits = TRAITS.filter(([, re]) => re.test(text)).map(([k]) => k);
   // "What do you identify as?" says what it is about only through its choices.
   if (!hits.length && /\bidentify as\b/.test(text) && ['male', 'female'].every((g) => f.options?.some((o) => plain(o) === g))) hits.push('gender');
   // "Race/ethnicity (Hispanic or Latino...)" is about race; any other mix is two questions in one.
   const key = hits.length === 1 ? hits[0] : hits.length === 2 && hits.includes('race') && hits.includes('hispanic') ? 'race' : null;
+  return key;
+}
+
+/** The trait an Inbox question asks about, so that every wording of it is asked once. */
+export const traitKey = (f: PersonalField): TraitKey | null => (personalKind(f) === 'demographic' && !/^if\b/.test(textOf(f)) ? traitFor(f, textOf(f)) : null);
+
+const STRAIGHT = /^(?:straight|heterosexual)$/i;
+
+/** What a form's own choice says about the user, when it says exactly one thing we keep. */
+export function learnTrait(f: PersonalField, answer: string): { key: TraitKey; value: string } | null {
+  const key = traitKey(f);
+  if (!key || answer.includes('\n') || (key === 'orientation' && /^(?:yes|no)\b/.test(plain(answer)))) return null; // "No" to LGBTQ+ names no orientation
+  if (DECLINES.test(plain(answer))) return { key, value: DECLINE };
+  const rules = TRAIT_OPTIONS[key];
+  if (!rules) return { key, value: answer };
+  // "Asian" alone is only that; the rules for its parts accept it as well.
+  const values = Object.keys(rules).filter((v) => rules[v].some((re) => re.test(plain(answer))));
+  const exact = values.filter((v) => rules[v][0].test(plain(answer)));
+  const found = exact.length ? exact : values;
+  return found.length === 1 ? { key, value: found[0] } : null;
+}
+
+/** "Are you a member of the LGBTQ+ community?" is a no only for someone who said both straight and not transgender. */
+function lgbtq(f: PersonalField, text: string, saved: SavedPersonal): string | null {
+  if (!/\blgbt\w*/.test(text) || !STRAIGHT.test(saved.traits?.orientation ?? '') || saved.traits?.transgender !== 'no') return null;
+  return yesNo(false, f);
+}
+
+function traitAnswer(f: PersonalField, text: string, saved: SavedPersonal): string | null {
+  const key = traitFor(f, text);
   const value = key ? saved.traits?.[key] : undefined;
   if (!key || !value) return null;
   const options = f.options ?? [];
+  if (key === 'orientation' && value !== DECLINE && options.length && yesNo(true, f)) return lgbtq(f, text, saved);
   if (!options.length) {
     if (f.fieldType !== 'text' && f.fieldType !== 'textarea') return null;
     return value === DECLINE ? 'Prefer not to say' : TRAIT_VALUES[key] ? null : value;
@@ -349,10 +387,38 @@ function exactAnswer(f: PersonalField, ctx: PersonalContext): string | null {
   const id = personalIdentity(f, ctx);
   const hit = ctx.saved.exact?.find((e) => questionIdentity(e.question, null) === id.question && e.country === id.country);
   if (!hit) return null;
-  if (f.options?.length) return matchOption(hit.answer, f.options);
+  if (f.options?.length) return matchChoices(hit.answer, f.options, f.multiple);
   if (f.fieldType === 'checkbox') return YES_RE.test(hit.answer) ? 'true' : NO_RE.test(hit.answer) ? 'false' : null;
   return hit.answer;
 }
+
+/**
+ * The saved answers with what the ones given to single employers say about the user as well: pronouns given to one are
+ * the user's pronouns, and permission to record holds when every answer about it was the same. An answer about relatives
+ * or an office is about that employer only.
+ */
+export function withLearned(saved: SavedPersonal): SavedPersonal {
+  const traits = { ...saved.traits };
+  const recordings = new Set<boolean | null>();
+  for (const { question, answer } of saved.exact ?? []) {
+    const f: PersonalField = { key: '', label: question, fieldType: 'radio', required: true };
+    learnInto(traits, learnTrait(f, answer));
+    if (standingKey(f) === 'recording') recordings.add(saidRecording(answer));
+  }
+  const [recording] = recordings.size === 1 ? recordings : [];
+  return { ...saved, traits, ...(typeof recording === 'boolean' && saved.facts?.recording === undefined ? { facts: { ...saved.facts, recording } } : {}) };
+}
+
+/** Something said before stays, except that "South Asian" says more than "Asian". */
+function learnInto(traits: Partial<Record<TraitKey, string>>, said: ReturnType<typeof learnTrait>): void {
+  if (said && (!traits[said.key] || (traits[said.key] === 'asian' && said.value.endsWith(' asian')))) traits[said.key] = said.value;
+}
+
+/** Everything the user said once for all employers. */
+export const standingOf = (saved: SavedPersonal): Partial<Record<StandingKey, boolean>> => ({
+  ...saved.standing,
+  ...(saved.facts?.recording === undefined ? {} : { recording: saved.facts.recording }),
+});
 
 /** May the app use a saved answer for this question, and so also ask for one? */
 export function mayUse(f: PersonalField, use: PersonalUse): boolean {
@@ -360,8 +426,8 @@ export function mayUse(f: PersonalField, use: PersonalUse): boolean {
   if (kind === 'work_eligibility') return use.eligibility;
   if (kind === 'legal') return use.legal;
   if (kind === 'demographic') return use.traits;
-  // A recorded interview is a yes or no of the user's own. Every other promise is made on the employer's page.
-  return kind === 'terms' && use.legal && factFor(textOf(f)) === 'recording' && !onlyPromises(f.options, f.label);
+  // A recorded interview is a yes or no of the user's own, with a way to refuse. Every other promise is made on the employer's page.
+  return kind === 'terms' && use.legal && (standingKey(f) === 'recording' || (factFor(textOf(f)) === 'recording' && !onlyPromises(f.options, f.label)));
 }
 
 /** The user's saved answer to this question, or null when they have to answer it themselves. */
@@ -382,6 +448,8 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   if (!mayUse(f, ctx.use)) return null;
   const own = exactAnswer(f, ctx);
   if (own) return own;
+  const standing = standingAnswer(f, standingOf(ctx.saved));
+  if (standing) return standing;
   const none = ctx.use.legal ? sanctionsList(f, ctx.saved) : null;
   if (none) return none;
   // The list of sanctioned countries is asked as citizenship, residence or location; one saved answer covers all three.

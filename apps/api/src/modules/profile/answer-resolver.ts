@@ -3,9 +3,11 @@
  * Pure: no I/O. Rule of thumb: return null when unsure, a wrong answer is worse than asking.
  */
 
+import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
+import { countriesIn } from '../matching/places';
 import { asksWorkedThere, deriveAnswer, fallbackAnswer, isAbroad, yearsSinceDegree } from './derived-answers';
 import type { DerivedContext } from './derived-answers';
 
@@ -18,6 +20,8 @@ export interface ResolverField {
   label: string;
   fieldType: FieldType;
   options?: string[];
+  /** Takes several of its options: the answer has one per line. */
+  multiple?: boolean;
   required: boolean;
 }
 
@@ -115,7 +119,7 @@ export function yesNo(value: boolean | null | undefined, f: ResolverField): stri
 /** Validate/convert a string answer for the field. Null if it cannot be expressed. */
 function conform(answer: string | null | undefined, f: ResolverField): string | null {
   if (answer === null || answer === undefined || answer === '') return null;
-  if (isChoice(f)) return matchOption(answer, f.options!);
+  if (isChoice(f)) return matchChoices(answer, f.options!, f.multiple);
   return answer;
 }
 
@@ -265,6 +269,18 @@ const WHOLE_CAREER = new Set(
 );
 const isWholeCareer = (n: string) => n.split(' ').every((w) => WHOLE_CAREER.has(w));
 
+const OTHER_COUNTRY = /^(?:other|others|other countr(?:y|ies)|none of (?:the above|these)|somewhere else|elsewhere|rest of (?:the )?world)$/i;
+
+/** The user's country, or "Other" on a list that has neither it nor a region it could be part of. */
+function countryOption(country: string | null | undefined, options: string[]): string | null {
+  if (!country) return null;
+  const own = matchOption(country, options);
+  if (own) return own;
+  const other = options.filter((o) => OTHER_COUNTRY.test(o.trim()));
+  const known = options.filter((o) => !other.includes(o) && countriesIn(o).size === 1);
+  return other.length === 1 && known.length > 0 && known.length === options.length - 1 && !known.some((o) => countriesIn(o).has(country.trim().toLowerCase())) ? other[0] : null;
+}
+
 function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<DerivedContext, 'profile'> = {}): string | null | undefined {
   // Returns undefined when no rule matched, null when a rule matched but there is no usable answer.
   const full = [p.firstName, p.lastName].filter(Boolean).join(' ') || null;
@@ -321,7 +337,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (/\bcity\b/.test(n) && /\bcountry\b/.test(n) && !isChoice(f)) return [p.city, p.country].filter(Boolean).join(', ') || null;
   if (/\bcity\b/.test(n) && /\bstate\b/.test(n) && !isChoice(f)) return undefined; // the state is not on file
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
-  if (/\bcountry\b/.test(n)) return p.country ?? null;
+  if (/\bcountry\b/.test(n)) return isChoice(f) ? countryOption(p.country, f.options!) : p.country ?? null;
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
   if (/\blocation\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
     const parts = [p.city, p.country].filter(Boolean);

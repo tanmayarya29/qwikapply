@@ -191,7 +191,7 @@ export function NotificationSettingsSection() {
           onCheckedChange={(v) => save.mutate({ telegram: v })}
         />
         <BrowserNotificationsRow enabled={s.push} />
-        <SwitchRow title="One daily summary instead of instant alerts" checked={s.digest === 'daily'} onCheckedChange={(v) => save.mutate({ digest: v ? 'daily' : 'instant' })} />
+        <SwitchRow title="One daily summary instead of instant alerts" description="Questions and CAPTCHAs that hold an application up still reach you on Telegram right away." checked={s.digest === 'daily'} onCheckedChange={(v) => save.mutate({ digest: v ? 'daily' : 'instant' })} />
         <div className="space-y-2 py-3">
           <SwitchRow title="Quiet hours" description="No email or Telegram during these hours." checked={quiet} onCheckedChange={(v) => save.mutate(v ? { quietStart: 22, quietEnd: 7 } : { quietStart: null, quietEnd: null })} />
           {quiet && (

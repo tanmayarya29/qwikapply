@@ -223,7 +223,6 @@ export class AutopilotSchedulerService {
     let enqueued = 0;
     for (const r of rows) {
       if (enqueued >= 5) break;
-      if (!this.serverMayRun(settings, r.job.platform) || noSponsor(r.job) || resting.includes(r.job.companyId)) continue;
       if (r.inboxItems.some((i) => i.status === 'open')) continue;
       const resolvedAfterPark = r.inboxItems.some(
         (i) =>
@@ -233,6 +232,11 @@ export class AutopilotSchedulerService {
           (i.kind === 'question' || (i.kind === 'approval' && (i.response as any)?.approved === true)),
       );
       if (!resolvedAfterPark) continue;
+      if (!this.serverMayRun(settings, r.job.platform)) continue;
+      if (noSponsor(r.job) || resting.includes(r.job.companyId)) {
+        await this.standBy(r);
+        continue;
+      }
       const verdict = evaluateCandidate(
         settings,
         {
@@ -248,7 +252,10 @@ export class AutopilotSchedulerService {
         counters,
         now,
       );
-      if (verdict.decision !== 'apply' && verdict.decision !== 'ask_approval') continue;
+      if (verdict.decision !== 'apply' && verdict.decision !== 'ask_approval') {
+        if (verdict.decision === 'skip') await this.standBy(r);
+        continue;
+      }
       try {
         await this.applications.enqueueApply(r.id, userId); // system-initiated
         bumpCounters(counters, r.job.platform);
@@ -260,6 +267,15 @@ export class AutopilotSchedulerService {
       }
     }
     return enqueued;
+  }
+
+  /** Its questions are answered but one of the user's limits holds it back, so it no longer says that it needs the user. */
+  private async standBy(r: { id: string; inboxItems: { kind: string; response: unknown }[] }): Promise<void> {
+    if (r.inboxItems.some((i) => i.kind === 'approval' && (i.response as any)?.approved === true)) return; // an approval counts from where it was given
+    await this.prisma.application.updateMany({
+      where: { id: r.id, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null },
+      data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null },
+    });
   }
 
   /** Applies one chosen action; returns false when it was a no-op (e.g. a concurrent enqueue). */

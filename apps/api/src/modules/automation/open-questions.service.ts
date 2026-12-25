@@ -1,0 +1,121 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { runScheduled } from '../../common/scheduled/scheduled-job';
+import { InboxService } from '../inbox/inbox.service';
+import type { InboxQuestion } from '../inbox/inbox.types';
+import { LlmService } from '../llm/llm.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { questionIdentity } from '../profile/answer-resolver';
+import { DRAFT_SCHEMA, DRAFT_SYSTEM, checkedDraft, draftPrompt, mayDraft } from './answer-drafts';
+import { AtsRunnerService } from './ats-runner.service';
+
+const DRAFTS_PER_RUN = 8;
+const sameQuestion = (q: InboxQuestion) => questionIdentity(q.label, q.key);
+
+/**
+ * Looks again at questions already waiting in the Inbox. What the resume, the profile and earlier answers settle by now is
+ * taken out, and an application with nothing left goes back to autopilot, which fills the form afresh within its own
+ * limits. Open questions about experience get a draft to check.
+ */
+@Injectable()
+export class OpenQuestionsService implements OnModuleInit {
+  private readonly logger = new Logger(OpenQuestionsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ephemeral: EphemeralStoreService,
+    private readonly inbox: InboxService,
+    private readonly runner: AtsRunnerService,
+    private readonly llm: LlmService,
+  ) {}
+
+  onModuleInit() {
+    this.inbox.settleWith((userId) => this.settle(userId));
+  }
+
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async tick() {
+    await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'open-questions', 9 * 60, async () => {
+      const users = await this.prisma.inboxItem.findMany({ where: { kind: 'question', status: 'open' }, distinct: ['userId'], select: { userId: true } });
+      for (const { userId } of users) {
+        try {
+          await this.settle(userId);
+          await this.draft(userId);
+        } catch (err: any) {
+          this.logger.warn(`Could not look again at the questions of ${userId}: ${err?.message ?? err}`);
+        }
+      }
+    });
+  }
+
+  private open(userId: string) {
+    return this.prisma.inboxItem.findMany({
+      where: { userId, kind: 'question', status: 'open', applicationId: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, applicationId: true, payload: true, application: { select: { job: { select: { title: true, location: true, countries: true, company: { select: { name: true } } } } } } },
+    });
+  }
+
+  private write(id: string, payload: unknown, questions: InboxQuestion[], job?: { title: string; company: { name: string } }) {
+    const title = `${questions.length} question${questions.length === 1 ? '' : 's'}${job ? ` for ${job.title} at ${job.company.name}` : ''}`;
+    return this.prisma.inboxItem.updateMany({
+      where: { id, status: 'open' },
+      data: { title, payload: { ...(payload as object), questions } as unknown as Prisma.InputJsonValue },
+    });
+  }
+
+  /** Takes out what is known by now. Returns the applications with nothing left to ask. */
+  async settle(userId: string): Promise<string[]> {
+    const items = await this.open(userId);
+    if (!items.length) return [];
+    const known = await this.runner.knownAnswers(userId);
+    const done: string[] = [];
+    for (const item of items) {
+      const all = ((item.payload as { questions?: InboxQuestion[] } | null)?.questions ?? []);
+      const job = item.application?.job;
+      if (!all.length || !job) continue;
+      const answered = known(job, all);
+      if (!answered.size) continue;
+      const left = all.filter((q) => !answered.has(q.key));
+      if (left.some((q) => q.required)) {
+        await this.write(item.id, item.payload, left, job);
+        continue;
+      }
+      const res = await this.prisma.inboxItem.updateMany({ where: { id: item.id, status: 'open' }, data: { status: 'answered', response: { known: true }, resolvedAt: new Date() } });
+      if (!res.count) continue;
+      await this.prisma.applicationTimeline.create({
+        data: { applicationId: item.applicationId!, status: 'QUESTIONS', details: 'Its questions are answered from your resume, profile and saved answers', automated: true },
+      });
+      done.push(item.applicationId!);
+    }
+    return done;
+  }
+
+  /** One draft per question, however many forms ask it. */
+  private async draft(userId: string): Promise<void> {
+    const items = (await this.open(userId)).map((i) => ({ ...i, questions: (i.payload as { questions?: InboxQuestion[] } | null)?.questions ?? [] }));
+    const ask = new Map<string, InboxQuestion>();
+    for (const q of items.flatMap((i) => i.questions)) {
+      const id = sameQuestion(q);
+      if (mayDraft(q) && !ask.has(id) && ask.size < DRAFTS_PER_RUN) ask.set(id, { ...q, key: `q${ask.size + 1}` });
+    }
+    if (!ask.size || !(await this.llm.isAvailableFor(userId))) return;
+    const resume = await this.runner.resumeText(userId);
+    if (!resume.trim()) return;
+    const res = await this.llm.generateJSON<{ drafts: { key: string; draft: string | null; evidence: string[] }[] }>('field_decision', DRAFT_SYSTEM, draftPrompt([...ask.values()], resume), DRAFT_SCHEMA, { userId });
+    if (!Array.isArray(res?.drafts)) return;
+    for (const item of items) {
+      if (!item.questions.some((q) => mayDraft(q) && ask.has(sameQuestion(q)))) continue;
+      const questions = item.questions.map((q) => {
+        const asked = mayDraft(q) ? ask.get(sameQuestion(q)) : undefined;
+        if (!asked) return q;
+        const draft = checkedDraft(res.drafts.find((d) => d.key === asked.key), resume);
+        return { ...q, draftTried: true, ...(draft ? { draft } : {}) };
+      });
+      await this.write(item.id, item.payload, questions, item.application?.job);
+    }
+  }
+}

@@ -215,3 +215,15 @@ describe('answers only the user can give', () => {
     for (const x of [visa, nda, felony]) expect(isLlmEligible(x)).toBe(false);
   });
 });
+
+describe('yes from AI to an experience question', () => {
+  const corpus = 'Built a Kubernetes monitoring tool in Go.';
+  const say = (label: string) => acceptLlmAnswers(
+    [{ key: 'q', label, fieldType: 'radio', required: true, selector: '', options: [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }] }],
+    [{ key: 'q', answer: 'Yes', evidence: 'Built a Kubernetes monitoring tool' }], corpus).accepted.length;
+  it('stands only when the resume shows all it asks', () => {
+    expect(say('Do you have experience with Kubernetes?')).toBe(1);
+    expect(say('Do you have experience with Kubernetes and Terraform?')).toBe(0);
+    expect(say('Do you have experience running Kubernetes at scale for AI workloads across several clouds?')).toBe(0);
+  });
+});

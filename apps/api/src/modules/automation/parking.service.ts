@@ -148,6 +148,7 @@ export class ParkingService {
       body: `${this.label(app)}. We never solve these. Open the form, do the check and send it yourself.`,
       link: '/inbox',
       page: app.job.url,
+      handsNeeded: true,
     });
     return this.abort('captcha', extra);
   }

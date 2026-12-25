@@ -189,3 +189,25 @@ describe('question text', () => {
     expect(matchTyped('zz', ['Nigeria', 'Niger'])).toEqual([]);
   });
 });
+
+describe('questions with several choices or a draft', () => {
+  const press = (data: string) => ({ pressed: data, messageId: 100 });
+  it('ticks choices in place and saves them together', async () => {
+    const t = build([group('g', { multiple: true, max: 2, options: ['Go', 'Java', 'Ruby'] })]);
+    await t.svc.run(new Date());
+    await t.say(press('m:g:1'));
+    expect(t.telegram.editMessage.mock.calls.at(-1)[3][0][0].text).toBe('✓ Go');
+    t.telegram.editMessage.mockClear();
+    await t.say(press('m:g:7')); // a third one is over the limit
+    expect(t.telegram.editMessage).not.toHaveBeenCalled();
+    await t.say(press('k:g:5'));
+    expect(t.inbox.answerQuestions).toHaveBeenCalledWith('u1', { g: 'Go\nRuby' });
+  });
+  it('uses the draft when the user presses it', async () => {
+    const t = build([group('g', { fieldType: 'textarea', options: undefined, draft: 'I built it in Go.' })]);
+    await t.svc.run(new Date());
+    expect(t.telegram.sendWithButtons.mock.calls[0][1]).toContain('I built it in Go.');
+    await t.say(press('d:g'));
+    expect(t.inbox.answerQuestions).toHaveBeenCalledWith('u1', { g: 'I built it in Go.' });
+  });
+});

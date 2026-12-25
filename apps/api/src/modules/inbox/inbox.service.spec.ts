@@ -336,7 +336,12 @@ describe('questions asked once for every waiting application', () => {
   const VISA = { personal: true, fieldType: 'select', options: ['Yes', 'No'] };
   function setup() {
     const db = makeDb();
-    const personal: any = { saveExact: vi.fn(async () => undefined) };
+    const known: any = { standing: {}, traits: [] };
+    const personal: any = {
+      saveExact: vi.fn(async () => undefined),
+      known: vi.fn(async () => known),
+      saveStanding: vi.fn(async (_u: string, given: any) => { Object.assign(known.standing, given); }),
+    };
     const svc = new InboxService(db.prisma, personal);
     const resolved = vi.fn();
     svc.onResolved(resolved);
@@ -375,5 +380,40 @@ describe('questions asked once for every waiting application', () => {
     await expect(svc.answerQuestions('u1', { [g.id]: 'Maybe' })).rejects.toBeInstanceOf(BadRequestException);
     await expect(svc.answerQuestions('u1', {})).rejects.toBeInstanceOf(BadRequestException);
     expect(db.items[0].status).toBe('open');
+  });
+
+  it('asks once what companies word differently, in our own words', async () => {
+    const { db, svc, personal } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('r1', 'Do you have any family members who work at Okta?', { fieldType: 'radio', options: ['Yes', 'No'], personal: true })]);
+    await svc.createQuestionItem('u1', 'a2', [Q('r2', 'Are you related to anyone employed by Tekion? Relatives include in-laws.', { fieldType: 'radio', options: ['Yes', 'No'], personal: true })]);
+    const settler = vi.fn(async () => ['a1', 'a2']);
+    svc.settleWith(settler);
+    const groups = await svc.questions('u1');
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).not.toHaveProperty('standing');
+    const r = await svc.answerQuestions('u1', { [groups[0].id]: groups[0].question.options![1] });
+    expect(personal.saveStanding).toHaveBeenCalledWith('u1', { relatives: false });
+    expect(personal.saveExact).not.toHaveBeenCalled();
+    expect(settler).toHaveBeenCalledWith('u1');
+    expect(r.resolvedApplicationIds).toEqual(['a1', 'a2']);
+    expect(db.qa).toEqual([]);
+  });
+
+  it('takes several choices up to the limit, one per line', async () => {
+    const { db, svc } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('l', 'Select up to 2 languages you use', { fieldType: 'select', options: ['Go', 'Java', 'Ruby'] })]);
+    const [g] = await svc.questions('u1');
+    expect(g.question).toMatchObject({ multiple: true, max: 2 });
+    await expect(svc.answerQuestions('u1', { [g.id]: 'Go\nJava\nRuby' })).rejects.toBeInstanceOf(BadRequestException);
+    await svc.answerQuestions('u1', { [g.id]: 'Go\nRuby' });
+    expect(db.qa[0]).toMatchObject({ answer: 'Go\nRuby' });
+    expect(db.items[0].status).toBe('answered');
+  });
+
+  it('takes one choice where the form takes one', async () => {
+    const { svc } = setup();
+    await svc.createQuestionItem('u1', 'a1', [Q('l', 'Your main language', { fieldType: 'select', options: ['Go', 'Java'] })]);
+    const [g] = await svc.questions('u1');
+    await expect(svc.answerQuestions('u1', { [g.id]: 'Go\nJava' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

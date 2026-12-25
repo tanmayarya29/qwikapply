@@ -12,6 +12,8 @@ export interface NotificationInput {
   /** Channels that tell the user this in another way, so they don't hear it twice. */
   notVia?: string[];
   urgent?: boolean;
+  /** Only the user can do this step (a CAPTCHA), so the daily summary doesn't hold it back. */
+  handsNeeded?: boolean;
 }
 
 export interface NotificationTarget {

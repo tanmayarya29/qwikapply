@@ -209,6 +209,8 @@ describe('AutopilotSchedulerService', () => {
       t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.OR?.[0]?.appliedAt?.gt ? [{ job: { companyId: 'c-p' } }] : list(a)));
       await t.svc.runOnce(WED);
       expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+      // Nothing is left for the user to do on it.
+      expect(t.prisma.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'p', status: 'needs_input' }), data: expect.objectContaining({ status: 'matched' }) }));
     });
 
     it('does not resume while an item is still open, when the answer predates the park, or for a captcha ack', async () => {

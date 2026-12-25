@@ -12,6 +12,10 @@ export class InboxQuestionDto {
   label: string;
   fieldType: string;
   options?: string[];
+  /** Takes several of its options: the answer has one per line. */
+  multiple?: boolean;
+  /** The most options the form takes. */
+  max?: number;
   required: boolean;
   /** The field's help text, as plain text. */
   description?: string;
@@ -21,6 +25,8 @@ export class InboxQuestionDto {
   /** For a work permit question: the country it is about. */
   @ApiPropertyOptional({ type: String, nullable: true })
   country?: string | null;
+  /** An answer AI wrote from the resume, for the user to check. */
+  draft?: string;
 }
 
 export class InboxQuestionJobDto {
