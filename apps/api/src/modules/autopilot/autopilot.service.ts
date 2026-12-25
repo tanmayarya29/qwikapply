@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { firstRead } from '../../common/first-read';
 import { AppStatus } from '../applications/statuses';
 import { AuditAction, AuditService } from '../audit/audit.service';
 import { LlmService } from '../llm/llm.service';
@@ -23,11 +24,7 @@ export class AutopilotService {
 
   /** Returns the user's settings, creating defaults on first read. */
   async get(userId: string) {
-    const settings = await this.prisma.autopilotSettings.upsert({
-      where: { userId },
-      create: { userId },
-      update: {},
-    });
+    const settings = await firstRead(() => this.prisma.autopilotSettings.upsert({ where: { userId }, create: { userId }, update: {} }));
     // The plan caps daily applications regardless of what is stored.
     if (!this.plans) return settings;
     return { ...settings, dailyCap: await this.plans.clampDailyCap(userId, settings.dailyCap) };

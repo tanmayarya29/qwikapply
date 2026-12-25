@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { firstRead } from '../../common/first-read';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject } from '../matching/matching.logic';
@@ -106,7 +107,7 @@ export class ApplicationProfileService {
 
   /** Returns the profile, creating an empty one on first read. */
   async get(userId: string) {
-    return this.prisma.applicationProfile.upsert({ where: { userId }, create: { userId }, update: {} });
+    return firstRead(() => this.prisma.applicationProfile.upsert({ where: { userId }, create: { userId }, update: {} }));
   }
 
   async update(userId: string, dto: UpdateApplicationProfileDto) {
@@ -192,7 +193,7 @@ export class ApplicationProfileService {
     }
 
     if (timezone && timezone !== 'UTC' && isTimeZone(timezone)) {
-      await this.prisma.autopilotSettings.upsert({ where: { userId }, create: { userId }, update: {} });
+      await firstRead(() => this.prisma.autopilotSettings.upsert({ where: { userId }, create: { userId }, update: {} }));
       const { count } = await this.prisma.autopilotSettings.updateMany({ where: { userId, timezone: 'UTC' }, data: { timezone } });
       if (count) filled.push('timezone');
     }
