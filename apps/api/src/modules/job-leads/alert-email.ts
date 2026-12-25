@@ -82,7 +82,7 @@ function jobOf(href: string): { source: LeadSource; url: string | null; key: str
 const clean = (s: string) => s.replace(/\p{Cf}|\u034f/gu, '').replace(/\s+/g, ' ').trim();
 
 /** Reads the jobs out of one alert email. A job with no readable title is left out rather than guessed. */
-export function parseAlertEmail(html: string): ParsedLead[] {
+export function parseAlertEmail(html: string, subject = ''): ParsedLead[] {
   const $ = cheerio.load(html);
   $('style, script, head').remove();
   const byKey = new Map<string, { source: LeadSource; url: string | null; links: any[] }>();
@@ -127,9 +127,11 @@ export function parseAlertEmail(html: string): ParsedLead[] {
     while (block.parent && block.parent.type === 'tag' && !['body', 'html'].includes(block.parent.name) && jobsIn(block.parent) === 1) block = block.parent;
     const all = lines(block);
     const after = all.slice(all.indexOf(title) + 1).filter((t) => t !== title && !BUTTON.test(t) && !EXTRA.test(t));
-    const [company, location] = companyAndPlace(after);
+    // Instahyre's email about one new job names the role, company and place cleanly only in its subject.
+    const one = source === 'instahyre' && byKey.size === 1 ? /^Job \| (.+) at (.+?) \(([^()]+)\)$/.exec(clean(subject)) : null;
+    const [company, location] = one ? [one[2].slice(0, MAX_FIELD), one[3].slice(0, MAX_FIELD)] : companyAndPlace(after);
     const skills = source === 'instahyre' ? $(block).find('.skills-box').first().find('span').toArray().map((s) => clean($(s).text())).filter(Boolean).slice(0, 20) : [];
-    leads.push({ source, url, jobKey, title: title.slice(0, MAX_FIELD), company, location, skills });
+    leads.push({ source, url, jobKey, title: (one?.[1] ?? title).slice(0, MAX_FIELD), company, location, skills });
   }
 
   // Naukri's links say nothing about the job, so a job there is known by its text: one link holds title, company and

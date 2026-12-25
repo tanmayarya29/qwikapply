@@ -57,6 +57,11 @@ describe('sites read only through their emails', () => {
     const url = 'https://www.instahyre.com/job-123456-backend-engineer-at-acme-pune/';
     expect(parseAlertEmail(html)).toEqual([{ source: 'instahyre', url, jobKey: url, title: 'Backend Engineer', company: 'Acme', location: 'Pune', skills: ['Go', 'Kafka'] }]);
   });
+  it('takes company and place from the subject of an Instahyre email about one job', () => {
+    const go = 'https://click4.instahyre.com/CL0/https:%2F%2Fwww.instahyre.com%2Fjob-123456-sre-at-acme-pune%2F/1/abc';
+    const html = `<p>Acme has just posted a SRE job.</p><a href="${go}"><table><tr><td><a href="${go}">Apply here</a></td></tr><tr><td>Acme makes things for people who like things.</td></tr></table></a>`;
+    expect(parseAlertEmail(html, 'Job | SRE at Acme (Pune)')[0]).toMatchObject({ title: 'SRE', company: 'Acme', location: 'Pune' });
+  });
   it('reads Foundit jobs, keeping the job’s number but no link', () => {
     const go = 'https://www.foundit.in/rio/autoLogin/seeker/SECRET?return_url=https%3A%2F%2Fwww.foundit.in%2Fjob%2F12345678%3Fa%3Db';
     const html = `<table><tr><td><a href="${go}"><p>SRE</p></a></td></tr><tr><td>Globex Ltd</td></tr><tr><td>Bengaluru</td></tr><tr><td><a href="${go}">Quick Apply</a></td></tr></table>`;
