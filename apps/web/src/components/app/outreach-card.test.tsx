@@ -14,7 +14,7 @@ beforeEach(() => vi.clearAllMocks());
 
 const message = (o: Partial<Outreach> = {}): Outreach => ({
   id: 'o1', applicationId: 'a1', kind: 'connection', text: 'Hello', maxLength: 10, status: 'draft', sentAt: null,
-  createdAt: new Date().toISOString() as never, job: { title: 'Eng', url: 'https://example.com', company: 'Acme' }, ...o,
+  createdAt: new Date().toISOString() as never, job: { title: 'Eng', url: 'https://example.com', company: 'Acme', matchScore: 80, matchReason: null, fromPost: false, hiringEmail: null }, ...o,
 });
 const show = (m: Outreach) => render(<QueryClientProvider client={new QueryClient()}><OutreachCard message={m} /></QueryClientProvider>);
 

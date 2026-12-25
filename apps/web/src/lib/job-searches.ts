@@ -23,10 +23,12 @@ export function jobSearches(roles: string[], places: string[]): { jobs: JobSearc
         };
       }),
     ),
-    posts: wanted.map((role) => ({
-      label: role,
-      url: link('https://www.linkedin.com/search/results/content/', { keywords: `hiring "${role}"`, datePosted: '"past-24h"', sortBy: '"date_posted"' }),
-    })),
+    posts: wanted.flatMap((role) =>
+      [{ label: role, words: '' }, { label: `${role}, resume by email`, words: ' "resume" "email"' }].map(({ label, words }) => ({
+        label,
+        url: link('https://www.linkedin.com/search/results/content/', { keywords: `hiring "${role}"${words}`, datePosted: '"past-24h"', sortBy: '"date_posted"' }),
+      })),
+    ),
     companySites: wanted.map((role) => ({
       label: role,
       url: link('https://www.google.com/search', { q: `"${role}" (${BOARD_SITES.map((s) => `site:${s}`).join(' OR ')})`, tbs: 'qdr:d' }),

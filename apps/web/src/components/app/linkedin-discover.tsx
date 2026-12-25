@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
@@ -11,7 +12,10 @@ import { Badge, ErrorState, Skeleton } from '@/components/ui/card';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+const FIRST_SHOWN = 5;
+
 function Jobs({ data }: { data: LinkedInDiscover }) {
+  const [all, setAll] = useState(false);
   const qc = useQueryClient();
   const hide = useMutation({
     mutationFn: api.jobLeads.dismiss,
@@ -22,17 +26,16 @@ function Jobs({ data }: { data: LinkedInDiscover }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <section aria-labelledby="linkedin-found">
-      <h2 id="linkedin-found" className="text-lg font-semibold">Found for you, best fit first</h2>
+    <div>
       {data.jobs.length ? (
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">From the alert emails you got in the last 7 days, without jobs you already applied to.</p>
+        <p className="mt-1 max-w-prose text-sm text-muted-foreground">Best fit first, from the alert emails you got in the last 7 days. Jobs you already applied to are left out.</p>
       ) : (
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
           None in the last 7 days. Turn on job alerts on LinkedIn, and connect the inbox they go to in <Link href="/connections#email" className="text-primary underline">Settings</Link>. New jobs then show up here.
         </p>
       )}
       <ul className="mt-3 divide-y divide-border">
-        {data.jobs.map((job) => (
+        {(all ? data.jobs : data.jobs.slice(0, FIRST_SHOWN)).map((job) => (
           <li key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
             <div className="min-w-0 flex-1 basis-64">
               <a href={job.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary underline">
@@ -50,12 +53,13 @@ function Jobs({ data }: { data: LinkedInDiscover }) {
           </li>
         ))}
       </ul>
+      {!all && data.jobs.length > FIRST_SHOWN && <Button variant="ghost" className="mt-1" onClick={() => setAll(true)}>Show all {data.jobs.length} jobs</Button>}
       {data.withoutVisa > 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
           {data.withoutVisa} {plural(data.withoutVisa, 'job abroad is', 'jobs abroad are')} left out, because nothing shows that the employer sponsors a visa.
         </p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -67,7 +71,7 @@ export function LinkedInDiscoverPanel({ onTurnOn }: { onTurnOn: () => void }) {
   const { easyApply, searchUrl } = q.data;
   const off = easyApply.code === 'off';
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="space-y-2">
         {off ? (
           <Button size="lg" onClick={onTurnOn}>Discover and apply</Button>

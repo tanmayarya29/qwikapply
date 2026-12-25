@@ -57,6 +57,7 @@ import { GovDocumentsModule } from './modules/gov-documents/gov-documents.module
 import { RecruiterEmailsModule } from './modules/recruiter-emails/recruiter-emails.module';
 import { OutreachModule } from './modules/outreach/outreach.module';
 import { LinkedInConnectionsModule } from './modules/linkedin-connections/linkedin-connections.module';
+import { LinkedInPostsModule } from './modules/linkedin-posts/linkedin-posts.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { RetentionModule } from './modules/retention/retention.module';
@@ -135,6 +136,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     InsightsModule,
     OutreachModule,
     LinkedInConnectionsModule,
+    LinkedInPostsModule,
     JobLeadsModule,
     GovJobsModule,
     PersonalAnswersModule,

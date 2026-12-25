@@ -13,9 +13,10 @@ vi.mock('@/lib/api', async (orig) => {
     api: {
       ...real.api,
       jobLeads: { ...real.api.jobLeads, dismiss: vi.fn(async () => undefined) },
-      linkedin: { discover: vi.fn() },
+      linkedin: { discover: vi.fn(), readPost: vi.fn(), savePost: vi.fn() },
+      linkedInConnections: { ...real.api.linkedInConnections, summary: vi.fn(async () => ({ people: 0 })), companies: vi.fn(async () => []) },
       preferences: { ...real.api.preferences, get: vi.fn(async () => ({ roles: ['SRE'], locations: ['Pune'] })) },
-      outreach: { ...real.api.outreach, list: vi.fn(async () => [{ id: 'o1', status: 'draft' }, { id: 'o2', status: 'sent' }]) },
+      outreach: { ...real.api.outreach, list: vi.fn(async (): Promise<unknown[]> => []), create: vi.fn(), update: vi.fn(async () => ({})) },
       applications: { ...real.api.applications, list: vi.fn() },
       easyApply: { ...real.api.easyApply, get: vi.fn(async () => ({ available: true, enabled: false, startedToday: 0, dailyLimit: 10 })), set: vi.fn(async () => ({ available: true, enabled: true, startedToday: 0, dailyLimit: 10 })) },
       autopilot: { ...real.api.autopilot, get: vi.fn(() => new Promise(() => undefined)) },
@@ -29,7 +30,7 @@ const found = (o: object = {}, code = 'ok') =>
 const app = (id: string, title: string, easyApplyStartedAt: string | null) => ({ id, status: 'applied', easyApplyStartedAt, job: { title, company: { name: 'Acme' } } });
 
 function Page() {
-  const [tab, setTab] = useState<LinkedInTab>('jobs');
+  const [tab, setTab] = useState<LinkedInTab>('todo');
   return <LinkedInView tab={tab} onTab={setTab} />;
 }
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Page /></QueryClientProvider>);
@@ -43,7 +44,6 @@ it('opens the LinkedIn search with one button, and lists the jobs found with wha
   expect(screen.getByText('Employer may sponsor a visa')).toBeInTheDocument();
   expect(screen.getByText(/1 job abroad is left out/)).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: /SRE in Pune/ })).toHaveAttribute('href', expect.stringContaining('f_TPR=r86400'));
-  expect(await screen.findByRole('tab', { name: /^Messages\s*1$/ })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Hide Tester' }));
   expect(screen.queryByText(/Tester/)).not.toBeInTheDocument();
 });
@@ -76,4 +76,52 @@ it('lists only Easy Apply forms, newest first', async () => {
   expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Newer'), expect.stringContaining('Older')]);
 });
 
-it('opens Find jobs for an unknown tab', () => expect(toLinkedInTab('nope')).toBe('jobs'));
+const draft = (id: string, applicationId: string, kind: string, job: object, status = 'draft') => ({
+  id, applicationId, kind, status, text: `${kind} text`, maxLength: 1200, sentAt: null,
+  job: { title: 'Engineer', url: 'https://example.com', company: 'Acme', matchScore: 70, matchReason: null, fromPost: false, hiringEmail: null, ...job },
+});
+
+it('lists people to message best fit first, one message at a time', async () => {
+  found();
+  vi.mocked(api.outreach.list).mockResolvedValue([
+    draft('1', 'a1', 'connection', { title: 'Weaker' }), draft('2', 'a1', 'referral', { title: 'Weaker' }),
+    draft('3', 'a2', 'connection', { title: 'Best', matchScore: 95 }), draft('4', 'a2', 'referral', { title: 'Best', matchScore: 95 }),
+    draft('5', 'a3', 'connection', { title: 'Done' }, 'sent'),
+  ] as never);
+  show();
+  const people = within(await screen.findByRole('region', { name: 'People to message' }));
+  const jobs = await people.findAllByRole('button', { expanded: undefined, name: /match/ });
+  expect(jobs.map((b) => b.textContent)).toEqual([expect.stringContaining('Best'), expect.stringContaining('Weaker')]);
+  expect(jobs[0]).toHaveAttribute('aria-expanded', 'true');
+  expect(people.getByRole('textbox')).toHaveValue('connection text');
+  await userEvent.selectOptions(people.getByLabelText('What to send'), 'referral');
+  expect(people.getByRole('textbox')).toHaveValue('referral text');
+  await userEvent.selectOptions(people.getByLabelText('What to send'), 'fit');
+  await userEvent.click(people.getByRole('button', { name: 'Write this message' }));
+  expect(api.outreach.create).toHaveBeenCalledWith('a2', 'fit');
+  await userEvent.click(people.getByRole('button', { name: 'Don’t write about this job' }));
+  expect(vi.mocked(api.outreach.update).mock.calls.map((c) => c[0])).toEqual(['3', '4']);
+  expect(people.getByRole('link', { name: 'Add your LinkedIn connections' })).toBeInTheDocument();
+});
+
+it('reads a pasted post, lets the user correct it, then saves it', async () => {
+  found();
+  vi.mocked(api.linkedin.readPost).mockResolvedValue({ title: 'SRE', company: null, addresses: [] });
+  vi.mocked(api.linkedin.savePost).mockResolvedValue({ applicationId: 'a1', created: true, score: 80, reason: 'Matches 3 skills.', addresses: [] });
+  show();
+  await userEvent.type(await screen.findByLabelText('Text of the post'), 'We are hiring an SRE, message me');
+  await userEvent.click(screen.getByRole('button', { name: 'Read the post' }));
+  expect(await screen.findByLabelText('Role')).toHaveValue('SRE');
+  const save = screen.getByRole('button', { name: 'Save and write messages' });
+  expect(save).toBeDisabled();
+  await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+  await userEvent.type(screen.getByLabelText('Link to the post'), 'https://www.linkedin.com/posts/x');
+  await userEvent.click(save);
+  expect(api.linkedin.savePost).toHaveBeenCalledWith({ text: 'We are hiring an SRE, message me', url: 'https://www.linkedin.com/posts/x', title: 'SRE', company: 'Acme' });
+  expect(await screen.findByText(/Your messages are under/)).toBeInTheDocument();
+});
+
+it('opens the to-do list for an unknown or old tab', () => {
+  expect(toLinkedInTab('nope')).toBe('todo');
+  expect(toLinkedInTab('messages')).toBe('todo');
+});

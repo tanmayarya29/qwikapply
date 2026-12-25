@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { POST_PLATFORM } from '../../common/manual-apply';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { GmailService } from '../gmail/gmail.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -75,7 +76,7 @@ export class RecruiterEmailAutopilot {
         OR: [{ status: { in: APPLIED } }, { status: { in: NOT_APPLIED }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }],
       },
       orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { matchScore: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
-      select: { id: true, job: { select: { description: true, location: true, company: { select: { name: true } } } } },
+      select: { id: true, job: { select: { description: true, location: true, platform: true, company: { select: { name: true } } } } },
     });
     const sendAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
     const queued: string[] = [];
@@ -83,10 +84,10 @@ export class RecruiterEmailAutopilot {
       if (left <= 0) break;
       const company = app.job.company.name;
       if (excluded.includes(company.trim().toLowerCase())) continue;
-      const to = publishedAddresses(app.job.description).find((a) => !isPersonalAddress(a.email) && !isStrictPlace(app.job.location, a.email))?.email;
+      const to = publishedAddresses(app.job.description).find((a) => !isPersonalAddress(a.email) && !isStrictPlace(app.job.location ?? app.job.description, a.email))?.email;
       if (!to || !(await this.mayWriteTo(userId, to))) continue;
       try {
-        const draft = await this.emails.create(userId, app.id, to, 'referral');
+        const draft = await this.emails.create(userId, app.id, to, app.job.platform === POST_PLATFORM ? 'interest' : 'referral');
         await this.emails.release(userId, draft.id, { auto: true, sendAt });
         queued.push(company);
         left--;

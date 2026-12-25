@@ -150,6 +150,8 @@ export type InboxCounts = Schemas['InboxCountsDto'];
 
 // outreach
 export type Outreach = Schemas['OutreachDto'];
+export type PostReading = Schemas['PostReadingDto'];
+export type SavedPost = Schemas['SavedPostDto'];
 export type OutreachUpdate = { text?: string; status?: Outreach['status'] };
 export type RecruiterEmail = Schemas['RecruiterEmailDto'];
 export type RecruiterEmailSettings = Schemas['RecruiterEmailSettingsDto'];
@@ -322,6 +324,8 @@ export const api = {
   linkedin: {
     /** Jobs from the user's alert emails, best first, and a ready-made LinkedIn search. */
     discover: () => request<LinkedInDiscover>('linkedin/discover'),
+    readPost: (text: string) => request<PostReading>('linkedin/posts/read', { method: 'POST', json: { text } }),
+    savePost: (post: Schemas['SavePostDto']) => request<SavedPost>('linkedin/posts', { method: 'POST', json: post }),
   },
 
   easyApply: {

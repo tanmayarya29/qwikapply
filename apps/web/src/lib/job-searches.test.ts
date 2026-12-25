@@ -27,7 +27,7 @@ describe('jobSearches', () => {
     const many = Array.from({ length: 9 }, (_, i) => `r${i}`);
     const s = jobSearches(many, many);
     expect(s.jobs).toHaveLength(6);
-    expect(s.posts).toHaveLength(3);
+    expect(s.posts).toHaveLength(6);
   });
   it('has nothing to offer without a role', () => {
     expect(jobSearches([], ['Pune'])).toEqual({ jobs: [], posts: [], companySites: [] });

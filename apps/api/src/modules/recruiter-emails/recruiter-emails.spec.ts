@@ -305,7 +305,7 @@ describe('automatic emails', () => {
   });
   it('knows the places where unasked-for email is risky', () => {
     expect(isStrictPlace('Remote - Germany', 'a@b.com')).toBe(true);
-    expect(isStrictPlace(null, 'jobs@firma.de')).toBe(true);
+    expect(isStrictPlace('', 'jobs@firma.de')).toBe(true);
     expect(isStrictPlace('Pune, India', 'jobs@acme.com')).toBe(false);
   });
 });
