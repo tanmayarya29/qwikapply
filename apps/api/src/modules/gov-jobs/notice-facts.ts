@@ -36,7 +36,8 @@ function anyDate(text: string): Date | null {
  */
 export function parseAges(text: string): AgeLimits | null {
   const general = only([
-    ...numbers(text, /not (?:have )?attained (?:the age of )?(\d{2}) years/gi),
+    ...numbers(text, /not (?:have )?(?:attained|completed) (?:the age of )?(\d{2}) years/gi),
+    ...numbers(text, /\b(?:UR|unreserved)(?: ?\/ ?EWS)? category (?:is|[-–—]) ?(\d{2}) years/gi),
     ...numbers(text, /\bage limit is (\d{2}) ?(?:yrs|years)/gi),
     ...numbers(text, /\bgeneral category ?[-–—:]+ ?(\d{2}) ?years/gi),
     ...numbers(text, /\b(\d{2}) years (?:as on\b|\(candidates born before\b|for candidates having\b)/gi),
@@ -45,34 +46,36 @@ export function parseAges(text: string): AgeLimits | null {
 
   const limits: Record<string, number> = { UR: general, EWS: general };
   const both = /relaxable by (\w+) years for OBC(?:-NCL)? and by (\w+) years for SC\/ST/i.exec(text);
-  const obcStated = only(numbers(text, /\bOBC ?\([^)]*\) ?[-–—:]+ ?(\d{2}) ?years/gi));
-  const reservedStated = only(numbers(text, /\bSC ?\/ ?ST ?[-–—:]+ ?(\d{2}) ?years/gi));
+  const obcStated = only([...numbers(text, /\bOBC ?\([^)]*\) ?[-–—:]+ ?(\d{2}) ?years/gi), ...numbers(text, /\bOBC ?(?:\([^)]*\) ?)?category ?[-–—] ?(\d{2}) years/gi)]);
+  const reservedStated = only([...numbers(text, /\bSC ?\/ ?ST ?[-–—:]+ ?(\d{2}) ?years/gi), ...numbers(text, /\bSC(?: ?\/ ?ST)? category ?[-–—] ?(\d{2}) years/gi)]);
   // "by 13 years for OBC" is the total for OBC candidates with a disability, so a number after "by" is not taken here.
   const obcMore = both ? parseCount(both[1]) : only([
     ...numbers(text, /\bOBC candidates ?: ?upper age limit relaxed by (\d{1,2}) years/gi),
     ...numbers(text, /\bOBC ?\([^)]*\) ?: ?[-–—]+ ?by (\d{1,2}) years/gi),
     ...numbers(text, /(?<!\bby )\b(\d{1,2}) years for OBC\b/gi),
+    ...numbers(text, /\b(\d{1,2}) years in case of OBC\b/gi),
   ]);
   const reservedMore = both ? parseCount(both[2]) : only([
     ...numbers(text, /\bSC ?\/ ?ST candidates ?: ?upper age limit relaxed by (\d{1,2}) years/gi),
     ...numbers(text, /\bSC ?\/ ?ST ?: ?[-–—]+ ?by (\d{1,2}) years/gi),
     ...numbers(text, /(?<!\bby )\b(\d{1,2}) years for SC ?\/ ?ST\b/gi),
+    ...numbers(text, /\b(\d{1,2}) years in case of SC ?\/ ?ST\b/gi),
   ]);
   const obc = obcStated ?? (obcMore === null ? null : general + obcMore);
   const reserved = reservedStated ?? (reservedMore === null ? null : general + reservedMore);
   if (obc === null || reserved === null) return null; // a wrong "too old" is worse than none
   Object.assign(limits, { OBC: obc, SC: reserved, ST: reserved });
 
-  const on = /\bage (?:criteria |limit )?(?:is \d{2} ?(?:yrs|years)\.? )?\(?(?:age )?as on (.{8,24})/i.exec(text);
-  const asOn = /\b\d{2} years as on (.{8,24})/i.exec(text);
+  const on = [...text.matchAll(/\bage (?:criteria |limit )?(?:is \d{2} ?(?:yrs|years)\.? )?\(?(?:age )?as on (.{8,24})/ig)].map((m) => anyDate(m[1])).find((d) => d !== null);
+  const asOn = /\b\d{2} years (?:of age )?as on (.{8,24})/i.exec(text) ?? /\bage, etc\., as on (.{8,24})/i.exec(text);
   const bornBefore = /\bcandidates born before (\d{1,2}[/.-]\d{1,2}[/.-])(\d{4})/i.exec(text);
-  const onDate = on ? anyDate(on[1]) : asOn ? anyDate(asOn[1]) : bornBefore ? parseNumericDate(`${bornBefore[1]}${+bornBefore[2] + general}`) : null;
+  const onDate = on ? on : asOn ? anyDate(asOn[1]) : bornBefore ? parseNumericDate(`${bornBefore[1]}${+bornBefore[2] + general}`) : null;
   return {
     limits,
     extraForDisability: only([...numbers(text, /\bdisabilities candidates ?: ?[-–—]* ?by (\d{1,2}) years for general\b/gi), ...numbers(text, /\bdisabilit(?:y|ies)\b[^.;:]{0,120}?(?:: ?upper age limit relaxed by|age relaxation of) (\d{1,2}) years/gi)]),
-    minimum: only([...numbers(text, /completed (\d{2}) years of age/gi), ...numbers(text, /minimum age limit ?(?:\([^)]*\))? ?[-–—:]+ ?(\d{2}) years/gi)]),
+    minimum: only([...numbers(text, /(?<!\bnot (?:have )?)completed (\d{2}) years of age/gi), ...numbers(text, /minimum age limit ?(?:\([^)]*\))? ?[-–—:]+ ?(\d{2}) years/gi)]),
     ...(onDate ? { on: day(onDate) } : {}),
-    ...(/not (?:have )?attained/i.test(text) ? { under: true } : {}),
+    ...(/not (?:have )?(?:attained|completed) (?:the age of )?\d{2} years/i.test(text) ? { under: true } : {}),
   };
 }
 
@@ -104,20 +107,25 @@ export function parseNotice(raw: string): NoticeFacts {
     }
     return null;
   };
-  const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '');
+  const qualification = after(/\b(?:essential qualifications? ?:|educational qualifications? ?:|qualifying degree ?:)/i, 700) || (/\bfull[ -]time (?:regular )?(?:bachelor|degree|diploma)[^.;]{0,200}/i.exec(text)?.[0] ?? '')
+    || [...text.matchAll(/\b\d\) qualification ?:(.{0,300})/gi)].map((m) => m[1]).join(' '); // a numbered list of alternatives
   const fee = /application fee(?: \(non-refundable\))? (?:is|of) (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
     /\bfee payable ?: ?(?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
     /processing fee of (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text) ??
     /\bUR ?\/ ?EWS ?\/ ?OBC (?:(?:₹|Rs\.?) ?\d+ ){2}\+ ?GST (?:₹|Rs\.?) ?([\d,]{2,6})/i.exec(text); // the last is BHEL's total
   const free = /No fee is required to be paid by ([A-Za-z/, ]{2,60}?) (?:applicants|candidates)/i.exec(text) ?? /((?:[A-Za-z-]+\/)+[A-Za-z-]+) (?:candidates )?are exempted/.exec(text);
   const sscFree = /\bWomen candidates and candidates belonging to Scheduled Castes ?\(SC\), Scheduled Tribes ?\(ST\) and Ex-Servicemen eligible for reservation are exempted/i.test(text);
-  const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b|\brecruitment of ([\d,]{1,7})\*? [A-Z]|\b(\d{1,5}) positions of\b|\bnumber of vacancies ?: ?(\d{1,5})\b/gi)].map((m) => +(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/,/g, ''));
+  const notRequired = /\b(SC\/ST\/[A-Za-z/ -]{2,60}?) (?:candidates|category) are not required to pay/i.exec(text);
+  const seats = [...text.matchAll(/\bagainst ([\d,]{1,7}) (?:slots|vacancies|posts)\b|\brecruitment of ([\d,]{1,7})\*? (?!posts\b)[A-Z]|\b(\d{1,5}) positions of\b|\bnumber of vacancies ?: ?(\d{1,5})\b/gi)].map((m) => +(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/,/g, ''));
   return {
     opensAt: dateAfter(/\bopening date(?: and time)?/, 40)
       ?? dateAfter(/\b(?:opening|commencement) of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40)
+      ?? dateAfter(/\bof (?:start|opening) of online application\b/, 30)
       ?? dateAfter(/\bdates for submission of online applications\b/, 30),
     closesAt: dateAfter(/\bclosing date and time/, 40, 23, 59)
       ?? dateAfter(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40, 23, 59)
+      // A table can run its two dates together after both headings: the second is the closing one.
+      ?? dateAfter(/\bof closing of online application(?: \d{1,2}[/.-]\d{1,2}[/.-]\d{4}(?= \d{1,2}[/.-]\d))?/, 45, 23, 59)
       ?? dateAfter(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/, 60, 23, 59)
       ?? dateAfter(/\blast date (?:for|of) submission of (?:on-?line )?applications?\b/, 40, 23, 59)
       ?? dateAfter(/\bso as to reach on or before\b/, 30, 23, 59)
@@ -132,6 +140,6 @@ export function parseNotice(raw: string): NoticeFacts {
     ageLimits: parseAges(text),
     qualifications: [...namedQualifications(qualification), ...SCHOOL.filter(([, re]) => re.test(qualification)).map(([name]) => name)],
     feeRupees: fee ? +fee[1].replace(/,/g, '') : null,
-    feeExempt: fee && sscFree ? 'women, SC, ST and eligible ex-servicemen' : fee && free ? free[1].replace(/PwBD/i, 'PwBD').split('/').map((s) => (s === 'Women' ? 'women' : s)).join(', ') : null,
+    feeExempt: fee && sscFree ? 'women, SC, ST and eligible ex-servicemen' : fee && notRequired ? notRequired[1].replace(/ category/gi, '').replace(/ExSM|Ex-Serviceman/i, 'ex-servicemen').replace(/Female/i, 'women').split('/').join(', ') : fee && free ? free[1].replace(/PwBD/i, 'PwBD').split('/').map((s) => (s === 'Women' ? 'women' : s)).join(', ') : null,
   };
 }

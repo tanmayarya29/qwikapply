@@ -3,7 +3,7 @@
  * `.nic.in` are only given to government bodies; the rest are the recruiters' own domains, listed one by one.
  */
 const RESERVED = ['gov.in', 'nic.in', 'mil.in'];
-const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in', 'bhel.in', 'bhel.com', 'barcocesexam.in', 'rrc-wr.com', 'ntpc.co.in'];
+const NAMED = ['ibps.in', 'rbi.org.in', 'sbi.co.in', 'sbi.bank.in', 'bhel.in', 'bhel.com', 'barcocesexam.in', 'rrc-wr.com', 'rrcmas.in', 'rrcjaipur.in', 'rcfltd.com', 'powergrid.in', 'cdac.in', 'ntpc.co.in'];
 
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
@@ -45,7 +45,7 @@ export interface OfficialSite {
 
 /**
  * Terms read on 2026-12-24 and 25. SSC, UPPSC and ISRO's launch centre let their material be reused with the source named.
- * IBPS and Western Railway publish no reuse rule. BARC and UPSC want permission before their text is copied, so only facts
+ * IBPS, Rashtriya Chemicals and the railway cells publish no reuse rule. BARC and UPSC want permission before their text is copied, so only facts
  * are kept (post, dates, age limit, fee) with a link to the notice. A site that refuses our reader is only linked.
  */
 export const OFFICIAL_SITES: OfficialSite[] = [
@@ -53,6 +53,8 @@ export const OFFICIAL_SITES: OfficialSite[] = [
   { name: 'ISRO', covers: 'Scientists, engineers and technicians at every centre', url: 'https://www.isro.gov.in/Careers.html', source: 'isro' },
   { name: 'BARC', covers: 'Scientific officers, fellowships and technical posts', url: 'https://www.barc.gov.in/careers/recruitment.html', source: 'barc' },
   { name: 'Railway Recruitment Cell, Western Railway', covers: 'Apprentices, sports quota and Level 1 posts', url: 'https://www.rrc-wr.com/', source: 'rrc-wr' },
+  { name: 'Railway Recruitment Cell, Southern Railway', covers: 'Level 1 posts, sports and cultural quota (Chennai)', url: 'https://rrcmas.in/', source: 'rrc-sr' },
+  { name: 'Railway Recruitment Cell, North Western Railway', covers: 'Apprentices, sports quota and Level 1 posts (Jaipur)', url: 'https://rrcjaipur.in/', source: 'rrc-nwr' },
   { name: 'UPPSC', covers: 'Uttar Pradesh state services', url: 'https://uppsc.up.nic.in/', source: 'uppsc' },
   { name: 'Union Public Service Commission', covers: 'Civil services, defence, engineering and specialist posts', url: 'https://www.upsc.gov.in/', source: 'upsc', why: 'Its site refuses our reader. Add its notice as a PDF.' },
   { name: 'Staff Selection Commission', covers: 'CGL, CHSL, GD Constable, MTS and other central posts', url: 'https://ssc.gov.in/', source: 'ssc' },
@@ -61,6 +63,9 @@ export const OFFICIAL_SITES: OfficialSite[] = [
   { name: 'Reserve Bank of India', covers: 'Grade B officers, assistants and other RBI posts', url: 'https://opportunities.rbi.org.in/', source: null, why: 'Its site blocks automatic readers.' },
   { name: 'DRDO', covers: 'Defence research posts and fellowships', url: 'https://www.drdo.gov.in/', source: null },
   { name: 'DSSSB', covers: 'Delhi teachers, clerks and technical posts', url: 'https://dsssb.delhi.gov.in/', source: null, why: 'It asks for permission before its content is reused.' },
+  { name: 'C-DAC', covers: 'Software and electronics project engineers', url: 'https://www.cdac.in/index.aspx?id=current_jobs', source: null, why: 'It asks for permission before its content is reused.' },
+  { name: 'POWERGRID', covers: 'Engineer trainees, computer science included', url: 'https://www.powergrid.in/en/job-opportunities', source: null, why: 'It asks for permission before its content is reused.' },
+  { name: 'IGCAR', covers: 'Atomic research fellowships and technical posts', url: 'https://www.igcar.gov.in/recruitment.html', source: null, why: 'Its terms do not allow commercial use.' },
   { name: 'NTPC', covers: 'Power sector engineers and trainees', url: 'https://careers.ntpc.co.in/', source: null, why: 'Its terms do not allow reuse.' },
   { name: 'National Career Service', covers: 'Government and private jobs from the labour ministry', url: 'https://www.ncs.gov.in/', source: null },
   { name: 'Employment News', covers: 'The government’s weekly jobs paper', url: 'https://www.employmentnews.gov.in/', source: null },

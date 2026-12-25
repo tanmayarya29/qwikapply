@@ -47,7 +47,7 @@ export function postName(raw: string): string {
   const s = squash(raw).replace(/\s*\.$/, '');
   const short = s
     .replace(/\s*,? ?\(?\bAdvertisement No\.?.*$/i, '')
-    .replace(/^(?:notification for |notice of |advertisement for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
+    .replace(/^(?:notification for |notice of |advertisement for |inviting (?:online )?applications for |applications? for )?(?:the )?(?:direct |special )?(?:recruitment|engagement|selection)?\s*(?:to|of|for|against)?\s*(?:the )?(?:(?:temporary )?(?:posts?|positions?)\s*(?:of|for)?\s*)?(?:the )?/i, '');
   const name = short.length >= 4 ? short : s;
   const cut = name.length > 180 ? `${name.slice(0, 180).replace(/\s\S*$/, '')}…` : name;
   return cut[0].toUpperCase() + cut.slice(1);
@@ -111,6 +111,23 @@ export function parseIbpsRegistration(html: string): { title: string | null; not
     opensAt: parseNumericDate(after('Commencement of online registration of application')),
     closesAt: parseNumericDate(after('Closure of registration of application'), 23, 59),
   };
+}
+
+/** IBPS leaves out eligibility. These recruiters link the same registration beside their own notice. */
+export const OWN_NOTICES: Record<string, string> = {
+  'Rashtriya Chemicals and Fertilizers': 'https://www.rcfltd.com/hrrecruitment/recruitment-1',
+};
+
+/** The recruiter's notice for one registration: the first advertisement after its link, before the next registration. */
+export function noticeFor(html: string, page: string, registration: string): string | null {
+  const $ = cheerio.load(html);
+  let here = false;
+  for (const a of $('a[href]').get()) {
+    const href = $(a).attr('href')!.trim();
+    if (/^https?:\/\/ibpsreg\.ibps\.in\//i.test(href)) here = href.replace(/^http:/i, 'https:').replace(/\/?$/, '/') === registration;
+    else if (here && /\.pdf$/i.test(href) && /advertisement|advt/i.test(`${href} ${$(a).text()}`)) return own(href, page);
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ ISRO and its centres
@@ -189,6 +206,58 @@ export function parseRrcWr(html: string, now: Date): Opening[] {
     out.push({
       ref: pdf.split('/').pop()!, title: postName(heading), recruiter: 'RRC Western Railway', organisation: 'Ministry of Railways', sector: 'railway', noticeNo: null,
       opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: RRC_WR, pdfUrl: pdf,
+    });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ Railway Recruitment Cell, Southern Railway
+
+export const RRC_SR = 'https://rrcmas.in/open-market-recruitment.html';
+
+/** The table says when a registration is closed; the rest get their dates from the notice. */
+export function parseRrcSr(html: string): Opening[] {
+  must(html, /Open Market Recruitment/i);
+  const $ = cheerio.load(html);
+  const heads = $('table').first().find('th').map((_, th) => squash($(th).text())).get();
+  const status = heads.indexOf('Registration');
+  if (status < 0) throw new Error('the page no longer looks the way we know it');
+  const out: Opening[] = [];
+  $('table').first().find('tr').each((_, tr) => {
+    const cells = $(tr).children('td');
+    const number = squash(cells.eq(1).text());
+    const pdf = own(cells.eq(3).find('a[href$=".pdf"]').first().attr('href'), RRC_SR);
+    if (!number || !pdf || /closed/i.test(cells.eq(status).text())) return;
+    out.push({
+      ref: number, title: postName(cells.eq(2).text()), recruiter: 'RRC Southern Railway', organisation: 'Ministry of Railways', sector: 'railway', noticeNo: number,
+      opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: RRC_SR, pdfUrl: pdf,
+    });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ Railway Recruitment Cell, North Western Railway
+
+export const RRC_NWR = 'https://rrcjaipur.in/Notice';
+
+/** Each recruitment has its own list of dated links. The newest detailed notification counts, for 90 days. */
+export function parseRrcNwr(html: string, now: Date): Opening[] {
+  must(html, /id=.Advt-Id-\d+/);
+  const $ = cheerio.load(html);
+  const out: Opening[] = [];
+  $('div[id^="Advt-Id-"]').each((_, box) => {
+    const id = $(box).attr('id')!;
+    const name = squash($(`a[data-toggle][href="#${id}"]`).first().text());
+    const link = $(box).find('a').filter((_i, a) => /\bdetailed notification\b/i.test($(a).text()) && /\.pdf$/i.test($(a).attr('href') ?? '')).first();
+    const pdf = own(link.attr('href'), RRC_NWR);
+    const put = parseNumericDate(link.find('u').text());
+    if (!name || !pdf || !put || now.getTime() - put.getTime() > 90 * 86_400_000) return;
+    // Level 1 posts are a central notification for every zone, applied for on the boards' own site.
+    if (/\bCEN\b/i.test(name)) return;
+    const number = /\((\d{1,2}\/\d{4})\)/.exec(name)?.[1] ?? null;
+    out.push({
+      ref: id, title: postName(name.replace(/ ?\(\d{1,2}\/\d{4}\)/, '')), recruiter: 'RRC North Western Railway', organisation: 'Ministry of Railways', sector: 'railway', noticeNo: number,
+      opensAt: null, closesAt: null, noticeUrl: pdf, applyUrl: RRC_NWR, pdfUrl: pdf,
     });
   });
   return out;

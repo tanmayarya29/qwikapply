@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAges, parseNotice, parseNumericDate } from './notice-facts';
-import { parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, parseRrcWr, parseSsc, parseUppsc, postName } from './sources';
+import { parseBarc, parseBhel, parseIbps, parseIbpsRegistration, parseIsro, noticeFor, parseRrcNwr, parseRrcSr, parseRrcWr, parseSsc, parseUppsc, postName } from './sources';
 
 // Made-up pages in the layout each site uses (checked by hand against the live pages on 2026-12-25).
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
@@ -90,7 +90,42 @@ it('SSC: takes new public recruitment only', () => {
   expect(() => parseSsc({ message: 'x' })).toThrow();
 });
 
+it('finds the recruiter’s own notice for an IBPS registration', () => {
+  const page = 'https://www.rcfltd.com/hrrecruitment/recruitment-1';
+  const html = `<a href="/files/Advertisement old.pdf">x</a><a href="https://ibpsreg.ibps.in/aaa/">Click</a><a href="/files/Annexure.pdf">Click</a><a href="/files/DETAILED%20ADVERTISEMENT%20A.pdf">Click</a>
+    <a href="https://ibpsreg.ibps.in/bbb/">Click</a><a href="/files/Annexure2.pdf">Click</a><a href="https://ibpsreg.ibps.in/ccc/">Click</a><a href="https://evil.example/advertisement.pdf">Click</a>`;
+  expect(['aaa', 'bbb', 'ccc', 'ddd'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`))).toEqual(['https://www.rcfltd.com/files/DETAILED%20ADVERTISEMENT%20A.pdf', null, null, null]);
+});
+
+it('Southern Railway: leaves out what its table says is closed', () => {
+  const row = (no: string, what: string, state: string) => `<tr><td></td><td>${no}</td><td>${what}</td><td><a href="downloads/${what.slice(-6)}.pdf">Download</a></td><td>${state}</td></tr>`;
+  const html = `<h2>Open Market Recruitment - Notifications</h2><table><tr><th>S.No</th><th>Notification No</th><th>Subject</th><th>Notifications</th><th>Registration</th></tr>${row('RRC-03/2030', 'Recruitment Against Cultural Quota 203031', 'Closed')}${row('RRC-04/2030', 'Recruitment Against Sports Quota 203031', 'Apply')}</table>`;
+  expect(parseRrcSr(html).map((o) => [o.noticeNo, o.title, o.pdfUrl])).toEqual([['RRC-04/2030', 'Sports Quota 203031', 'https://rrcmas.in/downloads/203031.pdf']]);
+  expect(() => parseRrcSr('<h2>Open Market Recruitment</h2>')).toThrow();
+});
+
+it('North Western Railway: takes the newest detailed notification of each recent recruitment', () => {
+  const box = (id: number, name: string, links: string) => `<a data-toggle='collapse' href='#Advt-Id-${id}'><b>${name} <span></span></b></a><div id='Advt-Id-${id}'><ul>${links}</ul></div>`;
+  const link = (file: string, on: string, text: string) => `<li><a href='https://rrcjaipur.in/storeWebFiles/${file}.PDF'><u>${on}</u> ${text}</a></li>`;
+  const html = box(9, 'Level-1(CEN-09/2029)', link('a', '20-12-2029', 'Detailed notification'))
+    + box(8, 'Apprentice (04/2029)', link('b', '24-12-2029', 'Important information') + link('c', '21-12-2029', 'Revised Detailed notification for Apprentices') + link('d', '01-12-2029', 'Detailed notification for Apprentices'))
+    + box(7, 'Sports Quota (3/2029)', link('e', '30-06-2029', 'Click here to view detailed notification'));
+  expect(parseRrcNwr(html, new Date('2030-01-01T00:00:00Z')).map((o) => [o.title, o.noticeNo, o.pdfUrl])).toEqual([['Apprentice', '04/2029', 'https://rrcjaipur.in/storeWebFiles/c.PDF']]);
+});
+
 describe('a notice', () => {
+  it('reads Rashtriya Chemicals’ and the railway cells’ wording', () => {
+    const f = parseNotice(`AGE, ETC., AS ON 01.12.2029 Upper Age Limit For Unreserved / EWS Category – 30 years For SC/ST Category- 35 years For OBC Category- 33 years
+      Non - refundable application fee of Rs. 700/- (Rupees Seven Hundred only) SC/ST/Female category/Ex-Serviceman/PwBD candidates are NOT required to pay application fee.`);
+    expect(f).toMatchObject({ ageLimits: { limits: { UR: 30, EWS: 30, OBC: 33, SC: 35, ST: 35 }, on: '2029-12-01' }, feeRupees: 700, feeExempt: 'SC, ST, women, ex-servicemen, PwBD' });
+    expect(parseAges('The Upper Age Limit as on 01.02.2029 for UR/EWS category is 34 years. For SC Category – 39 years, For OBC(NCL) Category – 37 years')).toMatchObject({ limits: { UR: 34, OBC: 37, SC: 39 }, on: '2029-02-01' });
+    expect(parseAges('should have completed 15 years of age and should not have completed 24 years of age as on 22.11.2029. relaxable by 05 years in case of SC/ST candidates, 3 years in case of OBC candidates.')).toMatchObject({ limits: { UR: 24, OBC: 27, SC: 29 }, minimum: 15, under: true, on: '2029-11-22' });
+    const g = parseNotice('Date of start of Online Application 23.10.2029 Date and time of closing of Online Application 22.11.2029 (At 23.59 Hrs.)');
+    expect([iso(g.opensAt), iso(g.closesAt)]).toEqual(['2029-10-22T18:30:00.000Z', '2029-11-22T18:29:00.000Z']);
+    expect(parseNotice('no valid applications for recruitment of 5 posts in Level 5').vacancies).toBeNull(); // part of the total
+    expect(iso(parseNotice('Date of closing of Online Application 20-07-2029 19-08-2029').closesAt)).toBe('2029-08-19T18:29:00.000Z');
+  });
+
   it('reads SSC’s wording, and not its correction window', () => {
     const f = parseNotice(`Dates for submission of online applications 10.09.2029 to 30.09.2029 Last date and time for receipt of online applications 30.09.2029 (23:00 hrs) Last date and time for online fee payment 01.10.2029 (23:00 hrs) Window for correction 08.10.2029 to 10.10.2029 (23:00 hrs)
       Age Limit (as on 01.08.2029) Age limit for all posts except one is 20-25 years. Age limit for that one is 18-30 years. SC/ST 5 years OBC 3 years
