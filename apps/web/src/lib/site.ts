@@ -7,7 +7,7 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
 }
 
 /** The pages search engines are sent to. The front page is /welcome behind the scenes. */
-export const SEARCH_PAGES = ['/', '/autofill-job-applications', '/is-auto-apply-safe', '/jobs-with-visa-sponsorship', '/photo-signature-resizer'];
+export const SEARCH_PAGES = ['/', '/autofill-job-applications', '/is-auto-apply-safe', '/job-application-form-answers', '/jobs-with-visa-sponsorship', '/photo-signature-resizer'];
 
 /** Pages anyone can read. The terms and privacy pages stay out of search until a lawyer has read them. */
 export const PUBLIC_PAGES = [...SEARCH_PAGES, '/terms', '/privacy'];
