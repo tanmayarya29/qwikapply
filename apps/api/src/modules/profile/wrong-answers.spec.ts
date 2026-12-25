@@ -70,6 +70,12 @@ describe('moving and living', () => {
     expect(ask('Are you located in or willing to relocate to Canada?', { options: opts.slice(0, 1).concat('No') })).toBeNull();
     expect(ask('This role works from the office in Gurugram. Are you currently based in Gurugram?', { options: YN })).toBe('No');
   });
+  it('does not turn being willing to move into a plan', () => {
+    const plan = ['Yes, I live there', 'Yes, I plan to relocate', 'No'];
+    expect(ask('Do you currently live in, or plan to relocate to, the specified location?', { options: plan })).toBeNull();
+    expect(ask('Are you planning to relocate for this position?', { options: YN })).toBeNull();
+    expect(ask('Are you planning to relocate for this position?', { options: ['Yes - I plan to relocate or I am willing to relocate', 'No'] })).toBe('Yes - I plan to relocate or I am willing to relocate');
+  });
   it('needing to move is not being willing to', () => {
     expect(ask('Would you need to relocate to work from this office?', { options: YN })).toBeNull();
     expect(ask('Do you require relocation assistance?', { options: YN })).toBeNull();
@@ -90,13 +96,16 @@ describe('experience in one field is not the whole career', () => {
     'How many years of experience do you have in Sales Engineering / Pre-Sales?',
     'Do you have at least 3-5 years of experience with security audits? If yes, please elaborate.',
   ])('leaves "%s"', (label) => expect(ask(label)).toBeNull());
-  it.each(['How many years of relevant professional experience do you have?', 'What is your total years of experience? (excluding internships)', 'Years of software engineering experience'])(
+  it.each(['How many years of relevant professional experience do you have?', 'What is your total years of experience? (excluding internships)', 'Years of software engineering experience',
+    'Years of full time, industry experience as a software engineer (not counting internships or school work)',
+    ])(
     'answers "%s"', (label) => expect(ask(label)).toBe('5'));
 });
 
 describe('pay and notice', () => {
   it.each([
     'What is your current base salary?', 'Current Fixed Salary', 'What is your most recent base salary?', 'Current/Expected base salary',
+    'Is your compensation expectation aligned with the base salary listed in the JD?',
     'What are your monthly salary expectations?', 'What are your salary expectations (gross EUR)?',
   ])('leaves "%s"', (label) => expect(ask(label)).toBeNull());
   it('gives the expected pay in the unit asked for', () => {

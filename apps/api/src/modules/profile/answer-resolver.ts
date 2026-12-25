@@ -194,17 +194,20 @@ const FOLLOW_UP_RE = /^if (?:so|yes|other|located|you (?:were|answered|chose|cho
 const asksYesNo = (f: ResolverField) => /(?:^|[.?!:]\s*)(?:are|do|have|will|would|can|could) you\b/i.test(f.label.trim());
 
 const LIVES_THERE = /\bI(?:['’]m| am)? (?:already |currently )*(?:live|reside|based|located)\b/i;
-const WOULD_MOVE = /\b(?:willing|open|plan|happy|able) to relocat|\bwill relocate\b/i;
+const WOULD_MOVE = /\b(?:willing|open|happy|able) to relocat|\bwill relocate\b/i;
 const WOULD_NOT_MOVE = /\bnot (?:willing|open|plan\w*|able|relocat)|\bwill not\b|\bunwilling\b|\bcannot\b|\bcan['’]?t\b/i;
 
 function relocation(n: string, f: ResolverField, p: ResolverProfile): string | null | undefined {
   const willing = p.willingToRelocate;
   // "Based in or willing to relocate to X": not willing to move says nothing about where the user lives.
   if (willing === false && /\b(?:based|located|living|residing) in or\b/.test(n)) return undefined;
+  // Being willing to move is not a plan to.
+  const plans = /\bplan\w* (?:to|on) relocat/.test(n);
+  if (plans && !isChoice(f)) return null;
   const picked = yesNo(willing, f);
   if (!isChoice(f) || !willing) return picked;
   // "Yes, I live in Canada" is a statement about where the user lives, not about moving.
-  if (picked && !LIVES_THERE.test(picked)) return picked;
+  if (picked && !plans && !LIVES_THERE.test(picked)) return picked;
   const moves = f.options!.filter((o) => WOULD_MOVE.test(o) && !WOULD_NOT_MOVE.test(o));
   return moves.length === 1 ? moves[0] : null;
 }
@@ -223,6 +226,8 @@ const RE_PAY = new RegExp(`\\b${PAY}\\b.*\\b(?:expect\\w*|desired|requirement\\w
 
 function salary(n: string, f: ResolverField, p: ResolverProfile): string | null {
   // What the user earns now is not what they hope for, and it is not on file.
+  // "Does your expectation match the salary in the advert?" does not ask for a figure.
+  if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
   if (RE_BOTH_PAY.test(n) || (RE_PAST_PAY.test(n) && !RE_EXPECTED.test(n))) return null;
   if (p.salaryExpectation === null || p.salaryExpectation === undefined) return null;
   const period = p.salaryPeriod || 'year';
@@ -254,7 +259,7 @@ function noticePeriod(n: string, f: ResolverField, days: number | null | undefin
 const WHOLE_CAREER = new Set(
   ('how many years year yrs of total overall full part time professional professionally work working relevant industry experience do you have in a an the your '
     + 'what is number post college graduate graduation excluding exclude not including internship internships co op ops outside academia and or as software '
-    + 'engineering engineer engineers development developer please enter select specify state currently current approximately had required optional role').split(' '),
+    + 'engineering engineer engineers development developer please enter select specify state currently current approximately had required optional role counting school').split(' '),
 );
 const isWholeCareer = (n: string) => n.split(' ').every((w) => WHOLE_CAREER.has(w));
 

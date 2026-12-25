@@ -46,6 +46,14 @@ describe('work permit and sponsorship', () => {
     expect(ask(q('Do you need help with your right to work?'), { saved: { work: { india: { authorized: true, sponsorship: true } } } })).toBeNull();
   });
 
+  it('reads the whole option, not only its yes or no', () => {
+    const options = ['No, I can work for any employer in the offer location without sponsorship', 'Yes, I require sponsorship for work authorization in the offer location'];
+    for (const label of ['Are you currently authorized to work for any employer in the country outlined for this role?', 'Will you now or in the future require sponsorship for work authorization?']) {
+      expect(ask(q(label, options), abroad)).toBe(options[1]);
+      expect(ask(q(label, options))).toBe(options[0]);
+    }
+  });
+
   it('picks the sentence that says the same as the saved answer', () => {
     const status = q('Work Authorization', ['I am authorized to work for any employer in this country.', "I require Example's sponsorship to work here (e.g. H-1B)", 'My status is unknown.']);
     expect(ask(status)).toBe(status.options![0]);
