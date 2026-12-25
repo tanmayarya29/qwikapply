@@ -20,6 +20,8 @@ export interface Opening {
   applyUrl: string;
   /** The notice itself, when it can be read for eligibility. */
   pdfUrl: string | null;
+  /** Only for people who already work in government, such as a post filled by deputation. */
+  departmental?: boolean;
   /** A later notice, when there is one. Its last date replaces the first; `extended` means the first is known to be out of date. */
   change?: { url: string | null; extended: boolean };
 }
@@ -114,20 +116,34 @@ export function parseIbpsRegistration(html: string): { title: string | null; not
 }
 
 /** IBPS leaves out eligibility. These recruiters link the same registration beside their own notice. */
-export const OWN_NOTICES: Record<string, string> = {
-  'Rashtriya Chemicals and Fertilizers': 'https://www.rcfltd.com/hrrecruitment/recruitment-1',
+export const OWN_NOTICES: Record<string, { page: string; /** Its PDFs are scans with misread digits, so we only link to them. */ scans?: true }> = {
+  'Rashtriya Chemicals and Fertilizers': { page: 'https://www.rcfltd.com/hrrecruitment/recruitment-1' },
+  'India Post Payments Bank': { page: 'https://ippbonline.bank.in/web/ippb/current-openings', scans: true },
 };
 
-/** The recruiter's notice for one registration: the first advertisement after its link, before the next registration. */
-export function noticeFor(html: string, page: string, registration: string): string | null {
+/** What a recruiter's page says beside one registration link: its notice, and whether it is only for serving staff. */
+export function noticeFor(html: string, page: string, registration: string): { url: string | null; departmental: boolean } {
   const $ = cheerio.load(html);
-  let here = false;
-  for (const a of $('a[href]').get()) {
-    const href = $(a).attr('href')!.trim();
-    if (/^https?:\/\/ibpsreg\.ibps\.in\//i.test(href)) here = href.replace(/^http:/i, 'https:').replace(/\/?$/, '/') === registration;
-    else if (here && /\.pdf$/i.test(href) && /advertisement|advt/i.test(`${href} ${$(a).text()}`)) return own(href, page);
-  }
-  return null;
+  const code = (href: string | undefined) => /^https?:\/\/ibpsreg\.ibps\.in\/([a-z0-9_]+)/i.exec(href?.trim() ?? '')?.[1].toLowerCase();
+  const wanted = code(registration);
+  const links = $('a[href]').get();
+  const link = links.find((a) => code($(a).attr('href')) === wanted);
+  if (!wanted || !link) return { url: null, departmental: false };
+  const others = (el: ReturnType<typeof $>) => el.find('a[href]').get().some((a) => ![undefined, wanted].includes(code($(a).attr('href'))));
+  const advert = (as: typeof links) => {
+    const a = as.find((x) => /\.pdf$/i.test($(x).attr('href')!) && /advertisement|advt/i.test(`${$(x).attr('href')} ${$(x).text()}`) && !/hindi/i.test($(x).text()));
+    return a ? own($(a).attr('href'), page) : null;
+  };
+  // Everything around the link, up to where another registration begins.
+  let box = $(link).parent();
+  while (box.parent().length && !box.parent().is('body, html') && !others(box.parent())) box = box.parent();
+  const after = links.slice(links.indexOf(link) + 1);
+  const next = after.findIndex((a) => code($(a).attr('href')) && code($(a).attr('href')) !== wanted);
+  const alone = !others(box);
+  return {
+    url: (alone ? advert(box.find('a[href]').get()) : null) ?? advert(next < 0 ? after : after.slice(0, next)),
+    departmental: alone && /\bon deputation\b/i.test(box.text()),
+  };
 }
 
 // ------------------------------------------------------------------ ISRO and its centres

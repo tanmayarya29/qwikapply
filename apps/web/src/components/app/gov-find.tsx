@@ -65,7 +65,7 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
         ))}
       </dl>
       {age && <p className={`mt-3 text-sm ${age.ok ? 'text-success' : 'text-danger'}`}>{age.ok ? 'Within the age limit.' : 'Outside the age limit.'} {age.text}</p>}
-      {job.departmental && <p className="mt-3 text-sm text-warning">Only for people already in the department.</p>}
+      {job.departmental && <p className="mt-3 text-sm text-warning">Only for people who already work in government.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <OutLink href={job.noticeUrl} name={job.title} primary>{job.applyUrl === job.noticeUrl ? 'Official page' : 'Official notice'}</OutLink>
         {job.applyUrl !== job.noticeUrl && <OutLink href={job.applyUrl} name={job.title}>Application site</OutLink>}
