@@ -51,11 +51,11 @@ it('opens the LinkedIn search with one button, and lists the jobs found with wha
   expect(screen.queryByText(/Tester/)).not.toBeInTheDocument();
 });
 
-it('puts jobs it can apply to first, and applies on the company’s own site', async () => {
-  found({ jobs: [lead('1', 'Tester'), lead('2', 'SRE', { companyPosting: { title: 'SRE', location: 'Pune', url: 'https://jobs.lever.co/acme/1' } })] });
+it('puts jobs in the user’s role that it can apply to first, and applies on the company’s own site', async () => {
+  found({ jobs: [lead('1', 'Tester'), lead('3', 'Product Manager', { companyPosting: { title: 'SRE', location: 'Pune', url: 'https://jobs.lever.co/acme/1' } }), lead('2', 'SRE', { matchesRole: true, companyPosting: { title: 'SRE', location: 'Pune', url: 'https://jobs.lever.co/acme/1' } })] });
   show();
   const hide = await screen.findAllByRole('button', { name: /^Hide / });
-  expect(hide.map((b) => b.getAttribute('aria-label'))).toEqual(['Hide SRE', 'Hide Tester']);
+  expect(hide.map((b) => b.getAttribute('aria-label'))).toEqual(['Hide SRE', 'Hide Tester', 'Hide Product Manager']);
   await userEvent.click(screen.getByRole('button', { name: 'Apply for me: SRE' }));
   expect(api.jobSites.companyPosting).toHaveBeenCalledWith('2');
   expect(api.jobs.apply).toHaveBeenCalledWith('a9', false);
