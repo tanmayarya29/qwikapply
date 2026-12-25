@@ -116,6 +116,26 @@ it('State Bank: takes the English notice from a line that holds both languages',
   expect(['aaa', 'bbb'].map((c) => noticeFor(html, page, `https://ibpsreg.ibps.in/${c}/`).url)).toEqual([32, 31].map((n) => `https://sbi.bank.in/documents/1/${n}_Detail_+ADV_CRPD.pdf/d805-9b1?t=18`));
 });
 
+describe('State Bank notices', () => {
+  const RELAX = 'Sl. Category Age relaxation (In years) a) Other Backward Classes (OBC) (Non-Creamy Layer) 3 b) Scheduled Castes/ Scheduled Tribes (SC/ ST) 5 c) Persons with Benchmark Disabilities (PwBD)\n- PwBD (UR/ EWS) 10 - PwBD (OBC) 13 - PwBD (SC/ ST) 15';
+  const FEE = 'i. Application fees and Intimation Charges (Non-\nrefundable) is 750/- ( Seven Hundred Fifty only) for\nGeneral/EWS/OBC candidates and no fees/intimation\ncharges for SC/ ST /PwBD candidates.';
+  const HEAD = 'ONLINE REGISTRATION OF APPLICATION & PAYMENT OF FEES: FROM 30.11.2029 TO 20.12.2029 Vacancies Age^ (in Years)\n(As on 31.10.2029) ProcessSC ST OBC EWS UR Total PwBD#\nVI\n';
+
+  it('reads one post for everybody, and leaves the closing date to the list, which shows extensions', () => {
+    const f = parseNotice(`(A) Age: 23-32 years ${HEAD}1 Rajbhasha\nAdhikari 3 1 5 2 10 21 1 Minimum: 23\nMaximum:32 ${RELAX} Basic qualification:\nMandatory:\n➢ Master’s degree of a recognized university in Hindi. Preferred: Diploma in translation ${FEE}`);
+    expect(f).toMatchObject({
+      closesAt: null, vacancies: 21, qualifications: ['Master’s degree'], feeRupees: 750, feeExempt: 'SC, ST, PwBD',
+      ageLimits: { limits: { UR: 32, EWS: 32, OBC: 35, SC: 37, ST: 37 }, extraForDisability: 10, minimum: 23, on: '2029-10-31' },
+    });
+  });
+
+  it('gives no age when posts differ or the relaxation is not stated', () => {
+    const posts = parseNotice(`Chief Manager Min- 27\nMax-37 ${HEAD} Min Max 1. Chief Manager -- -- -- -- 02 02 01 -- 27 37 2. Manager 02 01 01 01 09 14 -- -- 26 36 Total 03 01 02 01 13 20 -- ${RELAX}`);
+    expect(posts).toMatchObject({ ageLimits: null, vacancies: 20 });
+    expect(parseNotice(`${HEAD} Manager (Regular) 9 4 16 6 25 60 Minimum: 25 Years Maximum: 40 Years`)).toMatchObject({ ageLimits: null, vacancies: 60 });
+  });
+});
+
 it('Southern Railway: leaves out what its table says is closed', () => {
   const row = (no: string, what: string, state: string) => `<tr><td></td><td>${no}</td><td>${what}</td><td><a href="downloads/${what.slice(-6)}.pdf">Download</a></td><td>${state}</td></tr>`;
   const html = `<h2>Open Market Recruitment - Notifications</h2><table><tr><th>S.No</th><th>Notification No</th><th>Subject</th><th>Notifications</th><th>Registration</th></tr>${row('RRC-03/2030', 'Recruitment Against Cultural Quota 203031', 'Closed')}${row('RRC-04/2030', 'Recruitment Against Sports Quota 203031', 'Apply')}</table>`;

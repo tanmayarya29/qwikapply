@@ -364,7 +364,8 @@ function toDto(job: GovJob, status: string | null): GovJobDto {
 
 async function fetchPdf(url: string): Promise<Uint8Array> {
   await assertPublicHttpUrl(url);
-  const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
+  // State Bank of India's server can take over a minute for one notice.
+  const res = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   const data = new Uint8Array(await res.arrayBuffer());
   if (data.length > MAX_PDF || Buffer.from(data.subarray(0, 5)).toString('latin1') !== '%PDF-') throw new Error(`not a usable PDF: ${url}`);
