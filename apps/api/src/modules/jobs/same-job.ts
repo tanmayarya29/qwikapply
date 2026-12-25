@@ -37,11 +37,14 @@ export async function companyTaken(prisma: PrismaService, userId: string, applic
   return (await prisma.application.count({ where: { userId, id: { not: applicationId }, job: { companyId }, ...holdsCompany(days, now) } })) > 0;
 }
 
+export function knownCities(location?: string | null): string[] {
+  const text = ` ${normalizeQuestion(location ?? '')} `;
+  return [...new Set(CITY_ALIASES.filter((names) => names.some((n) => text.includes(` ${n} `))).map((names) => names[0]))].sort();
+}
+
 /** "Bangalore" and "Bengaluru, Karnataka, India" are one place. Text with no city we know is compared as written. */
 export function placeKey(location?: string | null): string {
-  const text = ` ${normalizeQuestion(location ?? '')} `;
-  const cities = CITY_ALIASES.filter((names) => names.some((n) => text.includes(` ${n} `))).map((names) => names[0]);
-  return cities.length ? [...new Set(cities)].sort().join('|') : text.trim();
+  return knownCities(location).join('|') || normalizeQuestion(location ?? '').trim();
 }
 
 const sameTitle = (a: string, b: string) => normalizeQuestion(a) === normalizeQuestion(b);
