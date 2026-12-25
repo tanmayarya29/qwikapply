@@ -488,6 +488,25 @@ describe('AshbyAdapter DOM', () => {
     expect(by['a76e67f9-eeb8-4d06-a9a5-b1596a9726e7']).toMatchObject({ fieldType: 'multiselect' });
   }, 30_000);
 
+  it('sees that a Yes/No question is required from the star its label draws', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const style = document.createElement('style');
+      style.textContent = '.star::after { content: "*"; }';
+      document.head.appendChild(style);
+      const box = document.querySelector('[data-field-path]')!.parentElement!;
+      for (const [key, cls] of [['yn-class', '_heading_f7_52 _required_f7_91'], ['yn-star', 'star'], ['yn-optional', '_heading_f7_52 _notRequired_1']]) {
+        const d = document.createElement('div');
+        d.setAttribute('data-field-path', key);
+        d.innerHTML = `<label for="${key}" class="${cls}">Do you have relatives here?</label><button data-option="yes" type="button">Yes</button><button data-option="no" type="button">No</button>`;
+        box.appendChild(d);
+      }
+    });
+    const plan = await ashby.discoverFields!(page, base0());
+    const required = Object.fromEntries(plan.fields.map((f) => [f.key, f.required]));
+    expect(required).toMatchObject({ 'yn-class': true, 'yn-star': true, 'yn-optional': false });
+  }, 30_000);
+
   it('types a phone number into the number box, not the country list in front of it', async () => {
     await page.goto(`${base}/ashby`);
     await page.evaluate(() => {

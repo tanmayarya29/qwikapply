@@ -180,7 +180,12 @@ export class AshbyAdapter implements AtsAdapter {
         return {
           key,
           label,
-          required: !!e.querySelector('[required], [aria-required="true"]') || /\*\s*$/.test(labelFor?.textContent ?? ''),
+          // Yes/No buttons carry no "required" of their own: the only sign is the label's class, which draws the star.
+          required:
+            !!e.querySelector('[required], [aria-required="true"]') ||
+            /\*\s*$/.test(labelFor?.textContent ?? '') ||
+            /(?:^|[\s_])required(?:$|[\s_])/i.test(labelFor?.getAttribute('class') ?? '') ||
+            (!!labelFor && getComputedStyle(labelFor, '::after').content.includes('*')),
           hasFile: !!e.querySelector('input[type="file"]'),
           hasYesNo: !!e.querySelector('button[data-option]'),
           radios,
