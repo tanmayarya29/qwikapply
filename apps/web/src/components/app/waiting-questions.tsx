@@ -93,7 +93,7 @@ function WaitingQuestion({ group: g, onSaved }: { group: InboxQuestionGroup; onS
         {state === 'saved' && (
           <>
             <span className="flex items-center gap-1 font-medium text-success"><Check className="size-4" aria-hidden />Saved</span>
-            <Link href={q.personal ? '/answers' : '/profile'} className="text-primary underline">Change it for later forms</Link>
+            <Link href={q.personal ? '/answers' : '/profile/answers'} className="text-primary underline">Change it for later forms</Link>
           </>
         )}
         {state === 'open' && typed && !!value.trim() && (
