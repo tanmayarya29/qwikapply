@@ -8,7 +8,7 @@ import * as nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { randomBytes } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
-import { extractSecurityCode } from './security-code';
+import { codeIsFor, extractSecurityCode } from './security-code';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 
 type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
@@ -439,7 +439,7 @@ export class GmailService implements OnModuleInit {
    */
   async waitForSecurityCode(
     userId: string,
-    opts: { sinceDate: Date; from?: RegExp; timeoutMs: number; pollMs?: number },
+    opts: { sinceDate: Date; from?: RegExp; timeoutMs: number; pollMs?: number; company?: string; stop?: () => boolean },
   ): Promise<string | null> {
     const config = await this.loadConfig(userId);
     if (!config || config.status !== 'active') return null;
@@ -454,8 +454,8 @@ export class GmailService implements OnModuleInit {
     for (;;) {
       try {
         const code = useApi
-          ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen)
-          : await this.scanImapForSecurityCode(config, opts.sinceDate, from);
+          ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen, opts.company)
+          : await this.scanImapForSecurityCode(config, opts.sinceDate, from, opts.company);
         failures = 0;
         if (code) return code;
       } catch (err: any) {
@@ -464,7 +464,7 @@ export class GmailService implements OnModuleInit {
         if (failures >= 3) return null;
       }
       const left = deadline - Date.now();
-      if (left <= 0) return null;
+      if (left <= 0 || opts.stop?.()) return null;
       await new Promise((r) => setTimeout(r, Math.min(pollMs, left)));
     }
   }
@@ -479,6 +479,7 @@ export class GmailService implements OnModuleInit {
     sinceDate: Date,
     from: RegExp,
     seen: Set<string>,
+    company?: string,
   ): Promise<string | null> {
     const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
     const res = await gmail.users.messages.list({ userId: 'me', q: this.securityCodeQuery(sinceDate), maxResults: 10 });
@@ -492,7 +493,7 @@ export class GmailService implements OnModuleInit {
         seen.add(msg.id);
         continue;
       }
-      if (!from.test(h('from'))) {
+      if (!from.test(h('from')) || !codeIsFor(h('subject'), company)) {
         seen.add(msg.id);
         continue;
       }
@@ -517,7 +518,9 @@ export class GmailService implements OnModuleInit {
     config: { email: string; imapPassword: string | null },
     sinceDate: Date,
     from: RegExp,
+    company?: string,
   ): Promise<string | null> {
+    let newest: { at: number; code: string } | null = null;
     const conn = await imaps.connect({
       imap: this.imapFor(config.email, config.imapPassword!),
     });
@@ -530,14 +533,16 @@ export class GmailService implements OnModuleInit {
         if (!all) continue;
         const parsed: ParsedMail = await simpleParser(all.body);
         if (parsed.date && parsed.date.getTime() < sinceDate.getTime() - 60_000) continue;
-        if (!from.test(parsed.from?.text ?? '')) continue;
+        if (!from.test(parsed.from?.text ?? '') || !codeIsFor(parsed.subject ?? '', company)) continue;
         const code = extractSecurityCode(parsed.subject ?? '', (parsed.text || parsed.html || '').toString());
-        if (code) return code;
+        // A second code replaces the first, and the mailbox lists the oldest first.
+        const at = parsed.date?.getTime() ?? 0;
+        if (code && (!newest || at >= newest.at)) newest = { at, code };
       }
     } finally {
       await conn.end();
     }
-    return null;
+    return newest?.code ?? null;
   }
 
   /** Whether this app may send from the user's mailbox, and which mailbox that is. */

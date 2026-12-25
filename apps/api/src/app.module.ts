@@ -49,6 +49,7 @@ import { AiKeysModule } from './modules/ai-keys/ai-keys.module';
 import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { JobLeadsModule } from './modules/job-leads/job-leads.module';
+import { TelegramInboxModule } from './modules/telegram-inbox/telegram-inbox.module';
 import { GovJobsModule } from './modules/gov-jobs/gov-jobs.module';
 import { PersonalAnswersModule } from './modules/personal-answers/personal-answers.module';
 import { TeamModule } from './modules/team/team.module';
@@ -113,6 +114,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     BrowserModule,
     AutomationModule,
     TelegramModule,
+    TelegramInboxModule,
     ScraperModule,
     GmailModule,
     WebsocketsModule,

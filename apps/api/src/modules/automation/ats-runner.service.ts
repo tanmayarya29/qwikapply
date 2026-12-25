@@ -18,6 +18,7 @@ import type { InboxQuestion } from '../inbox/inbox.types';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import type { PersonalContext } from '../personal-answers/personal-answers';
 import { SubmitGateService } from './submit-gate.service';
+import { TelegramCodesService } from '../telegram-inbox/telegram-codes.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
 import { resumeFacts, type ResumeFacts } from '../profile/resume-facts';
 import {
@@ -61,6 +62,9 @@ export interface AtsRunInput {
 
 /** How long a run waits for the emailed security code (further bounded by the run budget). */
 export const SECURITY_CODE_WAIT_MS = 3 * 60_000;
+/** A person needs longer than a mailbox, and is asked only once the email should have arrived. */
+const ASK_USER_AFTER_MS = 40_000;
+const USER_CODE_WAIT_MS = 6 * 60_000;
 /** Reason recorded on the Inbox item. The run itself parks as submit_unconfirmed (see parkSecurityCode). */
 export const SECURITY_CODE_REASON = 'security_code';
 export const SECURITY_CODE_TITLE = 'Enter the security code Greenhouse emailed you';
@@ -89,6 +93,7 @@ export class AtsRunnerService {
     private readonly gate: SubmitGateService,
     @Optional() private readonly gmail?: GmailService,
     @Optional() private readonly personal?: PersonalAnswersService,
+    @Optional() private readonly telegramCodes?: TelegramCodesService,
   ) {}
 
   /** The adapter + posting reference for a job URL, or null when the generic page loop must handle it. */
@@ -314,33 +319,62 @@ export class AtsRunnerService {
     } catch {
       connected = false;
     }
-    if (connected && adapter.enterSecurityCode) {
+    if (adapter.enterSecurityCode) {
       const remaining = input.budgetMs !== undefined && input.startedAt !== undefined
         ? input.budgetMs - (Date.now() - input.startedAt)
         : Infinity;
-      const timeoutMs = Math.min(SECURITY_CODE_WAIT_MS, remaining);
-      if (timeoutMs > 0) {
-        input.emit('SUBMITTING', 'Waiting for the security code email...');
-        let code: string | null = null;
+      const code = remaining > 0 ? await this.waitForCode(input, connected, sinceDate, label, remaining) : null;
+      if (code) {
+        let res: ConfirmResult;
         try {
-          code = (await this.gmail!.waitForSecurityCode(userId, { sinceDate, from: /greenhouse/i, timeoutMs })) ?? null;
+          res = await adapter.enterSecurityCode(page, code);
         } catch (err: any) {
-          this.logger.warn(`Security code lookup failed for ${app.id}: ${shortReason(err, 120)}`);
+          this.logger.warn(`Entering the security code failed for ${app.id}: ${shortReason(err, 120)}`);
+          throw await this.parkSecurityCode(userId, app, label, connected);
         }
-        if (code) {
-          let res: ConfirmResult;
-          try {
-            res = await adapter.enterSecurityCode(page, code);
-          } catch (err: any) {
-            this.logger.warn(`Entering the security code failed for ${app.id}: ${shortReason(err, 120)}`);
-            throw await this.parkSecurityCode(userId, app, label, connected);
-          }
-          await input.timeline('SUBMITTING', 'Security code entered');
-          if (res.status !== 'security_code') return res;
-        }
+        await input.timeline('SUBMITTING', 'Security code entered');
+        if (res.status !== 'security_code') return res;
       }
     }
     throw await this.parkSecurityCode(userId, app, label, connected);
+  }
+
+  /** The code from the connected mailbox, or from the user on Telegram when none turns up there. */
+  private async waitForCode(input: AtsRunInput, connected: boolean, sinceDate: Date, label: string, remaining: number): Promise<string | null> {
+    const { id, userId, job } = input.application;
+    let code: string | null = null;
+    let done = false;
+    let mailOver = !connected;
+    if (connected) {
+      input.emit('SUBMITTING', 'Waiting for the security code email...');
+      void this.gmail!
+        .waitForSecurityCode(userId, { sinceDate, from: /greenhouse/i, timeoutMs: Math.min(SECURITY_CODE_WAIT_MS, remaining), company: job.company.name, stop: () => done })
+        .then((c) => { code ??= c ?? null; })
+        .catch((err: any) => this.logger.warn(`Security code lookup failed for ${id}: ${shortReason(err, 120)}`))
+        .finally(() => { mailOver = true; });
+    }
+    const startedAt = Date.now();
+    let asked: boolean | null = this.telegramCodes ? null : false;
+    try {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, code || mailOver ? 0 : 250));
+        if (code) return code;
+        const waited = Date.now() - startedAt;
+        if (asked === null && (mailOver || waited >= ASK_USER_AFTER_MS)) {
+          asked = await this.telegramCodes!.ask(userId, id, label).catch(() => false);
+          if (asked) await input.timeline('SUBMITTING', 'Asked you for the code on Telegram');
+        }
+        if (asked) {
+          code ??= await this.telegramCodes!.take(id);
+          if (code) return code;
+          if (waited >= Math.min(USER_CODE_WAIT_MS, remaining)) return null;
+          await new Promise((r) => setTimeout(r, 1000));
+        } else if (mailOver && asked === false) return code;
+      }
+    } finally {
+      done = true;
+      if (asked) await this.telegramCodes!.close(userId, id, code ? 'The code is in. Nothing to do here.' : 'The form stopped waiting for a code. It’s in your Inbox.').catch(() => undefined);
+    }
   }
 
   /**

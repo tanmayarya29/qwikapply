@@ -12,6 +12,7 @@ import { DiscoveredQuestionsService } from "./discovered-questions.service";
 import { JobApplicationPatternService } from "./job-application-pattern.service";
 import { ModalDecisionService } from "./modal-decision.service";
 import { AtsModule } from "../ats/ats.module";
+import { TelegramInboxModule } from '../telegram-inbox/telegram-inbox.module';
 import { InboxModule } from "../inbox/inbox.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { ProfileModule } from "../profile/profile.module";
@@ -31,6 +32,7 @@ import { AutopilotSchedulerService } from "./autopilot-scheduler.service";
     ApplicationsModule,
     AtsModule,
     InboxModule,
+    TelegramInboxModule,
     NotificationsModule,
     ProfileModule,
     PersonalAnswersModule,

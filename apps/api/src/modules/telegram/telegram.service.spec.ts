@@ -7,7 +7,8 @@ class Bot {
   handlers: Record<string, (x: any) => void> = {};
   constructor(public token: string, public polling: boolean) { bots.push(this); }
   getMe = () => getMe();
-  on(e: string, f: any) { this.handlers[e] = f; }
+  all: Record<string, ((x: any) => void)[]> = {};
+  on(e: string, f: any) { this.handlers[e] = f; (this.all[e] ??= []).push(f); }
   onText() {}
   isPolling() { return this.polling; }
   async stopPolling() { this.polling = false; }
@@ -61,6 +62,35 @@ describe('TelegramService set-up', () => {
     expect(await build({ env: { TELEGRAM_BOT_TOKEN: TOKEN }, role: 'admin' }).svc.canSetUp('u1')).toBe(false);
     vi.stubEnv('NODE_ENV', 'production');
     expect(await build().svc.canSetUp('u1')).toBe(false);
+  });
+  it('passes on what a linked user types or presses in a private chat, and nothing else', async () => {
+    const t = build();
+    t.prisma.user.findUnique = vi.fn(async ({ where }: any) => (where.telegramChatId === '7' ? { id: 'u1' } : null));
+    await t.svc.setToken(TOKEN);
+    const got = vi.fn(async (_r: any) => undefined);
+    t.svc.onReply(got);
+    const bot = bots.at(-1);
+    bot.answerCallbackQuery = vi.fn(async () => true);
+    const chat = { id: 7, type: 'private' };
+    bot.all.message.forEach((h: any) => h({ chat, message_id: 1, text: 'hi' }));
+    bot.all.message.forEach((h: any) => h({ chat, message_id: 2, text: '/status' }));
+    bot.all.message.forEach((h: any) => h({ chat: { id: 8, type: 'private' }, message_id: 3, text: 'stranger' }));
+    bot.all.message.forEach((h: any) => h({ chat: { id: 7, type: 'group' }, message_id: 4, text: 'group' }));
+    bot.handlers.callback_query({ id: 'c', data: 'q:x:0', message: { chat, message_id: 5 } });
+    await vi.waitFor(() => expect(got).toHaveBeenCalledTimes(2));
+    expect(got.mock.calls.map((c) => c[0])).toEqual([
+      { userId: 'u1', chatId: '7', messageId: 1, text: 'hi' },
+      { userId: 'u1', chatId: '7', messageId: 5, pressed: 'q:x:0' },
+    ]);
+    await t.svc.onModuleDestroy();
+  });
+  it('turns messages on when Telegram is connected', async () => {
+    const t = build();
+    t.prisma.user.update = vi.fn();
+    t.prisma.notificationSettings = { upsert: vi.fn() };
+    t.prisma.user.findUnique = vi.fn(async ({ where }: any) => (where.id ? { id: 'u1' } : null));
+    expect(await (t.svc as any).linkUser('u1', 7)).toBe(true);
+    expect(t.prisma.notificationSettings.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { telegram: true } }));
   });
   it('notices when another program holds the bot', async () => {
     const t = build();

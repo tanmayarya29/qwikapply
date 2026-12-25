@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractSecurityCode } from './security-code';
+import { codeIsFor, extractSecurityCode } from './security-code';
 
 describe('extractSecurityCode', () => {
   it('reads the code after "security code" in a plain-text Greenhouse email', () => {
@@ -40,5 +40,13 @@ describe('extractSecurityCode', () => {
 
   it('falls back to a standalone code line when the phrase appears elsewhere', () => {
     expect(extractSecurityCode('Security code for Acme', 'Hello\n\nKm2Pq8Zx\n\nUse the code above.')).toBe('Km2Pq8Zx');
+  });
+});
+
+describe('codeIsFor', () => {
+  it('leaves another company’s code alone', () => {
+    expect(codeIsFor('Security code for your application to Acme', 'Acme, Inc.')).toBe(true);
+    expect(codeIsFor('Security code for your application to Initech', 'Acme')).toBe(false);
+    expect(codeIsFor('Your security code', 'Acme')).toBe(true);
   });
 });

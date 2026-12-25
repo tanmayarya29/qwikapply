@@ -72,6 +72,7 @@ export class ParkingService {
       title: `${questions.length} question${questions.length === 1 ? '' : 's'} need your answer`,
       body: this.label(app),
       link: '/inbox',
+      notVia: ['telegram'], // it asks the questions themselves
     });
     return this.abort('question_unanswered', {
       questions: questions.map((q) => ({
@@ -124,6 +125,7 @@ export class ParkingService {
       title: item.title,
       body: item.body ?? this.label(app),
       link: '/inbox',
+      page: app.job.url,
     });
     return this.abort(reason, extra);
   }
@@ -143,8 +145,9 @@ export class ParkingService {
     await this.notifications.notify(userId, {
       kind: 'needs_input',
       title: REASON_TEXT.captcha.title,
-      body: this.label(app),
+      body: `${this.label(app)}. We never solve these. Open the form, do the check and send it yourself.`,
       link: '/inbox',
+      page: app.job.url,
     });
     return this.abort('captcha', extra);
   }
@@ -162,6 +165,7 @@ export class ParkingService {
       title: 'Apply in your browser',
       body: `${this.label(app)} needs you to be signed in.`,
       link: '/inbox',
+      page: app.job.url,
     });
     return this.abort('requires_extension');
   }
@@ -179,7 +183,7 @@ export class ParkingService {
         message: 'We don’t press Submit on this site for you. Open it to fill the form, then send it yourself. Nothing was submitted.',
       },
     });
-    await this.notifications.notify(userId, { kind: 'needs_input', title: 'Finish this one in your browser', body: this.label(app), link: '/inbox' });
+    await this.notifications.notify(userId, { kind: 'needs_input', title: 'Finish this one in your browser', body: this.label(app), link: '/inbox', page: app.job.url });
     return this.abort('requires_extension');
   }
 
@@ -203,6 +207,7 @@ export class ParkingService {
       title: 'Finish this one in your browser',
       body: this.label(app),
       link: '/inbox',
+      page: app.job.url,
     });
     return this.abort('requires_extension');
   }
