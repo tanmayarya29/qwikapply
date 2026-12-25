@@ -15,8 +15,9 @@ const FIRST_SHOWN = 5;
 
 function Jobs({ data }: { data: LinkedInDiscover }) {
   const [all, setAll] = useState(false);
-  // Those the app can apply to by itself go first.
-  const jobs = [...data.jobs].sort((a, b) => Number(!!b.companyPosting) - Number(!!a.companyPosting));
+  // Jobs in the user's role that the app can apply to by itself go first.
+  const first = (j: LinkedInDiscover['jobs'][number]) => Number(j.matchesRole && !!j.companyPosting);
+  const jobs = [...data.jobs].sort((a, b) => first(b) - first(a));
   return (
     <div>
       <h3 className="font-semibold">From your LinkedIn alerts</h3>
