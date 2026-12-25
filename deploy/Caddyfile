@@ -1,0 +1,15 @@
+{$API_DOMAIN} {
+	# The file store is private. Only downloads that carry one of the API's signed, short-lived links get through.
+	@download {
+		method GET HEAD
+		path /qwikapply-files/*
+		query X-Amz-Signature=*
+	}
+	handle @download {
+		header X-Content-Type-Options nosniff
+		reverse_proxy files:8333
+	}
+	handle {
+		reverse_proxy api:4000
+	}
+}

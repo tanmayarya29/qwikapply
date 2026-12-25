@@ -9,6 +9,8 @@ import * as path from 'path';
 export class StorageService implements OnModuleInit {
   private readonly logger = new Logger(StorageService.name);
   private minioClient: Minio.Client;
+  /** Signs download links. Its address must be one the user's browser can open. */
+  private linkClient: Minio.Client;
   private bucketName: string;
 
   constructor(private readonly config: ConfigService) {
@@ -26,6 +28,17 @@ export class StorageService implements OnModuleInit {
       accessKey,
       secretKey,
     });
+
+    // On a server the files sit on a private network, so links go through its public address. The address is part of the
+    // signature, so it can't be swapped in later. With the region given, signing needs no call to the file store.
+    const publicUrl = this.config.get<string>('MINIO_PUBLIC_URL');
+    if (publicUrl) {
+      const { hostname, port: publicPort, protocol } = new URL(publicUrl);
+      const useSSL = protocol === 'https:';
+      this.linkClient = new Minio.Client({ endPoint: hostname, port: publicPort ? Number(publicPort) : useSSL ? 443 : 80, useSSL, accessKey, secretKey, region: 'us-east-1' });
+    } else {
+      this.linkClient = this.minioClient;
+    }
   }
 
   async onModuleInit() {
@@ -82,7 +95,6 @@ export class StorageService implements OnModuleInit {
     };
   }
 
-  /** Time-limited download URL for a private object. */
   /** Deletes objects by key (missing keys are ignored). Returns how many could not be removed. */
   async deleteObjects(keys: string[]): Promise<number> {
     let failed = 0;
@@ -112,8 +124,9 @@ export class StorageService implements OnModuleInit {
     });
   }
 
+  /** Time-limited download URL for a private object. */
   async getPresignedUrl(key: string, expirySeconds = 900): Promise<string> {
-    return this.minioClient.presignedGetObject(this.bucketName, key, expirySeconds);
+    return this.linkClient.presignedGetObject(this.bucketName, key, expirySeconds);
   }
 
   /**

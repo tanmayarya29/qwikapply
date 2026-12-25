@@ -3,7 +3,7 @@
 Two parts. Vercel serves the web app. One server runs the API, the background worker, the database, the queue and the
 files, because the worker keeps a browser open and runs for minutes, which Vercel's functions are not made for.
 
-The server part has not been deployed yet.
+The server part has not been deployed yet. The whole setup was run on a test machine, but not on a hosted one.
 
 ## Before opening it to other people
 
@@ -16,15 +16,21 @@ The server part has not been deployed yet.
 
 ## 1. The server
 
-A Linux server in Mumbai or Bengaluru with Docker, 2 CPUs, 4 GB of memory and 40 GB of disk. Open ports 80 and 443 only,
-plus SSH for yourself. Point `api.your-domain` at it.
+An Ubuntu server in Mumbai or Bengaluru with 2 CPUs, 4 GB of memory and 40 GB of disk, Intel or Arm. Let in ports 80 and
+443, plus SSH for yourself. Then, on the server:
 
 ```bash
-git clone <this repository> qwikapply && cd qwikapply/deploy
-cp .env.example .env      # fill it in
-docker compose up -d --build
-docker compose ps         # api and worker should be healthy or running
+git clone <this repository> qwikapply && cd qwikapply
+sudo SIGNUP_EMAILS=you@example.com WEB_URL=https://your-domain ./deploy/setup-server.sh
 ```
+
+The script opens the ports in the server's own firewall, installs Docker, makes the secrets in `deploy/.env`, builds and starts
+everything, and backs up the database every night. It ends by printing the two addresses Vercel needs. Run it again to update,
+after `git pull`: it keeps the secrets, and brings the database up to date before the app starts.
+
+If you own a domain, point `api.your-domain` at the server first and add `API_DOMAIN=api.your-domain` to the command. Without
+one, the server uses a free nip.io name made from its public address, which is enough for a private test. That name depends on
+nip.io staying up, and changes if the server's address does.
 
 `SIGNUP_EMAILS` in `.env` names the only addresses that may create an account. Keep it filled in during the private test, and
 create the listed accounts straight away, because addresses aren't checked by email. They sign up at `/register?invited=1`.
@@ -34,17 +40,23 @@ copy its own Telegram bot. Two copies don't know what the other has sent.
 
 ### Oracle's free server
 
-Not tried yet. The free size is VM.Standard.A1.Flex with 2 OCPUs and 12 GB of memory, on Arm, and only in the account's home
-region. Choose Ubuntu and a 100 GB boot volume (200 GB is free in total). Ports 80 and 443 have to be opened twice: in the
-subnet's security list, and in the server's own iptables rules. Oracle may take back a server that stays idle for 7 days, so the
-backup on another machine matters more here.
+Not tried on Oracle itself yet. The free size is VM.Standard.A1.Flex with 2 OCPUs and 12 GB of memory, on Arm, and only in the
+account's home region.
 
-Update with `git pull && docker compose up -d --build`. The database is brought up to date first.
+- Choose the standard Ubuntu image (Minimal Ubuntu doesn't run on Arm there) and a 100 GB boot volume. 200 GB is free in total.
+- In the subnet's security list, let in TCP ports 80 and 443 from anywhere. The script does the server's own firewall.
+- "Out of host capacity" means the free servers are used up for now. Try another availability domain, or later.
+- Oracle may take back a server when its processor, network and memory have all been under 20% for 7 days.
 
-Back up the database every day, and keep the copy on another machine together with `ENCRYPTION_KEY`:
+### Backups
+
+`deploy/backup.sh` runs every night at 20:30 UTC and keeps the newest seven copies in `deploy/backups`. Those are on the same
+machine, so copy them to another one too, together with `ENCRYPTION_KEY`. Uploaded files are not in the backup.
+
+To put a copy back into an empty database, stop the api and worker, then:
 
 ```bash
-docker compose exec -T postgres pg_dump -U qwikapply -Fc qwikapply > qwikapply-$(date +%F).dump
+docker compose exec -T postgres pg_restore -U qwikapply -d qwikapply --clean --if-exists < backups/qwikapply-<date>.dump
 ```
 
 ## 2. The web app on Vercel
