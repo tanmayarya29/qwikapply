@@ -39,12 +39,12 @@ function isVisible(el: Element): boolean {
 
 const accessibleName = (el: Element) => norm(el.getAttribute('aria-label')) || norm(el.textContent);
 
-function findButton(root: ParentNode, re: RegExp): HTMLElement | null {
+function findButton(root: ParentNode, re: RegExp, evenDisabled = false): HTMLElement | null {
   const all = Array.from(root.querySelectorAll<HTMLElement>('button, a, [role="button"]'));
   return (
     all.find((b) => {
       if (!isVisible(b)) return false;
-      if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true') return false;
+      if (!evenDisabled && ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true')) return false;
       return re.test(norm(b.textContent)) || re.test(norm(b.getAttribute('aria-label')));
     }) ?? null
   );
@@ -111,6 +111,23 @@ function signature(modal: HTMLElement): string {
   return `${heads}#${controls}`;
 }
 
+/** The step is there once it has a way on: the form opens empty and draws its fields a moment later. */
+const hasWayOn = (modal: HTMLElement) => [SUBMIT_RE, REVIEW_RE, NEXT_RE].some((re) => findButton(modal, re, true));
+
+/** Fields the site itself marks as wrong, such as words where it wants a number. */
+function refused(modal: HTMLElement): FieldDescriptor[] {
+  return Array.from(modal.querySelectorAll<HTMLElement>('[aria-invalid="true"]')).map((el) => {
+    const label = extractLabel(el);
+    return { key: el.id || label, label, fieldType: 'text', required: true };
+  });
+}
+
+/** The saved resume that is picked on this step, by file name. */
+function pickedResume(modal: HTMLElement): string | null {
+  const radio = Array.from(modal.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')).find((r) => /\.(pdf|docx?)$/i.test(norm(r.getAttribute('aria-label'))));
+  return radio ? norm(radio.getAttribute('aria-label')) : null;
+}
+
 /** Required fields that are still empty right now (a fresh scan: nothing is skipped as "seen"). */
 function requiredLeftovers(modal: HTMLElement): FieldDescriptor[] {
   return collectFields(modal)
@@ -172,12 +189,22 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
 
   const uploaded = new WeakSet<Element>();
   const seen = new WeakSet<Element>();
+  let resumeName: string | undefined;
   for (let step = 0; step < (deps.maxSteps ?? 12); step++) {
     await settle();
+    let before = '';
+    await waitFor(() => {
+      const m = findModal(doc);
+      if (!m || detectBlocker(doc)) return true;
+      const last = before;
+      before = signature(m);
+      return hasWayOn(m) && before === last;
+    });
     const wall = detectBlocker(doc);
     if (wall) return stop(wall);
     const modal = findModal(doc);
     if (!modal) return stop('closed');
+    resumeName = pickedResume(modal) ?? resumeName;
 
     const unanswered: FieldDescriptor[] = [];
 
@@ -185,6 +212,7 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
     for (const input of Array.from(modal.querySelectorAll<HTMLInputElement>('input[type="file"]'))) {
       if (uploaded.has(input) || (input.files?.length ?? 0) > 0) continue;
       const label = extractLabel(input);
+      if (resumeName && !input.required) continue; // a saved one is picked: do not add another copy each time
       if (!/resume|\bcv\b/i.test(fileContextText(input, label))) {
         if (input.required || input.getAttribute('aria-required') === 'true') {
           unanswered.push({ key: input.id || input.name || 'file', label: label || 'File upload', fieldType: 'file', required: true });
@@ -195,6 +223,7 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
       if (!resume) return stop('resume_unavailable');
       if (!setFileOnInput(input, base64ToFile(resume))) return stop('resume_upload_failed');
       uploaded.add(input);
+      resumeName = resume.name;
       await settle();
     }
 
@@ -205,12 +234,12 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
 
     if (findButton(modal, SUBMIT_RE)) {
       const left = requiredLeftovers(modal);
-      return left.length ? stop('question_unanswered', left) : { outcome: 'ready' };
+      return left.length ? stop('question_unanswered', left) : { outcome: 'ready', ...(resumeName ? { resume: resumeName } : {}) };
     }
 
     const next = findButton(modal, REVIEW_RE) ?? findButton(modal, NEXT_RE);
     if (!next) return stop('form_changed');
-    const before = signature(modal);
+    before = signature(modal);
     next.click();
     const changed = await waitFor(() => {
       const m = findModal(doc);
@@ -218,25 +247,44 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
     });
     if (!changed) {
       const m = findModal(doc);
-      const left = m ? requiredLeftovers(m) : [];
+      const left = m ? [...requiredLeftovers(m), ...refused(m)] : [];
       return left.length ? stop('question_unanswered', left) : stop('form_changed');
     }
   }
   return stop('form_changed');
 }
 
+/** LinkedIn thanks the user in a dialog that covers the page: closed when they move on to the next job. */
+export async function closeSentNotice(doc: Document, sleep: (ms: number) => Promise<void> = realSleep): Promise<void> {
+  const modal = findModal(doc);
+  if (!modal || !detectConfirmation(doc)) return;
+  findButton(modal, /^(done|dismiss|close|not now)$/i)?.click();
+  for (let i = 0; i < 10 && findModal(doc); i++) await sleep(200);
+}
+
 /** After the form is filled: resolves once the user has sent it, closed it, or the site stepped in. */
 export async function waitForUser(doc: Document, opts: { sleep?: (ms: number) => Promise<void>; maxChecks?: number } = {}): Promise<'submitted' | 'closed' | 'captcha' | 'warning' | 'login_wall' | 'timeout'> {
   const sleep = opts.sleep ?? realSleep;
   let gone = 0;
-  for (let i = 0; i < (opts.maxChecks ?? 3600); i++) {
-    if (detectConfirmation(doc)) return 'submitted';
-    const wall = detectBlocker(doc);
-    if (wall) return wall;
-    // The form can vanish for a moment before the confirmation shows.
-    gone = findModal(doc) ? 0 : gone + 1;
-    if (gone >= 5) return 'closed';
-    await sleep(1000);
+  let pressed = false;
+  const onClick = (e: Event) => {
+    const b = e.isTrusted && e.target instanceof Element ? e.target.closest('button') : null;
+    if (b && SUBMIT_RE.test(accessibleName(b))) pressed = true;
+  };
+  doc.addEventListener('click', onClick, true);
+  try {
+    for (let i = 0; i < (opts.maxChecks ?? 3600); i++) {
+      if (detectConfirmation(doc)) return 'submitted';
+      const wall = detectBlocker(doc);
+      if (wall) return wall;
+      // The form can vanish for a moment before the confirmation shows.
+      gone = findModal(doc) ? 0 : gone + 1;
+      // Submit pressed and the form gone: sent, whatever words the site thanks them with.
+      if (gone >= 5) return pressed ? 'submitted' : 'closed';
+      await sleep(1000);
+    }
+    return 'timeout';
+  } finally {
+    doc.removeEventListener('click', onClick, true);
   }
-  return 'timeout';
 }

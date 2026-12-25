@@ -1,5 +1,5 @@
 import type { AnswerResult, AutofillSummary, FieldDescriptor } from '../shared/types';
-import { FieldTarget, Root, applyValue, collectFields, fileContextText, highlight, isCombobox, readComboboxOptions } from './dom';
+import { FieldTarget, Root, applyValue, collectFields, fileContextText, hasValue, highlight, isCombobox, readComboboxOptions } from './dom';
 
 export type FetchAnswers = (url: string, fields: FieldDescriptor[]) => Promise<AnswerResult[]>;
 
@@ -48,6 +48,8 @@ export async function runAutofill(root: Root, opts: RunOptions): Promise<Autofil
       }
       continue;
     }
+    // Filled in by the page or the user while we were asking: theirs stays.
+    if (!['radio', 'checkbox'].includes(t.descriptor.fieldType) && hasValue(t.elements[0])) continue;
     const answer = byKey.get(t.descriptor.key);
     if (answer?.value && !answer.userOnly && (await applyValue(t, answer.value))) {
       highlight(t, 'filled');

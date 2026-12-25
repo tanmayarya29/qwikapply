@@ -73,12 +73,15 @@ export class EasyApplyService {
     return this.status(userId);
   }
 
-  async status(userId: string, now = new Date()): Promise<EasyApplyStatusDto> {
-    const [settings, prefs] = await Promise.all([
+  /** `url`: the job the user has open. Its own start does not count against it, as in start(). */
+  async status(userId: string, now = new Date(), url?: string): Promise<EasyApplyStatusDto> {
+    const open = url ? canonicalJobUrl(url)?.url : undefined;
+    const [settings, prefs, known] = await Promise.all([
       this.autopilot.get(userId),
       this.prisma.jobPreference.findUnique({ where: { userId }, select: { maxYearsRequired: true, graduationYears: true } }),
+      open ? this.prisma.application.findFirst({ where: { userId, job: { url: open } }, select: { id: true } }) : null,
     ]);
-    const check = await this.check(this.prisma, userId, settings, now);
+    const check = await this.check(this.prisma, userId, settings, now, known?.id);
     return {
       ...check,
       rules: resolveControls(settings).linkedinOnlyMatching

@@ -4,21 +4,16 @@
  * stops at Submit. Then it only watches for the confirmation so the application can be recorded.
  */
 import { jobNames, linkedInJobUrl } from '../shared/linkedin';
-import type { AnswerResult, BgRequest, BgResponse, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, StopReason } from '../shared/types';
+import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, StopReason } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
+import { nextJob, send } from './next-job';
 
 declare global {
   interface Window {
     __qwikapplyEasy?: boolean;
   }
-}
-
-async function send<T>(msg: BgRequest): Promise<T> {
-  const res: BgResponse<T> = await chrome.runtime.sendMessage(msg);
-  if (!res?.ok) throw new Error(res && 'error' in res ? res.error : 'No response from QwikApply');
-  return res.data;
 }
 
 const STOP_TEXT: Record<StopReason, string> = {
@@ -34,10 +29,16 @@ const STOP_TEXT: Record<StopReason, string> = {
 };
 const CAN_CARRY_ON: StopReason[] = ['question_unanswered', 'resume_unavailable', 'resume_upload_failed'];
 
+const again = { label: 'Fill this form', run: () => void run() };
+
 let busy = false;
+/** Goes up with each run, so an earlier one stops speaking for the page. */
+let current = 0;
 async function run() {
   if (busy) return;
   busy = true;
+  const mine = ++current;
+  banner('Opening the form…');
   let applicationId: string | null = null;
   const report = (outcome: 'ready' | 'submitted' | 'stopped', reason?: StopReason) =>
     applicationId ? send({ type: 'easyResult', applicationId, outcome, reason }) : Promise.resolve();
@@ -47,14 +48,14 @@ async function run() {
     const wall = detectBlocker(document);
     if (wall) return banner(wall === 'login_wall' ? STOP_TEXT.login_wall : 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself first.');
     const page = readJobPage(document);
-    if (page.kind === 'external') return banner('This job takes applications on the company’s own site. Open it there and use Autofill.');
-    if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.');
-    if (page.kind === 'none') return banner('There is no Easy Apply button on this page.');
+    if (page.kind === 'external') return banner('This job takes applications on the company’s own site. Open it there and use Autofill.', nextJob);
+    if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', nextJob);
+    if (page.kind === 'none') return banner('There is no Easy Apply button on this page.', nextJob);
 
-    const status = await send<EasyApplyStatus>({ type: 'easyStatus' });
+    const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
     const names = jobNames(page.label, document.title);
     const problem = pageProblem(status, names.title ?? '');
-    if (problem) return banner(problem);
+    if (problem) return banner(problem, nextJob);
 
     // The server has the last word on switches, limits and pauses.
     applicationId = (await send<{ applicationId: string }>({ type: 'easyStart', url, ...names })).applicationId;
@@ -67,37 +68,42 @@ async function run() {
     });
 
     if (result.outcome === 'stopped') {
-      const asks = result.questions.map((q) => q.label).join('; ');
+      const asks = result.questions.map((q) => `\n• ${q.label}`).join('');
       banner(
-        `${STOP_TEXT[result.reason]}${asks ? ` ${asks}` : ''}`,
+        `${STOP_TEXT[result.reason]}${asks}`,
         ...(CAN_CARRY_ON.includes(result.reason) ? [{ label: 'Carry on filling', run: () => void run() }] : []),
       );
       await report('stopped', result.reason);
+      if (result.reason === 'closed') return banner(STOP_TEXT.closed, again, nextJob);
+      // The user may finish the form without us.
+      if (CAN_CARRY_ON.includes(result.reason) || result.reason === 'form_changed') void follow(mine, report).catch(() => undefined);
       return;
     }
 
     const submit = findSubmit(document);
     submit?.scrollIntoView({ block: 'center' });
     if (submit) submit.style.outline = '3px solid #16a34a';
-    banner('The form is filled. Check every answer, then press Submit yourself.');
+    banner(`The form is filled${result.resume ? `, with ${result.resume}` : ''}. Check every answer, then press Submit yourself.`);
     await report('ready');
-
-    const end = await waitForUser(document);
-    if (end === 'submitted') {
-      await report('submitted');
-      banner('Sent, and recorded in QwikApply.', {
-        label: 'Next job',
-        run: () => void send({ type: 'linkedInNext' }).catch((e: Error) => banner(e.message)),
-      });
-    } else if (end !== 'timeout') {
-      banner(STOP_TEXT[end]);
-      await report('stopped', end);
-    }
+    void follow(mine, report).catch((e: Error) => banner(e.message, nextJob));
   } catch (err) {
-    banner((err as Error).message);
+    banner((err as Error).message, nextJob);
     await report('stopped', 'error').catch(() => undefined);
   } finally {
     busy = false;
+  }
+}
+
+/** Watches for what the user does with the form, to record it. A new run on the page takes over. */
+async function follow(mine: number, report: (outcome: 'submitted' | 'stopped', reason?: StopReason) => Promise<unknown>) {
+  const end = await waitForUser(document);
+  if (mine !== current || end === 'timeout') return;
+  if (end === 'submitted') {
+    banner('Sent, and recorded in QwikApply.', nextJob);
+    await report('submitted');
+  } else {
+    banner(STOP_TEXT[end], ...(end === 'closed' ? [again, nextJob] : []));
+    await report('stopped', end);
   }
 }
 

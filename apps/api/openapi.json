@@ -3948,7 +3948,19 @@
     "/api/v1/extension/easy-apply": {
       "get": {
         "operationId": "ExtensionController_easyApplyStatus",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "The LinkedIn job page the user has open: carrying on with a form is not held up by its own start.",
+            "schema": {
+              "maxLength": 2048,
+              "format": "uri",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -11406,6 +11418,13 @@
           "canApply": {
             "type": "boolean",
             "description": "The job is on a company job board where the app can apply by itself."
+          },
+          "recentCompanies": {
+            "description": "Companies the user applied to too recently for another application, so \"Fill next job\" passes them by.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -11413,7 +11432,8 @@
           "home",
           "countries",
           "sponsorCountries",
-          "canApply"
+          "canApply",
+          "recentCompanies"
         ]
       },
       "LinkedInCompanyApplyDto": {

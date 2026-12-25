@@ -1,8 +1,8 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, LinkedInQueue, PageOutcome, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
-import { OPENED_KEY, nextStop, withOpened } from '../shared/linkedin-queue';
+import { GOING_KEY, Going, OPENED_KEY, arrival, withOpened } from '../shared/linkedin-queue';
 import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
@@ -146,8 +146,11 @@ chrome.permissions.onAdded.addListener(() => {
 const opened = async () => ((await chrome.storage.session.get(OPENED_KEY))[OPENED_KEY] as string[] | undefined) ?? [];
 const markOpened = async (url: string) => chrome.storage.session.set({ [OPENED_KEY]: withOpened(await opened(), url) });
 
+const setGoing = (tabId: number, url: string | null) => chrome.storage.session.set({ [GOING_KEY]: { tabId, url, at: Date.now() } satisfies Going });
+
 async function runEasyApply(tabId: number) {
-  await chrome.scripting.executeScript({ target: { tabId }, files: ['easyapply.js'] });
+  // Right away: LinkedIn keeps loading things, and Chrome would otherwise wait for a quiet moment.
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['easyapply.js'], injectImmediately: true });
   await chrome.tabs.sendMessage(tabId, { type: 'qwik:easyapply' });
   return { ok: true };
 }
@@ -212,7 +215,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       if (tabId === undefined || !linkedInJobUrl(senderUrl ?? '')) throw new Error('Open a LinkedIn job first.');
       return runEasyApply(tabId);
     case 'easyStatus':
-      return api('/extension/easy-apply');
+      return api(`/extension/easy-apply${req.url ? `?url=${encodeURIComponent(req.url)}` : ''}`);
     case 'linkedInDiscover':
       return api('/extension/linkedin/discover');
     case 'linkedInJob':
@@ -222,12 +225,30 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       return api('/extension/linkedin/company-apply', { method: 'POST', body: { url: req.url, applyUrl: req.applyUrl, company: req.company } });
     case 'linkedInNext': {
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
-      const here = linkedInJobUrl(senderUrl ?? '');
-      if (here) await markOpened(here);
-      const url = nextStop((await api('/extension/linkedin/discover')) as LinkedInQueue, await opened());
-      if (!isLinkedIn(url)) throw new Error('That address is not on LinkedIn.');
-      await chrome.tabs.update(tabId, { url });
+      const { searchUrl } = (await api('/extension/linkedin/discover')) as LinkedInQueue;
+      if (!isLinkedIn(searchUrl)) throw new Error('That address is not on LinkedIn.');
+      await setGoing(tabId, null);
+      await chrome.tabs.update(tabId, { url: searchUrl });
       return { ok: true };
+    }
+    case 'linkedInNextRules': {
+      const here = linkedInJobUrl(senderUrl ?? '');
+      if (!here) throw new Error('Open a LinkedIn job first.');
+      const [facts, status] = (await Promise.all([
+        api('/extension/linkedin/job', { method: 'POST', body: { url: here } }),
+        api('/extension/easy-apply'),
+      ])) as [LinkedInJobFacts, EasyApplyStatus];
+      return { opened: await opened(), roles: facts.profile?.roles ?? [], recentCompanies: facts.recentCompanies ?? [], rules: status.rules } satisfies NextJobRules;
+    }
+    case 'linkedInGoing':
+      if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
+      await setGoing(tabId, req.url);
+      return { ok: true };
+    case 'linkedInArrived': {
+      if (tabId === undefined) return { ask: null };
+      const ask = arrival((await chrome.storage.session.get(GOING_KEY))[GOING_KEY] as Going | undefined, tabId, req.url, Date.now());
+      if (ask) await chrome.storage.session.remove(GOING_KEY);
+      return { ask };
     }
     case 'easyStart':
       return api('/extension/easy-apply/start', { method: 'POST', body: { url: req.url, title: req.title, company: req.company } });

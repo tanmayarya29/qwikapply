@@ -137,3 +137,10 @@ describe('the switch for everyone', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actor: 'admin:admin1', action: 'admin.easy_apply_switch', meta: { enabled: false } }));
   });
 });
+
+it('does not hold the job the user has open back for its own start', async () => {
+  const { svc, prisma } = setup({ on: true, startedToday: 0 });
+  prisma.application.findFirst.mockImplementation(async ({ where }: any) => (where.job ? { id: 'a1' } : where.id?.not === 'a1' ? null : { easyApplyStartedAt: new Date(NOW.getTime() - 1000) }));
+  expect(await svc.status('u1', NOW)).toMatchObject({ allowed: false, code: 'too_soon' });
+  expect(await svc.status('u1', NOW, 'https://www.linkedin.com/jobs/view/4012345678/')).toMatchObject({ allowed: true });
+});

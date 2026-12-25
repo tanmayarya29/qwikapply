@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextStop, withOpened } from '../shared/linkedin-queue';
+import { arrival, withOpened } from '../shared/linkedin-queue';
 import type { LinkedInJobFacts } from '../shared/types';
 import { jobVerdict, visaLine } from './job-verdict';
 
@@ -26,12 +26,16 @@ it('scores the open job like the app does', () => {
   expect(jobVerdict(facts({ countries: ['india'], profile: null }), 'Backend Engineer', 'Python')).toBe('');
 });
 
-describe('Next job', () => {
-  const q = { searchUrl: 'https://www.linkedin.com/jobs/search/?x', jobs: ['a', 'b'].map((url) => ({ url })) as never };
-  it('takes the best job not opened yet, then the search', () => {
-    expect(nextStop(q, [])).toBe('a');
-    expect(nextStop(q, ['a'])).toBe('b');
-    expect(nextStop(q, ['a', 'b'])).toBe(q.searchUrl);
+describe('Fill next job', () => {
+  const at = 1_000_000;
+  it('fills only the job the press led to, in that tab, and not much later', () => {
+    const going = { tabId: 1, url: 'a', at };
+    expect(arrival(going, 1, 'a', at + 1000)).toBe('fill');
+    expect(arrival({ ...going, url: null }, 1, 'b', at + 1000)).toBe('choose');
+    expect(arrival(going, 1, 'b', at + 1000)).toBeNull();
+    expect(arrival(going, 2, 'a', at + 1000)).toBeNull();
+    expect(arrival(going, 1, 'a', at + 10 * 60_000)).toBeNull();
+    expect(arrival(undefined, 1, 'a', at)).toBeNull();
   });
   it('remembers each job once', () => expect(withOpened(['a', 'b'], 'a')).toEqual(['b', 'a']));
 });

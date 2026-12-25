@@ -101,7 +101,9 @@ function nearestText(el: HTMLElement): string {
   let node: Element | null = el;
   for (let hops = 0; hops < 3 && node; hops++) {
     // Only the IMMEDIATE previous sibling: anything further back is likely another field's label.
-    const sib: Element | null = node.previousElementSibling;
+    // An empty one (a live region waiting for a message) says nothing, so it does not count.
+    let sib: Element | null = node.previousElementSibling;
+    while (sib && !clean(sib.textContent) && !sib.matches('input, select, textarea') && !sib.querySelector('input, select, textarea')) sib = sib.previousElementSibling;
     if (sib && !sib.matches('label[for], input, select, textarea') && !sib.querySelector('input, select, textarea')) {
       const t = textWithoutControls(sib);
       if (t && t.length <= 200) return t;
@@ -153,6 +155,9 @@ export function groupLabel(radios: HTMLElement[]): string {
     const t = (lb && textOfIds(grp, lb)) || clean(grp.getAttribute('aria-label'));
     if (t) return t;
   }
+  // Every choice carrying the same name: that name is the question.
+  const names = new Set(radios.map((r) => clean(r.getAttribute('aria-label'))));
+  if (radios.length > 1 && names.size === 1 && !names.has('')) return [...names][0];
   // Walk up to the container that holds ALL radios, then read the text just above it.
   let container: HTMLElement | null = first.parentElement;
   while (container && !radios.every((r) => container!.contains(r))) container = container.parentElement;
@@ -167,12 +172,35 @@ export function groupLabel(radios: HTMLElement[]): string {
   return extractLabel(first);
 }
 
+/** The words of one choice: its label, a name of its own, or the text beside it. */
+function choiceText(radio: HTMLInputElement, group: HTMLElement[]): string {
+  const own = ownLabels(radio);
+  if (own) return own;
+  const name = clean(radio.getAttribute('aria-label'));
+  if (name && !group.some((r) => r !== radio && clean(r.getAttribute('aria-label')) === name)) return name;
+  let box: HTMLElement = radio;
+  while (box.parentElement && !group.some((r) => r !== radio && box.parentElement!.contains(r))) box = box.parentElement;
+  return (group.length > 1 && textWithoutControls(box)) || radio.value;
+}
+
+/** Whether the question is printed above the field with a star, when the field itself does not say it is required. */
+function starred(el: HTMLElement, label: string): boolean {
+  let node: Element | null = el;
+  for (let hops = 0; label && node && hops < 6; hops++, node = node.parentElement) {
+    for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+      const raw = (sib.textContent ?? '').trim();
+      if (/\*$/.test(raw) && clean(raw) === label) return true;
+    }
+  }
+  return false;
+}
+
 function isRequired(el: HTMLElement, label: string): boolean {
   if ((el as HTMLInputElement).required) return true;
   if (el.getAttribute('aria-required') === 'true') return true;
   const wrap = el.closest('label');
   const raw = ((el as HTMLInputElement).labels?.[0]?.textContent ?? wrap?.textContent ?? '').trim();
-  return /\*\s*$/.test(raw) || /\(required\)/i.test(raw) || /required/i.test(label.slice(-12));
+  return /\*\s*$/.test(raw) || /\(required\)/i.test(raw) || /required/i.test(label.slice(-12)) || starred(el, label);
 }
 
 // ------------------------------------------------------------------ collection
@@ -191,7 +219,7 @@ function fieldTypeOf(el: HTMLElement): FieldType {
   return 'text';
 }
 
-function hasValue(el: HTMLElement): boolean {
+export function hasValue(el: HTMLElement): boolean {
   if (isCombobox(el)) {
     // react-select keeps the input empty and shows the chosen option in a sibling "single-value" element.
     const box = el.closest('[class*="container"], [class*="select"]') ?? el.parentElement;
@@ -200,7 +228,8 @@ function hasValue(el: HTMLElement): boolean {
   }
   if (el.tagName === 'SELECT') {
     const s = el as HTMLSelectElement;
-    return s.selectedIndex > 0 && !!s.value;
+    // The first entry is usually "Select…". When there is nothing else to choose, it is the answer.
+    return !!s.value && (s.selectedIndex > 0 || s.options.length === 1);
   }
   return !!(el as HTMLInputElement).value?.trim();
 }
@@ -260,7 +289,7 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
 
   for (const radios of radioGroups.values()) {
     if (radios.some((r) => r.checked)) continue;
-    const options = radios.map((r) => ownLabels(r) || r.value).filter(Boolean);
+    const options = radios.map((r) => choiceText(r, radios)).filter(Boolean);
     const label = groupLabel(radios);
     targets.push({
       descriptor: {
@@ -268,7 +297,7 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
         label,
         fieldType: 'radio',
         options,
-        required: radios.some((r) => r.required || r.getAttribute('aria-required') === 'true'),
+        required: radios.some((r) => r.required || r.getAttribute('aria-required') === 'true') || starred(radios[0], label),
       },
       elements: radios,
     });
@@ -413,7 +442,7 @@ export function fillSelect(el: HTMLSelectElement, value: string): boolean {
 export function fillRadio(radios: HTMLInputElement[], value: string): boolean {
   const want = norm(value);
   const hit =
-    radios.find((r) => norm(ownLabels(r)) === want) ??
+    radios.find((r) => norm(choiceText(r, radios)) === want) ??
     radios.find((r) => norm(r.value) === want);
   if (!hit) return false;
   if (!hit.checked) hit.click(); // a real click so frameworks and site handlers run

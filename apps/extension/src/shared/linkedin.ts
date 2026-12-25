@@ -7,7 +7,7 @@ export function linkedInJobUrl(href: string): string | null {
     return null;
   }
   if (u.protocol !== 'https:' || !/(^|\.)linkedin\.com$/i.test(u.hostname) || !u.pathname.startsWith('/jobs')) return null;
-  const id = /^\/jobs\/view\/(?:[^/]*?-)?(\d{6,20})\/?$/.exec(u.pathname)?.[1] ?? /^\d{6,20}$/.exec(u.searchParams.get('currentJobId') ?? '')?.[0];
+  const id = /^\/jobs\/view\/(?:[^/]*?-)?(\d{6,20})(?:\/apply)?\/?$/.exec(u.pathname)?.[1] ?? /^\d{6,20}$/.exec(u.searchParams.get('currentJobId') ?? '')?.[0];
   return id ? `https://www.linkedin.com/jobs/view/${id}/` : null;
 }
 

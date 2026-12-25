@@ -81,20 +81,23 @@ Settings and accepts that warning (`PUT /easy-apply {enabled, acceptRisk}`).
 
 **Connect LinkedIn** in the popup asks Chrome for access to `www.linkedin.com`. After that, on LinkedIn pages the user opens,
 `linkedin.js` tells the server only whether they are signed in (from the page's address and its sign-in or member links), and
-on a job with Easy Apply it offers a **Fill this form** button when the limits and the user's rules allow it. It presses
-nothing, collects nothing and opens no page by itself. **Disconnect** gives the access back.
+on a job with Easy Apply it offers a **Fill this form** button when the limits and the user's rules allow it. It
+presses nothing on a page the user opened, and collects nothing. **Disconnect** gives the access back.
 
 **Discover and apply** in the popup (and on the app's LinkedIn page) opens LinkedIn's own search for the user's roles and place:
 last 24 hours, Easy Apply only. It also lists jobs from the user's alert emails, best fit first. On a job the user opens, the
 page shows how well it fits and what is known about a visa. Both are worked out in the browser: the job's description is never
-sent anywhere. **Next job** opens the next one from the list, only when the user presses it.
+sent anywhere. **Fill next job** goes to the next job in the search results
+that is in the user's role, not opened or applied to before, and within their rules, and starts its form if the fit is 60% or
+more. It is one job for each press, and it waits out the minutes between forms.
 
 1. The user opens a LinkedIn job and clicks **Fill this form** on the page, or **Fill this Easy Apply form** in the popup.
 2. The script checks the open page against the user's rules (years, graduation year, keyword lists) and stops with the
    reason if the job does not fit. The description stays in the browser.
 3. `POST /extension/easy-apply/start` applies the switches and limits: off for everyone (admin), off for the user, resting,
    forms per day (1 to 25, default 10), minutes between forms (2 to 60, default 4), company list and company cooldown.
-4. The script fills each step from the profile and saved answers, attaches the resume and moves to the next step. It stops at
+4. The script fills each step from the profile and saved answers, keeps the saved resume LinkedIn has picked (or attaches one
+   where the form asks for a file) and moves to the next step. It stops at
    the first question it cannot answer; **Carry on filling** continues once the user has answered it.
 5. At the last step it marks the Submit button and waits. The user checks the form and presses Submit. When LinkedIn's
    confirmation appears, the application is recorded.
@@ -102,7 +105,9 @@ sent anywhere. **Next job** opens the next one from the list, only when the user
 A sign-in page, a human check or a warning always stops it. After a human check or a warning it rests for 24 hours. It does
 nothing to hide that it fills the form. QwikApply never receives a LinkedIn password or cookie.
 
-The page reading follows general patterns (dialogs, button names) and has been tested on made-up pages only, not on the live site.
+The page reading follows general patterns (dialogs, button names). Checked on a live form in December 2026, up to Submit: the form is
+a native `<dialog>` that draws its fields late, the address gains `/apply/` while it is open, and radio buttons have no label text
+of their own. What LinkedIn shows after Submit has not been seen, so a pressed Submit followed by a closed form counts as sent.
 
 ## Eligibility (years of experience, graduation year)
 In Settings you can set a maximum years of experience a job may ask for and the graduation years you can apply with. One

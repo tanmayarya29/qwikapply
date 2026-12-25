@@ -6,6 +6,8 @@ describe('linkedInJobUrl', () => {
     ['https://www.linkedin.com/jobs/view/4012345678/?refId=abc', 'https://www.linkedin.com/jobs/view/4012345678/'],
     ['https://in.linkedin.com/jobs/view/engineer-at-acme-4012345678', 'https://www.linkedin.com/jobs/view/4012345678/'],
     ['https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=x', 'https://www.linkedin.com/jobs/view/4012345678/'],
+    // The address while the Easy Apply form is open.
+    ['https://www.linkedin.com/jobs/view/4012345678/apply/?companyName=Acme', 'https://www.linkedin.com/jobs/view/4012345678/'],
     ['https://www.linkedin.com/jobs/', null],
     ['https://www.linkedin.com/in/someone?currentJobId=4012345678', null],
     ['https://linkedin.com.evil.test/jobs/view/4012345678/', null],

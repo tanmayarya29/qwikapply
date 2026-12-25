@@ -87,6 +87,8 @@ export class LinkedInJobFactsDto {
   sponsorCountries: string[];
   /** The job is on a company job board where the app can apply by itself. */
   canApply: boolean;
+  /** Companies the user applied to too recently for another application, so "Fill next job" passes them by. */
+  recentCompanies: string[];
 }
 
 export class EasyApplyStartedDto {
