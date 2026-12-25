@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { firstRead } from '../../common/first-read';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { NOTIFICATION_CHANNELS, NotificationChannel, NotificationInput } from './notification.types';
@@ -15,7 +16,7 @@ export class NotificationsService {
   ) {}
 
   async getSettings(userId: string) {
-    return this.prisma.notificationSettings.upsert({ where: { userId }, create: { userId }, update: {} });
+    return firstRead(() => this.prisma.notificationSettings.upsert({ where: { userId }, create: { userId }, update: {} }));
   }
 
   /** Records the notification, pushes it live, and fans out to external channels. Never throws. */
