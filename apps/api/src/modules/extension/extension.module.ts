@@ -4,12 +4,16 @@ import { AutopilotModule } from '../autopilot/autopilot.module';
 import { JobLeadsModule } from '../job-leads/job-leads.module';
 import { MatchingModule } from '../matching/matching.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { DiscoveryModule } from '../discovery/discovery.module';
+import { JobSitesModule } from '../job-sites/job-sites.module';
+import { JobsModule } from '../jobs/jobs.module';
 import { EasyApplyController } from './easy-apply.controller';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionController } from './extension.controller';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 import { LinkedInDiscoverService } from './linkedin-discover.service';
 import { PageApplyService } from './page-apply.service';
 
@@ -17,8 +21,8 @@ import { PageApplyService } from './page-apply.service';
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
-  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule],
+  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule],
   controllers: [ExtensionController, EasyApplyController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, PageApplyService, ExtensionDeviceGuard],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, PageApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

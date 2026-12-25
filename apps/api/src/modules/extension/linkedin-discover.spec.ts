@@ -10,7 +10,7 @@ const sent = (title: string, company: string, location: string, url = 'https://e
   appliedAt: new Date(NOW.getTime() - daysAgo * 86_400_000), job: { url, title, location, company: { name: company } },
 });
 
-function setup(o: { leads?: any[]; sent?: any[]; companies?: any[]; prefs?: object; settings?: object } = {}) {
+function setup(o: { leads?: any[]; postings?: Map<string, object>; sent?: any[]; companies?: any[]; prefs?: object; settings?: object } = {}) {
   const settings = { linkedinOnlyMatching: true, companyCooldownDays: 30, excludeCompanies: ['BadCo'], includeCompanies: [], excludeKeywords: ['sales'], includeKeywords: ['rust'], activeDays: [], perPlatformDailyCap: {}, timezone: 'UTC', activeHoursStart: 9, activeHoursEnd: 18, dailyCap: 20, mode: 'auto', ...o.settings };
   const prisma: any = {
     jobPreference: { findUnique: vi.fn(async () => ({ keywords: ['Backend Engineer'], locations: ['Pune'], abroadIfSponsored: true, ...o.prefs })) },
@@ -23,7 +23,7 @@ function setup(o: { leads?: any[]; sent?: any[]; companies?: any[]; prefs?: obje
   const easy: any = { status: vi.fn(async () => ({ available: true, enabled: false, allowed: false, code: 'off', reason: 'Off', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, rules: null })) };
   const leads: any = { list: vi.fn(async () => o.leads ?? []) };
   const config: any = { get: () => 'https://app.example.com/, https://other.example.com' };
-  return { prisma, leads, svc: new LinkedInDiscoverService(prisma, { get: vi.fn(async () => settings) } as any, easy, leads, config) };
+  return { prisma, leads, svc: new LinkedInDiscoverService(prisma, { get: vi.fn(async () => settings) } as any, easy, leads, config, { companyPostings: vi.fn(async () => o.postings ?? new Map()) } as any, { canApply: (url?: string) => !!url } as any) };
 }
 const titles = async (o: Parameters<typeof setup>[0]) => (await setup(o).svc.discover('u1', NOW)).jobs.map((j) => `${j.title}, ${j.company}`);
 
@@ -62,6 +62,11 @@ describe('the list of jobs', () => {
     const all = await setup({ leads, companies, prefs: { abroadIfSponsored: false } }).svc.discover('u1', NOW);
     expect(all.jobs.find((j) => j.company === 'Tiny')?.visa).toBe('unknown');
     expect(all.withoutVisa).toBe(0);
+  });
+  it('says which ones the company also lists on its own job board', async () => {
+    const posting = { id: 'j1', title: 'Backend Engineer', location: 'Pune', url: 'https://jobs.lever.co/a/1', company: { name: 'A' } };
+    const r = await setup({ leads: [lead(1, 'Backend Engineer', 'A', 'Pune'), lead(2, 'Backend Engineer', 'B', 'Pune')], postings: new Map([['1', posting]]) }).svc.discover('u1', NOW);
+    expect(r.jobs.map((j) => j.companyPosting)).toEqual([{ title: 'Backend Engineer', location: 'Pune', url: 'https://jobs.lever.co/a/1' }, null]);
   });
   it('asks only for this user’s LinkedIn jobs, and says where to turn Easy Apply on', async () => {
     const { svc, leads, prisma } = setup();

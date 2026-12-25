@@ -18,7 +18,7 @@ function setup(o: { leads?: any[]; sent?: any[]; postings?: any[]; application?:
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Python'] }, rawText: '' })) },
     jobPreference: { findUnique: vi.fn(async () => ({ keywords: ['Backend Engineer'] })) },
     company: { findMany: vi.fn(async () => [{ id: 'c1', name: 'Acme' }, { id: 'c2', name: 'Acme Bank' }]), findFirst: vi.fn(async (): Promise<any> => null), create: vi.fn(async () => ({ id: 'c9' })) },
-    jobListing: { findMany: vi.fn(async () => o.postings ?? [posting()]), findUniqueOrThrow: vi.fn(async () => ({ description: 'Python' })), upsert: vi.fn(async () => ({ id: 'j9' })) },
+    jobListing: { findMany: vi.fn(async () => o.postings ?? [posting()]), findUniqueOrThrow: vi.fn(async () => ({ title: 'Backend Engineer', description: 'Python' })), upsert: vi.fn(async () => ({ id: 'j9' })) },
   };
   return { prisma, svc: new JobSitesService(prisma) };
 }

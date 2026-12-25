@@ -1,4 +1,5 @@
 import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { CompanyPostingDto } from '../../job-sites/dto/job-sites.dto';
 import { JobLeadDto } from '../../job-leads/dto/job-lead.dto';
 
 export class LinkCodeDto {
@@ -55,6 +56,8 @@ export class LinkedInDiscoverJobDto extends JobLeadDto {
   @ApiProperty({ enum: ['not_needed', 'may_sponsor', 'unknown'], nullable: true })
   visa: string | null;
   matchesRole: boolean;
+  /** The same role on the company's own job board, where the app can apply by itself. */
+  companyPosting: CompanyPostingDto | null;
 }
 
 export class LinkedInDiscoverDto {
@@ -82,6 +85,8 @@ export class LinkedInJobFactsDto {
   /** From the alert email, when the job came with one. */
   countries: string[];
   sponsorCountries: string[];
+  /** The job is on a company job board where the app can apply by itself. */
+  canApply: boolean;
 }
 
 export class EasyApplyStartedDto {

@@ -4,7 +4,7 @@
  * Easy Apply form or go to the next job. It presses nothing, sends no job text anywhere, and opens a page only when the
  * user presses "Next job".
  */
-import { jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
+import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
 import type { BgRequest, BgResponse, EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker, findModal, readJobPage } from './easy-apply';
@@ -40,12 +40,26 @@ async function offer(url: string) {
     const next = { label: 'Next job', run: () => void send({ type: 'linkedInNext' }).catch((e: Error) => banner(e.message)) };
     if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', next);
     const names = jobNames(page.kind === 'ready' ? page.label : '', document.title);
+    const applyUrl = page.kind === 'external' ? companyApplyUrl(page.href) : null;
     const status = await send<EasyApplyStatus>({ type: 'easyStatus' });
-    if (!status.enabled || !status.available) return;
-    const facts = await send<LinkedInJobFacts>({ type: 'linkedInJob', url, company: names.company });
+    // Easy Apply being off says nothing about applying on a company's own site.
+    if (page.kind === 'ready' && (!status.enabled || !status.available)) return;
+    const facts = await send<LinkedInJobFacts>({ type: 'linkedInJob', url, company: names.company, ...(applyUrl ? { applyUrl } : {}) });
     const about = jobVerdict(facts, names.title ?? '', readJobDescription(document));
     const say = (rest: string) => [about, rest].filter(Boolean).join('\n');
-    if (page.kind === 'external') return banner(say('This job takes applications on the company’s own site. Open it there to fill it.'), next);
+    if (page.kind === 'external') {
+      if (!applyUrl) return banner(say('This job takes applications on the company’s own site. Press LinkedIn’s Apply button, then the QwikApply icon there to fill the form.'), next);
+      const open = { label: 'Open the form', run: () => void window.open(applyUrl, '_blank', 'noopener') };
+      if (!facts.canApply) return banner(say('This job takes applications on the company’s own site. Open the form, then press the QwikApply icon there to fill it.'), open, next);
+      const apply = () => {
+        banner('Starting…');
+        send({ type: 'linkedInCompanyApply', url, applyUrl, company: names.company }).then(
+          () => banner('QwikApply is applying on the company’s own site. If it needs an answer from you, it shows up in your Inbox.', next),
+          (e: Error) => banner(e.message, open, next),
+        );
+      };
+      return banner(say('QwikApply can send this application on the company’s own site.'), { label: 'Apply for me', run: apply }, next);
+    }
     const problem = pageProblem(status, names.title ?? '') ?? (status.allowed ? null : status.reason);
     if (problem) {
       const at = status.code === 'too_soon' && status.nextAllowedAt ? new Date(status.nextAllowedAt) : null;

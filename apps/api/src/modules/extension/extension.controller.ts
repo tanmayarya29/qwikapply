@@ -3,11 +3,12 @@ import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDt
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, LinkedInCompanyApplyDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
+import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 import { LinkedInDiscoverService } from './linkedin-discover.service';
 import { PageApplyService } from './page-apply.service';
 
@@ -19,6 +20,7 @@ export class ExtensionController {
     private readonly easyApply: EasyApplyService,
     private readonly page: PageApplyService,
     private readonly linkedin: LinkedInDiscoverService,
+    private readonly companyApply: LinkedInCompanyApplyService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -144,6 +146,15 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: LinkedInJobFactsDto })
   linkedInJob(@CurrentUser('sub') userId: string, @Body() dto: LinkedInJobDto) {
     return this.linkedin.jobFacts(userId, dto);
+  }
+
+  /** The user pressed "Apply for me" on a LinkedIn job that takes applications on the company's own job board. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/company-apply')
+  @ApiCreatedResponse({ type: EasyApplyStartedDto })
+  linkedInCompanyApply(@CurrentUser('sub') userId: string, @Body() dto: LinkedInCompanyApplyDto) {
+    return this.companyApply.apply(userId, dto);
   }
 
   /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */

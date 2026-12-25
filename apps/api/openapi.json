@@ -3913,6 +3913,38 @@
         ]
       }
     },
+    "/api/v1/extension/linkedin/company-apply": {
+      "post": {
+        "operationId": "ExtensionController_linkedInCompanyApply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInCompanyApplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplyStartedDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The user pressed \"Apply for me\" on a LinkedIn job that takes applications on the company's own job board.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/easy-apply": {
       "get": {
         "operationId": "ExtensionController_easyApplyStatus",
@@ -4176,6 +4208,90 @@
         },
         "tags": [
           "JobLeads"
+        ]
+      }
+    },
+    "/api/v1/job-sites": {
+      "get": {
+        "operationId": "JobSitesController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSitesDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Jobs from Instahyre, Naukri and Foundit alert emails.",
+        "tags": [
+          "JobSites"
+        ]
+      }
+    },
+    "/api/v1/job-sites/leads/{id}/company-posting": {
+      "post": {
+        "operationId": "JobSitesController_companyPosting",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadApplicationDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Takes the same role on the company's own board as one of the user's jobs. Applying follows the usual rules.",
+        "tags": [
+          "JobSites"
+        ]
+      }
+    },
+    "/api/v1/job-sites/leads/{id}/applied": {
+      "post": {
+        "operationId": "JobSitesController_applied",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadApplicationDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The user applied on the job site: track it like any other application.",
+        "tags": [
+          "JobSites"
         ]
       }
     },
@@ -5191,90 +5307,6 @@
         "summary": "Saves the post as one of the user's jobs and writes the messages for it.",
         "tags": [
           "LinkedInPosts"
-        ]
-      }
-    },
-    "/api/v1/job-sites": {
-      "get": {
-        "operationId": "JobSitesController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobSitesDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Jobs from Instahyre, Naukri and Foundit alert emails.",
-        "tags": [
-          "JobSites"
-        ]
-      }
-    },
-    "/api/v1/job-sites/leads/{id}/company-posting": {
-      "post": {
-        "operationId": "JobSitesController_companyPosting",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeadApplicationDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Takes the same role on the company's own board as one of the user's jobs. Applying follows the usual rules.",
-        "tags": [
-          "JobSites"
-        ]
-      }
-    },
-    "/api/v1/job-sites/leads/{id}/applied": {
-      "post": {
-        "operationId": "JobSitesController_applied",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeadApplicationDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "The user applied on the job site: track it like any other application.",
-        "tags": [
-          "JobSites"
         ]
       }
     },
@@ -11159,6 +11191,26 @@
           "dailyLimit"
         ]
       },
+      "CompanyPostingDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "location",
+          "url"
+        ]
+      },
       "LinkedInDiscoverJobDto": {
         "type": "object",
         "properties": {
@@ -11181,6 +11233,16 @@
           },
           "matchesRole": {
             "type": "boolean"
+          },
+          "companyPosting": {
+            "nullable": true,
+            "description": "The same role on the company's own job board, where the app can apply by itself.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPostingDto"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -11208,6 +11270,7 @@
           "source",
           "visa",
           "matchesRole",
+          "companyPosting",
           "id",
           "title",
           "company",
@@ -11261,6 +11324,12 @@
           "company": {
             "type": "string",
             "maxLength": 200
+          },
+          "applyUrl": {
+            "type": "string",
+            "description": "Where the page's Apply button leads, when that is the company's own site.",
+            "maxLength": 2048,
+            "format": "uri"
           }
         },
         "required": [
@@ -11324,13 +11393,52 @@
             "items": {
               "type": "string"
             }
+          },
+          "canApply": {
+            "type": "boolean",
+            "description": "The job is on a company job board where the app can apply by itself."
           }
         },
         "required": [
           "profile",
           "home",
           "countries",
-          "sponsorCountries"
+          "sponsorCountries",
+          "canApply"
+        ]
+      },
+      "LinkedInCompanyApplyDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "applyUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "url",
+          "applyUrl"
+        ]
+      },
+      "EasyApplyStartedDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applicationId"
         ]
       },
       "EasyApplyRulesDto": {
@@ -11441,17 +11549,6 @@
         },
         "required": [
           "url"
-        ]
-      },
-      "EasyApplyStartedDto": {
-        "type": "object",
-        "properties": {
-          "applicationId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "applicationId"
         ]
       },
       "EasyApplyResultDto": {
@@ -11568,6 +11665,120 @@
           "location",
           "url",
           "emailedAt"
+        ]
+      },
+      "JobSiteLeadDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "description": "The job's page, or the alert email in the user's Gmail where the site allows no links into it."
+          },
+          "opensEmail": {
+            "type": "boolean"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "matchesRole": {
+            "type": "boolean"
+          },
+          "companyPosting": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPostingDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "company",
+          "location",
+          "url",
+          "opensEmail",
+          "skills",
+          "emailedAt",
+          "matchesRole",
+          "companyPosting"
+        ]
+      },
+      "JobSiteDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "enum": [
+              "instahyre",
+              "naukri",
+              "foundit"
+            ],
+            "type": "string"
+          },
+          "jobs": {
+            "description": "Best fit first; jobs already applied to are left out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobSiteLeadDto"
+            }
+          }
+        },
+        "required": [
+          "site",
+          "jobs"
+        ]
+      },
+      "JobSitesDto": {
+        "type": "object",
+        "properties": {
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobSiteDto"
+            }
+          },
+          "mailConnected": {
+            "type": "boolean",
+            "description": "Whether a mailbox is connected to read alert emails from."
+          }
+        },
+        "required": [
+          "sites",
+          "mailConnected"
+        ]
+      },
+      "LeadApplicationDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applicationId"
         ]
       },
       "SiteAccountsStatusDto": {
@@ -12563,140 +12774,6 @@
           "score",
           "reason",
           "addresses"
-        ]
-      },
-      "CompanyPostingDto": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "location": {
-            "type": "string",
-            "nullable": true
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "location",
-          "url"
-        ]
-      },
-      "JobSiteLeadDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "company": {
-            "type": "string",
-            "nullable": true
-          },
-          "location": {
-            "type": "string",
-            "nullable": true
-          },
-          "url": {
-            "type": "string",
-            "description": "The job's page, or the alert email in the user's Gmail where the site allows no links into it."
-          },
-          "opensEmail": {
-            "type": "boolean"
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "emailedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "matchesRole": {
-            "type": "boolean"
-          },
-          "companyPosting": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CompanyPostingDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "company",
-          "location",
-          "url",
-          "opensEmail",
-          "skills",
-          "emailedAt",
-          "matchesRole",
-          "companyPosting"
-        ]
-      },
-      "JobSiteDto": {
-        "type": "object",
-        "properties": {
-          "site": {
-            "enum": [
-              "instahyre",
-              "naukri",
-              "foundit"
-            ],
-            "type": "string"
-          },
-          "jobs": {
-            "description": "Best fit first; jobs already applied to are left out.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobSiteLeadDto"
-            }
-          }
-        },
-        "required": [
-          "site",
-          "jobs"
-        ]
-      },
-      "JobSitesDto": {
-        "type": "object",
-        "properties": {
-          "sites": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobSiteDto"
-            }
-          },
-          "mailConnected": {
-            "type": "boolean",
-            "description": "Whether a mailbox is connected to read alert emails from."
-          }
-        },
-        "required": [
-          "sites",
-          "mailConnected"
-        ]
-      },
-      "LeadApplicationDto": {
-        "type": "object",
-        "properties": {
-          "applicationId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "applicationId"
         ]
       },
       "GovAgeLimitsDto": {

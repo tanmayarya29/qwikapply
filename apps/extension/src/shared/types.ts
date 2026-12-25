@@ -66,6 +66,8 @@ export interface LinkedInJobFacts {
   home: string[];
   countries: string[];
   sponsorCountries: string[];
+  /** The app can apply on the company's own job board by itself. */
+  canApply?: boolean;
 }
 
 export type StopReason =
@@ -146,7 +148,9 @@ export type BgRequest =
   | { type: 'easyRun' }
   | { type: 'easyStatus' }
   | { type: 'linkedInDiscover' }
-  | { type: 'linkedInJob'; url: string; company?: string }
+  | { type: 'linkedInJob'; url: string; company?: string; applyUrl?: string }
+  /** The user pressed "Apply for me" on a LinkedIn job that takes applications on the company's own job board. */
+  | { type: 'linkedInCompanyApply'; url: string; applyUrl: string; company?: string }
   /** The user pressed "Next job" on a LinkedIn page: that tab opens the next one. */
   | { type: 'linkedInNext' }
   /** From the Easy Apply script, on the job page the user has open. */

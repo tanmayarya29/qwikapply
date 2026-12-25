@@ -3,15 +3,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { api } from '@/lib/api';
+import { api, optionalApi } from '@/lib/api';
 import { LinkedInView, toLinkedInTab, type LinkedInTab } from './linkedin-view';
 
 vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>();
   return {
     ...real,
+    optionalApi: { ...real.optionalApi, extension: { ...real.optionalApi.extension, devices: vi.fn(async (): Promise<unknown[]> => []) } },
     api: {
       ...real.api,
+      jobs: { ...real.api.jobs, apply: vi.fn(async () => ({})) },
+      jobSites: { ...real.api.jobSites, companyPosting: vi.fn(async () => ({ applicationId: 'a9' })) },
       jobLeads: { ...real.api.jobLeads, dismiss: vi.fn(async () => undefined) },
       linkedin: { discover: vi.fn(), readPost: vi.fn(), savePost: vi.fn() },
       linkedInConnections: { ...real.api.linkedInConnections, summary: vi.fn(async () => ({ people: 0 })), companies: vi.fn(async () => []) },
@@ -24,7 +27,7 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-const lead = (id: string, title: string, o = {}) => ({ id, source: 'linkedin', title, company: 'Acme', location: '', url: `https://www.linkedin.com/jobs/view/${id}/`, emailedAt: new Date().toISOString(), visa: null, matchesRole: false, ...o });
+const lead = (id: string, title: string, o = {}) => ({ id, source: 'linkedin', title, company: 'Acme', location: '', url: `https://www.linkedin.com/jobs/view/${id}/`, emailedAt: new Date().toISOString(), visa: null, matchesRole: false, companyPosting: null, ...o });
 const found = (o: object = {}, code = 'ok') =>
   vi.mocked(api.linkedin.discover).mockResolvedValue({ searchUrl: 'https://www.linkedin.com/jobs/search/?f_AL=true', setupUrl: '', jobs: [], withoutVisa: 0, easyApply: { code, reason: '', startedToday: 2, dailyLimit: 10 }, ...o } as never);
 const app = (id: string, title: string, easyApplyStartedAt: string | null) => ({ id, status: 'applied', easyApplyStartedAt, job: { title, company: { name: 'Acme' } } });
@@ -46,6 +49,25 @@ it('opens the LinkedIn search with one button, and lists the jobs found with wha
   expect(await screen.findByRole('link', { name: /SRE in Pune/ })).toHaveAttribute('href', expect.stringContaining('f_TPR=r86400'));
   await userEvent.click(screen.getByRole('button', { name: 'Hide Tester' }));
   expect(screen.queryByText(/Tester/)).not.toBeInTheDocument();
+});
+
+it('puts jobs it can apply to first, and applies on the company’s own site', async () => {
+  found({ jobs: [lead('1', 'Tester'), lead('2', 'SRE', { companyPosting: { title: 'SRE', location: 'Pune', url: 'https://jobs.lever.co/acme/1' } })] });
+  show();
+  const hide = await screen.findAllByRole('button', { name: /^Hide / });
+  expect(hide.map((b) => b.getAttribute('aria-label'))).toEqual(['Hide SRE', 'Hide Tester']);
+  await userEvent.click(screen.getByRole('button', { name: 'Apply for me: SRE' }));
+  expect(api.jobSites.companyPosting).toHaveBeenCalledWith('2');
+  expect(api.jobs.apply).toHaveBeenCalledWith('a9', false);
+});
+
+it('shows what applying needs, with a way to fix what is off', async () => {
+  found({}, 'off');
+  vi.mocked(optionalApi.extension.devices).mockResolvedValue([{ id: 'd', name: 'Chrome', linkedinState: 'signed_out', linkedinCheckedAt: '2026-12-25T00:00:00Z' }] as never);
+  show();
+  expect(await screen.findByText('Signed out')).toBeInTheDocument();
+  expect(screen.getByText('Linked')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Fix Easy Apply' })).toHaveAttribute('href', '/linkedin?tab=easy-apply');
 });
 
 it('with Easy Apply off, the button leads to the warning, and back once it is accepted', async () => {
@@ -102,6 +124,16 @@ it('lists people to message best fit first, one message at a time', async () => 
   await userEvent.click(people.getByRole('button', { name: 'Don’t write about this job' }));
   expect(vi.mocked(api.outreach.update).mock.calls.map((c) => c[0])).toEqual(['3', '4']);
   expect(people.getByRole('link', { name: 'Add your LinkedIn connections' })).toBeInTheDocument();
+});
+
+it('lists a role the company posted twice once, and drops both', async () => {
+  found();
+  vi.mocked(api.outreach.update).mockClear();
+  vi.mocked(api.outreach.list).mockResolvedValue([draft('1', 'a1', 'connection', {}), draft('2', 'a2', 'connection', {})] as never);
+  show();
+  const people = within(await screen.findByRole('region', { name: 'People to message' }));
+  await userEvent.click(await people.findByRole('button', { name: 'Don’t write about this job' }));
+  expect(vi.mocked(api.outreach.update).mock.calls.map((c) => c[0])).toEqual(['1', '2']);
 });
 
 it('reads a pasted post, lets the user correct it, then saves it', async () => {
