@@ -26,6 +26,9 @@ export { startOfLocalDay };
 /** How long a rules-only score waits for AI before the user is asked instead (a free AI plan can run out for the day). */
 const AI_SCORE_WAIT_MS = 24 * 3600_000;
 
+/** Forms of one company that may wait for the user before its other jobs are left alone: they mostly ask the same. */
+const STUCK_PER_COMPANY = 2;
+
 export interface TickSummary {
   users: number;
   applied: number;
@@ -92,6 +95,7 @@ export class AutopilotSchedulerService {
     const userId = settings.userId;
     // Left out here rather than deferred one by one: they can wait for weeks and would crowd out the jobs that can go now.
     const resting = await this.companiesOnHold(userId, settings.companyCooldownDays, now);
+    const waiting = [...resting, ...(await this.companiesWaitingForUser(userId))];
     // Forms already found to need the user come back only when there is room to hand them over.
     const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
     const allowed = await sponsoredForAutopilot(this.prisma, userId);
@@ -102,7 +106,7 @@ export class AutopilotSchedulerService {
         matchScore: { not: null },
         submitAttemptedAt: null,
         ...(room ? {} : { needsYouCheckedAt: null }),
-        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(resting.length ? { companyId: { notIn: resting } } : {}), ...allowed },
+        job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(waiting.length ? { companyId: { notIn: waiting } } : {}), ...allowed },
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },
@@ -307,6 +311,17 @@ export class AutopilotSchedulerService {
       select: { job: { select: { companyId: true } } },
     });
     return [...new Set(rows.map((r) => r.job.companyId))];
+  }
+
+  /** Companies with several forms already stopped on a question to the user. An answer sends those forms on, not new ones. */
+  private async companiesWaitingForUser(userId: string): Promise<string[]> {
+    const rows = await this.prisma.application.findMany({
+      where: { userId, status: AppStatus.NEEDS_INPUT, archivedAt: null, inboxItems: { some: { status: 'open', kind: { in: ['question', 'login'] } } } },
+      select: { job: { select: { companyId: true } } },
+    });
+    const count = new Map<string, number>();
+    for (const r of rows) count.set(r.job.companyId, (count.get(r.job.companyId) ?? 0) + 1);
+    return [...count].filter(([, n]) => n >= STUCK_PER_COMPANY).map(([id]) => id);
   }
 
   private loadCounters(userId: string, timezone: string, now: Date): Promise<PolicyCounters> {
