@@ -461,7 +461,7 @@ const isEducationKey = (f: ResolverField, n: string) => /graduation/.test(n) || 
 
 // ------------------------------------------------------------------ 7. where the job was found, and mailing lists
 
-const HEARD_RE = /\bhow did you (?:first )?(?:hear|find|learn|come across)\b|\bhow you heard\b|\bwhere (?:did|have) you (?:first )?(?:hear|heard|find|found|learn\w*)\b/;
+export const HEARD_RE = /\bhow did you (?:first |initially )?(?:hear|find|learn|come across)\b|\bhow you heard\b|\bwhere (?:did|have) you (?:first |see or )?(?:hear|heard|find|found|learn\w*)\b/;
 const CAREERS_OPTION = /\bcareers?\b.*\b(?:site|page|website|portal)\b|\b(?:site|page|website)\b.*\bcareers?\b|\bcompany (?:web ?site|page)\b|^(?:our )?(?:web ?site|careers)$|\bcareers at\b/i;
 
 const MAILING_RE = /\bnewsletters?\b|\b(?:future|other) (?:job )?(?:openings|opportunities|roles)\b|\btalent (?:community|network|pool)\b|\bwhatsapp\b|\bmarketing\b/;
@@ -475,7 +475,10 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
   if (HEARD_RE.test(n) && ctx.fromCareersPage) {
     const basis = 'Found on the company’s careers page';
     if (!isChoice(f)) return f.fieldType === 'text' || f.fieldType === 'textarea' ? { answer: 'Your careers page', basis } : null;
-    const hits = f.options!.filter((o) => CAREERS_OPTION.test(o) && !/\b(?:event|fair|referral|linkedin)\b/i.test(o));
+    const open = f.options!.filter((o) => !/\b(?:event|fair|referral|linkedin|third[- ]party|search engine)\b/i.test(o));
+    const careers = open.filter((o) => CAREERS_OPTION.test(o));
+    // "Acme Website", "Acme's website"
+    const hits = careers.length ? careers : open.filter((o) => /\bweb ?site$/i.test(o.trim()));
     return hits.length === 1 ? { answer: hits[0], basis } : null;
   }
   if (MAILING_RE.test(n) && JOINS_RE.test(n) && isChoice(f)) {
