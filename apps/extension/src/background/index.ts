@@ -173,6 +173,9 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       const { token, apiBase } = await store();
       return { linked: !!token, apiBase, build: __QWIKAPPLY_BUILD__ };
     }
+    case 'finishUpdate':
+      setTimeout(() => chrome.runtime.reload(), 300); // after the answer has gone out
+      return { reloading: true };
     case 'link': {
       const r = await api('/extension/devices', { method: 'POST', auth: false, body: buildLinkBody(req.code, req.consent) });
       await chrome.storage.local.set({ [TOKEN_KEY]: r.deviceToken });
