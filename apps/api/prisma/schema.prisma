@@ -38,6 +38,7 @@ model User {
   siteAccountSettings    SiteAccountSettings?
   applicationProfile     ApplicationProfile?
   notificationSettings   NotificationSettings?
+  telegramMessages       TelegramMessage[]
   inboxItems             InboxItem[]
   notifications          Notification[]
   extensionDevices       ExtensionDevice[]
@@ -680,6 +681,26 @@ model Notification {
 
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+/// A Telegram message that waits for the user's answer. Holds no question or answer text.
+model TelegramMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  /// question | code
+  kind      String
+  /// The Inbox question's id, or the application's id for a code
+  ref       String
+  messageId Int
+  /// waiting | answered | skipped | closed
+  state     String   @default("waiting")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, ref])
+  @@index([userId, state])
+  @@map("telegram_messages")
 }
 
 /// A browser extension install linked to a user (device-link flow). The token is stored hashed.

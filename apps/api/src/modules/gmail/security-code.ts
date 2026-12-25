@@ -61,3 +61,12 @@ export function extractSecurityCode(subject: string, body: string): string | nul
 
 /** Greenhouse's mail senders (no-reply@us.greenhouse-mail.io, no-reply@greenhouse.io, ...). */
 export const GREENHOUSE_SENDER = /greenhouse/i;
+
+/** False when the subject names another company: "Security code for your application to Acme". */
+export function codeIsFor(subject: string, company: string | undefined): boolean {
+  const named = /\bapplication (?:to|at|with|for) (.+?)\s*$/i.exec(subject)?.[1];
+  if (!named || !company) return true;
+  const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const [a, b] = [words(named), words(company)];
+  return !a || !b || ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
+}

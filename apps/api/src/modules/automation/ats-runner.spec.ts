@@ -43,6 +43,7 @@ interface Setup {
   parks?: { payload: { reason: string }; createdAt: Date }[];
   approvalResolvedAt?: Date;
   gmail?: any;
+  codes?: any;
   page?: { captchaAtLoad?: boolean; captchaAfterClick?: boolean; login?: boolean };
 }
 
@@ -105,7 +106,7 @@ function build(o: Setup = {}) {
   const llm: any = o.llm ?? { generateJSON: vi.fn(async () => ({ answers: [] })) };
   const cleanup = vi.fn(async () => {});
   const storage: any = { downloadToTempFile: vi.fn(async () => ({ path: '/tmp/cv.pdf', cleanup })), uploadFile: vi.fn(async (k: string) => k) };
-  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail);
+  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail, undefined, o.codes);
 
   const markSubmitAttempt = vi.fn(async () => {
     order.push('mark');
@@ -670,6 +671,16 @@ describe('AtsRunner: Greenhouse security code', () => {
     expect(itemOf(t).title).toBe('Enter the security code Greenhouse emailed you');
     expect(itemOf(t).payload.message).not.toMatch(/Connect Gmail/);
     expect(t.inbox.createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks on Telegram when Gmail has no code, enters what the user sends on that form, and says it is done', async () => {
+    const codes = { ask: vi.fn(async () => true), take: vi.fn(async () => 'WxYz5678'), close: vi.fn(async () => undefined) };
+    const enterSecurityCode = vi.fn(async () => ({ status: 'submitted' }));
+    const t = build({ gmail: gmailOf({ waitForSecurityCode: vi.fn(async () => null) }), adapter: { confirm: vi.fn(async () => challenge), enterSecurityCode } as any, codes } as any);
+    expect((await t.run()).outcome).toEqual({ kind: 'submitted' });
+    expect(enterSecurityCode).toHaveBeenCalledWith(expect.anything(), 'WxYz5678');
+    expect(codes.close).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(t.timeline.mock.calls)).not.toContain('WxYz5678');
   });
 
   it('a wrong code (challenge still showing) parks instead of looping', async () => {

@@ -7,6 +7,10 @@ export interface NotificationInput {
   title: string;
   body?: string;
   link?: string;
+  /** The employer's page, for a step the user finishes there. */
+  page?: string;
+  /** Channels that tell the user this in another way, so they don't hear it twice. */
+  notVia?: string[];
   urgent?: boolean;
 }
 

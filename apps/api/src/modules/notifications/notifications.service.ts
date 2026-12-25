@@ -57,7 +57,7 @@ export class NotificationsService {
   ) {
     await Promise.all(
       this.channels
-        .filter((c) => wanted[c.id] && c.isEnabled() && c.canReach(user))
+        .filter((c) => wanted[c.id] && !n.notVia?.includes(c.id) && c.isEnabled() && c.canReach(user))
         .map(async (c) => {
           try {
             await c.send(user, n);

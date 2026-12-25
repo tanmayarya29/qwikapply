@@ -21,9 +21,29 @@ const TOKEN_SHAPE = /^\d{6,12}:[A-Za-z0-9_-]{30,50}$/;
 /** How often a process without a bot looks for a token that was entered in Settings, possibly in another process. */
 const TOKEN_CHECK_MS = 60_000;
 
+export interface TelegramButton {
+  text: string;
+  /** Sent back when pressed; at most 64 bytes. */
+  data?: string;
+  url?: string;
+}
+
+/** Something the user typed, or a button they pressed, in the chat linked to their account. */
+export interface TelegramReply {
+  userId: string;
+  chatId: string;
+  messageId: number;
+  text?: string;
+  /** The message they replied to, when they used Reply. */
+  replyTo?: number;
+  /** A pressed button's data; `messageId` is then the message with the button. */
+  pressed?: string;
+}
+
+export type TelegramReplyHandler = (r: TelegramReply) => Promise<void>;
+
 /**
- * Telegram service: account linking, status commands and one-way alerts/notifications.
- * It never waits for a reply: anything that needs the user goes to the Inbox.
+ * Telegram service: account linking, status commands, alerts, and passing on what a linked user types or presses.
  */
 @Injectable()
 export class TelegramService implements OnModuleInit, OnModuleDestroy {
@@ -34,6 +54,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private conflict = false;
   private tokenCheck: NodeJS.Timeout | null = null;
   private userChatIds = new Map<string, number>(); // userId -> chatId
+  private replyHandler: TelegramReplyHandler | null = null;
 
   constructor(
     private readonly config: ConfigService,
@@ -84,6 +105,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     });
     bot.on("message", () => { this.conflict = false; });
     this.setupHandlers();
+    this.setupReplies(bot);
     if (this.tokenCheck) clearInterval(this.tokenCheck);
     this.tokenCheck = null;
 
@@ -167,6 +189,11 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       const chatId = msg.chat.id;
       const linkToken = match?.[1]?.trim();
 
+      // In a group, everyone would see the user's messages and could answer for them.
+      if (msg.chat.type !== "private") {
+        await this.bot!.sendMessage(chatId, "Open a private chat with me to connect your account.");
+        return;
+      }
       if (linkToken) {
         // Single-use random token issued by the API for an authenticated user
         const linkedUserId = await this.ephemeral.consume(
@@ -181,7 +208,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         }
         await this.bot!.sendMessage(
           chatId,
-          "✅ *QwikApply linked!*\n\nYou'll receive notifications here when applications are submitted or need you.\n\nCommands:\n/status — Current agent status\n/stats — Today's statistics",
+          "✅ *QwikApply linked!*\n\nYou'll get a message here when an application is sent, and the questions that hold one up. Answer them right here.\n\nCommands:\n/status — Current agent status\n/stats — Today's statistics",
           { parse_mode: "Markdown" },
         );
       } else {
@@ -217,7 +244,57 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** One handler gets every typed answer and pressed button. Only the process that reads the bot's messages calls it. */
+  onReply(handler: TelegramReplyHandler): void {
+    this.replyHandler = handler;
+  }
+
+  private setupReplies(bot: TelegramBot) {
+    const pass = async (chat: TelegramBot.Chat | undefined, r: Omit<TelegramReply, "userId" | "chatId">) => {
+      if (!this.replyHandler || chat?.type !== "private") return;
+      try {
+        const userId = await this.getUserIdByChatId(chat.id);
+        if (userId) await this.replyHandler({ userId, chatId: String(chat.id), ...r });
+      } catch (err: any) {
+        // Never the message itself: it can hold an answer or a code.
+        this.logger.error(`Could not handle a Telegram reply: ${this.reason(err)}`);
+      }
+    };
+    bot.on("message", (msg) => {
+      if (!msg.text || msg.text.startsWith("/")) return;
+      void pass(msg.chat, { messageId: msg.message_id, text: msg.text, ...(msg.reply_to_message ? { replyTo: msg.reply_to_message.message_id } : {}) });
+    });
+    bot.on("callback_query", (q) => {
+      bot.answerCallbackQuery(q.id).catch(() => undefined);
+      if (q.message && q.data) void pass(q.message.chat, { messageId: q.message.message_id, pressed: q.data });
+    });
+  }
+
   // ---- Public API ----
+
+  /** Sends plain text with optional buttons, one row each unless grouped, and returns the message's id. */
+  async sendWithButtons(chatId: string, text: string, rows: TelegramButton[][] = []): Promise<number> {
+    if (!this.bot) throw new Error("Telegram bot is not configured");
+    const sent = await this.bot.sendMessage(chatId, text, { disable_web_page_preview: true, ...this.keyboard(rows) });
+    return sent.message_id;
+  }
+
+  /** Changes a message we sent. Best effort: Telegram refuses when nothing changed or the message is gone. */
+  async editMessage(chatId: string, messageId: number, text: string, rows: TelegramButton[][] = []): Promise<void> {
+    await this.bot
+      ?.editMessageText(text, { chat_id: chatId, message_id: messageId, disable_web_page_preview: true, ...this.keyboard(rows) })
+      .catch((err: any) => this.logger.debug(`Could not edit a Telegram message: ${this.reason(err)}`));
+  }
+
+  /** Removes a message, such as a private answer the user typed. Best effort. */
+  async deleteMessage(chatId: string, messageId: number): Promise<void> {
+    await this.bot?.deleteMessage(chatId, messageId).catch(() => undefined);
+  }
+
+  private keyboard(rows: TelegramButton[][]): { reply_markup?: TelegramBot.InlineKeyboardMarkup } {
+    if (!rows.length) return {};
+    return { reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => (b.url ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data }))) } };
+  }
 
   /**
    * Send a status alert (no response needed).
@@ -251,9 +328,9 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
    * Send to a known chat id (e.g. User.telegramChatId from the DB), without relying on the
    * in-memory user->chat map. Throws if the bot is disabled so callers can log the failure.
    */
-  async sendToChat(chatId: string, message: string, opts: { markdown?: boolean } = {}): Promise<void> {
+  async sendToChat(chatId: string, message: string, opts: { markdown?: boolean; buttons?: TelegramButton[][] } = {}): Promise<void> {
     if (!this.bot) throw new Error("Telegram bot is not configured");
-    await this.bot.sendMessage(chatId, message, opts.markdown ? { parse_mode: "Markdown" } : {});
+    await this.bot.sendMessage(chatId, message, { ...(opts.markdown ? { parse_mode: "Markdown" as const } : {}), ...this.keyboard(opts.buttons ?? []) });
   }
 
   /**
@@ -320,10 +397,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       data: { telegramChatId: chatIdStr },
     });
     this.userChatIds.set(userId, chatId);
+    // Whoever connects Telegram wants its messages: the switch in Settings is there to turn them off again.
+    await this.prisma.notificationSettings.upsert({ where: { userId }, create: { userId, telegram: true }, update: { telegram: true } });
 
-    this.logger.log(
-      `Linked user ${userId.substring(0, 8)} to Telegram chat ${chatId}`,
-    );
+    this.logger.log(`Linked user ${userId.substring(0, 8)} to a Telegram chat`);
     return true;
   }
 
