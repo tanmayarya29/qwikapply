@@ -64,6 +64,7 @@ export const STARTER_COMPANIES: ReadonlyArray<{ name: string; atsProvider: AtsId
   { name: 'Pigment', atsProvider: 'lever', atsBoardToken: 'pigment' },
   { name: 'Wealthfront', atsProvider: 'lever', atsBoardToken: 'wealthfront' },
   { name: 'Mindtickle', atsProvider: 'lever', atsBoardToken: 'mindtickle' },
+  { name: 'HighLevel', atsProvider: 'lever', atsBoardToken: 'gohighlevel' },
   { name: 'Hevo Data', atsProvider: 'lever', atsBoardToken: 'hevodata' },
   { name: 'Tala', atsProvider: 'lever', atsBoardToken: 'tala' },
   { name: 'Veeva', atsProvider: 'lever', atsBoardToken: 'veeva' },
