@@ -6,7 +6,7 @@
 import { matchDaysOption, matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { cleanQuestionText, notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
-import { asksWorkedThere, deriveAnswer, fallbackAnswer } from './derived-answers';
+import { asksWorkedThere, deriveAnswer, fallbackAnswer, isAbroad, yearsSinceDegree } from './derived-answers';
 import type { DerivedContext } from './derived-answers';
 
 export type FieldType =
@@ -153,7 +153,9 @@ export const RE_START_DATE = /\b(start date|earliest start|available to start|wh
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
 const RE_LATE_B = /\b(us|u s|pst|pt|est|et|cst|pacific|eastern|central|time ?zones?|north america\w*|overseas|onshore|hours|shifts?)\b/;
 
-export const isLateHoursQuestion = (n: string) => RE_LATE_A.test(n) && RE_LATE_B.test(n);
+/** Late hours are not a weekend rota or being on call. */
+export const RE_ROUND_THE_CLOCK = /\b24 ?x? ?7\b|\bon ?call\b|\bweekends?\b|\bround the clock\b/;
+export const isLateHoursQuestion = (n: string) => RE_LATE_A.test(n) && RE_LATE_B.test(n) && !RE_ROUND_THE_CLOCK.test(n);
 
 export type AnswerCategory =
   | 'relocation' | 'late_hours' | 'notice_period' | 'start_date';
@@ -224,7 +226,7 @@ const RE_PAST_PAY = new RegExp(`\\b(?:current|currently|present|last|recent|prev
 const RE_BOTH_PAY = /\bcurrent\b(?: \w+){0,2} (?:and|or) (?:\w+ )?expected\b|\bcurrent expected\b/;
 const RE_PAY = new RegExp(`\\b${PAY}\\b.*\\b(?:expect\\w*|desired|requirement\\w*|range)\\b|\\b(?:expected|desired) ${PAY}\\b|\\bsalary\\b`);
 
-function salary(n: string, f: ResolverField, p: ResolverProfile): string | null {
+function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean): string | null {
   // What the user earns now is not what they hope for, and it is not on file.
   // "Does your expectation match the salary in the advert?" does not ask for a figure.
   if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
@@ -236,7 +238,7 @@ function salary(n: string, f: ResolverField, p: ResolverProfile): string | null 
   const currency = p.salaryCurrency || 'USD';
   const shown = [f.label, ...(isChoice(f) ? f.options! : [])].join(' ');
   const named = CURRENCIES.filter(([, re]) => re.test(shown)).map(([code]) => code);
-  if (named.length && !named.includes(currency)) return null;
+  if (named.length ? !named.includes(currency) : abroad) return null; // a rupee figure is no answer to a job in London
   // "25 - 30 LPA" counts in lakhs of rupees.
   const inLakhs = /\b(?:lpa|lakhs?)\b/i.test(shown);
   if (isChoice(f)) return matchNumberOption(inLakhs ? p.salaryExpectation / 100_000 : p.salaryExpectation, f.options!);
@@ -263,7 +265,7 @@ const WHOLE_CAREER = new Set(
 );
 const isWholeCareer = (n: string) => n.split(' ').every((w) => WHOLE_CAREER.has(w));
 
-function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | null | undefined {
+function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<DerivedContext, 'profile'> = {}): string | null | undefined {
   // Returns undefined when no rule matched, null when a rule matched but there is no usable answer.
   const full = [p.firstName, p.lastName].filter(Boolean).join(' ') || null;
 
@@ -276,16 +278,25 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | 
     return v === undefined ? undefined : yesNo(v, f);
   }
 
-  if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p);
+  if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p, isAbroad(ctx, p.country));
   if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays);
   if (RE_START_DATE.test(n)) {
-    return isoDate(p.earliestStartDate);
+    // The saved date goes stale: nobody can start in the past, or before their notice period ends.
+    const saved = isoDate(p.earliestStartDate);
+    const free = isoDate(new Date(Date.now() + (p.noticePeriodDays ?? 0) * 86_400_000))!;
+    return saved && free > saved ? free : saved;
   }
   if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b/.test(n)) {
     if (asksYesNo(f) || !isWholeCareer(n)) return undefined;
     if (p.yearsExperience === null || p.yearsExperience === undefined) return null;
-    if (isChoice(f)) return matchNumberOption(p.yearsExperience, f.options!);
-    return String(p.yearsExperience);
+    let years = p.yearsExperience;
+    if (/\bpost (?:college|graduat\w*)\b|\b(?:excluding|outside|not (?:including|counting)) .*\b(?:internships?|academia|school)\b/.test(n)) {
+      const since = yearsSinceDegree(ctx.facts);
+      if (since === null) return undefined;
+      years = Math.min(years, since);
+    }
+    if (isChoice(f)) return matchNumberOption(years, f.options!);
+    return String(years);
   }
 
   // Someone else's details ("their full name", "your referrer's email").
@@ -308,6 +319,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile): string | 
   if (asksYesNo(f) && !isChoice(f)) return undefined;
   if (/\btime ?zone\b/.test(n)) return undefined;
   if (/\bcity\b/.test(n) && /\bcountry\b/.test(n) && !isChoice(f)) return [p.city, p.country].filter(Boolean).join(', ') || null;
+  if (/\bcity\b/.test(n) && /\bstate\b/.test(n) && !isChoice(f)) return undefined; // the state is not on file
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
   if (/\bcountry\b/.test(n)) return p.country ?? null;
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
@@ -355,7 +367,7 @@ export function resolveAnswer(
 
   // 2. Deterministic profile rules (skipped when a derived rule claimed the question but had no evidence).
   if (!d?.block && field.fieldType !== 'checkbox') {
-    const v = fromProfile(n, field, profile);
+    const v = fromProfile(n, field, profile, ctx);
     if (typeof v === 'string') {
       const a = conform(v, field);
       if (a && !isBareForOpen(a, field)) return { answer: a, source: 'profile', confidence: 0.95 };
