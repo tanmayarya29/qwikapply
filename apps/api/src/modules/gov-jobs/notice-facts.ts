@@ -91,7 +91,7 @@ const firstDate = (text: string, hour = 0, minute = 0) => {
 
 /** Reads the wording these recruiters use. Whatever is not found with certainty stays empty. */
 export function parseNotice(raw: string): NoticeFacts {
-  const text = raw.replace(/\s+/g, ' ');
+  const text = raw.replace(/\s+/g, ' ').replace(/\b(\d{1,2}\.\d{1,2}\.) (20\d{2})\b/g, '$1$2');
   const after = (re: RegExp, length: number) => {
     const m = re.exec(text);
     return m ? text.slice(m.index + m[0].length, m.index + m[0].length + length) : '';
@@ -118,7 +118,15 @@ export function parseNotice(raw: string): NoticeFacts {
       ?? dateAfter(/\bdates for submission of online applications\b/, 30),
     closesAt: dateAfter(/\bclosing date and time/, 40, 23, 59)
       ?? dateAfter(/\bclosing of (?:on-?line )?(?:submission|registration) of (?:on-?line )?applications?\b/, 40, 23, 59)
-      ?? dateAfter(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/, 60, 23, 59),
+      ?? dateAfter(/\blast date (?:and time )?for receipt of (?:online )?applications?\b/, 60, 23, 59)
+      ?? dateAfter(/\blast date (?:for|of) submission of (?:on-?line )?applications?\b/, 40, 23, 59)
+      ?? dateAfter(/\bso as to reach on or before\b/, 30, 23, 59)
+      ?? dateAfter(/\bby e-?mail\b.{0,140}?\bon or before\b/, 30, 23, 59)
+      // "send it by 26.12.2026" in Hindi. The word for "by" alone also follows the day the age is counted on.
+      ?? parseNumericDate(/(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}) तक भेज/.exec(text)?.[1] ?? '', 23, 59)
+      // Walk-in posts take nobody after the interview day.
+      ?? dateAfter(/\bwalk-in for personal interview on\b/, 40, 23, 59)
+      ?? dateAfter(/\breport for interviews from [\d./-]+ to\b/, 20, 23, 59),
     noticeNo: /\bnotification no\.? ?([A-Z0-9][A-Z0-9/-]{4,40}\d)\b/i.exec(text)?.[1] ?? null,
     vacancies: only(seats),
     ageLimits: parseAges(text),
