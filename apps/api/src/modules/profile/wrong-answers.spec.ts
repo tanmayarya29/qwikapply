@@ -14,7 +14,7 @@ const ask = (label: string, o: Partial<ResolverField> = {}, p: Partial<ResolverP
     { key: 'q', label, fieldType: o.options ? 'select' : 'text', required: true, ...o },
     { ...profile, ...p },
     qa,
-    { companyName: 'Rubrik', resumeText: 'Engineer at Initech. Python.', resumeCompanies: ['Initech'], preferredLocations: ['Pune', 'Gurugram'] },
+    { companyName: 'Rubrik', resumeText: 'Engineer at Initech. Python.', resumeCompanies: ['Initech'], preferredLocations: ['Pune', 'Gurugram'], facts: { education: { school: 'X', degree: 'B.Tech', field: 'CS', start: '2011', end: '2015' }, latestJob: null } },
   ).answer;
 
 describe('questions that only mention working at the company', () => {
@@ -178,5 +178,40 @@ describe('contact details', () => {
     expect(ask('Mobile number', {}, phone)).toBe(phone.phone);
     expect(ask('Mobile', {}, phone)).toBe(phone.phone);
     expect(ask('GitHub profile', {}, phone)).toBe(phone.githubUrl);
+  });
+});
+
+describe('answers that depend on the job or the day', () => {
+  const forJob = (label: string, jobLocation: string | null, p: Partial<ResolverProfile> = {}, options?: string[], end = '2023-07') =>
+    resolveAnswer({ key: 'q', label, fieldType: options ? 'select' : 'text', options, required: true }, { ...profile, ...p }, [], {
+      companyName: 'Rubrik', jobLocation, jobCountries: [], facts: { education: { school: 'X', degree: 'B.Tech', field: 'CS', start: '2019', end }, latestJob: null },
+    }).answer;
+  it('keeps pay in the home currency for jobs at home', () => {
+    expect(forJob('Salary expectations', 'Bengaluru, India')).toBe('3000000 INR');
+    expect(forJob('Salary expectations', 'London, United Kingdom')).toBeNull();
+    expect(forJob('Salary expectations (INR)', 'London, United Kingdom')).toBe('3000000 INR');
+  });
+  it('never offers to start before the notice period ends', () => {
+    const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    expect(forJob('When can you start?', null, { earliestStartDate: iso(5) })).toBe(iso(30));
+    expect(forJob('When can you start?', null, { earliestStartDate: iso(90) })).toBe(iso(90));
+  });
+  it('counts only the years since the degree when internships are left out', () => {
+    const now = new Date();
+    const end = `${now.getFullYear() - 3}-01-01`;
+    const label = 'How many years of relevant, post college work experience do you have?';
+    expect(forJob(label, null, {}, undefined, end)).toBe('3');
+    expect(forJob(label, null, {}, undefined, '')).toBeNull();
+    expect(forJob('How many years of experience do you have?', null, {}, undefined, end)).toBe('5');
+  });
+  it('does not name a degree for a date, a city for a state, or late hours for a rota', () => {
+    expect(forJob('What is your actual or expected graduation date for your highest level of education?', null)).toBeNull();
+    expect(forJob('Highest level of education', null)).toBe('B.Tech');
+    expect(forJob('In what city and state is your primary residence?', null)).toBeNull();
+    expect(forJob('Are you flexible to work any shift in a 24x7 window, including evenings and weekends?', null, {}, YN)).toBeNull();
+  });
+  it('asks for the country when the job names none', () => {
+    const label = 'Please select the country or countries you anticipate working in for the role in which you are applying.';
+    expect(forJob(label, null, {}, ['India', 'Ireland'])).toBeNull();
   });
 });

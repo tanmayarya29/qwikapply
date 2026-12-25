@@ -323,11 +323,36 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
 /** "Which countries do you anticipate working in for this role?", "What city will you work from?" */
 export const RE_WORK_FROM = /\b(?:country|countries|city|location)\b.*\b(?:(?:anticipate|intend|plan|expect)\w* (?:to |on )?work\w*|will you work)\b/;
 
+/** The countries the job is in, as far as its posting says. */
+function countriesOfJob(ctx: Pick<DerivedContext, 'jobLocation' | 'jobCountries'>): string[] {
+  const named = [...countriesIn(ctx.jobLocation ?? '')];
+  return (named.length ? named : ctx.jobCountries ?? []).filter((c) => c !== WORLDWIDE);
+}
+
+/** True when the posting names countries and the user's is not one of them. */
+export function isAbroad(ctx: Pick<DerivedContext, 'jobLocation' | 'jobCountries'>, homeCountry: string | null | undefined): boolean {
+  const home = countriesIn(homeCountry ?? '');
+  const countries = countriesOfJob(ctx);
+  return home.size > 0 && countries.length > 0 && !countries.some((c) => home.has(c));
+}
+
+/** Full years since the highest degree ended, or null when the resume gives no year. */
+export function yearsSinceDegree(facts: ResumeFacts | undefined, now = new Date()): number | null {
+  const end = facts?.education?.end ?? '';
+  const year = yearOf(end);
+  if (!year) return null;
+  const written = new Date(/^\d{4}$/.test(end.trim()) ? `${year}-12-31` : end);
+  // Only a year, or a month we cannot read: count from the end of that year.
+  const from = Number.isNaN(written.getTime()) ? new Date(`${year}-12-31`) : written;
+  const years = Math.floor((now.getTime() - from.getTime()) / (365.25 * 86_400_000));
+  return years >= 0 ? years : null;
+}
+
 function workFrom(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   if (!RE_WORK_FROM.test(n)) return undefined;
-  const named = [...countriesIn(ctx.jobLocation ?? '')];
-  const countries = (named.length ? named : ctx.jobCountries ?? []).filter((c) => c !== WORLDWIDE);
+  const countries = countriesOfJob(ctx);
   const home = countriesIn(ctx.profile.country ?? '');
+  if (!countries.length && !ctx.jobLocation?.trim() && /\b(?:role|position|job)\b/.test(n)) return { answer: null, final: true };
   if (!countries.length || countries.some((c) => home.has(c))) return undefined; // from home, as the profile says
   if (countries.length > 1 || /\bcity\b|\blocation\b/.test(n) || ctx.profile.willingToRelocate !== true) return { answer: null, final: true };
   const [country] = countries;
@@ -367,6 +392,8 @@ const SCHOOL_RE = /^(?:what|which) (?:university|college|school)(?: or (?:univer
 function fromResume(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   const asked = askedFor(n);
   const { education: e, latestJob: job } = ctx.facts ?? {};
+  // "Graduation date for your highest level of education" asks when, not what.
+  if (/\bdate\b|\bwhen\b/.test(n) && !/^(?:start|end) date\b/.test(n)) return undefined;
   const say = (fact: string | null | undefined): DerivedAnswer => {
     if (!fact) return { answer: null };
     const answer = isChoice(f) ? pickOption(fact, f.options!) : fact;

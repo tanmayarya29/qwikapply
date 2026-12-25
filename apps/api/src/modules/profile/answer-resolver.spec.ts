@@ -23,7 +23,7 @@ const profile: ResolverProfile = {
   salaryCurrency: 'USD',
   salaryPeriod: 'year',
   noticePeriodDays: 30,
-  earliestStartDate: new Date('2026-01-15T00:00:00Z'),
+  earliestStartDate: new Date('2099-01-15T00:00:00Z'),
   yearsExperience: 6,
 };
 const r = (label: string, o: Partial<ResolverField> = {}, p: ResolverProfile = profile, qa: any[] = []) =>
@@ -157,8 +157,8 @@ describe('numbers, dates', () => {
     expect(r('Notice period (days)', { fieldType: 'number' }).answer).toBe('30');
   });
   it('start date as ISO', () => {
-    expect(r('Earliest start date', { fieldType: 'date' }).answer).toBe('2026-01-15');
-    expect(r('When can you start?').answer).toBe('2026-01-15');
+    expect(r('Earliest start date', { fieldType: 'date' }).answer).toBe('2099-01-15');
+    expect(r('When can you start?').answer).toBe('2099-01-15');
     expect(r('Start date', {}, { ...profile, earliestStartDate: null }).answer).toBeNull();
   });
   it('"how did you hear" is never answered', () => {
