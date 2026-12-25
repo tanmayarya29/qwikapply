@@ -208,7 +208,13 @@ export function wantsMoreThanYesNo(label: string): boolean {
 
 const ASKS_FOR_TEXT = /\b(?:describe|explain|walk us|example of|share an example|give an example|in detail|tell us (?:about|one|how|why)|what worked)\b|^why\b|\bwhy (?:do|are|would|did) you\b|\b(?:what|which) (?:attract|excite|interest|motivat|draw|drew)\w*|\bwhat (?:is|has been) your experience\b|^(?:your )?experience (?:with|in)\b/;
 /** A few words can be a full answer to these. */
-const SHORT_IS_FINE = /^if\b|\bif (?:any|applicable|yes|so|not)\b|\baccommodat\w*|\banything else\b|\b(?:location|based|link|url|notice|salary|date|name|pronouns?|one word|hear|heard)\b/;
+const SHORT_IS_FINE = /^if\b|\bif (?:any|applicable|yes|so|not)\b|\baccommodat\w*|\banything else\b|\b(?:location|based|notice|salary|date|name|pronouns?|one word|hear|heard)\b/;
+/** "Do any relatives of yours work here?", with nothing after it that asks to say more. */
+function takesYesNo(question: string): boolean {
+  const parts = question.toLowerCase().split(/[.?!:;,()]+/).map(normalizeQuestion).filter(Boolean);
+  return parts.some((s) => /^(?:do|does|did|have|has|are|is|was|were|may|will|would) /.test(s))
+    && !parts.some((s) => /^(?:please |and )?(?:if (?:so|yes)|describe|explain|elaborate|specify|tell us|walk us|share|give|provide|list|how|what|why|which)\b/.test(s));
+}
 const PLACE_IS_OPEN = /^(?:anywhere|any|remote(?:ly)?|flexible)$/;
 
 /**
@@ -218,11 +224,13 @@ const PLACE_IS_OPEN = /^(?:anywhere|any|remote(?:ly)?|flexible)$/;
 export function saysTooLittle(question: string, answer: string): boolean {
   const n = normalizeQuestion(question);
   const a = normalizeQuestion(answer);
-  if (!a) return false;
+  if (!a || /https?:\/\/|\bwww\./i.test(answer)) return false;
+  if (BARE_RE.test(a) && takesYesNo(question)) return false;
   if (BARE_RE.test(a) && wantsMoreThanYesNo(question)) return true;
   if (a === 'yes' && /\bif (?:so|yes)\b(?: please)? (?:name|which|what|where|when|who|how|describe|explain|specify|list|share|tell|provide|give)\b/.test(n)) return true;
   if (/^where\b.*\bwork\w* from\b/.test(n) && PLACE_IS_OPEN.test(a)) return true;
-  if (/\bhow many years (?:\w+ ){0,4}each\b/.test(n) && /^\d+(?: \d+)?(?: years?)?$/.test(a)) return true;
+  if (/\bhow many years (?:\w+ ){0,4}each\b/.test(n) && /^(?:yes )?\d+(?: \d+)?(?: years?)?$/.test(a)) return true;
+  if (/\b\d{2,} words\b/.test(n) && a.split(' ').length < 4) return true;
   return ASKS_FOR_TEXT.test(n) && !SHORT_IS_FINE.test(n) && a.split(' ').length < 4;
 }
 
