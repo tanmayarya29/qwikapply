@@ -166,7 +166,7 @@ describe('AutopilotSchedulerService', () => {
     const t = build([], baseSettings, [], { abroadIfSponsored: true });
     t.prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
     await t.svc.runOnce(WED);
-    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status).job;
+    const asked = (status: string) => t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === status && !w.inboxItems).job;
     expect(asked('matched').AND[0]).toEqual({ countries: { isEmpty: false } });
     expect(asked('needs_input').countries).toEqual({ isEmpty: false });
     const off = build([]);
