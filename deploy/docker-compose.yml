@@ -38,6 +38,8 @@ services:
       MINIO_PORT: 8333
       MINIO_ACCESS_KEY: qwikapply
       MINIO_SECRET_KEY: ${FILES_PASSWORD:?}
+      # Browsers download files through the web server below.
+      MINIO_PUBLIC_URL: https://${API_DOMAIN:?}
       TRUST_PROXY: 'true'
       API_URL: https://${API_DOMAIN:?}
       WEB_URL: ${WEB_URL:?}
@@ -73,13 +75,13 @@ services:
       redis: { condition: service_healthy }
       files: { condition: service_healthy }
 
-  # HTTPS for the API, with a certificate it gets and renews by itself.
+  # HTTPS for the API and for signed file links, with a certificate it gets and renews by itself.
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     ports: ['80:80', '443:443']
-    command: caddy reverse-proxy --from ${API_DOMAIN:?} --to api:4000
-    volumes: ['caddy:/data']
+    environment: { API_DOMAIN: '${API_DOMAIN:?}' }
+    volumes: ['caddy:/data', './Caddyfile:/etc/caddy/Caddyfile:ro']
     depends_on: [api]
 volumes:
   pg:
