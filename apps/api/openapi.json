@@ -11791,8 +11791,8 @@
           "plan": {
             "enum": [
               "free",
-              "pro",
-              "team"
+              "team",
+              "pro"
             ],
             "type": "string"
           },
@@ -11852,8 +11852,8 @@
             "type": "string",
             "enum": [
               "free",
-              "pro",
-              "team"
+              "team",
+              "pro"
             ]
           },
           "status": {
