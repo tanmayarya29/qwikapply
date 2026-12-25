@@ -15,7 +15,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 const BASE = (process.env.A11Y_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PUBLIC = ['/', '/autofill-job-applications', '/jobs-with-visa-sponsorship', '/login', '/register', '/terms'];
-const PRIVATE = ['/onboarding', '/', '/jobs', '/applications', '/inbox', '/linkedin', '/linkedin?tab=easy-apply', '/linkedin?tab=messages', '/linkedin?tab=profile', '/gov-jobs', '/gov-jobs?tab=documents', '/gov-jobs?tab=details', '/insights', '/profile', '/answers', '/agents', '/connections', '/settings'];
+const PRIVATE = ['/onboarding', '/', '/jobs', '/applications', '/inbox', '/linkedin', '/linkedin?tab=easy-apply', '/linkedin?tab=messages', '/linkedin?tab=profile', '/job-sites', '/job-sites?site=naukri', '/gov-jobs', '/gov-jobs?tab=documents', '/gov-jobs?tab=details', '/insights', '/profile', '/answers', '/agents', '/connections', '/settings'];
 const THEMES = ['light', 'dark'];
 const WIDTHS = [375, 1280];
 

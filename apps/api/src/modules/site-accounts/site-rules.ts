@@ -8,11 +8,11 @@ import { noToolsOn } from '../ats/apply-sites';
 export const CREATE_HOSTS: Record<string, { termsUrl: string; readOn: string }> = {};
 
 /**
- * Sites whose terms rule out tools like ours, so we do not sign in there either. Read 2026-12-24: LinkedIn, Instahyre
- * (through noToolsOn), my.greenhouse.io, Indeed ("any automated system ... to access" the site) and Naukri (no access
- * "except through the interfaces expressly provided"). Not legal advice.
+ * Sites whose terms rule out tools like ours, so we do not sign in there either. Read 2026-12-24: LinkedIn,
+ * my.greenhouse.io and Indeed ("any automated system ... to access" the site). Instahyre and Naukri come through
+ * noToolsOn. Not legal advice.
  */
-const NO_SIGN_IN = ['linkedin.com', 'my.greenhouse.io', 'indeed.com', 'naukri.com'];
+const NO_SIGN_IN = ['linkedin.com', 'my.greenhouse.io', 'indeed.com'];
 
 /** Made-up pages on the developer's own computer. */
 const TEST_HOST = /^(localhost|127\.0\.0\.1|[a-z0-9-]+\.(localhost|test))$/;

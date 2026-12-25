@@ -41,17 +41,22 @@ export class SkillDemandDto {
   jobs: number;
 }
 
-export class LinkedInTipDto {
-  @ApiProperty({ enum: ['headline', 'about', 'skills', 'experience'] })
-  area: 'headline' | 'about' | 'skills' | 'experience';
-  text: string;
+export class ProfileFindingDto {
+  ok: boolean;
+  title: string;
+  detail: string;
 }
 
-export class LinkedInSuggestionsDto {
+export class ProfileCheckResultDto {
   hasResume: boolean;
   jobsCompared: number;
   headline: string;
+  /** In characters; null where the site states no limit. */
+  headlineLimit: number | null;
   about: string;
+  aboutLimit: number | null;
   skills: SkillDemandDto[];
-  tips: LinkedInTipDto[];
+  /** Out of 100; null until a profile is given. */
+  score: number | null;
+  findings: ProfileFindingDto[];
 }

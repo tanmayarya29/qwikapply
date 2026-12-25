@@ -1451,7 +1451,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/profile/linkedin-suggestions": {
+    "/api/v1/profile/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1460,7 +1460,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["ProfileController_linkedIn"];
+        /** Takes the pasted profile page, or its PDF. Neither is kept. */
+        post: operations["ProfileController_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2072,7 +2073,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Jobs from the user's own alert emails in the last 7 days. */
+        /** Jobs from the user's LinkedIn and Indeed alert emails in the last 7 days. */
         get: operations["JobLeadsController_list"];
         put?: never;
         post?: never;
@@ -2549,6 +2550,57 @@ export interface paths {
         put?: never;
         /** Saves the post as one of the user's jobs and writes the messages for it. */
         post: operations["LinkedInPostsController_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs from Instahyre, Naukri and Foundit alert emails. */
+        get: operations["JobSitesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-sites/leads/{id}/company-posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes the same role on the company's own board as one of the user's jobs. Applying follows the usual rules. */
+        post: operations["JobSitesController_companyPosting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-sites/leads/{id}/applied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The user applied on the job site: track it like any other application. */
+        post: operations["JobSitesController_applied"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3920,28 +3972,33 @@ export interface components {
             /** @description The settings that were blank and are now filled from the resume and the browser. */
             filled: ("details" | "roles" | "locations" | "experience" | "timezone")[];
         };
-        LinkedInTextDto: {
-            headline?: string;
-            about?: string;
-            skills?: string;
+        ProfileCheckDto: {
+            /** @enum {string} */
+            site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            text?: string;
         };
         SkillDemandDto: {
             skill: string;
             /** @description How many of the user's matched jobs mention it. */
             jobs: number;
         };
-        LinkedInTipDto: {
-            /** @enum {string} */
-            area: "headline" | "about" | "skills" | "experience";
-            text: string;
+        ProfileFindingDto: {
+            ok: boolean;
+            title: string;
+            detail: string;
         };
-        LinkedInSuggestionsDto: {
+        ProfileCheckResultDto: {
             hasResume: boolean;
             jobsCompared: number;
             headline: string;
+            /** @description In characters; null where the site states no limit. */
+            headlineLimit: number | null;
             about: string;
+            aboutLimit: number | null;
             skills: components["schemas"]["SkillDemandDto"][];
-            tips: components["schemas"]["LinkedInTipDto"][];
+            /** @description Out of 100; null until a profile is given. */
+            score: number | null;
+            findings: components["schemas"]["ProfileFindingDto"][];
         };
         CreateMonitorDto: {
             companyId: string;
@@ -4672,6 +4729,39 @@ export interface components {
             score: number | null;
             reason: string | null;
             addresses: components["schemas"]["PublishedAddressDto"][];
+        };
+        CompanyPostingDto: {
+            title: string;
+            location: string | null;
+            url: string;
+        };
+        JobSiteLeadDto: {
+            id: string;
+            title: string;
+            company: string | null;
+            location: string | null;
+            /** @description The job's page, or the alert email in the user's Gmail where the site allows no links into it. */
+            url: string;
+            opensEmail: boolean;
+            skills: string[];
+            /** Format: date-time */
+            emailedAt: string;
+            matchesRole: boolean;
+            companyPosting: components["schemas"]["CompanyPostingDto"] | null;
+        };
+        JobSiteDto: {
+            /** @enum {string} */
+            site: "instahyre" | "naukri" | "foundit";
+            /** @description Best fit first; jobs already applied to are left out. */
+            jobs: components["schemas"]["JobSiteLeadDto"][];
+        };
+        JobSitesDto: {
+            sites: components["schemas"]["JobSiteDto"][];
+            /** @description Whether a mailbox is connected to read alert emails from. */
+            mailConnected: boolean;
+        };
+        LeadApplicationDto: {
+            applicationId: string;
         };
         GovAgeLimitsDto: {
             /** @description Highest age in years by category: UR, EWS, OBC, SC, ST. */
@@ -7250,7 +7340,7 @@ export interface operations {
             };
         };
     };
-    ProfileController_linkedIn: {
+    ProfileController_check: {
         parameters: {
             query?: never;
             header?: never;
@@ -7259,7 +7349,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LinkedInTextDto"];
+                "application/json": components["schemas"]["ProfileCheckDto"];
             };
         };
         responses: {
@@ -7268,7 +7358,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkedInSuggestionsDto"];
+                    "application/json": components["schemas"]["ProfileCheckResultDto"];
                 };
             };
         };
@@ -8945,6 +9035,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedPostDto"];
+                };
+            };
+        };
+    };
+    JobSitesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSitesDto"];
+                };
+            };
+        };
+    };
+    JobSitesController_companyPosting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadApplicationDto"];
+                };
+            };
+        };
+    };
+    JobSitesController_applied: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadApplicationDto"];
                 };
             };
         };

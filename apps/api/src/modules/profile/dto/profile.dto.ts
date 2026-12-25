@@ -16,6 +16,8 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { PROFILE_SITES, type ProfileSite } from '../profile-check';
 
 export const REMOTE_PREFERENCES = ['remote', 'hybrid', 'onsite', 'any'] as const;
 export const SALARY_PERIODS = ['year', 'month', 'hour'] as const;
@@ -61,20 +63,14 @@ export class SetupDto {
   timezone?: string;
 }
 
-/** What the user copied from their own LinkedIn profile. Every part is optional. */
-export class LinkedInTextDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  headline?: string;
+/** The user's own profile page on a job site, pasted. Leave the text out, and send no file, to get only the drafts. */
+export class ProfileCheckDto {
+  @IsIn(PROFILE_SITES)
+  @ApiProperty({ enum: PROFILE_SITES })
+  site: ProfileSite;
 
   @IsOptional()
   @IsString()
-  @MaxLength(10000)
-  about?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(10000)
-  skills?: string;
+  @MaxLength(60000)
+  text?: string;
 }

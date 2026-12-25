@@ -31,8 +31,8 @@ describe('parseAlertEmail', () => {
       ${row('4099999999', 'SRE', 'Globex · Remote')}
       <a href="https://www.linkedin.com/comm/jobs/search?x=1">See all jobs</a></body></html>`;
     expect(parseAlertEmail(html)).toEqual([
-      { source: 'linkedin', url: 'https://www.linkedin.com/jobs/view/4012345678/', title: 'Backend Engineer', company: 'Acme', location: 'Pune, India (Hybrid)' },
-      { source: 'linkedin', url: 'https://www.linkedin.com/jobs/view/4099999999/', title: 'SRE', company: 'Globex', location: 'Remote' },
+      { source: 'linkedin', url: 'https://www.linkedin.com/jobs/view/4012345678/', title: 'Backend Engineer', company: 'Acme', location: 'Pune, India (Hybrid)', jobKey: 'https://www.linkedin.com/jobs/view/4012345678/', skills: [] },
+      { source: 'linkedin', url: 'https://www.linkedin.com/jobs/view/4099999999/', title: 'SRE', company: 'Globex', location: 'Remote', jobKey: 'https://www.linkedin.com/jobs/view/4099999999/', skills: [] },
     ]);
   });
   it('reads company and place from separate lines, and skips badges', () => {
@@ -46,5 +46,32 @@ describe('parseAlertEmail', () => {
   it('returns nothing for an ordinary email', () => {
     expect(parseAlertEmail('<p>Hello <a href="https://example.com">there</a></p>')).toEqual([]);
     expect(parseAlertEmail('')).toEqual([]);
+  });
+});
+
+describe('sites read only through their emails', () => {
+  it('reads Instahyre jobs with their skills, and keeps no token', () => {
+    const go = 'https://click4.instahyre.com/CL0/https:%2F%2Fwww.instahyre.com%2Fjob-123456-backend-engineer-at-acme-pune%2F%3Furl_auth_token=SECRET%26x=1/1/abc';
+    const html = `<div><a href="${go}"><table><tr><td><p>Backend Engineer</p><p>Acme</p><p>Pune</p><a href="${go}">Apply here</a><p>We build things for people who like things that work well.</p><div class="skills-box"><span>Go</span><span>Kafka</span></div></td></tr></table></a></div>
+      <a href="https://click4.instahyre.com/CL0/https:%2F%2Fwww.instahyre.com%2Fcandidate%2Fsettings%2F/1/abc">Settings</a>`;
+    const url = 'https://www.instahyre.com/job-123456-backend-engineer-at-acme-pune/';
+    expect(parseAlertEmail(html)).toEqual([{ source: 'instahyre', url, jobKey: url, title: 'Backend Engineer', company: 'Acme', location: 'Pune', skills: ['Go', 'Kafka'] }]);
+  });
+  it('reads Foundit jobs, keeping the job’s number but no link', () => {
+    const go = 'https://www.foundit.in/rio/autoLogin/seeker/SECRET?return_url=https%3A%2F%2Fwww.foundit.in%2Fjob%2F12345678%3Fa%3Db';
+    const html = `<table><tr><td><a href="${go}"><p>SRE</p></a></td></tr><tr><td>Globex Ltd</td></tr><tr><td>Bengaluru</td></tr><tr><td><a href="${go}">Quick Apply</a></td></tr></table>`;
+    expect(parseAlertEmail(html)).toEqual([{ source: 'foundit', url: null, jobKey: 'foundit:12345678', title: 'SRE', company: 'Globex Ltd', location: 'Bengaluru', skills: [] }]);
+  });
+  it('reads Naukri jobs once each, past ratings and pay', () => {
+    const go = 'https://tr.naukri.com?data=%7B%22t%22%3A%22SECRET%22%7D';
+    const card = (...t: string[]) => `<a href="${go}">${t.map((x) => `<p>${x}</p>`).join('')}</a><a href="${go}">Apply</a>`;
+    const html = `<a href="${go}">Naukri</a>${card('Senior Engineer (Fron...', 'Acme', '3.9', 'Hybrid - Pune, Delhi', 'Not disclosed')}${card('SRE', 'Globex', 'Pune', '3-4 Lacs PA')}${card('SRE', 'Globex', 'Pune', '3-4 Lacs PA')}<a href="${go}">View all jobs</a>`;
+    const r = parseAlertEmail(html);
+    expect(r.map((l) => [l.title, l.company, l.location, l.url])).toEqual([['Senior Engineer (Fron...', 'Acme', 'Hybrid - Pune, Delhi', null], ['SRE', 'Globex', 'Pune', null]]);
+    expect(JSON.stringify(r)).not.toContain('SECRET');
+  });
+  it('refuses look-alike hosts', () => {
+    for (const href of ['https://instahyre.com.evil.example/job-1-x/', 'https://evil.example/job-1-x/', 'https://www.foundit.in/x?return_url=https%3A%2F%2Fevil.example%2Fjob%2F12345678', 'https://tr.naukri.com.evil.example?data=1'])
+      expect(parseAlertEmail(`<p><a href="${href}"><p>SRE</p><p>Acme</p><p>Pune</p></a><a href="${href}">Apply</a></p>`)).toEqual([]);
   });
 });

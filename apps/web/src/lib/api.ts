@@ -158,6 +158,10 @@ export type RecruiterEmailSettings = Schemas['RecruiterEmailSettingsDto'];
 export type RecruiterEmailUpdate = Partial<Pick<RecruiterEmail, 'subject' | 'body' | 'followUps' | 'attachResume'>>;
 export type PublishedAddress = Schemas['PublishedAddressDto'];
 export type JobLead = Schemas['JobLeadDto'];
+export type JobSite = Schemas['JobSiteDto'];
+export type JobSiteLead = Schemas['JobSiteLeadDto'];
+export type ProfileSite = Schemas['ProfileCheckDto']['site'];
+export type ProfileCheckResult = Schemas['ProfileCheckResultDto'];
 export type LinkedInDiscover = Schemas['LinkedInDiscoverDto'];
 export type JobFreshness = Schemas['JobFreshnessDto'];
 
@@ -277,7 +281,14 @@ export const api = {
     get: () => request<ApplicationProfile>('profile'),
     update: (data: ProfileUpdate) => request<ApplicationProfile>('profile', { method: 'PUT', json: data }),
     prefill: () => request<ApplicationProfile>('profile/prefill', { method: 'POST' }),
-    linkedIn: (text: Schemas['LinkedInTextDto']) => request<Schemas['LinkedInSuggestionsDto']>('profile/linkedin-suggestions', { method: 'POST', json: text }),
+    /** Compares a pasted profile page, or its PDF, with the resume. With neither, only the drafts come back. */
+    check: (site: ProfileSite, mine?: string | File) => {
+      const form = new FormData();
+      form.append('site', site);
+      if (mine instanceof File) form.append('file', mine);
+      else if (mine) form.append('text', mine);
+      return request<ProfileCheckResult>('profile/check', { method: 'POST', body: form });
+    },
     /** Fills blank settings from the resume. The server does it once per account. */
     setup: () => request<SetupResult>('profile/setup', { method: 'POST', json: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   },
@@ -359,6 +370,13 @@ export const api = {
   jobLeads: {
     list: () => request<JobLead[]>('job-leads'),
     dismiss: (id: string) => request<void>(`job-leads/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  jobSites: {
+    get: () => request<Schemas['JobSitesDto']>('job-sites'),
+    /** Takes the same role on the company's own board as one of the user's jobs. */
+    companyPosting: (leadId: string) => request<Schemas['LeadApplicationDto']>(`job-sites/leads/${leadId}/company-posting`, { method: 'POST' }),
+    applied: (leadId: string) => request<Schemas['LeadApplicationDto']>(`job-sites/leads/${leadId}/applied`, { method: 'POST' }),
   },
 
   outreach: {

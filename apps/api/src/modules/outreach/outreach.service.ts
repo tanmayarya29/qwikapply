@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { POST_PLATFORM } from '../../common/manual-apply';
+import { POST_PLATFORM, publicJobUrl } from '../../common/manual-apply';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { usersWhoPaused } from '../team/agent-pauses';
@@ -202,9 +202,6 @@ const SENT_NOTE: Record<OutreachKind, string> = {
   fit: 'You wrote to the hiring team',
 };
 
-/** A saved post's address ends in a mark that keeps each user's copy apart. */
-const plainUrl = (job: { url: string; platform: string }) => (job.platform === POST_PLATFORM ? job.url.replace(/#.*$/, '') : job.url);
-
 /** Skills are stored as a list, or as lists grouped by kind. */
 export function flattenSkills(skills: unknown): string[] {
   if (typeof skills === 'string') return [skills];
@@ -218,7 +215,7 @@ const facts = (app: AppForDraft, skills: string[], name: string | null): Outreac
   name,
   jobTitle: app.job.title,
   company: app.job.company.name,
-  jobUrl: plainUrl(app.job),
+  jobUrl: publicJobUrl(app.job),
   sharedSkills: sharedSkills(skills, app.job.description),
   applied: APPLIED.includes(app.status),
   fromPost: app.job.platform === POST_PLATFORM,
@@ -232,7 +229,7 @@ function shape(row: any) {
     maxLength: limitFor(row.kind),
     job: {
       title: job.title,
-      url: plainUrl(job),
+      url: publicJobUrl(job) || job.url,
       company: job.company.name,
       matchScore,
       matchReason,

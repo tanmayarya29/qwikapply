@@ -1,9 +1,10 @@
 import { ApiOkResponse } from '@nestjs/swagger';
-import { ApplicationProfileDto, LinkedInSuggestionsDto, SetupResultDto } from './dto/profile-response.dto';
-import { Body, Controller, Get, HttpCode, Post, Put } from '@nestjs/common';
+import { ApplicationProfileDto, ProfileCheckResultDto, SetupResultDto } from './dto/profile-response.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Get, HttpCode, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApplicationProfileService } from './application-profile.service';
-import { LinkedInTextDto, SetupDto, UpdateApplicationProfileDto } from './dto/profile.dto';
+import { ProfileCheckDto, SetupDto, UpdateApplicationProfileDto } from './dto/profile.dto';
 
 @Controller('profile')
 export class ProfileController {
@@ -36,10 +37,12 @@ export class ProfileController {
     return this.profile.setUpFromResume(userId, dto.timezone);
   }
 
-  @Post('linkedin-suggestions')
+  /** Takes the pasted profile page, or its PDF. Neither is kept. */
+  @Post('check')
   @HttpCode(200)
-  @ApiOkResponse({ type: LinkedInSuggestionsDto })
-  linkedIn(@CurrentUser('sub') userId: string, @Body() dto: LinkedInTextDto) {
-    return this.profile.linkedInSuggestions(userId, dto);
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  @ApiOkResponse({ type: ProfileCheckResultDto })
+  check(@CurrentUser('sub') userId: string, @Body() dto: ProfileCheckDto, @UploadedFile() file?: Express.Multer.File) {
+    return this.profile.checkProfile(userId, dto, file?.buffer);
   }
 }

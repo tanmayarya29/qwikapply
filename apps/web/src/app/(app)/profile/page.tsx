@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronRight, FileText, MessageSquareText, PenLine } from 'lucide-react';
+import { ChevronRight, FileText, Globe, MessageSquareText, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
 import { errorMessage, keys, useResumes } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,8 @@ export default function ProfilePage() {
       <div className="mb-10 space-y-3">
         {[
           { href: '/profile/answers', icon: MessageSquareText, title: 'Saved answers', text: 'Review and edit the answers we reuse on applications.' },
-          { href: '/linkedin?tab=profile', icon: PenLine, title: 'Your LinkedIn profile', text: 'Get a headline, an About text and skills to add, from your resume.' },
+          { href: '/linkedin?tab=profile', icon: PenLine, title: 'Your LinkedIn profile', text: 'Get a score, what to fix, and text to paste, from your resume.' },
+          { href: '/job-sites', icon: Globe, title: 'Your Instahyre, Naukri and Foundit profiles', text: 'The same check for each job site.' },
         ].map(({ href, icon: Icon, title, text }) => (
           <Link key={href} href={href} className="block">
             <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-muted">
