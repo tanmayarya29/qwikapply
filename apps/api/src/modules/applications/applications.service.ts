@@ -4,7 +4,7 @@ import { Queue } from 'bullmq';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { MANUAL_APPLY_SOURCES } from '../../common/manual-apply';
 import { onlySponsoredAbroad } from '../jobs/only-sponsored';
-import { CHOSEN_ANYWAY, sentForSameJob } from '../jobs/same-job';
+import { CHOSEN_ANYWAY, companyTaken, sentForSameJob } from '../jobs/same-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { ResumeTailorAgent } from '../agents/specialized/resume-tailor.agent';
@@ -134,6 +134,10 @@ export class ApplicationsService {
     // Some companies list one role twice, for example under Bangalore and under Bengaluru.
     if (!opts.anyway && (await sentForSameJob(this.prisma, userId, applicationId, app.job))) {
       throw new ConflictException('You already applied for this role. The company lists it more than once.');
+    }
+
+    if (!opts.userInitiated && !opts.anyway && (await companyTaken(this.prisma, userId, applicationId, app.job.companyId))) {
+      throw new ConflictException('Another application at this company is running or was sent recently');
     }
 
     // Is a run live? A BullMQ job with this id that is still waiting/active, or a very recent claim.

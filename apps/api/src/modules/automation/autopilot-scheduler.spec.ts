@@ -122,6 +122,7 @@ describe('AutopilotSchedulerService', () => {
     expect(calls.find((w: any) => w.OR?.[0]?.appliedAt?.gt).OR).toEqual([
       { appliedAt: { gt: new Date(WED.getTime() - 30 * 86_400_000) } },
       { status: { in: ['queued', 'applying'] } },
+      { submitAttemptedAt: { gt: new Date(WED.getTime() - 30 * 86_400_000) }, lastError: 'submit_unconfirmed' },
     ]);
   });
 
@@ -171,6 +172,23 @@ describe('AutopilotSchedulerService', () => {
       const s = await t.svc.runOnce(WED);
       expect(s.applied).toBe(1);
       expect(t.applications.enqueueApply).toHaveBeenCalledWith('p', 'u1');
+    });
+
+    it('sends a company one application, however many of its forms were answered', async () => {
+      const at = (id: string, companyId: string, over: any = {}) => row(id, 90, { ...over, job: { companyId } });
+      const inboxItems = [answered('2026-11-18T09:00:00Z')];
+      const parked = [at('p1', 'mongo', { inboxItems }), at('p2', 'mongo', { inboxItems }), at('p3', 'other', { inboxItems })];
+      const t = build([at('m1', 'mongo'), at('m2', 'third')], baseSettings, parked);
+      await t.svc.runOnce(WED);
+      expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['p1', 'p3', 'm2']);
+    });
+
+    it('does not resume a form while its company has one running or sent', async () => {
+      const t = build([], baseSettings, [row('p', 90, { inboxItems: [answered('2026-11-18T09:00:00Z')] })]);
+      const list = t.prisma.application.findMany.getMockImplementation();
+      t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.OR?.[0]?.appliedAt?.gt ? [{ job: { companyId: 'c-p' } }] : list(a)));
+      await t.svc.runOnce(WED);
+      expect(t.applications.enqueueApply).not.toHaveBeenCalled();
     });
 
     it('does not resume while an item is still open, when the answer predates the park, or for a captcha ack', async () => {

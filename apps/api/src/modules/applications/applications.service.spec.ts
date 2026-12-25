@@ -6,10 +6,12 @@ function setup(app: any, existingJob: any = null) {
   const prisma: any = {
     application: {
       findMany: vi.fn(async (): Promise<any[]> => []),
+      count: vi.fn(async () => 0),
       findFirst: vi.fn().mockResolvedValue(app),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({ ...app, job: { company: {} } }),
     },
+    autopilotSettings: { findUnique: vi.fn(async (): Promise<any> => ({ companyCooldownDays: 30 })) },
     applicationTimeline: { create: vi.fn(async () => ({})) },
     automationLog: { create: vi.fn() },
   };
@@ -48,6 +50,22 @@ describe('ApplicationsService.enqueueApply', () => {
     expect(opts).toMatchObject({ jobId: 'app-1', attempts: 1, removeOnComplete: 1000, removeOnFail: 5000 });
     expect(prisma.application.updateMany.mock.calls[0][0].data.status).toBe('queued');
     expect(res).toEqual({ jobId: 'app-1', platform: 'greenhouse' });
+  });
+
+  it('never starts a second application at a company by itself, but does when the user asks', async () => {
+    const app = baseApp({ job: { platform: 'greenhouse', title: 'Eng', companyId: 'mongo' } });
+    const t = setup(app);
+    t.prisma.application.count.mockResolvedValue(1);
+    await expect(t.svc.enqueueApply('app-1', 'u1')).rejects.toBeInstanceOf(ConflictException);
+    expect(t.queue.add).not.toHaveBeenCalled();
+    expect((t.prisma.application.count.mock.calls as any[])[0][0].where).toMatchObject({ userId: 'u1', id: { not: 'app-1' }, job: { companyId: 'mongo' } });
+    await t.svc.enqueueApply('app-1', 'u1', { userInitiated: true });
+    expect(t.queue.add).toHaveBeenCalledTimes(1);
+    const off = setup(app);
+    off.prisma.application.count.mockResolvedValue(1);
+    off.prisma.autopilotSettings.findUnique.mockResolvedValue({ companyCooldownDays: 0 });
+    await off.svc.enqueueApply('app-1', 'u1');
+    expect(off.queue.add).toHaveBeenCalledTimes(1);
   });
 
   it('scopes the lookup by user', async () => {

@@ -16,6 +16,7 @@ import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
 import type { PlacedJob } from '../personal-answers/abroad';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { sponsoredForAutopilot } from '../jobs/only-sponsored';
+import { holdsCompany } from '../jobs/same-job';
 import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
 import { ScheduleAction, ScheduleCandidate, selectActions } from './autopilot-selection';
@@ -24,7 +25,6 @@ export { startOfLocalDay };
 
 /** How long a rules-only score waits for AI before the user is asked instead (a free AI plan can run out for the day). */
 const AI_SCORE_WAIT_MS = 24 * 3600_000;
-const DAY_MS = 24 * 3600_000;
 
 export interface TickSummary {
   users: number;
@@ -115,9 +115,11 @@ export class AutopilotSchedulerService {
     const summary = { applied: 0, askedApproval: 0, skipped: 0 };
     // They stay in the matches, and go when the post or an official list shows a sponsor.
     const noSponsor = (await this.personal?.sponsorshipCheck(userId)) ?? (() => false);
-    const rows = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform) && !noSponsor(r.job)).slice(0, 100), summary);
+    const eligible = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform) && !noSponsor(r.job)).slice(0, 100), summary);
     const counters = await this.loadCounters(userId, settings.timezone, now);
-    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor, !!allowed);
+    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor, !!allowed, resting);
+    // A form just taken up again above uses its company's place.
+    const rows = eligible.filter((r) => !resting.includes(r.job.companyId));
     if (rows.length === 0) return summary;
     const hasAi = !!(await this.llm?.isAvailableFor(userId).catch(() => false));
 
@@ -203,7 +205,7 @@ export class AutopilotSchedulerService {
    * 'defer'/'skip' leave the row parked for a later tick. Counters advance locally. Chosen over a separate
    * "resume on unpause" hook because it is stateless and self-healing: any missed re-enqueue is retried every tick.
    */
-  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean): Promise<number> {
+  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean, resting: string[]): Promise<number> {
     const rows = await this.prisma.application.findMany({
       where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) } },
       orderBy: { matchScore: 'desc' },
@@ -217,7 +219,7 @@ export class AutopilotSchedulerService {
     let enqueued = 0;
     for (const r of rows) {
       if (enqueued >= 5) break;
-      if (!this.serverMayRun(settings, r.job.platform) || noSponsor(r.job)) continue;
+      if (!this.serverMayRun(settings, r.job.platform) || noSponsor(r.job) || resting.includes(r.job.companyId)) continue;
       if (r.inboxItems.some((i) => i.status === 'open')) continue;
       const resolvedAfterPark = r.inboxItems.some(
         (i) =>
@@ -246,6 +248,7 @@ export class AutopilotSchedulerService {
       try {
         await this.applications.enqueueApply(r.id, userId); // system-initiated
         bumpCounters(counters, r.job.platform);
+        if (settings.companyCooldownDays > 0) resting.push(r.job.companyId);
         enqueued++;
       } catch (err: any) {
         if (err instanceof ConflictException || err instanceof NotFoundException) continue;
@@ -300,10 +303,7 @@ export class AutopilotSchedulerService {
   private async companiesOnHold(userId: string, cooldownDays: number, now: Date): Promise<string[]> {
     if (!(cooldownDays > 0)) return [];
     const rows = await this.prisma.application.findMany({
-      where: {
-        userId,
-        OR: [{ appliedAt: { gt: new Date(now.getTime() - cooldownDays * DAY_MS) } }, { status: { in: [AppStatus.QUEUED, AppStatus.APPLYING] } }],
-      },
+      where: { userId, ...holdsCompany(cooldownDays, now) },
       select: { job: { select: { companyId: true } } },
     });
     return [...new Set(rows.map((r) => r.job.companyId))];
