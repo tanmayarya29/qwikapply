@@ -9,6 +9,7 @@ export type LlmTask =
   | 'field_decision'
   | 'qa_match'
   | 'qa_agent'
+  | 'draft'
   | 'login_selectors'
   | 'job_extract'
   | 'company_intel'
@@ -20,7 +21,7 @@ export type LlmTask =
 
 export const LLM_TASKS: LlmTask[] = [
   'resume_parse', 'resume_tailor', 'jd_analysis', 'ats_score', 'grounding_check', 'page_classify', 'click_target',
-  'field_decision', 'qa_match', 'qa_agent', 'login_selectors', 'job_extract', 'company_intel',
+  'field_decision', 'qa_match', 'qa_agent', 'draft', 'login_selectors', 'job_extract', 'company_intel',
   'job_match', 'supervisor', 'modal_detect', 'pagination',
   'embedding',
 ];
@@ -104,6 +105,10 @@ export interface EmbedResult {
 
 export interface LlmProvider {
   readonly id: string;
+  /** Never called with tools: such work goes to the next in the order. */
+  readonly noTools?: boolean;
+  /** Slow ones get at least this long. */
+  readonly minTimeoutMs?: number;
   isConfigured(): boolean;
   listModels(): Promise<ModelInfo[]>;
   generate(req: LlmRequest, model: string, signal: AbortSignal): Promise<LlmResponse>;

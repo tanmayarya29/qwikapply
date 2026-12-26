@@ -3,12 +3,14 @@ import { EncryptionService } from '../../common/crypto/encryption.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlanService } from '../billing/plan.service';
 import { AuditAction, AuditService } from '../audit/audit.service';
-import { BYOK_PROVIDERS, ByokProvider, ProviderCredentialResolver } from '../llm/credential-resolver';
+import { BYOK_PROVIDERS, ByokProvider, OWNER_KEY_PROVIDERS, ProviderCredentialResolver } from '../llm/credential-resolver';
 import { KeyVerifier } from './key-verifier';
 
 export function isByokProvider(p: string): p is ByokProvider {
   return (BYOK_PROVIDERS as readonly string[]).includes(p);
 }
+
+const isOwnerKeyProvider = (p: string) => (OWNER_KEY_PROVIDERS as readonly string[]).includes(p);
 
 @Injectable()
 export class AiKeysService {
@@ -31,11 +33,12 @@ export class AiKeysService {
   }
 
   async set(userId: string, provider: string, rawKey: string, ip?: string) {
-    if (!isByokProvider(provider)) {
+    const ownerOnly = isOwnerKeyProvider(provider) && (await this.creds.isOwner(userId));
+    if (!isByokProvider(provider) && !ownerOnly) {
       throw new BadRequestException(`Unsupported provider "${provider}". Use one of: ${BYOK_PROVIDERS.join(', ')}`);
     }
     const { byok } = await this.plans.limits(userId);
-    if (!byok) {
+    if (!byok && !ownerOnly) {
       throw new ForbiddenException('Bringing your own AI key is available on the Pro and Team plans. Upgrade to use it.');
     }
     const key = rawKey.trim();
@@ -66,7 +69,7 @@ export class AiKeysService {
 
   /** Deleting is always allowed, even after a downgrade. */
   async remove(userId: string, provider: string, ip?: string) {
-    if (!isByokProvider(provider)) {
+    if (!isByokProvider(provider) && !isOwnerKeyProvider(provider)) {
       throw new BadRequestException(`Unsupported provider "${provider}". Use one of: ${BYOK_PROVIDERS.join(', ')}`);
     }
     const { count } = await this.prisma.userProviderKey.deleteMany({ where: { userId, provider } });

@@ -126,7 +126,7 @@ export class OpenQuestionsService implements OnModuleInit {
     if (!ask.size || !(await this.llm.isAvailableFor(userId))) return;
     const resume = await this.runner.resumeText(userId);
     if (!resume.trim()) return;
-    const res = await this.llm.generateJSON<{ drafts: { key: string; draft: string | null; evidence: string[] }[] }>('field_decision', DRAFT_SYSTEM, draftPrompt([...ask.values()], resume), DRAFT_SCHEMA, { userId });
+    const res = await this.llm.generateJSON<{ drafts: { key: string; draft: string | null; evidence: string[] }[] }>('draft', DRAFT_SYSTEM, draftPrompt([...ask.values()], resume), DRAFT_SCHEMA, { userId });
     if (!Array.isArray(res?.drafts)) return;
     let kept = 0;
     for (const item of items) {

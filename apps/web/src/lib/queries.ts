@@ -10,6 +10,7 @@ export const keys = {
   reach: ['linkedin-reach'] as const,
   siteAccounts: ['site-accounts'] as const,
   aiStatus: ['ai-status'] as const,
+  ownAi: ['own-ai'] as const,
   profile: ['profile'] as const,
   resumes: ['resumes'] as const,
   follows: ['follows'] as const,

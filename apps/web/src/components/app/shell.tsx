@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Bot, Briefcase, Building2, Globe, Home, Inbox, KanbanSquare, Landmark, LogOut, Network, Plug, Settings, ShieldCheck, User, Users } from 'lucide-react';
+import { BarChart3, Bot, Briefcase, Building2, Cpu, Globe, Home, Inbox, KanbanSquare, Landmark, LogOut, Network, Plug, Settings, ShieldCheck, User, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { keys, useInboxCounts } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime';
@@ -38,7 +38,7 @@ const PHONE_BAR = ['/', '/jobs', '/applications', '/inbox', '/linkedin', '/profi
 const GROUPS: { label: string; hrefs: string[] }[] = [
   { label: 'Workspace', hrefs: ['/', '/agents', '/jobs', '/gov-jobs', '/applications', '/inbox', '/linkedin', '/job-sites', '/outreach', '/companies'] },
   { label: 'Insight', hrefs: ['/insights'] },
-  { label: 'Account', hrefs: ['/profile', '/connections', '/settings', '/admin'] },
+  { label: 'Account', hrefs: ['/profile', '/connections', '/models', '/settings', '/admin'] },
 ];
 
 /**
@@ -80,7 +80,10 @@ export function LiveDot({ label, className }: { label: string; className?: strin
   );
 }
 
-const ADMIN_NAV = { href: '/admin', label: 'Admin', icon: ShieldCheck };
+const ADMIN_NAV = [
+  { href: '/models', label: 'AI models', icon: Cpu },
+  { href: '/admin', label: 'Admin', icon: ShieldCheck },
+];
 
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path.startsWith(href));
 
@@ -125,7 +128,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const me = useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: 60_000 });
 
-  const nav = me.data?.role === 'admin' ? [...NAV, ADMIN_NAV] : NAV;
+  const nav = me.data?.role === 'admin' ? [...NAV, ...ADMIN_NAV] : NAV;
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [liveEl, setLiveEl] = useState<HTMLElement | null>(null);
   const [used, setUsed] = useState(0);

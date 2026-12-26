@@ -10,7 +10,7 @@ import { homeOf } from '../jobs/only-sponsored';
 import { isHome, placeRank } from '../jobs/place-rank';
 import { AppStatus } from '../applications/statuses';
 import { LlmService } from '../llm/llm.service';
-import { LlmError } from '../llm/llm.types';
+import { LlmError, RouteEntry } from '../llm/llm.types';
 import { LlmConfigService } from '../llm/llm-config.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import {
@@ -23,7 +23,24 @@ export const VECTOR_PREFILTER_LIMIT = 40;
 /** Of those, how many places jobs in the user's own country take first. The rest go to the closest matches anywhere. */
 export const HOME_PLACES = 30;
 export const RERANK_BATCH_SIZE = 8;
+/** The small model on the owner's computer loses track of more than a few jobs at once. */
+export const SMALL_MODEL_BATCH = 3;
 const EMBED_CHUNK = 20;
+/** How another model's scores compare with the ones given before. */
+export interface ScoreComparison {
+  jobs: number;
+  /** Fewer than `jobs` when the model left some out. */
+  scored: number;
+  /** The score from which a job counts as fitting. */
+  passes: number;
+  averageGap: number;
+  /** Jobs that both models let through, or both turned down. */
+  sameSide: number;
+  /** Jobs only the new model lets through: these would get an application they should not. */
+  tooKind: number;
+  secondsPerJob: number;
+}
+
 /** Longest provider-requested pause we wait out inside one run before stopping with partial progress. */
 const MAX_EMBED_RATE_WAIT_MS = 65_000;
 const MAX_EMBED_PER_RUN = 200;
@@ -453,7 +470,8 @@ export class MatchingService {
    */
   async scoreUnscoredApplications(userId: string, limit = 40): Promise<{ scored: number; unavailable?: boolean }> {
     const lockKey = `score-unscored:${userId}`;
-    if (!(await this.ephemeral.acquireLock(lockKey, 5 * 60))) return { scored: 0 };
+    // Long enough for the model on the owner's computer, which takes minutes where the others take seconds.
+    if (!(await this.ephemeral.acquireLock(lockKey, 20 * 60))) return { scored: 0 };
     try {
       const read = (inPlace: Prisma.ApplicationWhereInput, take: number) => this.prisma.application.findMany({
         where: { ...inPlace, userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
@@ -506,7 +524,50 @@ export class MatchingService {
     }
   }
 
-  private async rerank(userId: string, resumeText: string, prefsText: string, jobs: CandidateJob[]): Promise<RerankItem[]> {
+  /** Scores jobs that already have an AI score once more with another model, and says how far apart they are. Changes nothing. */
+  async compareScores(userId: string, entry: RouteEntry, jobs = 12): Promise<ScoreComparison | null> {
+    const rows = await this.prisma.application.findMany({
+      where: { userId, matchSource: 'ai', matchScore: { not: null } },
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+      select: { matchScore: true, job: { select: { id: true, companyId: true, title: true, location: true, description: true, postedAt: true, company: { select: { name: true } } } } },
+    });
+    // Spread evenly from the worst to the best, or a model that praises everything would look right.
+    const byScore = rows.sort((a, b) => a.matchScore! - b.matchScore!);
+    const picked = byScore.length <= jobs ? byScore : Array.from({ length: jobs }, (_, i) => byScore[Math.round((i * (byScore.length - 1)) / (jobs - 1))]);
+    const master = await this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } });
+    const resumeText = master?.contentJson == null ? '' : resumeEmbeddingText(master.contentJson);
+    if (picked.length < 3 || resumeText.length < 20) return null;
+    const [prefs, settings] = await Promise.all([
+      this.prisma.jobPreference.findUnique({ where: { userId } }),
+      this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { minMatchScore: true } }),
+    ]);
+    const passes = settings?.minMatchScore ?? DEFAULT_MIN_SCORE;
+    const started = Date.now();
+    const results: RerankItem[] = [];
+    // Shuffled, so that the order does not give the answer away; the same each time, so that models can be compared.
+    const asked = [...picked].sort((a, b) => a.job.id.localeCompare(b.job.id));
+    for (let i = 0; i < asked.length; i += RERANK_BATCH_SIZE) {
+      results.push(...(await this.rerank(userId, resumeText, this.prefsText(prefs), asked.slice(i, i + RERANK_BATCH_SIZE).map((r) => r.job as CandidateJob), [entry])));
+    }
+    const before = new Map(picked.map((r) => [r.job.id, r.matchScore!]));
+    const pairs = results.map((r) => ({ before: before.get(r.jobId)!, now: r.score }));
+    return {
+      jobs: picked.length, scored: pairs.length, passes,
+      averageGap: pairs.length ? Math.round(pairs.reduce((n, p) => n + Math.abs(p.before - p.now), 0) / pairs.length) : 0,
+      sameSide: pairs.filter((p) => p.before >= passes === p.now >= passes).length,
+      tooKind: pairs.filter((p) => p.before < passes && p.now >= passes).length,
+      secondsPerJob: Math.round((Date.now() - started) / 100 / picked.length) / 10,
+    };
+  }
+
+  private async rerank(userId: string, resumeText: string, prefsText: string, jobs: CandidateJob[], route?: RouteEntry[]): Promise<RerankItem[]> {
+    const first = route?.[0] ?? (jobs.length > SMALL_MODEL_BATCH ? await this.llm.next(userId, 'job_match') : null);
+    if (first?.provider === 'ollama' && jobs.length > SMALL_MODEL_BATCH) {
+      const out: RerankItem[] = [];
+      for (let i = 0; i < jobs.length; i += SMALL_MODEL_BATCH) out.push(...(await this.rerank(userId, resumeText, prefsText, jobs.slice(i, i + SMALL_MODEL_BATCH), route)));
+      return out;
+    }
     const payload = jobs.map((j) => ({
       jobId: j.id,
       title: j.title,
@@ -515,7 +576,7 @@ export class MatchingService {
       description: (j.description ?? '').slice(0, RERANK_DESCRIPTION_CHARS),
     }));
     const user = `CANDIDATE RESUME:\n${resumeText}\n\nCANDIDATE PREFERENCES (JSON):\n${prefsText}\n\nJOBS (JSON):\n${JSON.stringify(payload)}`;
-    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId, minTimeoutMs: 180_000 });
+    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId, minTimeoutMs: 180_000, ...(route ? { route } : {}) });
     return validateRerank(raw, new Set(jobs.map((j) => j.id)));
   }
 

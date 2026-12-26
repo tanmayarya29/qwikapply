@@ -10,7 +10,7 @@ import { Input, Select } from '@/components/ui/form';
 import { timeAgo } from '@/lib/utils';
 import { CheckButton } from './check-button';
 
-const PROVIDER_NAME: Record<string, string> = { gemini: 'Google Gemini', anthropic: 'Anthropic Claude', openai: 'OpenAI' };
+const PROVIDER_NAME: Record<string, string> = { gemini: 'Google Gemini', anthropic: 'Anthropic Claude', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter' };
 
 /** Runs a query and reports "missing" when the endpoint isn't deployed (404) so the section can hide. */
 function useOptional<T>(key: string[], fn: () => Promise<T>) {

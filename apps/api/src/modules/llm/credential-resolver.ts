@@ -3,15 +3,27 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConnectionId, OwnModels, readOwnModels } from './own-models';
 
 export const BYOK_PROVIDERS = ['gemini', 'anthropic', 'openai'] as const;
 export type ByokProvider = (typeof BYOK_PROVIDERS)[number];
+/** Free plans, so only for the owner of the computer the app runs on. */
+export const OWNER_KEY_PROVIDERS = ['groq', 'openrouter'] as const;
 
 const USER_KEY_TTL_MS = 60_000;
 
 interface CacheEntry {
   at: number;
   keys: Map<string, string>;
+  own: OwnModels | null;
+}
+
+interface Running {
+  userId: string;
+  keys: Map<string, string>;
+  own: OwnModels | null;
+  /** Being tried out, whether switched on or not. */
+  trying?: ConnectionId;
 }
 
 /**
@@ -26,7 +38,7 @@ interface CacheEntry {
 @Injectable()
 export class ProviderCredentialResolver {
   private readonly logger = new Logger(ProviderCredentialResolver.name);
-  private readonly ambientUser = new AsyncLocalStorage<{ userId: string; keys: Map<string, string> }>();
+  private readonly ambientUser = new AsyncLocalStorage<Running>();
   private readonly cache = new Map<string, CacheEntry>();
 
   constructor(
@@ -69,12 +81,34 @@ export class ProviderCredentialResolver {
     return !!this.cache.get(userId)?.keys.get(provider);
   }
 
+  /** The running user's own choice of models; null for everyone but the owner of this computer. */
+  ownModels(): OwnModels | null {
+    return this.ambientUser.getStore()?.own ?? null;
+  }
+
+  /** Whether the running user switched this connection on, or is trying it out. Never true for anyone but the owner. */
+  mayUse(id: ConnectionId): boolean {
+    const running = this.ambientUser.getStore();
+    return !!running?.own && (running.own.on[id] || running.trying === id);
+  }
+
+  /**
+   * The Claude plan and the free services are for one person: the owner of the computer this runs on. That is the oldest
+   * admin, and only where QWIKAPPLY_LOCAL_AI is set, which scripts/run-local.sh does and a server never should.
+   */
+  async isOwner(userId: string): Promise<boolean> {
+    if (this.config.get<string>('QWIKAPPLY_LOCAL_AI') !== 'true' || !this.prisma) return false;
+    const owner = await this.prisma.user.findFirst({ where: { role: 'admin' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    return owner?.id === userId;
+  }
+
   /** Runs fn with `userId` as the ambient user, after loading their keys. No-op wrapper without a user. */
-  async runWithUser<T>(userId: string | undefined, fn: () => Promise<T>): Promise<T> {
+  async runWithUser<T>(userId: string | undefined, fn: () => Promise<T>, trying?: ConnectionId): Promise<T> {
     if (!userId) return fn();
     await this.prime(userId);
-    const keys = this.cache.get(userId)?.keys ?? new Map<string, string>();
-    return this.ambientUser.run({ userId, keys }, fn);
+    const { keys, own } = this.cache.get(userId) ?? { keys: new Map<string, string>(), own: null };
+    const outer = this.ambientUser.getStore();
+    return this.ambientUser.run({ userId, keys, own, trying: trying ?? (outer?.userId === userId ? outer.trying : undefined) }, fn);
   }
 
   /** Drop a user's cached keys (call after set/delete so this process sees the change immediately). */
@@ -105,7 +139,18 @@ export class ProviderCredentialResolver {
         return;
       }
     }
-    this.cache.set(userId, { at: Date.now(), keys });
+    this.cache.set(userId, { at: Date.now(), keys, own: await this.loadOwn(userId) });
+  }
+
+  /** Fails closed: without a clear answer only the standard models are used. */
+  private async loadOwn(userId: string): Promise<OwnModels | null> {
+    try {
+      if (!(await this.isOwner(userId))) return null;
+      return readOwnModels((await this.prisma!.aiModelSettings.findUnique({ where: { userId }, select: { config: true } }))?.config);
+    } catch (err) {
+      this.logger.warn(`Could not load the chosen AI models: ${(err as Error).message}`);
+      return null;
+    }
   }
 
   private platformKey(provider: string): string | undefined {

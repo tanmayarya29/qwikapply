@@ -43,6 +43,10 @@ export class KeyVerifier {
         };
       case 'openai':
         return { url: 'https://api.openai.com/v1/models', headers: { authorization: `Bearer ${key}` } };
+      case 'groq':
+        return { url: 'https://api.groq.com/openai/v1/models', headers: { authorization: `Bearer ${key}` } };
+      case 'openrouter': // its list of models is public, so that would accept any key
+        return { url: 'https://openrouter.ai/api/v1/key', headers: { authorization: `Bearer ${key}` } };
       default:
         return null;
     }

@@ -11,6 +11,7 @@ export const AuditAction = {
   PasswordReset: 'auth.password_reset',
   AiKeySet: 'ai_key.set',
   AiKeyDelete: 'ai_key.delete',
+  AiModelsChanged: 'ai_models.changed',
   AccountExport: 'account.export',
   AccountDelete: 'account.delete',
   PlanChanged: 'billing.plan_changed',

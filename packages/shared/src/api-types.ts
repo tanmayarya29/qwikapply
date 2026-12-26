@@ -2577,6 +2577,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/own-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OwnAiController_get"];
+        put: operations["OwnAiController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/own-ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the model for one word. Nothing about the user is sent, so it works before switching on. */
+        post: operations["OwnAiController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/own-ai/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts scoring a few already scored jobs again with this model. The result is in GET as `comparison`. */
+        post: operations["OwnAiController_compare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/export": {
         parameters: {
             query?: never;
@@ -4937,6 +4987,78 @@ export interface components {
         };
         AiKeyDeletedDto: {
             deleted: boolean;
+        };
+        ScoreComparisonDto: {
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+            provider: string;
+            model: string;
+            /** @description Why it failed. */
+            problem?: string;
+            jobs?: number;
+            scored?: number;
+            passes?: number;
+            averageGap?: number;
+            sameSide?: number;
+            tooKind?: number;
+            secondsPerJob?: number;
+        };
+        OwnAiModelDto: {
+            /**
+             * Format: date-time
+             * @description Used up until then.
+             */
+            restingUntil: string | null;
+            id: string;
+            name: string;
+        };
+        OwnAiConnectionDto: {
+            /** @enum {string} */
+            id: "gemini" | "ollama" | "claude_code" | "groq" | "openrouter";
+            /** @description What is missing when it is not ready. */
+            problem: string | null;
+            /** @description The last four characters of the saved key. */
+            keyHint: string | null;
+            on: boolean;
+            /** @description Whether it can be used right now, apart from being switched on. */
+            ready: boolean;
+            /** @description Needs a key of the user's own. */
+            needsKey: boolean;
+            models: components["schemas"]["OwnAiModelDto"][];
+        };
+        OwnAiWorkDto: {
+            /** @enum {string} */
+            kind: "scoring" | "answers" | "drafts" | "resume" | "reading";
+            chain: components["schemas"]["RouteEntryDto"][];
+            /** @description False while the usual order is used. */
+            custom: boolean;
+        };
+        OwnAiDto: {
+            comparison: components["schemas"]["ScoreComparisonDto"] | null;
+            /** @description False for everyone but the owner of the computer the app runs on; the lists are empty then. */
+            available: boolean;
+            connections: components["schemas"]["OwnAiConnectionDto"][];
+            work: components["schemas"]["OwnAiWorkDto"][];
+            claudeDailyCap: number;
+            claudeUsedToday: number;
+        };
+        SaveOwnAiDto: {
+            /** @description Connections to switch on or off, e.g. { "ollama": true }. */
+            on?: {
+                [key: string]: boolean;
+            };
+            /**
+             * @description One kind of work gets this order. An empty list goes back to the usual one.
+             * @enum {string}
+             */
+            kind?: "scoring" | "answers" | "drafts" | "resume" | "reading";
+            chain?: components["schemas"]["RouteEntryDto"][];
+            claudeDailyCap?: number;
+        };
+        TryModelDto: {
+            /** @enum {string} */
+            provider: "gemini" | "ollama" | "claude_code" | "groq" | "openrouter";
+            model: string;
         };
         DeleteAccountDto: {
             confirm: string;
@@ -9316,6 +9438,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
+    OwnAiController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAiDto"];
+                };
+            };
+        };
+    };
+    OwnAiController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOwnAiDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAiDto"];
+                };
+            };
+        };
+    };
+    OwnAiController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TryModelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionCheckDto"];
+                };
+            };
+        };
+    };
+    OwnAiController_compare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TryModelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAiDto"];
                 };
             };
         };

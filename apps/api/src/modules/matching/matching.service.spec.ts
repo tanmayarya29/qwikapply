@@ -30,7 +30,7 @@ function setup(opts: { jobs?: any[]; rankedIds?: string[]; sims?: number[]; minS
   };
   const llm: any = {
     embed: vi.fn().mockImplementation(async (texts: string[]) => ({ vectors: texts.map(() => [0.1, 0.2, 0.3]), provider: 'gemini', model: 'emb-1' })),
-    generateJSON: vi.fn(),
+    next: vi.fn(async (): Promise<any> => null), generateJSON: vi.fn(),
   };
   const llmConfig: any = { getEmbedRoute: vi.fn().mockResolvedValue([{ provider: 'gemini', model: 'emb-1' }]) };
   const store = new Map<string, string>();

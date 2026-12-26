@@ -5193,6 +5193,120 @@
         ]
       }
     },
+    "/api/v1/own-ai": {
+      "get": {
+        "operationId": "OwnAiController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OwnAi"
+        ]
+      },
+      "put": {
+        "operationId": "OwnAiController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOwnAiDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OwnAi"
+        ]
+      }
+    },
+    "/api/v1/own-ai/test": {
+      "post": {
+        "operationId": "OwnAiController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TryModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Asks the model for one word. Nothing about the user is sent, so it works before switching on.",
+        "tags": [
+          "OwnAi"
+        ]
+      }
+    },
+    "/api/v1/own-ai/compare": {
+      "post": {
+        "operationId": "OwnAiController_compare",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TryModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAiDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Starts scoring a few already scored jobs again with this model. The result is in GET as `comparison`.",
+        "tags": [
+          "OwnAi"
+        ]
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "operationId": "AccountController_export",
@@ -13052,6 +13166,258 @@
         },
         "required": [
           "deleted"
+        ]
+      },
+      "ScoreComparisonDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it failed."
+          },
+          "jobs": {
+            "type": "number"
+          },
+          "scored": {
+            "type": "number"
+          },
+          "passes": {
+            "type": "number"
+          },
+          "averageGap": {
+            "type": "number"
+          },
+          "sameSide": {
+            "type": "number"
+          },
+          "tooKind": {
+            "type": "number"
+          },
+          "secondsPerJob": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "state",
+          "provider",
+          "model"
+        ]
+      },
+      "OwnAiModelDto": {
+        "type": "object",
+        "properties": {
+          "restingUntil": {
+            "type": "string",
+            "nullable": true,
+            "description": "Used up until then.",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "restingUntil",
+          "id",
+          "name"
+        ]
+      },
+      "OwnAiConnectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "gemini",
+              "ollama",
+              "claude_code",
+              "groq",
+              "openrouter"
+            ],
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true,
+            "description": "What is missing when it is not ready."
+          },
+          "keyHint": {
+            "type": "string",
+            "nullable": true,
+            "description": "The last four characters of the saved key."
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether it can be used right now, apart from being switched on."
+          },
+          "needsKey": {
+            "type": "boolean",
+            "description": "Needs a key of the user's own."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnAiModelDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "problem",
+          "keyHint",
+          "on",
+          "ready",
+          "needsKey",
+          "models"
+        ]
+      },
+      "OwnAiWorkDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "scoring",
+              "answers",
+              "drafts",
+              "resume",
+              "reading"
+            ],
+            "type": "string"
+          },
+          "chain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteEntryDto"
+            }
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "False while the usual order is used."
+          }
+        },
+        "required": [
+          "kind",
+          "chain",
+          "custom"
+        ]
+      },
+      "OwnAiDto": {
+        "type": "object",
+        "properties": {
+          "comparison": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScoreComparisonDto"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "False for everyone but the owner of the computer the app runs on; the lists are empty then."
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnAiConnectionDto"
+            }
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnAiWorkDto"
+            }
+          },
+          "claudeDailyCap": {
+            "type": "number"
+          },
+          "claudeUsedToday": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "comparison",
+          "available",
+          "connections",
+          "work",
+          "claudeDailyCap",
+          "claudeUsedToday"
+        ]
+      },
+      "SaveOwnAiDto": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "object",
+            "description": "Connections to switch on or off, e.g. { \"ollama\": true }.",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "kind": {
+            "description": "One kind of work gets this order. An empty list goes back to the usual one.",
+            "enum": [
+              "scoring",
+              "answers",
+              "drafts",
+              "resume",
+              "reading"
+            ],
+            "type": "string"
+          },
+          "chain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteEntryDto"
+            }
+          },
+          "claudeDailyCap": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      },
+      "TryModelDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "enum": [
+              "gemini",
+              "ollama",
+              "claude_code",
+              "groq",
+              "openrouter"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
         ]
       },
       "DeleteAccountDto": {
