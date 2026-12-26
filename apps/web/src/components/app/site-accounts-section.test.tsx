@@ -10,7 +10,7 @@ vi.mock('@/lib/api', async (orig) => {
   return { ...real, api: { ...real.api, siteAccounts: { get: vi.fn(), set: vi.fn() } } };
 });
 
-const status = { available: true, signIn: false, create: false, realSites: false, createHosts: [] };
+const status = { available: true, signIn: false, create: false, realSites: false, anySite: false, createHosts: [] };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SiteAccountsSettings /></QueryClientProvider>);
 beforeEach(() => {
   vi.clearAllMocks();
