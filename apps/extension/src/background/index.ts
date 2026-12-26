@@ -9,6 +9,7 @@ import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
 import { LIST_KEY, MAX_PASSED, PICK_KEY, PROFILE_REST_KEY, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, listToOpen, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
+import { keepAlarm } from './alarms';
 import { mayRepeat, reach } from './reach';
 import { SITES, SiteRequest, isSiteRequest } from '../shared/sites';
 import { createSiteRunner } from './site-run';
@@ -95,7 +96,7 @@ const accounts = createAccountService({
   openVaultPage: () => chrome.tabs.create({ url: chrome.runtime.getURL('vault.html') }),
   extensionUrl: chrome.runtime.getURL(''),
 });
-chrome.alarms.create('lockVault', { periodInMinutes: 5 });
+keepAlarm(chrome.alarms, 'lockVault', 5);
 chrome.alarms.onAlarm.addListener((a: { name: string }) => {
   if (a.name === 'lockVault') void vault.lockIfIdle();
   if (a.name === 'linkedInAuto') void autoStart().catch(() => undefined);
@@ -114,7 +115,7 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
 chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
 
 const sites = createSiteRunner(api, async () => !!(await store()).token);
-chrome.alarms.create('siteAuto', { periodInMinutes: TRY_EVERY_MIN });
+keepAlarm(chrome.alarms, 'siteAuto', TRY_EVERY_MIN);
 chrome.tabs.onRemoved.addListener((tabId: number) => void sites.closed(tabId).catch(() => undefined));
 chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, tab: { url?: string }) => {
   if (change.status === 'complete') void sites.loaded(tabId, tab.url).catch(() => undefined);
@@ -217,7 +218,7 @@ async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'rea
   if (!task.reach && !task.profile) await setGoing(tab.id, job);
   await chrome.tabs.update(tab.id, { url });
 }
-chrome.alarms.create('linkedInAuto', { periodInMinutes: TRY_EVERY_MIN });
+keepAlarm(chrome.alarms, 'linkedInAuto', TRY_EVERY_MIN);
 chrome.tabs.onRemoved.addListener((tabId: number) => {
   void (async () => {
     if ((await autoRun())?.tabId === tabId) await endRun('closed');
