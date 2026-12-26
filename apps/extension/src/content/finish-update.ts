@@ -12,8 +12,11 @@ export async function updateWaiting(build: string, reload = () => location.reloa
   if (running?.build === build) return false;
   const finish = async () => {
     banner('Updating…');
-    // A background script from before this message existed answers with nothing.
-    const done = await send<{ reloading: boolean } | undefined>({ type: 'finishUpdate' }).catch(() => undefined);
+    // A background script from before this message existed answers with nothing. One that restarts may not answer at all.
+    const done = await Promise.race([
+      send<{ reloading: boolean } | undefined>({ type: 'finishUpdate' }).catch(() => undefined),
+      sleep(5000).then(() => ({ reloading: true })),
+    ]);
     if (!done?.reloading) return banner(BY_ICON);
     await sleep(2000);
     reload();
