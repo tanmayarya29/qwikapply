@@ -45,9 +45,15 @@ export class FeedQueryDto {
   @IsIn(['open'])
   remote?: 'open';
 
+  /** Only jobs in the user's own country, remote ones for people there included. */
   @IsOptional()
-  @IsIn(['best', 'newest'])
-  sort?: 'best' | 'newest';
+  @IsIn(['home'])
+  place?: 'home';
+
+  /** home (the default): the user's own country, then remote from anywhere, then abroad with a visa; best score first in each. */
+  @IsOptional()
+  @IsIn(['home', 'best', 'newest'])
+  sort?: 'home' | 'best' | 'newest';
 
   @IsOptional()
   @IsString()

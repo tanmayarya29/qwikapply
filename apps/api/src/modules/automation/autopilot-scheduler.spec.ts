@@ -14,15 +14,19 @@ const row = (id: string, score: number, over: any = {}) => ({
   updatedAt: over.updatedAt ?? new Date('2026-11-18T08:00:00Z'),
 });
 
-function build(rows: any[], settings: any = baseSettings, parked: any[] = [], prefs: any = null, waiting = 0) {
+function build(rows: any[], settings: any = baseSettings, parked: any[] = [], prefs: any = null, waiting = 0, country: string | null = null) {
+  // The scheduler asks for jobs at home first, then for the rest.
+  const inPlace = (all: any[], where: any) =>
+    country ? all.filter((r) => !!r.job.countries?.includes(country.toLowerCase()) === !!where.AND) : all;
   const prisma: any = {
     inboxItem: { count: vi.fn(async (a: any) => (a.where.status === 'open' ? waiting : 0)) },
     jobPreference: { findUnique: vi.fn(async () => prefs) },
+    applicationProfile: { findUnique: vi.fn(async () => ({ country })) },
     autopilotSettings: { findMany: vi.fn(async (a: any) => (a.where.paused === false && !settings.paused ? [settings] : [])) },
     application: {
       findMany: vi.fn(async (a: any) => {
-        if (a.where.status === 'matched') return rows;
-        if (a.where.status === 'needs_input') return parked;
+        if (a.where.status === 'matched') return inPlace(rows, a.where).slice(0, a.take);
+        if (a.where.status === 'needs_input') return inPlace(parked, a.where).slice(0, a.take);
         return []; // counters / lastApplied
       }),
       updateMany: vi.fn(async () => ({ count: 1 })),
@@ -56,6 +60,26 @@ describe('AutopilotSchedulerService', () => {
     expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['a', 'b']);
     // third arg absent: NOT user initiated
     expect(t.applications.enqueueApply.mock.calls.every((c: any[]) => c.length === 2)).toBe(true);
+  });
+
+  it('sends jobs in the user’s own country first, then remote from anywhere, then abroad with a visa, whatever the score', async () => {
+    const at = (id: string, score: number, job: any) => row(id, score, { job });
+    const t = build([
+      at('listed', 99, { countries: ['germany'], company: { name: 'L', sponsorCountries: ['germany'] } }),
+      at('offered', 95, { countries: ['germany'], sponsorship: 'offered' }),
+      at('anywhere', 80, { countries: ['worldwide'] }),
+      at('home', 62, { countries: ['india'] }),
+      at('home-best', 70, { countries: ['india', 'united states'] }),
+    ], baseSettings, [], null, 0, 'India');
+    await t.svc.runOnce(WED);
+    expect(t.applications.enqueueApply.mock.calls.map((c: any[]) => c[0])).toEqual(['home-best', 'home', 'anywhere', 'offered', 'listed']);
+  });
+
+  it('never lets higher-scoring jobs abroad crowd out the ones at home', async () => {
+    const abroad = Array.from({ length: 500 }, (_, i) => row(`x${i}`, 99, { job: { countries: ['germany'] } }));
+    const t = build([...abroad, row('home', 61, { job: { countries: ['india'] } })], baseSettings, [], null, 0, 'India');
+    await t.svc.runOnce(WED);
+    expect(t.applications.enqueueApply.mock.calls[0][0]).toBe('home');
   });
 
   it('skips (not_eligible) jobs whose posting asks for more experience than the user allows, before anything is queued', async () => {

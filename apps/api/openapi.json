@@ -750,12 +750,26 @@
             }
           },
           {
-            "name": "sort",
+            "name": "place",
             "required": false,
             "in": "query",
+            "description": "Only jobs in the user's own country, remote ones for people there included.",
             "schema": {
               "type": "string",
               "enum": [
+                "home"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "home (the default): the user's own country, then remote from anywhere, then abroad with a visa; best score first in each.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "home",
                 "best",
                 "newest"
               ]
@@ -7091,12 +7105,14 @@
         "type": "object",
         "properties": {
           "status": {
-            "description": "offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.",
+            "description": "offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.\nunknown: abroad, and neither says anything. no_country: we don't know which country the job is in.",
             "enum": [
               "offered",
               "relocation",
               "unlikely",
-              "likely"
+              "likely",
+              "unknown",
+              "no_country"
             ],
             "type": "string"
           },
@@ -7210,6 +7226,11 @@
           },
           "company": {
             "$ref": "#/components/schemas/CompanyRefDto"
+          },
+          "homeCountry": {
+            "type": "string",
+            "nullable": true,
+            "description": "The user's own country, when the job is there. Its location line can name many places."
           }
         },
         "required": [
@@ -7225,7 +7246,8 @@
           "description",
           "salary",
           "jobType",
-          "company"
+          "company",
+          "homeCountry"
         ]
       },
       "FeedItemDto": {
@@ -7557,6 +7579,25 @@
             "items": {
               "type": "string"
             }
+          },
+          "visa": {
+            "nullable": true,
+            "description": "Left out of live updates, as is remote.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobVisaDto"
+              }
+            ]
+          },
+          "remote": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobRemoteDto"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -9144,6 +9185,24 @@
       "InboxJobDto": {
         "type": "object",
         "properties": {
+          "visa": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobVisaDto"
+              }
+            ]
+          },
+          "remote": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobRemoteDto"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -9165,6 +9224,8 @@
           }
         },
         "required": [
+          "visa",
+          "remote",
           "id",
           "title",
           "url",
@@ -11664,6 +11725,16 @@
               "indeed"
             ]
           },
+          "visa": {
+            "type": "string",
+            "nullable": true,
+            "description": "may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.",
+            "enum": [
+              "not_needed",
+              "may_sponsor",
+              "unknown"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -11688,6 +11759,7 @@
         },
         "required": [
           "source",
+          "visa",
           "id",
           "title",
           "company",
@@ -11699,6 +11771,16 @@
       "JobSiteLeadDto": {
         "type": "object",
         "properties": {
+          "visa": {
+            "type": "string",
+            "nullable": true,
+            "description": "may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.",
+            "enum": [
+              "not_needed",
+              "may_sponsor",
+              "unknown"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -11744,6 +11826,7 @@
           }
         },
         "required": [
+          "visa",
           "id",
           "title",
           "company",

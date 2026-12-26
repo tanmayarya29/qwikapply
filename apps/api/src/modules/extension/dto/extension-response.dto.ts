@@ -52,9 +52,6 @@ export class EasyApplyStatusDto {
 export class EasyApplyStateDto extends OmitType(EasyApplyStatusDto, ['rules']) {}
 
 export class LinkedInDiscoverJobDto extends JobLeadDto {
-  /** may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is. */
-  @ApiProperty({ enum: ['not_needed', 'may_sponsor', 'unknown'], nullable: true })
-  visa: string | null;
   matchesRole: boolean;
   /** The same role on the company's own job board, where the app can apply by itself. */
   companyPosting: CompanyPostingDto | null;

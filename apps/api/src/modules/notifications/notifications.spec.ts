@@ -35,6 +35,19 @@ describe('NotificationsService.notify', () => {
     expect(channels[1].send).toHaveBeenCalled();
   });
 
+  it('says of a job abroad what is known about a visa, and nothing of one at home', async () => {
+    const { svc, prisma, channels } = setup();
+    const job = { location: 'Berlin, Germany', countries: ['germany'], sponsorship: null, sponsorshipQuote: null, remote: false, company: { sponsorRecords: null } };
+    prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    prisma.application = { findFirst: vi.fn(async () => ({ job })) };
+    await svc.notify('u1', { ...n, body: 'Engineer at Acme', applicationId: 'a1' });
+    expect(prisma.application.findFirst.mock.calls[0][0].where).toEqual({ id: 'a1', userId: 'u1' });
+    expect(channels[1].send.mock.calls[0][1].body).toBe('Engineer at Acme\nBerlin, Germany: visa sponsorship not stated');
+    prisma.application.findFirst.mockResolvedValue({ job: { ...job, location: 'Pune', countries: ['india'] } });
+    await svc.notify('u1', { ...n, body: 'Engineer at Acme', applicationId: 'a2' });
+    expect(channels[1].send.mock.calls[1][1].body).toBe('Engineer at Acme');
+  });
+
   it('respects per-channel settings', async () => {
     const { svc, channels } = setup({ settings: { email: false } });
     await svc.notify('u1', n);

@@ -25,6 +25,7 @@ function makeDb() {
       findFirst: vi.fn(async ({ where }: any) => apps.find((a) => match(a, where)) ?? null),
       update: vi.fn(async ({ where, data }: any) => Object.assign(apps.find((a) => a.id === where.id), data)),
     },
+    applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
     inboxItem: {
       findFirst: vi.fn(async ({ where }: any) => items.find((i) => match(i, where)) ?? null),
       findMany: vi.fn(async ({ where, take, cursor, skip }: any) => {
@@ -166,6 +167,12 @@ describe('InboxService', () => {
       expect(arg.where).toEqual({ userId: 'u1', status: 'open', kind: 'question' });
       expect(arg.take).toBe(51);
       expect(arg.include.application.select.job.select.company).toBeTruthy();
+    });
+    it('says what is known about a visa, without the raw list records', async () => {
+      const job = { id: 'j', title: 'SRE', countries: ['germany'], sponsorship: 'offered', sponsorshipQuote: 'We sponsor.', remote: false, company: { id: 'c', name: 'Acme', sponsorRecords: [] } };
+      db.prisma.inboxItem.findMany.mockResolvedValueOnce([{ id: 'i', kind: 'info', payload: {}, application: { id: 'a1', job } }]);
+      const [item] = (await svc.list('u1')).items;
+      expect(item.application.job).toEqual({ id: 'j', title: 'SRE', company: { id: 'c', name: 'Acme' }, visa: expect.objectContaining({ status: 'offered', quote: 'We sponsor.' }), remote: null });
     });
     it('counts open items by kind', async () => {
       await svc.createItem('u1', { kind: 'info', title: 'a' });

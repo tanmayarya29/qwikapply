@@ -119,6 +119,10 @@ describe('filterCandidates', () => {
     ];
     expect(filterCandidates(jobs, follows, noPrefs, now).map((j) => j.id)).toEqual(['new', 'unk']);
   });
+  it('gives jobs in the user’s own country 120 days', () => {
+    const jobs = ['india', 'germany'].flatMap((c) => [90, 121].map((d) => job({ id: `${c}-${d}`, countries: [c], postedAt: new Date(now.getTime() - d * day) })));
+    expect(filterCandidates(jobs, follows, { ...noPrefs, home: ['india'] }, now).map((j) => j.id)).toEqual(['india-90']);
+  });
 });
 
 describe('validateRerank', () => {

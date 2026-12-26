@@ -126,4 +126,13 @@ describe('selectActions', () => {
     selectActions(settings(), [cand(), cand()], counters, {}, WED_NOON);
     expect(counters).toEqual({ appliedToday: 0, appliedTodayByPlatform: {} });
   });
+
+  it('keeps a company’s place for its job at home while AI still has to score that one', () => {
+    const home = cand({ companyId: 'acme', awaitingAi: true, placeRank: 0 });
+    const abroad = cand({ companyId: 'acme', placeRank: 2 });
+    const other = cand({ placeRank: 2 });
+    const run = (over = {}) => selectActions(settings(over), [home, abroad, other], { appliedToday: 0, appliedTodayByPlatform: {} }, {}, WED_NOON).map((a) => a.applicationId);
+    expect(run()).toEqual([other.applicationId]);
+    expect(run({ companyCooldownDays: 0 })).toEqual([abroad.applicationId, other.applicationId]);
+  });
 });

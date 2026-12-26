@@ -3,11 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, ExternalLink, ShieldAlert, X } from 'lucide-react';
 import { api, type InboxItem, type PreviewRow } from '@/lib/api';
+import { shortLocation } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge, Card } from '@/components/ui/card';
 import { ScoreBadge } from './score-badge';
+import { WhoCanApplyBadges } from './who-can-apply';
 import { InboxQuestionForm } from './inbox-question-form';
 
 export function PreviewTable({ rows }: { rows: PreviewRow[] }) {
@@ -106,7 +108,8 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
               <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{timeAgo(item.createdAt)}</time>
             </div>
             <h2 className="font-semibold leading-snug">{item.title}</h2>
-            {job && <p className="text-sm text-muted-foreground">{job.title} · {job.company.name}</p>}
+            {job && <p className="text-sm text-muted-foreground">{[job.title, job.company.name, job.location && shortLocation(job.location)].filter(Boolean).join(' · ')}</p>}
+            {job && <p className="mt-1 flex flex-wrap gap-2 empty:hidden"><WhoCanApplyBadges job={job} /></p>}
           </div>
         </header>
 

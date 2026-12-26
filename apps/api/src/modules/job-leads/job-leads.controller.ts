@@ -12,7 +12,7 @@ export class JobLeadsController {
   @Get()
   @ApiOkResponse({ type: JobLeadDto, isArray: true })
   list(@CurrentUser('sub') userId: string) {
-    return this.leads.list(userId);
+    return this.leads.listForUser(userId);
   }
 
   @Post(':id/dismiss')

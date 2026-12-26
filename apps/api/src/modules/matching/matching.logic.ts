@@ -5,6 +5,7 @@
 
 import { checkEligibility } from '../../common/eligibility';
 import { WORLDWIDE, isRemote } from '../../common/remote-reach';
+import { isHome } from '../jobs/place-rank';
 import { countriesIn, namesCountryOrRegion } from './places';
 
 export interface CandidateJob {
@@ -44,6 +45,8 @@ export interface HardPreferences {
 }
 
 export const MAX_POST_AGE_DAYS = 60;
+/** In the user's own country, where their chances are best, a post still open on the company's board counts for longer. */
+export const MAX_HOME_POST_AGE_DAYS = 120;
 // ~1500 chars keeps a 20-job batch well under free-tier per-minute token limits; the start of a
 // posting (title, summary, core requirements) carries most of the matching signal.
 export const JOB_EMBED_DESCRIPTION_CHARS = 1500;
@@ -159,7 +162,7 @@ export function filterCandidates(
 ): CandidateJob[] {
   const kwByCompany = new Map(follows.map((f) => [f.companyId, f.keywords]));
   const excluded = prefs.excludeCompanies.map((c) => c.toLowerCase());
-  const cutoff = now.getTime() - MAX_POST_AGE_DAYS * 24 * 3600 * 1000;
+  const cutoff = (j: CandidateJob) => now.getTime() - (isHome(j, prefs.home ?? []) ? MAX_HOME_POST_AGE_DAYS : MAX_POST_AGE_DAYS) * 24 * 3600 * 1000;
   return jobs.filter((j) => {
     const keywords = kwByCompany.get(j.companyId);
     if (!keywords) return false; // not followed
@@ -168,7 +171,7 @@ export function filterCandidates(
     if (excluded.some((e) => company === e || company.includes(e))) return false;
     if (excludedByKeyword(j, prefs.excludeKeywords ?? [])) return false;
     if (!placeFits(j, prefs)) return false;
-    if (j.postedAt && j.postedAt.getTime() < cutoff) return false;
+    if (j.postedAt && j.postedAt.getTime() < cutoff(j)) return false;
     if ((prefs.maxYearsRequired != null || prefs.graduationYears?.length) && !checkEligibility(j, prefs).eligible) return false;
     return true;
   });

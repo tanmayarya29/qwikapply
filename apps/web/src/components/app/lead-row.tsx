@@ -1,5 +1,4 @@
 'use client';
-import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,11 +7,12 @@ import { breaksRule, errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/card';
+import { LeadVisaBadge } from './who-can-apply';
 
 type LeadJob = Omit<JobSiteLead, 'skills' | 'opensEmail'> & Partial<Pick<JobSiteLead, 'skills' | 'opensEmail'>>;
 
 /** A job from an alert email. The user opens it, or lets the app apply where the company lists it on its own job board. */
-export function LeadRow({ job, site, badges }: { job: LeadJob; site: string; badges?: ReactNode }) {
+export function LeadRow({ job, site }: { job: LeadJob; site: string }) {
   const qc = useQueryClient();
   const refresh = () => {
     for (const queryKey of [keys.jobSites, keys.linkedinDiscover, keys.jobLeads, keys.applications, keys.jobs, keys.stats]) void qc.invalidateQueries({ queryKey });
@@ -51,7 +51,7 @@ export function LeadRow({ job, site, badges }: { job: LeadJob; site: string; bad
             </a>
           </p>
         )}
-        <p className="mt-1 flex flex-wrap gap-1.5 empty:hidden">{job.matchesRole && <Badge tone="success">Matches your role</Badge>}{badges}</p>
+        <p className="mt-1 flex flex-wrap gap-1.5 empty:hidden">{job.matchesRole && <Badge tone="success">Matches your role</Badge>}<LeadVisaBadge visa={job.visa} /></p>
       </div>
       <p className="text-sm text-muted-foreground">{timeAgo(job.emailedAt)}</p>
       <div className="flex flex-wrap gap-1">

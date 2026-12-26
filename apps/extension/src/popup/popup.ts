@@ -63,7 +63,7 @@ async function renderEasy(tabUrl: string | undefined) {
 }
 
 const MAX_SHOWN = 3;
-const VISA: Record<string, string> = { may_sponsor: 'may sponsor a visa' };
+const VISA: Record<string, string> = { may_sponsor: 'may sponsor a visa', unknown: 'abroad, no visa sponsor known' };
 
 /** One button for LinkedIn's own search, and the best jobs from the user's alert emails. */
 async function renderDiscover() {

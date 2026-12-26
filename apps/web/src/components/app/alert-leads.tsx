@@ -6,6 +6,7 @@ import { api, type JobLead } from '@/lib/api';
 import { errorMessage, keys } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { LeadVisaBadge } from './who-can-apply';
 
 const SOURCE: Record<string, string> = { linkedin: 'LinkedIn', indeed: 'Indeed' };
 
@@ -27,7 +28,7 @@ export function AlertLeads() {
     <section aria-labelledby="alert-leads" className="mt-10 border-t border-border pt-6">
       <h2 id="alert-leads" className="text-lg font-semibold">From your job alerts</h2>
       {q.isError && <p role="alert" className="mt-1 text-sm text-danger">{errorMessage(q.error)}</p>}
-      <p className="mt-1 max-w-prose text-sm text-muted-foreground">Jobs in the alert emails you got in the last 7 days. Open one to apply yourself.</p>
+      <p className="mt-1 max-w-prose text-sm text-muted-foreground">Jobs in the alert emails you got in the last 7 days. Jobs in your country come first. If you asked for jobs abroad only with visa sponsorship, those with no known sponsor are left out. Open one to apply yourself.</p>
       <ul className="mt-3 divide-y divide-border">
         {leads.map((lead) => (
           <li key={lead.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
@@ -36,6 +37,7 @@ export function AlertLeads() {
                 {lead.title} <ExternalLink className="size-3.5 shrink-0" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
               </a>
               <p className="text-sm text-muted-foreground">{[lead.company, lead.location].filter(Boolean).join(', ')}</p>
+              <p className="mt-1 empty:hidden"><LeadVisaBadge visa={lead.visa} /></p>
             </div>
             <p className="text-sm text-muted-foreground">{SOURCE[lead.source]}, {timeAgo(lead.emailedAt)}</p>
             <Button variant="ghost" size="sm" aria-label={`Hide ${lead.title}`} disabled={dismiss.isPending} onClick={() => dismiss.mutate(lead.id)}>Hide</Button>

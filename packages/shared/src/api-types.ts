@@ -3227,9 +3227,10 @@ export interface components {
         JobVisaDto: {
             /**
              * @description offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.
+             *     unknown: abroad, and neither says anything. no_country: we don't know which country the job is in.
              * @enum {string}
              */
-            status: "offered" | "relocation" | "unlikely" | "likely";
+            status: "offered" | "relocation" | "unlikely" | "likely" | "unknown" | "no_country";
             /** @description The employer's own words, when the post says something. */
             quote: string | null;
             /** @description The name on the official list, which can belong to another firm with the same name. */
@@ -3259,6 +3260,8 @@ export interface components {
             salary: string | null;
             jobType: string | null;
             company: components["schemas"]["CompanyRefDto"];
+            /** @description The user's own country, when the job is there. Its location line can name many places. */
+            homeCountry: string | null;
         };
         FeedItemDto: {
             /** @description Application id. */
@@ -3355,6 +3358,9 @@ export interface components {
         ApplicationJobDto: {
             /** @description Requirement bullet points. */
             requirements: string[];
+            /** @description Left out of live updates, as is remote. */
+            visa?: components["schemas"]["JobVisaDto"] | null;
+            remote?: components["schemas"]["JobRemoteDto"] | null;
             id: string;
             title: string;
             url: string;
@@ -3799,6 +3805,8 @@ export interface components {
             durationMinutes?: number;
         };
         InboxJobDto: {
+            visa: components["schemas"]["JobVisaDto"] | null;
+            remote: components["schemas"]["JobRemoteDto"] | null;
             id: string;
             title: string;
             url: string;
@@ -4491,6 +4499,11 @@ export interface components {
         JobLeadDto: {
             /** @enum {string} */
             source: "linkedin" | "indeed";
+            /**
+             * @description may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.
+             * @enum {string|null}
+             */
+            visa: "not_needed" | "may_sponsor" | "unknown" | null;
             id: string;
             title: string;
             company: string | null;
@@ -4500,6 +4513,11 @@ export interface components {
             emailedAt: string;
         };
         JobSiteLeadDto: {
+            /**
+             * @description may_sponsor: an official sponsor list names the employer. unknown: abroad, and no list does. Null: we don't know where the job is.
+             * @enum {string|null}
+             */
+            visa: "not_needed" | "may_sponsor" | "unknown" | null;
             id: string;
             title: string;
             company: string | null;
@@ -5717,7 +5735,10 @@ export interface operations {
                 visa?: "stated" | "likely";
                 /** @description Remote jobs that say they take people from the user's own country, or from anywhere. */
                 remote?: "open";
-                sort?: "best" | "newest";
+                /** @description Only jobs in the user's own country, remote ones for people there included. */
+                place?: "home";
+                /** @description home (the default): the user's own country, then remote from anywhere, then abroad with a visa; best score first in each. */
+                sort?: "home" | "best" | "newest";
                 cursor?: string;
                 limit?: number;
             };

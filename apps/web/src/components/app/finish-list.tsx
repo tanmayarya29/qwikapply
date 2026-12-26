@@ -3,9 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ExternalLink } from 'lucide-react';
 import { api, type InboxItem } from '@/lib/api';
+import { shortLocation } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { WhoCanApplyBadges } from './who-can-apply';
 
 /** Forms the user sends in their own browser: nothing for us to retry, so they sit together as a short list. */
 export const isYoursToFinish = (i: Pick<InboxItem, 'kind' | 'payload'>) =>
@@ -40,7 +42,8 @@ function FinishRow({ item }: { item: InboxItem }) {
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
       <div className="min-w-0 flex-1 basis-64">
         <h3 className="text-sm font-semibold leading-snug">{job?.title ?? item.title}</h3>
-        {job && <p className="text-sm text-muted-foreground">{job.company.name}</p>}
+        {job && <p className="text-sm text-muted-foreground">{[job.company.name, job.location && shortLocation(job.location)].filter(Boolean).join(' · ')}</p>}
+        {job && <p className="mt-1 flex flex-wrap gap-2 empty:hidden"><WhoCanApplyBadges job={job} /></p>}
         {questions.length > 0 && (
           <details className="mt-1 text-sm">
             <summary className="cursor-pointer text-muted-foreground">{questions.length === 1 ? '1 question only you answer' : `${questions.length} questions only you answer`}</summary>
