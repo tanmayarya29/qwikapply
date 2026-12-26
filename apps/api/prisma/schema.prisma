@@ -697,9 +697,9 @@ model Notification {
 model TelegramMessage {
   id        String   @id @default(uuid())
   userId    String
-  /// question | code
+  /// question | code | captcha
   kind      String
-  /// The Inbox question's id, or the application's id for a code
+  /// The Inbox question's id, the application's id for a code, or the Inbox item's id for a CAPTCHA
   ref       String
   messageId Int
   /// waiting | answered | skipped | closed

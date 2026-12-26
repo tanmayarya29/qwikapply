@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { matchTyped, questionMessage } from './question-message';
+import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramCodesService } from './telegram-codes.service';
 import { TelegramQuestionsService } from './telegram-questions.service';
 
@@ -33,6 +34,15 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
       }),
     },
   };
+  const items: any[] = [];
+  prisma.inboxItem = {
+    findMany: vi.fn(async () => items.filter((i) => i.status === 'open')),
+    findFirst: vi.fn(async ({ where }: any) => items.find((i) => i.id === where.id && i.status === where.status) ?? null),
+    updateMany: vi.fn(async ({ where, data }: any) => items.filter((i) => i.id === where.id).forEach((i) => Object.assign(i, data))),
+  };
+  prisma.application = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  prisma.applicationTimeline = { create: vi.fn(async () => undefined) };
+  const applications: any = { updateStatus: vi.fn(async () => undefined) };
   const ephemeral: any = {
     set: async (k: string, v: string) => { store.set(k, v); },
     del: async (k: string) => { store.delete(k); },
@@ -53,10 +63,10 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     answerQuestions: vi.fn(async (_u: string, given: any) => { open = open.filter((g) => given[g.id] === undefined); return { saved: 1, resolvedApplicationIds: ['a1', 'a2'] }; }),
   };
   const codes = new TelegramCodesService(prisma, telegram, ephemeral);
-  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, ephemeral);
+  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications), ephemeral);
   svc.onModuleInit();
   const say = (r: any) => handler({ userId: 'u1', chatId: '7', messageId: 900, ...r });
-  return { svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
+  return { items, applications, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
 }
 
 const NOON = new Date('2026-12-25T06:30:00Z'); // 12:00 in India
@@ -209,5 +219,58 @@ describe('questions with several choices or a draft', () => {
     expect(t.telegram.sendWithButtons.mock.calls[0][1]).toContain('I built it in Go.');
     await t.say(press('d:g'));
     expect(t.inbox.answerQuestions).toHaveBeenCalledWith('u1', { g: 'I built it in Go.' });
+  });
+});
+
+describe('CAPTCHAs on Telegram', () => {
+  const item = (id: string) => ({ id, status: 'open', applicationId: `app-${id}`, application: { job: { title: 'Engineer', url: `https://jobs.lever.co/acme/${id}`, company: { name: 'Acme' } } } });
+
+  it('sends each form once, with its link, a few at a time', async () => {
+    const t = build([]);
+    t.items.push(...['a', 'b', 'c', 'd'].map(item));
+    await t.svc.run(NOON);
+    expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(3);
+    const buttons = buttonsOf(t.telegram.sendWithButtons.mock.calls[0]);
+    expect(buttons[0]).toEqual({ text: 'Open the form', url: 'https://jobs.lever.co/acme/a' });
+    await t.svc.run(NOON);
+    await t.svc.run(NOON);
+    expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(4);
+  });
+
+  it('waits for quiet hours to end', async () => {
+    const t = build([], { quietStart: 11, quietEnd: 13 });
+    t.items.push(item('a'));
+    await t.svc.run(NOON);
+    expect(t.telegram.sendWithButtons).not.toHaveBeenCalled();
+  });
+
+  it('records what became of it, once', async () => {
+    const t = build([]);
+    t.items.push(item('a'), item('b'));
+    await t.svc.run(NOON);
+    await t.say({ pressed: 'cs:a', messageId: 100 });
+    await t.say({ pressed: 'cs:a', messageId: 100 });
+    await t.say({ pressed: 'cx:b', messageId: 101 });
+    expect(t.applications.updateStatus.mock.calls).toEqual([['u1', 'app-a', 'submitted']]);
+    expect(t.prisma.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'app-b', userId: 'u1', status: 'needs_input' }, data: expect.objectContaining({ status: 'skipped' }) }));
+    expect(t.items.map((i) => i.status)).toEqual(['dismissed', 'dismissed']);
+  });
+
+  it('keeps it open while a run is working on the application', async () => {
+    const t = build([]);
+    t.items.push(item('a'));
+    await t.svc.run(NOON);
+    t.applications.updateStatus.mockRejectedValueOnce(new ConflictException());
+    await t.say({ pressed: 'cs:a', messageId: 100 });
+    expect(t.items[0].status).toBe('open');
+  });
+
+  it('says so in the chat when it was settled elsewhere', async () => {
+    const t = build([]);
+    t.items.push(item('a'));
+    await t.svc.run(NOON);
+    t.items[0].status = 'dismissed';
+    await t.svc.run(NOON);
+    expect(t.telegram.editMessage).toHaveBeenCalledWith('7', 100, expect.stringContaining('settled'));
   });
 });

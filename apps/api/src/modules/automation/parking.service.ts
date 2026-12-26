@@ -158,6 +158,7 @@ export class ParkingService {
       link: '/inbox',
       page: app.job.url,
       handsNeeded: true,
+      notVia: ['telegram'], // it sends the form itself, with buttons, once quiet hours are over
     });
     return this.abort('captcha', extra);
   }
