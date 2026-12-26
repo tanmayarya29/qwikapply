@@ -14,6 +14,7 @@ function setup(opts: { jobs?: any[]; rankedIds?: string[]; sims?: number[]; minS
   const prisma: any = {
     careerMonitor: { findMany: vi.fn().mockResolvedValue([{ companyId: 'c1', keywords: [] }]) },
     jobPreference: { findUnique: vi.fn().mockResolvedValue(null) },
+    applicationProfile: { findUnique: vi.fn(async (): Promise<any> => null) },
     jobListing: { findMany: vi.fn().mockResolvedValue(jobs) },
     resume: { findFirst: vi.fn().mockResolvedValue({ id: 'r1', contentJson: resumeContent }) },
     autopilotSettings: { findUnique: vi.fn().mockResolvedValue(opts.minScore === null ? null : { minMatchScore: opts.minScore ?? 60 }) },
@@ -60,13 +61,25 @@ describe('MatchingService.matchForUser', () => {
     const [strings, ...values] = call;
     const sql = strings.join('?');
     expect(sql).toContain('ANY(');
-    expect(sql).toContain('LIMIT');
     expect(sql).not.toContain('j1');
     expect(sql).not.toContain('[0.1');
     expect(values).toContain('[0.1,0.2,0.3]');
     expect(values).toContainEqual(['j1', 'j2', 'j3']);
     expect(values).toContain('emb-1');
-    expect(values).toContain(40);
+  });
+
+  it('gives AI the user’s own country first, and keeps some places for the closest matches anywhere', async () => {
+    const abroad = Array.from({ length: 20 }, (_, i) => jobRow(`x${i}`, { countries: ['germany'] }));
+    const home = Array.from({ length: 35 }, (_, i) => jobRow(`h${i}`, { countries: ['india'] }));
+    const { svc, prisma, llm } = setup({ jobs: [...abroad, ...home] });
+    prisma.applicationProfile.findUnique.mockResolvedValue({ country: 'India' });
+    const read: string[] = [];
+    llm.generateJSON.mockImplementation(async (...args: any[]) => { read.push(...(JSON.stringify(args).match(/\b[xh]\d+\b/g) ?? [])); return { matches: [] }; });
+    await svc.matchForUser('u1');
+    const order = [...new Set(read)];
+    expect(order).toHaveLength(40);
+    expect(order.slice(0, 30).every((id) => id.startsWith('h'))).toBe(true);
+    expect(order.slice(30)).toEqual(abroad.slice(0, 10).map((j) => j.id));
   });
 
   it('writes embeddings via parameterized UPDATE with ::vector', async () => {

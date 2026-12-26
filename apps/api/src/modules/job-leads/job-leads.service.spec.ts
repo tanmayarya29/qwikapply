@@ -57,4 +57,16 @@ describe('JobLeadsService', () => {
     await expect(svc.dismiss('u1', 'x')).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.jobLead.updateMany.mock.calls[0][0].where).toEqual({ id: 'x', userId: 'u1' });
   });
+  it('says of each job whether the employer may sponsor a visa, jobs at home first', async () => {
+    const { svc, prisma } = setup();
+    const lead = (id: string, company: string, location: string | null) => ({ id, title: 'SRE', company, location });
+    prisma.jobLead.findMany.mockResolvedValue([lead('nobody', 'Acme', 'Berlin, Germany'), lead('where', 'Acme', null), lead('listed', 'Bank', 'London, United Kingdom'), lead('home', 'Acme', 'Pune')]);
+    prisma.applicationProfile = { findUnique: vi.fn(async () => ({ country: 'India' })) };
+    prisma.jobPreference = { findUnique: vi.fn(async () => ({ abroadIfSponsored: false })) };
+    prisma.company = { findMany: vi.fn(async () => [{ name: 'BANK', sponsorCountries: ['united kingdom'] }]) };
+    const seen = async () => (await svc.listForUser('u1')).map((l) => [l.id, l.visa]);
+    expect(await seen()).toEqual([['home', 'not_needed'], ['listed', 'may_sponsor'], ['nobody', 'unknown'], ['where', null]]);
+    prisma.jobPreference.findUnique.mockResolvedValue({ abroadIfSponsored: true });
+    expect(await seen()).toEqual([['home', 'not_needed'], ['listed', 'may_sponsor'], ['where', null]]);
+  });
 });

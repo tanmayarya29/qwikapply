@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CompanyRefDto } from '../../companies/dto/company-ref.dto';
+import { JobRemoteDto, JobVisaDto } from '../../jobs/dto/jobs-response.dto';
 
 export class ApplicationCompanyDto extends CompanyRefDto {
   domain: string | null;
@@ -20,6 +21,11 @@ export class ApplicationJobDto {
   salary: string | null;
   jobType: string | null;
   company: ApplicationCompanyDto;
+  /** Left out of live updates, as is remote. */
+  @ApiPropertyOptional({ type: JobVisaDto, nullable: true })
+  visa?: JobVisaDto | null;
+  @ApiPropertyOptional({ type: JobRemoteDto, nullable: true })
+  remote?: JobRemoteDto | null;
 }
 
 export class ApplicationResumeDto {

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CompanyRefDto } from '../../companies/dto/company-ref.dto';
+import { JobRemoteDto, JobVisaDto } from '../../jobs/dto/jobs-response.dto';
 import { INBOX_KINDS, INBOX_STATUSES } from './inbox.dto';
 
 export class InboxQuestionLinkDto {
@@ -77,6 +78,10 @@ export class InboxJobDto {
   platform: string;
   location: string | null;
   company: CompanyRefDto;
+  @ApiProperty({ type: JobVisaDto, nullable: true })
+  visa: JobVisaDto | null;
+  @ApiProperty({ type: JobRemoteDto, nullable: true })
+  remote: JobRemoteDto | null;
 }
 
 export class InboxApplicationDto {

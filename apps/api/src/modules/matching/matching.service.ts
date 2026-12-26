@@ -1,11 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { POST_PLATFORM } from '../../common/manual-apply';
 import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { homeOf } from '../jobs/only-sponsored';
+import { isHome, placeRank } from '../jobs/place-rank';
 import { AppStatus } from '../applications/statuses';
 import { LlmService } from '../llm/llm.service';
 import { LlmError } from '../llm/llm.types';
@@ -13,11 +15,13 @@ import { LlmConfigService } from '../llm/llm-config.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import {
   CandidateJob, FALLBACK_MIN_SIM, FALLBACK_REASON, RERANK_DESCRIPTION_CHARS, RERANK_SCHEMA, RERANK_SYSTEM,
-  RerankItem, filterCandidates, jobEmbeddingText, parseJsonArray, resumeEmbeddingText, validateRerank, vectorLiteral,
+  MAX_HOME_POST_AGE_DAYS, MAX_POST_AGE_DAYS, RerankItem, filterCandidates, jobEmbeddingText, parseJsonArray, resumeEmbeddingText, validateRerank, vectorLiteral,
 } from './matching.logic';
 import { buildRulesProfile, roleFit, RulesProfile, scoreByRules } from './rules-match';
 
 export const VECTOR_PREFILTER_LIMIT = 40;
+/** Of those, how many places jobs in the user's own country take first. The rest go to the closest matches anywhere. */
+export const HOME_PLACES = 30;
 export const RERANK_BATCH_SIZE = 8;
 const EMBED_CHUNK = 20;
 /** Longest provider-requested pause we wait out inside one run before stopping with partial progress. */
@@ -135,7 +139,7 @@ export class MatchingService {
   /**
    * Embeds jobs whose embedding is missing or was made by a different model than the current one.
    * Uses the user's own AI key when they have one (postings are public, so nothing private is shared through the vectors).
-   * Returns how many were written. Throws LlmError when no embedding provider is usable.
+   * Takes them in the order given, up to a limit per run. Returns how many were written. Throws LlmError when no embedding provider is usable.
    */
   async ensureJobEmbeddings(jobIds: string[], userId?: string): Promise<{ embedded: number; model: string | null }> {
     if (!jobIds.length) return { embedded: 0, model: null };
@@ -143,6 +147,7 @@ export class MatchingService {
     const rows = await this.prisma.$queryRaw<{ id: string; title: string; location: string | null; description: string }[]>`
       SELECT id, title, location, description FROM job_listings
       WHERE id = ANY(${jobIds}) AND (embedding IS NULL OR "embeddingModel" IS DISTINCT FROM ${current})
+      ORDER BY array_position(${jobIds}::text[], id)
       LIMIT ${MAX_EMBED_PER_RUN}`;
     if (!rows.length) return { embedded: 0, model: current };
 
@@ -235,7 +240,8 @@ export class MatchingService {
     const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
     const wantedRoles = parseJsonArray(prefs?.keywords);
     if (!monitors.length && !wantedRoles.length) return [];
-    const since = new Date(Date.now() - 60 * 24 * 3600 * 1000);
+    const home = await homeOf(this.prisma, userId);
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3600 * 1000);
     // Titles first: the table holds far more jobs than any user wants, and descriptions are large.
     const followed = new Set(monitors.map((m) => m.companyId));
     const titles = await this.prisma.jobListing.findMany({
@@ -244,7 +250,11 @@ export class MatchingService {
         platform: { not: POST_PLATFORM },
         ...(wantedRoles.length ? {} : { companyId: { in: monitors.map((m) => m.companyId) } }),
         applications: { none: { userId } },
-        OR: [{ postedAt: null }, { postedAt: { gte: since } }],
+        OR: [
+          { postedAt: null },
+          { postedAt: { gte: daysAgo(MAX_POST_AGE_DAYS) } },
+          ...(home.length ? [{ postedAt: { gte: daysAgo(MAX_HOME_POST_AGE_DAYS) }, countries: { hasSome: home } }] : []),
+        ],
       },
       select: { id: true, companyId: true, title: true },
       orderBy: { postedAt: { sort: 'desc', nulls: 'last' } },
@@ -273,7 +283,7 @@ export class MatchingService {
         remoteOnly: !!prefs?.remoteOnly,
         locations: parseJsonArray(prefs?.locations),
         abroadIfSponsored: !!prefs?.abroadIfSponsored,
-        home: prefs?.abroadIfSponsored ? await homeOf(this.prisma, userId) : [],
+        home,
         excludeKeywords: parseJsonArray(prefs?.excludeKeywords),
         maxYearsRequired: prefs?.maxYearsRequired ?? null,
         graduationYears: Array.isArray(prefs?.graduationYears) ? prefs.graduationYears : [],
@@ -302,7 +312,8 @@ export class MatchingService {
     // Jobs already scored below the threshold for this resume are not re-scored every hour.
     const seenFlags = await this.mapChunked(candidates, 100, async (j) =>
       !!(await this.ephemeral.get(this.seenKey(userId, resume!.hash, j.id)).catch(() => null)));
-    const fresh = candidates.filter((_, i) => !seenFlags[i]);
+    const home = await homeOf(this.prisma, userId);
+    const fresh = candidates.filter((_, i) => !seenFlags[i]).sort((a, b) => placeRank(a, home) - placeRank(b, home));
     if (!fresh.length) return { ...summary, skipped: 'nothing_new' };
 
     try {
@@ -315,13 +326,16 @@ export class MatchingService {
     const ids = fresh.map((j) => j.id);
     const vec = resume.literal;
     const model = resume.model;
-    const ranked = await this.prisma.$queryRaw<{ id: string; sim: number }[]>`
+    const bySimilarity = await this.prisma.$queryRaw<{ id: string; sim: number }[]>`
       SELECT id, 1 - (embedding <=> ${vec}::vector) AS sim FROM job_listings
       WHERE id = ANY(${ids}) AND "embeddingModel" = ${model}
-      ORDER BY embedding <=> ${vec}::vector LIMIT ${VECTOR_PREFILTER_LIMIT}`;
-    if (!ranked.length) return { ...summary, skipped: 'nothing_new' };
+      ORDER BY embedding <=> ${vec}::vector`;
+    if (!bySimilarity.length) return { ...summary, skipped: 'nothing_new' };
 
     const byId = new Map(fresh.map((j) => [j.id, j]));
+    const atHome = bySimilarity.filter((r) => isHome(byId.get(r.id) ?? {}, home)).slice(0, HOME_PLACES);
+    const first = new Set(atHome.map((r) => r.id));
+    const ranked = [...atHome, ...bySimilarity.filter((r) => !first.has(r.id))].slice(0, VECTOR_PREFILTER_LIMIT);
     const prefs = await this.prisma.jobPreference.findUnique({ where: { userId } });
     const settings = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { minMatchScore: true } });
     const threshold = settings?.minMatchScore ?? DEFAULT_MIN_SCORE;
@@ -399,13 +413,14 @@ export class MatchingService {
     const profile = buildRulesProfile(resume.contentJson, resume.rawText, parseJsonArray(prefs?.keywords), new Date());
     if (!profile.skills.size && !profile.roles.length) return { ...summary, byRules: true, skipped: 'no_resume' };
     await this.refreshRulesMatches(userId, profile);
+    const home = await homeOf(this.prisma, userId);
 
     const scored = candidates.flatMap((j) => {
       const r = scoreByRules(j, profile);
-      return r ? [{ jobId: j.id, ...r }] : [];
+      return r ? [{ jobId: j.id, place: placeRank(j, home), ...r }] : [];
     });
     // Rules see less than AI does and never lead to an unattended application, so show more and let the user judge.
-    const best = scored.filter((r) => r.score >= Math.min(threshold, RULES_MIN_SCORE)).sort((a, b) => b.score - a.score).slice(0, MAX_RULES_MATCHES);
+    const best = scored.filter((r) => r.score >= Math.min(threshold, RULES_MIN_SCORE)).sort((a, b) => a.place - b.place || b.score - a.score).slice(0, MAX_RULES_MATCHES);
     const res = best.length
       ? await this.prisma.application.createMany({
           data: best.map((r) => ({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason, matchSource: 'rules' })),
@@ -440,16 +455,21 @@ export class MatchingService {
     const lockKey = `score-unscored:${userId}`;
     if (!(await this.ephemeral.acquireLock(lockKey, 5 * 60))) return { scored: 0 };
     try {
-      const apps = await this.prisma.application.findMany({
-        where: { userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
+      const read = (inPlace: Prisma.ApplicationWhereInput, take: number) => this.prisma.application.findMany({
+        where: { ...inPlace, userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
         // Jobs with no score at all first, then the most promising: a free AI plan may not get through all of them today.
         orderBy: [{ matchScore: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }],
-        take: limit,
+        take,
         select: {
           id: true,
           job: { select: { id: true, companyId: true, title: true, location: true, description: true, postedAt: true, company: { select: { name: true } } } },
         },
       });
+      // The user's own country before the rest: that is where autopilot applies first.
+      const home = await homeOf(this.prisma, userId);
+      const atHome: Prisma.ApplicationWhereInput = { job: { countries: { hasSome: home } } };
+      const first = home.length ? await read({ AND: [atHome] }, limit) : [];
+      const apps = first.length < limit ? [...first, ...(await read(home.length ? { NOT: [atHome] } : {}, limit - first.length))] : first;
       if (!apps.length) return { scored: 0 };
       const master = await this.prisma.resume.findFirst({
         where: { userId, type: 'master' },

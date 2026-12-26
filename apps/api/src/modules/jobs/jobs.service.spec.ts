@@ -21,7 +21,7 @@ function setup() {
 describe('JobsService.feed', () => {
   it('is scoped to the user, sorted by score desc, excludes unscored rows', async () => {
     const { svc, prisma } = setup();
-    await svc.feed('u1', { minScore: 70 });
+    await svc.feed('u1', { minScore: 70, sort: 'best' });
     const a = prisma.application.findMany.mock.calls[0][0];
     expect(a.where).toEqual({ userId: 'u1', archivedAt: null, status: 'matched', matchScore: { gte: 70 } });
     expect(a.orderBy).toEqual([{ matchScore: 'desc' }, { id: 'asc' }]);
@@ -31,7 +31,7 @@ describe('JobsService.feed', () => {
   it('paginates with a cursor and returns nextCursor', async () => {
     const { svc, prisma } = setup();
     prisma.application.findMany.mockResolvedValue([{ id: 'a', job: JOB }, { id: 'b', job: JOB }, { id: 'c', job: JOB }]);
-    const res = await svc.feed('u1', { limit: 2, cursor: 'z', status: 'skipped' });
+    const res = await svc.feed('u1', { limit: 2, cursor: 'z', status: 'skipped', sort: 'best' });
     const a = prisma.application.findMany.mock.calls[0][0];
     expect(a.cursor).toEqual({ id: 'z' });
     expect(a.skip).toBe(1);
@@ -41,11 +41,53 @@ describe('JobsService.feed', () => {
   });
 });
 
+describe('JobsService.feed by place', () => {
+  const app = (id: string, matchScore: number, job: any) => ({ id, matchScore, job: { ...JOB, ...job } });
+  const all = [
+    app('unknown', 99, {}),
+    app('listed', 98, { countries: ['germany'], company: { sponsorCountries: ['germany'] } }),
+    app('offered', 90, { countries: ['germany'], sponsorship: 'offered' }),
+    app('anywhere', 70, { countries: ['worldwide'], remote: true }),
+    app('home', 60, { countries: ['india'] }),
+    app('home-best', 80, { countries: ['india'] }),
+  ];
+  const build = () => {
+    const t = setup();
+    t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.id ? all.filter((r) => a.where.id.in.includes(r.id)) : all.filter((r) => r.id !== 'gone')));
+    return t;
+  };
+
+  it('puts the user’s own country first, then remote from anywhere, then abroad with a visa, page by page', async () => {
+    const { svc } = build();
+    const ids: string[] = [];
+    let cursor: string | null | undefined;
+    do {
+      const page = await svc.feed('u1', { limit: 2, cursor: cursor ?? undefined });
+      ids.push(...page.items.map((i: any) => i.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(ids).toEqual(['home-best', 'home', 'anywhere', 'offered', 'listed', 'unknown']);
+  });
+
+  it('goes on from a job that has left the list since', async () => {
+    const { svc, prisma } = build();
+    prisma.application.findFirst.mockResolvedValue(app('gone', 75, { countries: ['worldwide'] }));
+    expect((await svc.feed('u1', { limit: 1, cursor: 'gone' })).items.map((i: any) => i.id)).toEqual(['anywhere']);
+    expect(prisma.application.findFirst.mock.calls[0][0].where).toEqual({ id: 'gone', userId: 'u1' });
+  });
+
+  it('says what is known about a visa on every job abroad', async () => {
+    const items = (await build().svc.feed('u1')).items;
+    expect(items.map((i: any) => i.job.visa?.status ?? null)).toEqual([null, null, null, 'offered', 'unknown', 'no_country']);
+    expect(items.map((i: any) => i.job.homeCountry)).toEqual(['India', 'India', null, null, null, null]);
+  });
+});
+
 describe('JobsService.feed job detail', () => {
   it('selects the full posting fields and normalizes requirements', async () => {
     const { svc, prisma } = setup();
     prisma.application.findMany.mockResolvedValue([{ id: 'a', job: { ...JOB, id: 'j', requirements: ['Go', 3, null] } }]);
-    const res = await svc.feed('u1');
+    const res = await svc.feed('u1', { sort: 'best' });
     const sel = prisma.application.findMany.mock.calls[0][0].select.job.select;
     expect(sel).toMatchObject({ description: true, requirements: true, salary: true, jobType: true });
     expect(res.items[0].job.requirements).toEqual(['Go']);

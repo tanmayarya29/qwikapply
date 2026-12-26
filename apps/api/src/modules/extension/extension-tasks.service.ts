@@ -188,6 +188,7 @@ export class ExtensionTasksService {
     });
     await this.notifications.notify(userId, {
       kind: 'applied',
+      applicationId,
       title: 'Applied from your browser',
       body: app.job ? `${app.job.title}${app.job.company?.name ? ` at ${app.job.company.name}` : ''}` : undefined,
       link: '/applications',

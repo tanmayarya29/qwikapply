@@ -30,6 +30,7 @@ describe('roleFit and yearsOfExperience', () => {
   it('treats SDE, developer and back-end as the same words the user typed', () => {
     expect(roleFit('Senior Back-End Developer', ['Backend Engineer'])).toBe(1);
     expect(roleFit('SDE II', ['Software Engineer'])).toBe(1);
+    expect(roleFit('Forward Deployed Engineer', ['Forward Deploy Engineer'])).toBe(1);
     expect(roleFit('Account Executive', ['Backend Engineer'])).toBe(0);
   });
   it('counts overlapping jobs once and gives null without dates', () => {

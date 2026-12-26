@@ -14,6 +14,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { onTabListKeyDown } from '@/components/ui/tablist';
 import { Button } from '@/components/ui/button';
 import { ApplicationDetail } from '@/components/app/application-detail';
+import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { KnownPeopleBadge } from '@/components/app/known-people';
 import { useApplicationActions } from '@/components/app/application-actions';
 import { postedOn } from '@/components/app/job-detail';
@@ -54,6 +55,7 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <Badge tone="neutral">{platformLabel(app.job.platform)}</Badge>
             <KnownPeopleBadge company={company} />
+            <WhoCanApplyBadges job={{ visa: app.job.visa }} />
             {app.job.postedAt && <span>Posted <time dateTime={app.job.postedAt}>{postedOn(app.job.postedAt)}</time></span>}
             <span>{app.appliedAt ? `Applied ${timeAgo(app.appliedAt)}` : `Updated ${timeAgo(app.updatedAt)}`}</span>
           </p>

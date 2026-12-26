@@ -15,7 +15,9 @@ import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-poli
 import { LOGIN_WALLED_PLATFORMS } from '../extension/device-token';
 import type { PlacedJob } from '../personal-answers/abroad';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
-import { sponsoredForAutopilot } from '../jobs/only-sponsored';
+import type { Prisma } from '@prisma/client';
+import { homeOf, sponsoredForAutopilot } from '../jobs/only-sponsored';
+import { byPlaceThenScore, placeRank } from '../jobs/place-rank';
 import { holdsCompany } from '../jobs/same-job';
 import { hasNeedsYouRoom } from './needs-you-room';
 import { ParkingService } from './parking.service';
@@ -98,9 +100,10 @@ export class AutopilotSchedulerService {
     // Forms already found to need the user come back only when there is room to hand them over.
     const room = await hasNeedsYouRoom(this.prisma, userId, settings, now);
     const waiting = [...resting, ...(await this.companiesWaitingForUser(userId, room))];
-    const allowed = await sponsoredForAutopilot(this.prisma, userId);
-    const allRows = await this.prisma.application.findMany({
+    const [allowed, home] = await Promise.all([sponsoredForAutopilot(this.prisma, userId), homeOf(this.prisma, userId)]);
+    const allRows = await this.homeFirst(home, 500, (inPlace, take) => this.prisma.application.findMany({
       where: {
+        ...inPlace,
         userId,
         status: AppStatus.MATCHED,
         matchScore: { not: null },
@@ -110,18 +113,18 @@ export class AutopilotSchedulerService {
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
       orderBy: { matchScore: 'desc' },
-      take: 500, // jobs abroad without a sponsor are left out below and must not crowd out the rest
+      take, // jobs abroad without a sponsor are left out below and must not crowd out the rest
       include: {
         job: { include: { company: true } },
         inboxItems: { where: { kind: 'approval' }, select: { status: true, response: true, resolvedAt: true } },
       },
-    });
+    }));
     const summary = { applied: 0, askedApproval: 0, skipped: 0 };
     // They stay in the matches, and go when the post or an official list shows a sponsor.
     const noSponsor = (await this.personal?.sponsorshipCheck(userId)) ?? (() => false);
     const eligible = await this.dropIneligible(userId, allRows.filter((r) => this.serverMayRun(settings, r.job.platform) && !noSponsor(r.job)).slice(0, 100), summary);
     const counters = await this.loadCounters(userId, settings.timezone, now);
-    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor, !!allowed, resting);
+    summary.applied += await this.resumeParked(userId, settings, counters, now, noSponsor, !!allowed, resting, home);
     // A form just taken up again above uses its company's place.
     const rows = eligible.filter((r) => !resting.includes(r.job.companyId));
     if (rows.length === 0) return summary;
@@ -136,6 +139,7 @@ export class AutopilotSchedulerService {
       title: r.job.title,
       description: r.job.description,
       platform: r.job.platform,
+      placeRank: placeRank(r.job, home),
       dismissed: r.inboxItems.some((i) => i.status === 'dismissed'),
       approvalPending: r.inboxItems.some((i) => i.status === 'open'),
       awaitingAi: hasAi && r.matchSource !== 'ai' && now.getTime() - r.updatedAt.getTime() < AI_SCORE_WAIT_MS,
@@ -209,16 +213,16 @@ export class AutopilotSchedulerService {
    * 'defer'/'skip' leave the row parked for a later tick. Counters advance locally. Chosen over a separate
    * "resume on unpause" hook because it is stateless and self-healing: any missed re-enqueue is retried every tick.
    */
-  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean, resting: string[]): Promise<number> {
-    const rows = await this.prisma.application.findMany({
-      where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) } },
+  private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean, resting: string[], home: string[]): Promise<number> {
+    const rows = await this.homeFirst(home, 50, (inPlace, take) => this.prisma.application.findMany({
+      where: { ...inPlace, userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) } },
       orderBy: { matchScore: 'desc' },
-      take: 50,
+      take,
       include: {
         job: { include: { company: true } },
         inboxItems: { select: { kind: true, status: true, response: true, resolvedAt: true } },
       },
-    });
+    }));
     const lastApplied = await this.loadLastApplied(userId, [...new Set(rows.map((r) => r.job.companyId))]);
     let enqueued = 0;
     for (const r of rows) {
@@ -267,6 +271,19 @@ export class AutopilotSchedulerService {
       }
     }
     return enqueued;
+  }
+
+  /** Reads jobs in the user's own country before any others, so that a limit never cuts those, and puts all in the order they are taken up. */
+  private async homeFirst<T extends { matchScore: number | null; job: Parameters<typeof placeRank>[0] }>(
+    home: string[],
+    take: number,
+    read: (inPlace: Prisma.ApplicationWhereInput, take: number) => Promise<T[]>,
+  ): Promise<T[]> {
+    if (!home.length) return read({}, take);
+    const atHome: Prisma.ApplicationWhereInput = { job: { countries: { hasSome: home } } };
+    const first = await read({ AND: [atHome] }, take);
+    const rest = first.length < take ? await read({ NOT: [atHome] }, take - first.length) : [];
+    return [...first, ...rest].sort(byPlaceThenScore(home));
   }
 
   /** Its questions are answered but one of the user's limits holds it back, so it no longer says that it needs the user. A yes given earlier still counts. */

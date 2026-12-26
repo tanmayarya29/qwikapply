@@ -3,9 +3,11 @@ import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { GmailService } from '../gmail/gmail.service';
+import { homeOf } from '../jobs/only-sponsored';
 import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { ALERT_ONLY_SITES, ALERT_SENDERS, parseAlertEmail, type LeadSource } from './alert-email';
+import { leadVisa, sponsorsOf, type LeadVisa } from './lead-visa';
 
 const DAY = 86_400_000;
 const SHOW_DAYS = 7;
@@ -40,9 +42,25 @@ export class JobLeadsService {
     return this.prisma.jobLead.findMany({
       where: { userId, dismissedAt: null, source: source ?? { in: ['linkedin', 'indeed'] }, emailedAt: { gte: new Date(Date.now() - SHOW_DAYS * DAY) } },
       orderBy: [{ emailedAt: 'desc' }, { id: 'asc' }],
-      take: 50,
+      take: 200,
       select: PUBLIC_FIELDS,
     });
+  }
+
+  /** The same jobs with what is known about a visa. Someone who wants jobs abroad only with one does not see those where nobody is known to sponsor. */
+  async listForUser(userId: string) {
+    const [leads, home, prefs] = await Promise.all([
+      this.list(userId),
+      homeOf(this.prisma, userId),
+      this.prisma.jobPreference.findUnique({ where: { userId }, select: { abroadIfSponsored: true } }),
+    ]);
+    const sponsors = await sponsorsOf(this.prisma, leads.map((l) => l.company));
+    const order = (visa: LeadVisa) => (visa === 'not_needed' ? 0 : visa === 'may_sponsor' ? 1 : 2);
+    return leads
+      .map((l) => ({ ...l, visa: leadVisa(l, home, sponsors(l.company)) }))
+      .filter((l) => !(prefs?.abroadIfSponsored && l.visa === 'unknown'))
+      .sort((a, b) => order(a.visa) - order(b.visa))
+      .slice(0, 50);
   }
 
   async dismiss(userId: string, id: string): Promise<void> {

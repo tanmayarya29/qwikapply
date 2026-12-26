@@ -1532,6 +1532,7 @@ export class OrchestratorService {
     if (outcome.kind === "submitted") {
       await this.notifications.notify(userId, {
         kind: "applied",
+        applicationId: application.id,
         title: `Applied: ${label}`,
         link: "/applications",
       });
@@ -1542,6 +1543,7 @@ export class OrchestratorService {
     ) {
       await this.notifications.notify(userId, {
         kind: "failed",
+        applicationId: application.id,
         title: `Couldn't apply: ${label}`,
         body: plainFailureReason(outcome.reason),
         link: "/applications",

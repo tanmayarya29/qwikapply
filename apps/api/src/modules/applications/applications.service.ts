@@ -3,7 +3,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { MANUAL_APPLY_SOURCES } from '../../common/manual-apply';
-import { onlySponsoredAbroad } from '../jobs/only-sponsored';
+import { homeOf, onlySponsoredAbroad } from '../jobs/only-sponsored';
+import { toRemote, toVisa } from '../jobs/who-can-apply';
 import { CHOSEN_ANYWAY, companyTaken, sentForSameJob } from '../jobs/same-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
@@ -34,12 +35,12 @@ function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-/** Flattens the Prisma include into the public ApplicationDto shape. */
-export function shapeApplication<T extends { _count?: { inboxItems: number }; job: any }>(row: T) {
+/** Flattens the Prisma include into the public ApplicationDto shape. With the user's own country, also what is known about a visa. */
+export function shapeApplication<T extends { _count?: { inboxItems: number }; job: any }>(row: T, home?: string[]) {
   const { _count, ...rest } = row;
   return {
     ...rest,
-    job: { ...row.job, requirements: asStringArray(row.job?.requirements) },
+    job: { ...row.job, requirements: asStringArray(row.job?.requirements), ...(home ? { visa: toVisa(row.job, home), remote: toRemote(row.job, home) } : {}) },
     openInboxItems: _count?.inboxItems ?? 0,
   };
 }
@@ -392,7 +393,7 @@ export class ApplicationsService {
   }
 
   async getApplications(userId: string, status?: string) {
-    const allowed = await onlySponsoredAbroad(this.prisma, userId);
+    const [allowed, home] = await Promise.all([onlySponsoredAbroad(this.prisma, userId), homeOf(this.prisma, userId)]);
     const rows = await this.prisma.application.findMany({
       where: {
         userId,
@@ -406,7 +407,7 @@ export class ApplicationsService {
         createdAt: 'desc',
       },
     });
-    return rows.map(shapeApplication);
+    return rows.map((r) => shapeApplication(r, home));
   }
 
   async getApplication(userId: string, id: string) {
@@ -419,7 +420,7 @@ export class ApplicationsService {
     });
 
     if (!app) throw new NotFoundException('Application not found');
-    return shapeApplication(app);
+    return shapeApplication(app, await homeOf(this.prisma, userId));
   }
 
   /**

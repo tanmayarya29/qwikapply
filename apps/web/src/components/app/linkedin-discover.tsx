@@ -34,12 +34,6 @@ function Jobs({ data }: { data: LinkedInDiscover }) {
             key={job.id}
             job={job}
             site="LinkedIn"
-            badges={
-              <>
-                {job.visa === 'may_sponsor' && <Badge>Employer may sponsor a visa</Badge>}
-                {job.visa === 'unknown' && <Badge tone="warning">Abroad, no visa sponsor known</Badge>}
-              </>
-            }
           />
         ))}
       </ul>
