@@ -14310,7 +14310,8 @@
               "no_reply",
               "job_closed",
               "application_over",
-              "blocked"
+              "blocked",
+              "excluded"
             ]
           },
           "error": {

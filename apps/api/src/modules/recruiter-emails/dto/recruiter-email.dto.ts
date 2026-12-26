@@ -99,7 +99,7 @@ export class RecruiterEmailDto {
   auto: boolean;
   @ApiProperty({ enum: ['draft', 'approved', 'active', 'replied', 'stopped', 'failed'] })
   status: string;
-  @ApiProperty({ type: String, nullable: true, enum: ['by_you', 'opted_out', 'bounced', 'auto_reply', 'no_reply', 'job_closed', 'application_over', 'blocked'] })
+  @ApiProperty({ type: String, nullable: true, enum: ['by_you', 'opted_out', 'bounced', 'auto_reply', 'no_reply', 'job_closed', 'application_over', 'blocked', 'excluded'] })
   stopReason: string | null;
   /** refused: certainly not sent. unsure: it may have gone out. */
   @ApiProperty({ type: String, nullable: true, enum: ['refused', 'unsure'] })

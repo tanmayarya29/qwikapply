@@ -19,6 +19,7 @@ const STOPPED: Record<NonNullable<RecruiterEmail['stopReason']>, string> = {
   auto_reply: 'An automatic reply came back, so the follow-ups stopped. Read it in your Gmail.',
   no_reply: 'No reply. We’ve stopped here.',
   job_closed: 'The job closed, so the follow-ups stopped.',
+  excluded: 'This company is on your excluded companies list, so nothing is sent to it.',
   application_over: 'This application moved on, so the follow-ups stopped.',
   blocked: 'You can’t write to this address again.',
 };

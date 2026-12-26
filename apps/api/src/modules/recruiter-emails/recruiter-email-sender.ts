@@ -1,3 +1,4 @@
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
@@ -21,8 +22,8 @@ const WITH_CONTEXT = {
   application: { select: { status: true, archivedAt: true, resumeId: true, job: { select: { title: true, isActive: true, company: { select: { name: true } } } } } },
 } as const;
 
-type Limits = { dailyCap: number; realSendingAt: Date | null; working: boolean; paused: boolean; /** The user paused referrals. */ silent: boolean; /** The user paused mail reading. */ deaf: boolean };
-type StopReason = 'opted_out' | 'bounced' | 'auto_reply' | 'no_reply' | 'job_closed' | 'application_over' | 'blocked';
+type Limits = { dailyCap: number; realSendingAt: Date | null; working: boolean; paused: boolean; /** The user paused referrals. */ silent: boolean; /** The user paused mail reading. */ deaf: boolean; /** Companies the user keeps out, such as their employer. */ excluded: unknown };
+type StopReason = 'opted_out' | 'bounced' | 'auto_reply' | 'no_reply' | 'job_closed' | 'application_over' | 'blocked' | 'excluded';
 
 /**
  * Sends approved emails and their follow-ups, and looks for answers. Before every follow-up the mailbox is read: if it
@@ -65,11 +66,11 @@ export class RecruiterEmailSender {
         include: WITH_CONTEXT,
       });
       if (!due.length) continue;
-      const autopilot = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true, paused: true } });
+      const autopilot = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true, paused: true, excludeCompanies: true } });
       const working = isWorkingTime(now, autopilot?.timezone || 'UTC');
       for (const email of due) {
         try {
-          if (await this.process(email, { dailyCap, realSendingAt, working, paused: !!autopilot?.paused, silent: silent.has(userId), deaf: deaf.has(userId) }, now)) sent++;
+          if (await this.process(email, { dailyCap, realSendingAt, working, paused: !!autopilot?.paused, silent: silent.has(userId), deaf: deaf.has(userId), excluded: autopilot?.excludeCompanies }, now)) sent++;
         } catch (err: any) {
           this.logger.warn(`Recruiter email ${email.id} was left for later: ${String(err?.message ?? err).slice(0, 160)}`);
         }
@@ -78,7 +79,7 @@ export class RecruiterEmailSender {
     return sent;
   }
 
-  private async process(email: any, { dailyCap, realSendingAt, working, paused, silent, deaf }: Limits, now: Date): Promise<boolean> {
+  private async process(email: any, { dailyCap, realSendingAt, working, paused, silent, deaf, excluded }: Limits, now: Date): Promise<boolean> {
     const { userId, toEmail, application } = email;
     const step: number = email.sentCount;
     if (email.sends.some((s: any) => s.step === step)) {
@@ -89,6 +90,7 @@ export class RecruiterEmailSender {
     if (step > 0 && deaf) return false; // a follow-up needs to know that nobody answered
     if (step > 0 && !(await this.stillUnanswered(email, now))) return false; // throws when the mailbox can't be read
     if (await this.prisma.recruiterEmailBlock.findUnique({ where: { userId_email: { userId, email: toEmail } } })) return this.end(email, 'blocked');
+    if (isExcludedCompany(excluded, application.job.company.name, toEmail)) return this.end(email, 'excluded');
     if (!application.job.isActive) return this.end(email, 'job_closed');
     if (application.archivedAt || OVER_STATUSES.includes(application.status)) return this.end(email, 'application_over');
 
