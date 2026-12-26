@@ -19,7 +19,8 @@ const APPLIED = ['submitted', 'applied'];
 const NOT_APPLIED = ['matched', 'needs_input'];
 
 /**
- * For users who turned automatic emails on: writes to the hiring address a posting gives out, asking for a referral.
+ * For users who turned automatic emails on: writes to the hiring address a posting gives out, asking for a referral, or to
+ * the one on the company's own site, asking about the role.
  * One email per job, within the daily limit, in working hours, and never about a job whose email the user deleted.
  */
 @Injectable()
@@ -72,11 +73,11 @@ export class RecruiterEmailAutopilot {
         archivedAt: null,
         recruiterEmailSkippedAt: null,
         recruiterEmails: { none: {} },
-        job: { isActive: true, description: { contains: '@' } },
+        job: { isActive: true, OR: [{ description: { contains: '@' } }, { company: { hiringEmail: { not: null } } }] },
         OR: [{ status: { in: APPLIED } }, { status: { in: NOT_APPLIED }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }],
       },
       orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { matchScore: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
-      select: { id: true, job: { select: { description: true, location: true, platform: true, company: { select: { name: true } } } } },
+      select: { id: true, job: { select: { description: true, location: true, platform: true, company: { select: { name: true, hiringEmail: true } } } } },
     });
     const sendAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
     const queued: string[] = [];
@@ -84,10 +85,13 @@ export class RecruiterEmailAutopilot {
       if (left <= 0) break;
       const company = app.job.company.name;
       if (excluded.includes(company.trim().toLowerCase())) continue;
-      const to = publishedAddresses(app.job.description).find((a) => !isPersonalAddress(a.email) && !isStrictPlace(app.job.location ?? app.job.description, a.email))?.email;
+      const mayUse = (email: string) => !isPersonalAddress(email) && !isStrictPlace(app.job.location ?? app.job.description, email);
+      const inPosting = publishedAddresses(app.job.description).find((a) => mayUse(a.email))?.email;
+      const onSite = app.job.company.hiringEmail;
+      const to = inPosting ?? (onSite && mayUse(onSite) ? onSite : undefined);
       if (!to || !(await this.mayWriteTo(userId, to))) continue;
       try {
-        const draft = await this.emails.create(userId, app.id, to, app.job.platform === POST_PLATFORM ? 'interest' : 'referral');
+        const draft = await this.emails.create(userId, app.id, to, app.job.platform === POST_PLATFORM || !inPosting ? 'interest' : 'referral');
         await this.emails.release(userId, draft.id, { auto: true, sendAt });
         queued.push(company);
         left--;

@@ -24,3 +24,19 @@ export function publishedAddresses(posting: string): PublishedAddress[] {
   }
   return [...out.values()];
 }
+
+const HIRING_MAILBOX = /^(careers?|jobs?|hiring|recruit(ing|ment|er|ers)?|talent|hr|join(us)?|work(withus)?|cv|resumes?|people)([._-]?(team|india|in|apac|global))?@/i;
+/** The page offers it for jobs: to send a CV to, to apply through, or for questions about a role. */
+const FOR_JOBS = /\b(cv|resumes?|résumés?|careers?|job (inquir|enquir|question|opportunit|application|opening)|jobs\b|apply|open (roles?|positions?)|related to the roles?|a job|hiring|join (us|our team)|vacanc)/i;
+/** On careers pages the address is often there to check whether a message is genuine. */
+const TO_REPORT = /grievance|complain|scam|fraud|concern|claiming|legitimate|genuine|verify|to confirm|official .{0,30}address|money|assistance|adjustment/i;
+
+/** On a company's own site: only an address the page itself offers for jobs, best first. */
+export function hiringAddresses(page: string): PublishedAddress[] {
+  const text = page.replace(/\s+/g, ' ').toLowerCase();
+  // The sentence before can say what the address is for: "Need an adjustment? Write to hr@…".
+  const lead = (email: string) => text.slice(Math.max(0, text.indexOf(email) - 160), text.indexOf(email));
+  return publishedAddresses(page)
+    .filter((a) => ![TO_REPORT, OTHER_CONTEXT].some((re) => re.test(a.context) || re.test(lead(a.email))) && (FOR_JOBS.test(a.context) || HIRING_MAILBOX.test(a.email)))
+    .sort((a, b) => Number(HIRING_MAILBOX.test(b.email)) - Number(HIRING_MAILBOX.test(a.email)));
+}
