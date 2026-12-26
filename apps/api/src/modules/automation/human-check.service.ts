@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Page } from 'playwright';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { TelegramPicturesService } from '../telegram-inbox/telegram-pictures.service';
-import { anotherCaptcha, captchaPicture, enterCaptchaAnswer, readCaptcha } from './captcha-page';
+import { anotherCaptcha, captchaPicture, enterCaptchaAnswer, loadedCaptcha, readCaptcha } from './captcha-page';
 import { detectCaptchaChallenge } from './page-checks';
 
 /**
@@ -51,9 +51,12 @@ export class HumanCheckService {
     let note: string | undefined;
     let answered = false;
     for (;;) {
-      const view = await readCaptcha(page);
+      const view = await loadedCaptcha(page);
       if (!view) return answered ? 'passed' : 'expired';
-      if (view.kind === 'unsupported') return 'no_picture';
+      if (view.kind === 'unsupported') {
+        this.logger.warn(`No picture for ${who.applicationId}: the check says "${view.prompt.slice(0, 120)}"`);
+        return 'no_picture';
+      }
       const png = await captchaPicture(page);
       if (!png) return 'no_picture';
       const until = Math.min(end, Date.now() + PICTURE_WAIT_MS);
@@ -69,7 +72,7 @@ export class HumanCheckService {
       if (answer.do === 'stop') return 'stopped';
       if (answer.do === 'another') {
         await anotherCaptcha(page);
-        await page.waitForTimeout(3_000);
+        await page.waitForTimeout(1_000);
         note = undefined;
         continue;
       }

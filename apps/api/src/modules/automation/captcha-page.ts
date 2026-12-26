@@ -13,6 +13,8 @@ export interface CaptchaView {
   count: number;
   /** Squares the check shows as picked already, such as after "select all matching images". */
   picked: number[];
+  /** Its pictures have not all arrived yet. */
+  loading?: boolean;
 }
 
 interface Box {
@@ -33,9 +35,11 @@ const VERIFY = '#recaptcha-verify-button, .button-submit';
 const RELOAD = '#recaptcha-reload-button, .refresh.button';
 const TEXT_BOX = 'input[type="text"], input:not([type])';
 const POINT_COLUMNS = 8;
-const DRAG = /\bdrag\b/i;
+const DRAG = /\bdrag\b|\b(?:move|place|put)\b.*\b(?:into|onto|in|on|to)\b/i;
 const NOT_BY_SQUARES = /\b(?:slide|slider|swipe|rotate|draw|connect|hold|arrows?)\b/i;
 const TIMEOUT = { timeout: 5_000 };
+/** A check opens empty and draws itself over the next seconds. */
+const LOAD_WAIT_MS = 15_000;
 
 async function find(page: Page): Promise<Found | null> {
   const challenge = new RegExp(CHALLENGE_SRC, 'i');
@@ -56,22 +60,33 @@ async function find(page: Page): Promise<Found | null> {
           return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden';
         };
         const found = [...document.querySelectorAll(tiles)].filter(shown);
-        const canvas = [...document.querySelectorAll('canvas')]
-          .filter(shown)
-          .map(boxOf)
-          .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+        const area = (e: Element) => boxOf(e).width * boxOf(e).height;
+        const drawing = [...document.querySelectorAll('canvas')].filter(shown).sort((a, b) => area(b) - area(a))[0];
+        const canvas = drawing && boxOf(drawing);
+        const empty = (c: HTMLCanvasElement) => {
+          try {
+            const data = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+            return !!data && data.every((v, i) => v === data[i % 4]);
+          } catch {
+            return false; // a canvas we may not read has a picture from another site on it
+          }
+        };
+        const waiting = (tile: Element) =>
+          [...tile.querySelectorAll('img')].some((i) => !i.complete || !i.naturalWidth) ||
+          [...tile.querySelectorAll('.image')].some((i) => !i.querySelector('img') && getComputedStyle(i).backgroundImage === 'none');
         const prompt = document.querySelector<HTMLElement>('.rc-imageselect-instructions, .prompt-text');
         return {
           tiles: found.map(boxOf),
           picked: found.flatMap((e, i) => (e.classList.contains('rc-imageselect-tileselected') || e.getAttribute('aria-pressed') === 'true' ? [i] : [])),
           canvas: canvas && canvas.width >= 200 && canvas.height >= 150 ? canvas : null,
+          loading: found.length ? found.some(waiting) : !!drawing && empty(drawing),
           text: [...document.querySelectorAll(textBox)].some(shown),
           prompt: (prompt?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 300),
         };
       },
       { tiles: TILES, textBox: TEXT_BOX },
     );
-    const base = { prompt: read.prompt, columns: 0, count: 0, picked: [] as number[] };
+    const base = { prompt: read.prompt, columns: 0, count: 0, picked: [] as number[], loading: read.loading };
     if (read.tiles.length >= 4) {
       const columns = read.tiles.filter((t) => Math.abs(t.y - read.tiles[0].y) < 5).length;
       return { frame, element, boxes: read.tiles, view: { ...base, kind: columns <= 8 ? 'squares' : 'unsupported', columns, count: read.tiles.length, picked: read.picked } };
@@ -100,6 +115,16 @@ function divide(c: Box): Box[] {
 /** The check on screen, or null when there is none. */
 export async function readCaptcha(page: Page): Promise<CaptchaView | null> {
   return (await find(page))?.view ?? null;
+}
+
+/** The check once its pictures are there, or as far as it came in 15 seconds. */
+export async function loadedCaptcha(page: Page): Promise<CaptchaView | null> {
+  const end = Date.now() + LOAD_WAIT_MS;
+  for (;;) {
+    const view = await readCaptcha(page);
+    if (!view || (view.kind !== 'unsupported' && !view.loading) || Date.now() >= end) return view;
+    await page.waitForTimeout(500);
+  }
 }
 
 /** The check as the site shows it, with a number on each square. Holds nothing of the form around it. */
