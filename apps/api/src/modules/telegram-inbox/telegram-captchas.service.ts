@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ApplicationsService } from '../applications/applications.service';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
+import { RateLimiterService, rateSiteId } from '../browser/rate-limiter.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramButton, TelegramReply, TelegramService } from '../telegram/telegram.service';
 
@@ -19,6 +20,13 @@ const WHY: Record<string, string> = {
   other: 'The site asks for a check that you’re human.',
 };
 
+function inAbout(at: Date | null): string {
+  const minutes = Math.max(1, Math.ceil(((at?.getTime() ?? Date.now() + 3_600_000) - Date.now()) / 60_000));
+  if (minutes < 60) return `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  const hours = Math.ceil(minutes / 60);
+  return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
 /**
  * Tells the user in their chat about each application that stopped at a CAPTCHA, and offers another try: the form is
  * opened again and its new check comes as a picture (see TelegramPicturesService). Each one is sent once.
@@ -29,6 +37,7 @@ export class TelegramCaptchasService {
     private readonly prisma: PrismaService,
     private readonly telegram: TelegramService,
     private readonly applications: ApplicationsService,
+    private readonly limits: RateLimiterService,
   ) {}
 
   /** Sends the ones not sent yet and tidies up those that are settled. Returns how many were sent. */
@@ -83,11 +92,20 @@ export class TelegramCaptchasService {
     if (!['cs', 'cx', 'ca'].includes(action) || !id) return false;
     const item = await this.prisma.inboxItem.findFirst({
       where: { id, userId: r.userId, kind: KIND, status: 'open' },
-      select: { applicationId: true, application: { select: { job: { select: { title: true, company: { select: { name: true } } } } } } },
+      select: { applicationId: true, application: { select: { job: { select: { title: true, platform: true, company: { select: { name: true, atsBoardToken: true } } } } } } },
     });
     let said = 'This one is settled. Nothing to do here.';
     if (item?.applicationId && item.application) {
       const label = `${item.application.job.title} at ${item.application.job.company.name}`;
+      if (action === 'ca') {
+        const { job } = item.application;
+        const { allowed, nextAllowedAt } = await this.limits.checkRate(r.userId, rateSiteId(job.platform, job.company.atsBoardToken));
+        if (!allowed) {
+          // The buttons stay, so the user can press again then.
+          await this.telegram.sendWithButtons(r.chatId, `${label}: this company has had as many tries as we allow for now. Press Try again ${inAbout(nextAllowedAt)}.`);
+          return true;
+        }
+      }
       try {
         if (action === 'ca') await this.applications.enqueueApply(item.applicationId, r.userId, { userInitiated: true });
         else if (action === 'cs') await this.applications.updateStatus(r.userId, item.applicationId, AppStatus.SUBMITTED);

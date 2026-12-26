@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ApplicationsModule } from '../applications/applications.module';
+import { BrowserModule } from '../browser/browser.module';
 import { InboxModule } from '../inbox/inbox.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { TelegramModule } from '../telegram/telegram.module';
@@ -9,7 +10,7 @@ import { TelegramPicturesService } from './telegram-pictures.service';
 import { TelegramQuestionsService } from './telegram-questions.service';
 
 @Module({
-  imports: [ApplicationsModule, PrismaModule, InboxModule, TelegramModule],
+  imports: [ApplicationsModule, BrowserModule, PrismaModule, InboxModule, TelegramModule],
   providers: [TelegramCaptchasService, TelegramCodesService, TelegramPicturesService, TelegramQuestionsService],
   exports: [TelegramCodesService, TelegramPicturesService],
 })
