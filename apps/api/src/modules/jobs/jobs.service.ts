@@ -1,12 +1,14 @@
 import { POST_PLATFORM } from '../../common/manual-apply';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApplicationsService } from '../applications/applications.service';
 import { FeedQueryDto } from './dto/jobs.dto';
 import { applyConcerns, type Concern } from './apply-rules';
 import type { ApplyManyDto } from './dto/jobs-response.dto';
 import { homeOf, onlySponsoredAbroad } from './only-sponsored';
-import { remoteWhere, toRemote, toVisa, visaWhere } from './who-can-apply';
+import { byPlaceThenScore } from './place-rank';
+import { homeCountry, remoteWhere, toRemote, toVisa, visaWhere } from './who-can-apply';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 
@@ -45,37 +47,40 @@ export class JobsService {
   }
 
   /**
-   * The user's matched/skipped applications, best score first unless asked for the newest. Scores and reasons come from the
-   * matching pipeline (MatchingService); nothing is computed here.
+   * The user's matched/skipped applications, their own country first unless asked for the best score or the newest. Scores and
+   * reasons come from the matching pipeline (MatchingService); nothing is computed here.
    */
   async feed(userId: string, q: FeedQueryDto = {}) {
     const limit = q.limit ?? DEFAULT_LIMIT;
     const [home, allowed] = await Promise.all([homeOf(this.prisma, userId), onlySponsoredAbroad(this.prisma, userId)]);
-    const rows = await this.prisma.application.findMany({
-      where: {
-        userId,
-        archivedAt: null,
-        status: q.status ?? 'matched',
-        // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
-        matchScore: { gte: q.minScore ?? 0 },
-        // The company's own date. A posting without one is left out: we can't say it is new.
-        ...(q.postedWithin || q.visa || q.remote || allowed
-          ? {
-              job: {
-                ...(q.postedWithin || q.visa || q.remote ? { isActive: true } : {}),
-                ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
-                AND: [...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : []), ...(allowed ? [allowed] : [])],
-              },
-            }
-          : {}),
-      },
+    const where: Prisma.ApplicationWhereInput = {
+      userId,
+      archivedAt: null,
+      status: q.status ?? 'matched',
+      // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
+      matchScore: { gte: q.minScore ?? 0 },
+      // The company's own date. A posting without one is left out: we can't say it is new.
+      ...(q.postedWithin || q.visa || q.remote || q.place || allowed
+        ? {
+            job: {
+              ...(q.postedWithin || q.visa || q.remote ? { isActive: true } : {}),
+              ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
+              AND: [...(q.place ? [{ countries: { hasSome: home } }] : []), ...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : []), ...(allowed ? [allowed] : [])],
+            },
+          }
+        : {}),
+    };
+    const byPlace = home.length > 0 && (q.sort ?? 'home') === 'home';
+    const page = byPlace ? await this.pageByPlace(where, home, q.cursor, limit + 1) : null;
+    const found = await this.prisma.application.findMany({
+      where: page ? { id: { in: page }, userId } : where,
       orderBy: [
         ...(q.sort === 'newest' ? [{ job: { postedAt: { sort: 'desc', nulls: 'last' } as const } }] : []),
         { matchScore: 'desc' as const },
         { id: 'asc' as const },
       ],
       take: limit + 1,
-      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      ...(q.cursor && !page ? { cursor: { id: q.cursor }, skip: 1 } : {}),
       select: {
         id: true,
         status: true,
@@ -93,6 +98,7 @@ export class JobsService {
         },
       },
     });
+    const rows = page ? page.flatMap((id) => found.find((r) => r.id === id) ?? []) : found;
     const hasMore = rows.length > limit;
     const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => {
       const { sponsorship: _s, sponsorshipQuote: _q, countries: _c, company: { sponsorRecords: _r, ...company }, ...job } = r.job;
@@ -102,12 +108,29 @@ export class JobsService {
           ...job,
           company,
           requirements: Array.isArray(job.requirements) ? job.requirements.filter((x): x is string => typeof x === 'string') : [],
+          homeCountry: homeCountry(r.job, home),
           visa: toVisa(r.job, home),
           remote: toRemote(r.job, home),
         },
       };
     });
     return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
+
+  /** Ids of one page in the order of byPlaceThenScore. The database can't sort by that, and a user has hundreds of matches, not millions. */
+  private async pageByPlace(where: Prisma.ApplicationWhereInput, home: string[], cursor: string | undefined, take: number): Promise<string[]> {
+    const select = { id: true, matchScore: true, job: { select: { countries: true, sponsorship: true, company: { select: { sponsorCountries: true } } } } } as const;
+    const rows = await this.prisma.application.findMany({ where, select });
+    // The last one shown may have been applied to since; its place in the order still counts.
+    const after = cursor ? (rows.find((r) => r.id === cursor) ?? (await this.prisma.application.findFirst({ where: { id: cursor, userId: where.userId }, select }))) : null;
+    if (cursor && !after) return [];
+    const compare = byPlaceThenScore(home);
+    const order = (a: (typeof rows)[number], b: (typeof rows)[number]) => compare(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return rows
+      .filter((r) => !after || order(r, after) > 0)
+      .sort(order)
+      .slice(0, take)
+      .map((r) => r.id);
   }
 
   /** When company sites were last read, and how many matches were posted in the last 24 hours. */

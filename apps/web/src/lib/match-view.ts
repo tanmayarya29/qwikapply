@@ -4,7 +4,7 @@ import { timeAgo } from './utils';
 export const UNREVIEWED_NOTE =
   'Some of these scores come from comparing the skills and job titles on your resume with the posting. AI hasn’t reviewed them, so we never apply to them without asking you.';
 
-export type WhereFilter = 'any' | 'remote' | 'visa_likely' | 'visa_stated';
+export type WhereFilter = 'any' | 'home' | 'remote' | 'visa_likely' | 'visa_stated';
 
 export interface EmptyJobs { title: string; description: string; action?: { label: string; href: string } }
 
@@ -12,6 +12,13 @@ export interface EmptyJobs { title: string; description: string; action?: { labe
 export function emptyJobsMessage({ minScore, posted = 'any', where = 'any', follows, roles }: { minScore: number; posted?: 'any' | 'day' | 'week'; where?: WhereFilter; follows: number; roles: number }): EmptyJobs {
   if (posted !== 'any') {
     return { title: posted === 'day' ? 'No new matches in the last 24 hours' : 'No new matches in the last 7 days', description: 'Choose a longer time to see earlier ones.' };
+  }
+  if (where === 'home') {
+    return {
+      title: 'No matches in your country yet',
+      description: 'We look for new ones every few hours. Check that your profile has your country.',
+      action: { label: 'Check your profile', href: '/settings' },
+    };
   }
   if (where === 'remote') {
     return {

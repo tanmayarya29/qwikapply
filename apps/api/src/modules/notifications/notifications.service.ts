@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { firstRead } from '../../common/first-read';
+import { homeOf } from '../jobs/only-sponsored';
+import { visaLine } from '../jobs/who-can-apply';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../websockets/events.gateway';
 import { NOTIFICATION_CHANNELS, NotificationChannel, NotificationInput } from './notification.types';
@@ -20,8 +22,10 @@ export class NotificationsService {
   }
 
   /** Records the notification, pushes it live, and fans out to external channels. Never throws. */
-  async notify(userId: string, n: NotificationInput, now: Date = new Date()): Promise<void> {
+  async notify(userId: string, input: NotificationInput, now: Date = new Date()): Promise<void> {
     try {
+      const abroad = input.applicationId ? await this.abroadLine(userId, input.applicationId) : null;
+      const n = abroad ? { ...input, body: [input.body, abroad].filter(Boolean).join('\n') } : input;
       const row = await this.prisma.notification.create({
         data: { userId, kind: n.kind, title: n.title, body: n.body ?? null, link: n.link ?? null },
       });
@@ -33,6 +37,22 @@ export class NotificationsService {
       await this.fanOut(userId, n, now);
     } catch (err: any) {
       this.logger.error(`notify failed for ${userId}: ${err.message}`);
+    }
+  }
+
+  private async abroadLine(userId: string, applicationId: string): Promise<string | null> {
+    try {
+      const [app, home] = await Promise.all([
+        this.prisma.application.findFirst({
+          where: { id: applicationId, userId },
+          select: { job: { select: { location: true, sponsorship: true, sponsorshipQuote: true, remote: true, countries: true, company: { select: { sponsorRecords: true } } } } },
+        }),
+        homeOf(this.prisma, userId),
+      ]);
+      return app && visaLine(app.job, home);
+    } catch (err: any) {
+      this.logger.warn(`No visa line for ${applicationId}: ${err.message}`); // the message itself matters more
+      return null;
     }
   }
 

@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { WORLDWIDE, reach } from '../../common/remote-reach';
+import { reach } from '../../common/remote-reach';
 import { evaluateCandidate } from '../autopilot/autopilot-policy';
 import { resolveControls } from '../autopilot/automation-controls';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { canonicalJobUrl } from '../job-leads/alert-email';
 import { JobLeadsService } from '../job-leads/job-leads.service';
+import { leadVisa, sponsorsOf } from '../job-leads/lead-visa';
 import { JobSitesService } from '../job-sites/job-sites.service';
 import { homeOf } from '../jobs/only-sponsored';
 import { STARTED_OR_SENT, placeKey } from '../jobs/same-job';
@@ -68,7 +69,7 @@ export class LinkedInDiscoverService {
       rulesProfileOf(this.prisma, userId, now),
       homeOf(this.prisma, userId),
     ]);
-    const sponsors = await this.sponsorsOf(leads.flatMap((l) => l.company ?? []));
+    const sponsors = await sponsorsOf(this.prisma, leads.map((l) => l.company));
     const onlyFitting = resolveControls(settings).linkedinOnlyMatching;
     const since = now.getTime() - settings.companyCooldownDays * DAY_MS;
 
@@ -83,7 +84,7 @@ export class LinkedInDiscoverService {
       const same = roleKey(lead, lead.company);
       if (lead.company && seen.has(same)) return [];
       if (onlyFitting && !this.fits(settings, lead, recent, now)) return [];
-      const visa = this.visaFor(reach(lead), home, sponsors.get(key(lead.company)) ?? []);
+      const visa = leadVisa(lead, home, sponsors(lead.company));
       if (prefs?.abroadIfSponsored && visa === 'unknown') {
         withoutVisa++;
         return [];
@@ -91,7 +92,9 @@ export class LinkedInDiscoverService {
       seen.add(same);
       return [{ ...lead, visa, matchesRole: !!profile && roleFit(lead.title, profile.roles) === 1, score: profile ? (scoreByRules({ title: lead.title, description: '' }, profile)?.score ?? 0) : 0 }];
     });
-    jobs.sort((a, b) => b.score - a.score || b.emailedAt.getTime() - a.emailedAt.getTime());
+    // Jobs that need no visa first: the user's own country, or remote from anywhere.
+    const abroad = (j: { visa: string | null }) => Number(j.visa !== 'not_needed' && home.length > 0);
+    jobs.sort((a, b) => abroad(a) - abroad(b) || b.score - a.score || b.emailedAt.getTime() - a.emailedAt.getTime());
 
     const postings = await this.sites.companyPostings(jobs);
 
@@ -121,7 +124,7 @@ export class LinkedInDiscoverService {
       rulesProfileOf(this.prisma, userId, now),
       homeOf(this.prisma, userId),
       url ? this.prisma.jobLead.findFirst({ where: { userId, url }, select: { title: true, location: true } }) : null,
-      this.sponsorsOf(dto.company ? [dto.company] : []),
+      sponsorsOf(this.prisma, [dto.company]),
       cooldown > 0
         ? this.prisma.application.findMany({
             where: { userId, appliedAt: { gt: new Date(now.getTime() - cooldown * DAY_MS) } },
@@ -133,29 +136,10 @@ export class LinkedInDiscoverService {
       profile: profile && { skills: [...profile.skills], roles: profile.roles, years: profile.years },
       home,
       countries: lead ? reach(lead) : [],
-      sponsorCountries: sponsors.get(key(dto.company)) ?? [],
+      sponsorCountries: sponsors(dto.company),
       canApply: this.companyApply.canApply(dto.applyUrl),
       recentCompanies: [...new Set(recent.map((a) => a.job.company.name))],
     };
-  }
-
-  /** Countries whose official sponsor list names the company, by company name as we compare it. */
-  private async sponsorsOf(names: string[]): Promise<Map<string, string[]>> {
-    const out = new Map<string, string[]>();
-    if (!names.length) return out;
-    const rows = await this.prisma.company.findMany({
-      where: { OR: [...new Set(names)].map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })) },
-      select: { name: true, sponsorCountries: true },
-    });
-    for (const r of rows) out.set(key(r.name), [...new Set([...(out.get(key(r.name)) ?? []), ...r.sponsorCountries])]);
-    return out;
-  }
-
-  /** unknown: abroad, and no sponsor list names the employer. The post itself may still offer a visa. */
-  private visaFor(countries: string[], home: string[], sponsors: string[]): 'not_needed' | 'may_sponsor' | 'unknown' | null {
-    if (!home.length || !countries.length) return null;
-    if (countries.some((c) => c === WORLDWIDE || home.includes(c))) return 'not_needed';
-    return countries.some((c) => sponsors.includes(c)) ? 'may_sponsor' : 'unknown';
   }
 
   /** The company and title rules that would refuse the form anyway (see EasyApplyService.start). */

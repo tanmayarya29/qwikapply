@@ -126,15 +126,15 @@ function JobCard({ item }: { item: FeedItem }) {
 }
 
 type Posted = 'any' | 'day' | 'week';
-const WHERE_QUERY: Record<WhereFilter, { remote?: 'open'; visa?: 'likely' | 'stated' }> = {
-  any: {}, remote: { remote: 'open' }, visa_likely: { visa: 'likely' }, visa_stated: { visa: 'stated' },
+const WHERE_QUERY: Record<WhereFilter, { place?: 'home'; remote?: 'open'; visa?: 'likely' | 'stated' }> = {
+  any: {}, home: { place: 'home' }, remote: { remote: 'open' }, visa_likely: { visa: 'likely' }, visa_stated: { visa: 'stated' },
 };
 
 export default function JobsPage() {
   const [minScore, setMinScore] = useState(0);
   const [posted, setPosted] = useState<Posted>('any');
   const [where, setWhere] = useState<WhereFilter>('any');
-  const [sort, setSort] = useState<'best' | 'newest'>('best');
+  const [sort, setSort] = useState<'home' | 'best' | 'newest'>('home');
   const follows = useFollows();
   const q = useInfiniteQuery({
     queryKey: [...keys.jobs, minScore, posted, where, sort],
@@ -187,6 +187,7 @@ export default function JobsPage() {
           <label htmlFor="where" className="text-sm font-medium">Where</label>
           <Select id="where" className="w-auto" value={where} onChange={(e) => setWhere(e.target.value as WhereFilter)}>
             <option value="any">Anywhere</option>
+            <option value="home">In my country</option>
             <option value="remote">Remote, open to my country</option>
             <option value="visa_likely">Abroad, visa offered or likely</option>
             <option value="visa_stated">Abroad, post offers a visa</option>
@@ -195,6 +196,7 @@ export default function JobsPage() {
         <div className="flex items-center gap-2">
           <label htmlFor="sort" className="text-sm font-medium">Sort by</label>
           <Select id="sort" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="home">My country first</option>
             <option value="best">Best match</option>
             <option value="newest">Newest</option>
           </Select>

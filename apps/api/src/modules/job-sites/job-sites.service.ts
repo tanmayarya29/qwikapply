@@ -5,6 +5,8 @@ import { ALERT_PLATFORM, MANUAL_APPLY_PLATFORMS } from '../../common/manual-appl
 import { AppStatus } from '../applications/statuses';
 import { ALERT_ONLY_SITES } from '../job-leads/alert-email';
 import { ALERT_SITE_DAYS } from '../job-leads/job-leads.service';
+import { leadVisa, sponsorsOf } from '../job-leads/lead-visa';
+import { homeOf } from '../jobs/only-sponsored';
 import { STARTED_OR_SENT } from '../jobs/same-job';
 import { companyKeys } from '../linkedin-connections/company-names';
 import { roleFit, scoreByRules } from '../matching/rules-match';
@@ -28,7 +30,7 @@ export class JobSitesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(userId: string, now = new Date()): Promise<JobSitesDto> {
-    const [mailbox, leads, sent, profile] = await Promise.all([
+    const [mailbox, leads, sent, profile, home] = await Promise.all([
       this.prisma.gmailConfig.findUnique({ where: { userId }, select: { status: true } }),
       this.prisma.jobLead.findMany({
         where: { userId, dismissedAt: null, source: { in: [...ALERT_ONLY_SITES] }, emailedAt: { gte: new Date(now.getTime() - ALERT_SITE_DAYS * DAY_MS) } },
@@ -37,9 +39,10 @@ export class JobSitesService {
       }),
       this.prisma.application.findMany({ where: { userId, ...STARTED_OR_SENT }, select: { job: { select: { title: true, location: true, company: { select: { name: true } } } } } }),
       rulesProfileOf(this.prisma, userId, now),
+      homeOf(this.prisma, userId),
     ]);
     const open = leads.filter((l) => !sent.some(({ job }) => sameCompany(l.company, job.company.name) && sameTitle(l.title, job.title) && placesMeet(l.location, job.location)));
-    const postings = await this.postingsOf(open);
+    const [postings, sponsors] = await Promise.all([this.postingsOf(open), sponsorsOf(this.prisma, open.map((l) => l.company))]);
     const ranked = open
       .map((l) => ({
         source: l.source,
@@ -47,6 +50,7 @@ export class JobSitesService {
         job: {
           id: l.id, title: l.title, company: l.company, location: l.location, url: l.url, opensEmail: opensEmail(l.url), skills: l.skills, emailedAt: l.emailedAt,
           matchesRole: !!profile && roleFit(l.title, profile.roles) === 1,
+          visa: leadVisa(l, home, sponsors(l.company)),
           companyPosting: postingFor(l, postings),
         },
       }))

@@ -17,7 +17,8 @@ function setup(o: { leads?: any[]; sent?: any[]; postings?: any[]; application?:
     application: { findMany: vi.fn(async () => (o.sent ?? []).map((job) => ({ job }))), findUnique: vi.fn(async () => o.application ?? null), upsert: vi.fn(async () => ({ id: 'a1' })) },
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Python'] }, rawText: '' })) },
     jobPreference: { findUnique: vi.fn(async () => ({ keywords: ['Backend Engineer'] })) },
-    company: { findMany: vi.fn(async () => [{ id: 'c1', name: 'Acme' }, { id: 'c2', name: 'Acme Bank' }]), findFirst: vi.fn(async (): Promise<any> => null), create: vi.fn(async () => ({ id: 'c9' })) },
+    applicationProfile: { findUnique: vi.fn(async () => ({ country: 'India' })) },
+    company: { findMany: vi.fn(async () => [{ id: 'c1', name: 'Acme', sponsorCountries: [] }, { id: 'c2', name: 'Acme Bank', sponsorCountries: ['united kingdom'] }]), findFirst: vi.fn(async (): Promise<any> => null), create: vi.fn(async () => ({ id: 'c9' })) },
     jobListing: { findMany: vi.fn(async () => o.postings ?? [posting()]), findUniqueOrThrow: vi.fn(async () => ({ title: 'Backend Engineer', description: 'Python' })), upsert: vi.fn(async () => ({ id: 'j9' })) },
   };
   return { prisma, svc: new JobSitesService(prisma) };
@@ -50,6 +51,11 @@ describe('jobs from the sites', () => {
     expect(r.sites[1].jobs[1].companyPosting).toBeNull();
     expect(r.sites[0].jobs[0].opensEmail).toBe(false);
     expect(prisma.jobListing.findMany.mock.calls[0][0].where).toMatchObject({ companyId: { in: ['c1'] }, isActive: true });
+  });
+  it('says of each job abroad whether the employer is a known sponsor', async () => {
+    const leads = [lead({ id: 'a', location: 'Pune' }), lead({ id: 'b', company: 'Acme Bank', location: 'London, United Kingdom' }), lead({ id: 'c', location: 'Berlin, Germany' }), lead({ id: 'd', location: null })];
+    const jobs = (await setup({ leads }).svc.get('u1', NOW)).sites[1].jobs;
+    expect(Object.fromEntries(jobs.map((j) => [j.id, j.visa]))).toEqual({ a: 'not_needed', b: 'may_sponsor', c: 'unknown', d: null });
   });
   it('leaves out a role already applied to', async () => {
     const { svc } = setup({ sent: [{ title: 'Backend Engineer', location: 'Bangalore', company: { name: 'Acme' } }] });

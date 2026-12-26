@@ -3,6 +3,8 @@ import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { saveAnswers } from '../profile/saved-answers';
 import { choiceLimit, joinChoices, splitChoices } from '../../common/form-rules/multi-choice';
+import { homeOf } from '../jobs/only-sponsored';
+import { toRemote, toVisa } from '../jobs/who-can-apply';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { questionIdentity, saysTooLittle } from '../profile/answer-resolver';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
@@ -27,12 +29,24 @@ export const INBOX_ITEM_INCLUDE = {
           url: true,
           platform: true,
           location: true,
-          company: { select: { id: true, name: true, logoUrl: true } },
+          sponsorship: true,
+          sponsorshipQuote: true,
+          remote: true,
+          countries: true,
+          company: { select: { id: true, name: true, logoUrl: true, sponsorRecords: true } },
         },
       },
     },
   },
 } as const;
+
+/** What is known about a visa, in place of the fields it is worked out from. */
+function withVisa(item: any, home: string[]) {
+  const job = item.application?.job;
+  if (!job) return item;
+  const { sponsorship: _s, sponsorshipQuote: _q, countries: _c, company: { sponsorRecords: _r, ...company }, ...rest } = job;
+  return { ...item, application: { ...item.application, job: { ...rest, company, visa: toVisa(job, home), remote: toRemote(job, home) } } };
+}
 
 /** The same question on two forms. A work permit question is the same one only when it is about the same country. */
 const questionNorm = (q: InboxQuestion) => (q.personal ? `${questionIdentity(q.label, q.key)}|${q.country ?? ''}` : questionIdentity(q.label, q.key));
@@ -215,8 +229,9 @@ export class InboxService {
       ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
       include: INBOX_ITEM_INCLUDE,
     });
+    const home = await homeOf(this.prisma, userId);
     const hasMore = rows.length > limit;
-    const items = (hasMore ? rows.slice(0, limit) : rows).map((it: any) =>
+    const items = (hasMore ? rows.slice(0, limit) : rows).map((row) => withVisa(row, home)).map((it: any) =>
       it.kind === 'question' && Array.isArray(it.payload?.questions)
         ? { ...it, payload: { ...it.payload, questions: askable(it.payload) } }
         : it,

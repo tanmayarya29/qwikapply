@@ -3,9 +3,12 @@ import { CompanyRefDto } from '../../companies/dto/company-ref.dto';
 
 /** Whether the employer may sponsor a visa. Only for jobs outside the user's own country. */
 export class JobVisaDto {
-  /** offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post. */
-  @ApiProperty({ enum: ['offered', 'relocation', 'unlikely', 'likely'] })
-  status: 'offered' | 'relocation' | 'unlikely' | 'likely';
+  /**
+   * offered, relocation and unlikely are what the post says. likely comes from an official list, not from the post.
+   * unknown: abroad, and neither says anything. no_country: we don't know which country the job is in.
+   */
+  @ApiProperty({ enum: ['offered', 'relocation', 'unlikely', 'likely', 'unknown', 'no_country'] })
+  status: 'offered' | 'relocation' | 'unlikely' | 'likely' | 'unknown' | 'no_country';
   /** The employer's own words, when the post says something. */
   quote: string | null;
   /** The name on the official list, which can belong to another firm with the same name. */
@@ -36,6 +39,8 @@ export class FeedJobDto {
   salary: string | null;
   jobType: string | null;
   company: CompanyRefDto;
+  /** The user's own country, when the job is there. Its location line can name many places. */
+  homeCountry: string | null;
   @ApiProperty({ type: JobVisaDto, nullable: true })
   visa: JobVisaDto | null;
   @ApiProperty({ type: JobRemoteDto, nullable: true })

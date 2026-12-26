@@ -15,8 +15,12 @@ describe('toVisa', () => {
     expect(toVisa(job({ sponsorship: 'offered', sponsorshipQuote: 'Yes.' }), ['india'])).toMatchObject({ status: 'offered', employer: 'Monzo Bank Ltd' });
   });
   it('only counts a list for the job’s own country', () => {
-    expect(toVisa(job({ countries: ['germany'] }), ['india'])).toBeNull();
-    expect(toVisa(job({ countries: [] }), ['india'])).toBeNull();
+    expect(toVisa(job({ countries: ['germany'] }), ['india'])).toMatchObject({ status: 'unknown', employer: null });
+  });
+  it('never leaves a job abroad, or in an unnamed country, without an answer', () => {
+    expect(toVisa(job({ countries: ['germany'] }), ['india'])?.status).toBe('unknown');
+    expect(toVisa(job({ countries: [] }), ['india'])?.status).toBe('no_country');
+    expect(toVisa(job({ countries: ['germany'] }), [])).toBeNull();
   });
   it('is silent for jobs at home or open to anyone', () => {
     expect(toVisa(job({ sponsorship: 'offered' }), ['united kingdom'])).toBeNull();

@@ -74,6 +74,7 @@ export class ParkingService {
     await this.inbox.createQuestionItem(userId, app.id, questions);
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: `${questions.length} question${questions.length === 1 ? '' : 's'} need your answer`,
       body: this.label(app),
       link: '/inbox',
@@ -104,6 +105,7 @@ export class ParkingService {
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: 'Approve this application',
       body: `Ready to submit: ${this.label(app)}`,
       link: '/inbox',
@@ -127,6 +129,7 @@ export class ParkingService {
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: item.title,
       body: item.body ?? this.label(app),
       link: '/inbox',
@@ -149,6 +152,7 @@ export class ParkingService {
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: REASON_TEXT.captcha.title,
       body: `${this.label(app)}. We never solve these. Open the form, do the check and send it yourself.`,
       link: '/inbox',
@@ -168,6 +172,7 @@ export class ParkingService {
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: 'Apply in your browser',
       body: `${this.label(app)} needs you to be signed in.`,
       link: '/inbox',
@@ -189,7 +194,7 @@ export class ParkingService {
         message: 'We don’t press Submit on this site for you. Open it to fill the form, then send it yourself. Nothing was submitted.',
       },
     });
-    await this.notifications.notify(userId, { kind: 'needs_input', title: 'Finish this one in your browser', body: this.label(app), link: '/inbox', page: app.job.url });
+    await this.notifications.notify(userId, { kind: 'needs_input', applicationId: app.id, title: 'Finish this one in your browser', body: this.label(app), link: '/inbox', page: app.job.url });
     return this.abort('requires_extension');
   }
 
@@ -210,6 +215,7 @@ export class ParkingService {
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
+      applicationId: app.id,
       title: 'Finish this one in your browser',
       body: this.label(app),
       link: '/inbox',

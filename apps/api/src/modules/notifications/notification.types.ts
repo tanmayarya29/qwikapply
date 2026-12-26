@@ -6,6 +6,8 @@ export interface NotificationInput {
   kind: NotificationKind;
   title: string;
   body?: string;
+  /** The application it is about. When its job is abroad, the message says so, and what is known about a visa. */
+  applicationId?: string;
   link?: string;
   /** The employer's page, for a step the user finishes there. */
   page?: string;

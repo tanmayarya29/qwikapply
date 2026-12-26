@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/form';
 import { offerRate } from '@/lib/stats';
 import { AiWaiting } from '@/components/app/ai-waiting';
 import { ScoreBadge } from '@/components/app/score-badge';
+import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 
 function Counter({ label, value, href, icon: Icon, loading, highlight }: {
   label: string; value: number | string | undefined; href: string; icon: React.ComponentType<{ className?: string }>; loading: boolean; highlight?: boolean;
@@ -48,7 +49,7 @@ export default function HomePage() {
   const top = useQuery({ queryKey: keys.feedTop, queryFn: () => api.jobs.feed({ status: 'matched', limit: 20 }) });
   const feed = useQuery({ queryKey: [...keys.notifications, 'home'], queryFn: () => api.notifications.list({ limit: 12 }) });
 
-  const topMatches = [...(top.data?.items ?? [])].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0)).slice(0, 3);
+  const topMatches = (top.data?.items ?? []).slice(0, 3);
   const unread = feed.data?.items.filter((n) => !n.readAt).length ?? 0;
 
   const markRead = useMutation({
@@ -117,6 +118,7 @@ export default function HomePage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{m.job.title}</p>
                       <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location && shortLocation(m.job.location)].filter(Boolean).join(' · ')}</p>
+                      <p className="mt-1 flex flex-wrap gap-2 empty:hidden"><WhoCanApplyBadges job={{ visa: m.job.visa }} /></p>
                     </div>
                   </Card>
                 </Link>

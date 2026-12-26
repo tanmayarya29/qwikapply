@@ -63,7 +63,7 @@ export function extractSkills(text: string): Set<string> {
 
 const ROLE_WORDS: [RegExp, string][] = [
   [/\b(?:sde|swe)\b/g, 'software engineer'], [/\bback[- ]end\b/g, 'backend'], [/\bfront[- ]end\b/g, 'frontend'], [/\bfull[- ]?stack\b/g, 'fullstack'],
-  [/\b(?:developer|programmer|engineering)\b/g, 'engineer'], [/\bml\b/g, 'machine learning'], [/\bsre\b/g, 'site reliability engineer'],
+  [/\b(?:developer|programmer|engineering)\b/g, 'engineer'], [/\bml\b/g, 'machine learning'], [/\bsre\b/g, 'site reliability engineer'], [/\bdeployed\b/g, 'deploy'],
 ];
 const LEVEL_WORDS = new Set(['senior', 'sr', 'junior', 'jr', 'lead', 'staff', 'principal', 'associate', 'intern', 'internship', 'i', 'ii', 'iii', 'iv', '1', '2', '3', 'and', 'of', 'the', 'a']);
 const roleTokens = (s: string): Set<string> => {
