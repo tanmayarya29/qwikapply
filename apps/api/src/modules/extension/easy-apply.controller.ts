@@ -34,6 +34,13 @@ export class EasyApplyController {
     return this.easyApply.setEnabled(userId, dto.enabled, dto.acceptRisk);
   }
 
+  /** The extension opens jobs and presses Submit by itself. Turning it on needs acceptRisk: true. */
+  @Put('easy-apply/auto')
+  @ApiOkResponse({ type: EasyApplyStatusDto })
+  setAuto(@CurrentUser('sub') userId: string, @Body() dto: EasyApplySettingDto) {
+    return this.easyApply.setAuto(userId, dto.enabled, dto.acceptRisk);
+  }
+
   @Roles('admin')
   @Get('admin/easy-apply')
   @ApiOkResponse({ type: EasyApplySwitchDto })

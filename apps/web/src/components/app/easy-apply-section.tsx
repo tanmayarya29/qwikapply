@@ -52,6 +52,48 @@ function Limits({ enabled }: { enabled: boolean }) {
   );
 }
 
+/** The second step: no press for each job. It has a warning of its own, because LinkedIn is likelier to notice. */
+function ByItself({ on }: { on: boolean }) {
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [read, setRead] = useState(false);
+  const set = useMutation({
+    mutationFn: (enabled: boolean) => api.easyApply.setAuto(enabled),
+    onSuccess: (d) => {
+      qc.setQueryData(keys.easyApply, d);
+      setAsking(false);
+      setRead(false);
+      toast.success(d.auto ? 'Applying by itself is on. Keep Chrome open.' : 'Applying by itself is off.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div className="space-y-4 border-t border-border pt-4">
+      <SwitchRow
+        title="Apply by itself, and press Submit"
+        description="While Chrome is open, the extension opens jobs that fit in a tab of its own, fills the form and sends it if every answer is known. Questions it can’t answer go to your Inbox."
+        checked={on}
+        disabled={set.isPending}
+        onCheckedChange={(v) => (v ? setAsking(true) : set.mutate(false))}
+      />
+      {asking && !on && (
+        <div role="group" aria-labelledby="auto-apply-warning" className="space-y-3 rounded-xl border border-warning-solid bg-warning-bg p-4 text-sm text-warning">
+          <h3 id="auto-apply-warning" className="text-base font-semibold">This makes a ban more likely</h3>
+          <p>LinkedIn is likelier to notice an account that applies without anyone pressing. It may restrict or close your account. You won’t see an application before it is sent. We don’t hide that it is automated, and everything stops for a day if LinkedIn shows a check or a warning.</p>
+          <label className="flex items-start gap-2 font-medium">
+            <input type="checkbox" className="mt-1 size-4" checked={read} onChange={(e) => setRead(e.target.checked)} />
+            I understand that I could lose my LinkedIn account, and I want it to apply for me anyway.
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={!read} loading={set.isPending} onClick={() => set.mutate(true)}>Let it apply</Button>
+            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>Keep pressing Submit myself</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** `ask` opens with the warning showing. `onTurnedOn` runs once the user has accepted it. */
 export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; onTurnedOn?: () => void } = {}) {
   const qc = useQueryClient();
@@ -75,7 +117,7 @@ export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; 
     <Card className="space-y-4 p-4">
       <SwitchRow
         title="Fill LinkedIn Easy Apply forms"
-        description="You open a job and ask the extension to fill the form. You check it and press Submit."
+        description={s.auto ? 'On jobs you open yourself, press “Fill this form”.' : 'You open a job and ask the extension to fill the form. You check it and press Submit.'}
         checked={s.enabled}
         disabled={set.isPending || (!s.enabled && !s.available)}
         onCheckedChange={(on) => (on ? setAsking(true) : set.mutate(false))}
@@ -89,6 +131,7 @@ export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; 
           It works through the <Link href="/connections#extension" className="text-primary underline">browser extension</Link>.
         </p>
       )}
+      {s.enabled && s.available && <ByItself on={s.auto} />}
       <Limits enabled={s.enabled} />
     </Card>
   );

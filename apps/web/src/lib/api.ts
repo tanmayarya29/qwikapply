@@ -343,6 +343,8 @@ export const api = {
     get: () => request<EasyApplyStatus>('easy-apply'),
     /** Turning it on is only offered after the user has accepted the LinkedIn warning. */
     set: (enabled: boolean) => request<EasyApplyStatus>('easy-apply', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
+    /** The extension opens jobs and presses Submit by itself. Offered only after its own warning. */
+    setAuto: (enabled: boolean) => request<EasyApplyStatus>('easy-apply/auto', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
   },
 
   discovery: {

@@ -2016,6 +2016,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/easy-apply/{applicationId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The extension is about to press Submit for a user who allowed that. Given once for each application. */
+        post: operations["ExtensionController_easyApplySubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_linkedInHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/easy-apply/{applicationId}/result": {
         parameters: {
             query?: never;
@@ -2059,6 +2092,23 @@ export interface paths {
         get: operations["EasyApplyController_status"];
         /** Turning it on needs acceptRisk: true. */
         put: operations["EasyApplyController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/easy-apply/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The extension opens jobs and presses Submit by itself. Turning it on needs acceptRisk: true. */
+        put: operations["EasyApplyController_setAuto"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4378,6 +4428,12 @@ export interface components {
             nextAllowedAt: string | null;
             startedToday: number;
             dailyLimit: number;
+            /** @description The user allowed the extension to open jobs and press Submit by itself. */
+            auto: boolean;
+            /** @description It may open the next job right now: allowed, inside the user's hours, and autopilot is not paused. */
+            autoNow: boolean;
+            /** @description A job it stopped at whose questions the user has answered since: that one first. */
+            retryUrl: string | null;
         };
         CompanyPostingDto: {
             title: string;
@@ -4470,6 +4526,12 @@ export interface components {
             nextAllowedAt: string | null;
             startedToday: number;
             dailyLimit: number;
+            /** @description The user allowed the extension to open jobs and press Submit by itself. */
+            auto: boolean;
+            /** @description It may open the next job right now: allowed, inside the user's hours, and autopilot is not paused. */
+            autoNow: boolean;
+            /** @description A job it stopped at whose questions the user has answered since: that one first. */
+            retryUrl: string | null;
             /** @description null: the user turned "only jobs that fit" off. */
             rules: components["schemas"]["EasyApplyRulesDto"] | null;
         };
@@ -4482,6 +4544,10 @@ export interface components {
             title?: string;
             company?: string;
         };
+        LinkedInHoldDto: {
+            /** @enum {string} */
+            reason: "captcha" | "warning";
+        };
         EasyApplyResultDto: {
             /**
              * @description ready: the form is filled and waits for the user to press Submit.
@@ -4489,7 +4555,9 @@ export interface components {
              */
             outcome: "ready" | "submitted" | "stopped";
             /** @enum {string} */
-            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "resume_unavailable" | "resume_upload_failed" | "form_changed" | "closed" | "error";
+            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "resume_unavailable" | "resume_upload_failed" | "form_changed" | "closed" | "unconfirmed" | "error";
+            /** @description What the form asks and nobody has answered yet. Sent when the extension works by itself, so the Inbox can ask. */
+            questions?: components["schemas"]["AnswerFieldDto"][];
         };
         EasyApplySettingDto: {
             enabled: boolean;
@@ -8225,6 +8293,50 @@ export interface operations {
             };
         };
     };
+    ExtensionController_easyApplySubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_linkedInHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInHoldDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
     ExtensionController_easyApplyResult: {
         parameters: {
             query?: never;
@@ -8289,6 +8401,29 @@ export interface operations {
         };
     };
     EasyApplyController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplySettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_setAuto: {
         parameters: {
             query?: never;
             header?: never;

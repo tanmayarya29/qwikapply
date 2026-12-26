@@ -1,7 +1,7 @@
 /**
  * Fills a multi-step Easy Apply form on the job page the user has open, after they asked for it in the popup:
  *   open the form -> [fill the step, attach the resume, Next or Review]* -> stop at Submit.
- * It never presses Submit: the user checks the form and does that. It never guesses an answer, never moves past an
+ * Filling never presses Submit: the user does, or pressSubmit() for a user who turned that on. It never guesses an answer, never moves past an
  * empty required field, and stops at any login wall, human check or warning. The waits only let the page render.
  * Written against generic dialog patterns (role=dialog, buttons by accessible name). No chrome.* usage, so it runs under jsdom.
  */
@@ -300,6 +300,22 @@ export async function closeSentNotice(doc: Document, sleep: (ms: number) => Prom
   if (!modal || !detectConfirmation(doc)) return;
   findButton(modal, /^(done|dismiss|close|not now)$/i)?.click();
   for (let i = 0; i < 10 && findModal(doc); i++) await sleep(200);
+}
+
+/**
+ * Presses Submit, for a user who allowed it. 'submitted' only when LinkedIn says so; 'unconfirmed' when it stays silent, or
+ * keeps the form open.
+ */
+export async function pressSubmit(doc: Document, opts: { sleep?: (ms: number) => Promise<void>; maxChecks?: number } = {}): Promise<'submitted' | 'unconfirmed' | 'captcha' | 'warning' | 'login_wall'> {
+  const sleep = opts.sleep ?? realSleep;
+  findSubmit(doc)?.click();
+  for (let i = 0; i < (opts.maxChecks ?? 45); i++) {
+    await sleep(1000);
+    if (detectConfirmation(doc) || (!findModal(doc) && readJobPage(doc).kind === 'applied')) return 'submitted';
+    const wall = detectBlocker(doc);
+    if (wall) return wall;
+  }
+  return 'unconfirmed';
 }
 
 /** After the form is filled: resolves once the user has sent it, closed it, or the site stepped in. */

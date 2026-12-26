@@ -5,9 +5,11 @@ import { AuditAction, AuditService } from '../audit/audit.service';
 import { startOfLocalDay } from '../automation/autopilot-counters';
 import { SUBMITTED_FAMILY_STATUSES } from '../automation/run-outcome';
 import { resolveControls } from '../autopilot/automation-controls';
-import { evaluateCandidate, nextLocalMidnight } from '../autopilot/autopilot-policy';
+import { evaluateCandidate, isWithinActiveWindow, nextLocalMidnight } from '../autopilot/autopilot-policy';
 import { AutopilotService } from '../autopilot/autopilot.service';
+import { InboxService } from '../inbox/inbox.service';
 import { canonicalJobUrl } from '../job-leads/alert-email';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { EasyApplyResultDto, EasyApplyStartDto } from './dto/extension.dto';
 import type { EasyApplyStatusDto } from './dto/extension-response.dto';
@@ -26,6 +28,7 @@ const STOP_NOTES: Record<NonNullable<EasyApplyResultDto['reason']>, string> = {
   resume_upload_failed: 'Filling stopped because the resume could not be attached.',
   form_changed: 'Filling stopped because the form did not look as expected.',
   closed: 'The form was closed before it was sent.',
+  unconfirmed: 'Submit was pressed, but LinkedIn showed no confirmation. Check it under “My jobs” on LinkedIn. It is not tried again.',
   error: 'Filling stopped because of an error.',
 };
 
@@ -34,9 +37,9 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 type Db = Pick<Prisma.TransactionClient, 'application'>;
 
 /**
- * LinkedIn Easy Apply, led by the user: they open a job, ask for its form to be filled, and press Submit themselves.
- * Off until the user accepts that LinkedIn bans this. The server only keeps limits and records; it never holds a
- * LinkedIn password or cookie and never contacts LinkedIn.
+ * LinkedIn Easy Apply in the user's own browser. They open a job, ask for its form to be filled and press Submit, or they
+ * allow the extension to do all three by itself. Each is off until the user accepts that LinkedIn bans this. The server
+ * only keeps limits and records; it never holds a LinkedIn password or cookie and never contacts LinkedIn.
  */
 @Injectable()
 export class EasyApplyService {
@@ -45,6 +48,8 @@ export class EasyApplyService {
     private readonly autopilot: AutopilotService,
     private readonly tasks: ExtensionTasksService,
     private readonly audit: AuditService,
+    private readonly inbox: InboxService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getSwitch() {
@@ -67,9 +72,19 @@ export class EasyApplyService {
     await this.autopilot.get(userId); // creates the row on first use
     await this.prisma.autopilotSettings.update({
       where: { userId },
-      data: enabled ? { linkedinApplyEnabled: true, linkedinConsentAt: new Date() } : { linkedinApplyEnabled: false, linkedinConsentAt: null },
+      data: enabled ? { linkedinApplyEnabled: true, linkedinConsentAt: new Date() } : { linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null },
     });
     await this.audit.record({ userId, actor: userId, action: enabled ? AuditAction.EasyApplyOn : AuditAction.EasyApplyOff, target: userId });
+    return this.status(userId);
+  }
+
+  /** The extension opens jobs and presses Submit by itself, within the same limits. */
+  async setAuto(userId: string, enabled: boolean, acceptRisk?: boolean) {
+    if (enabled && acceptRisk !== true) throw new BadRequestException('Read and accept the LinkedIn warning first');
+    const settings = await this.autopilot.get(userId);
+    if (enabled && !(settings.linkedinApplyEnabled && settings.linkedinConsentAt)) throw new BadRequestException('Turn on Easy Apply first');
+    await this.prisma.autopilotSettings.update({ where: { userId }, data: { linkedinAutoAt: enabled ? new Date() : null } });
+    await this.audit.record({ userId, actor: userId, action: enabled ? AuditAction.EasyApplyAutoOn : AuditAction.EasyApplyAutoOff, target: userId });
     return this.status(userId);
   }
 
@@ -82,8 +97,13 @@ export class EasyApplyService {
       open ? this.prisma.application.findFirst({ where: { userId, job: { url: open } }, select: { id: true } }) : null,
     ]);
     const check = await this.check(this.prisma, userId, settings, now, known?.id);
+    const auto = check.enabled && !!settings.linkedinAutoAt;
+    const autoNow = auto && check.allowed && !settings.paused && isWithinActiveWindow(settings, now);
     return {
       ...check,
+      auto,
+      autoNow,
+      retryUrl: autoNow ? await this.answeredSince(userId) : null,
       rules: resolveControls(settings).linkedinOnlyMatching
         ? {
             excludeKeywords: strings(settings.excludeKeywords),
@@ -95,6 +115,25 @@ export class EasyApplyService {
     };
   }
 
+  /** A form that stopped at questions the user has answered in the Inbox since. Tried once more for each answer. */
+  private async answeredSince(userId: string): Promise<string | null> {
+    const apps = await this.prisma.application.findMany({
+      where: {
+        userId,
+        archivedAt: null,
+        status: AppStatus.NEEDS_INPUT,
+        submitAttemptedAt: null,
+        easyApplyStartedAt: { not: null },
+        job: { isActive: true },
+        AND: [{ inboxItems: { some: { kind: 'question', status: 'answered' } } }, { inboxItems: { none: { kind: 'question', status: 'open' } } }],
+      },
+      orderBy: { easyApplyStartedAt: 'desc' },
+      take: 20,
+      select: { easyApplyStartedAt: true, job: { select: { url: true } }, inboxItems: { where: { kind: 'question', status: 'answered' }, select: { resolvedAt: true } } },
+    });
+    return apps.find((a) => a.inboxItems.some((i) => i.resolvedAt && i.resolvedAt > a.easyApplyStartedAt!))?.job.url ?? null;
+  }
+
   /** Switches first, then the hold, the daily limit and the pause. `exceptId`: that application is already under way. */
   private async check(
     db: Db,
@@ -102,7 +141,7 @@ export class EasyApplyService {
     settings: Awaited<ReturnType<AutopilotService['get']>>,
     now: Date,
     exceptId?: string,
-  ): Promise<Omit<EasyApplyStatusDto, 'rules'>> {
+  ): Promise<Omit<EasyApplyStatusDto, 'rules' | 'auto' | 'autoNow' | 'retryUrl'>> {
     const controls = resolveControls(settings);
     const dailyLimit = Math.min(controls.linkedinDailyCap, settings.dailyCap);
     const others = { userId, ...(exceptId ? { id: { not: exceptId } } : {}) };
@@ -162,7 +201,7 @@ export class EasyApplyService {
         data: { status: AppStatus.NEEDS_INPUT, lastError: REQUIRES_EXTENSION, easyApplyStartedAt: now },
       });
       await tx.applicationTimeline.create({
-        data: { applicationId, status: 'NOTE', details: 'You asked the extension to fill the Easy Apply form', automated: false },
+        data: { applicationId, status: 'NOTE', details: settings.linkedinAutoAt ? 'The extension started on the Easy Apply form' : 'You asked the extension to fill the Easy Apply form', automated: !!settings.linkedinAutoAt },
       });
     });
     return { applicationId };
@@ -203,6 +242,34 @@ export class EasyApplyService {
     if (verdict.decision === 'skip') throw new ForbiddenException(`${verdict.reason}. To fill it anyway, turn off "Only jobs that fit" in Settings.`);
   }
 
+  /**
+   * Given once, before the extension presses Submit. The attempt is recorded first, so whatever happens next, this
+   * application is never sent a second time.
+   */
+  async claimSubmit(userId: string, applicationId: string, now = new Date()) {
+    const settings = await this.autopilot.get(userId);
+    if (!settings.linkedinAutoAt) throw new ForbiddenException('Sending by itself is off. Check the form and press Submit yourself.');
+    this.assertAllowed(await this.check(this.prisma, userId, settings, now, applicationId));
+    const { count } = await this.prisma.application.updateMany({
+      where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT, easyApplyStartedAt: { not: null }, submitAttemptedAt: null },
+      data: { submitAttemptedAt: now },
+    });
+    if (!count) throw new ConflictException('This may already have been sent. Check it on LinkedIn first.');
+    return { ok: true };
+  }
+
+  /** LinkedIn showed a human check or a warning: everything on LinkedIn rests for a day, and the user hears about it. */
+  async hold(userId: string, reason: 'captcha' | 'warning', applicationId?: string, now = new Date()) {
+    await this.prisma.autopilotSettings.update({ where: { userId }, data: { linkedinHoldUntil: new Date(now.getTime() + HOLD_MS) } });
+    await this.audit.record({ userId, actor: userId, action: AuditAction.EasyApplyHeld, target: applicationId, meta: { reason } });
+    await this.notifications.notify(userId, {
+      kind: 'needs_input',
+      title: reason === 'captcha' ? 'LinkedIn asks you to prove you are human' : 'LinkedIn shows a warning',
+      body: 'We stopped everything on LinkedIn for a day. Open LinkedIn and look at it yourself.',
+      link: '/linkedin?tab=easy-apply',
+    });
+  }
+
   async report(userId: string, applicationId: string, dto: EasyApplyResultDto, now = new Date()) {
     const app = await this.prisma.application.findFirst({
       where: { id: applicationId, userId, easyApplyStartedAt: { not: null } },
@@ -215,8 +282,13 @@ export class EasyApplyService {
     }
     const reason = dto.outcome === 'stopped' ? (dto.reason ?? 'error') : null;
     if (reason === 'captcha' || reason === 'warning') {
-      await this.prisma.autopilotSettings.update({ where: { userId }, data: { linkedinHoldUntil: new Date(now.getTime() + HOLD_MS) } });
-      await this.audit.record({ userId, actor: userId, action: AuditAction.EasyApplyHeld, target: applicationId, meta: { reason } });
+      await this.hold(userId, reason, applicationId, now);
+    }
+    if (reason === 'question_unanswered' && dto.questions?.length) {
+      // Nothing it may ask about, such as a signature: the note below is all there is to say.
+      await this.inbox.createQuestionItem(userId, applicationId, dto.questions).catch((e: unknown) => {
+        if (!(e instanceof BadRequestException)) throw e;
+      });
     }
     if (SUBMITTABLE_STATUSES.includes(app.status)) {
       await this.prisma.applicationTimeline.create({

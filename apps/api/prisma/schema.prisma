@@ -569,6 +569,8 @@ model AutopilotSettings {
   /// LinkedIn Easy Apply (the user opens the job and presses Submit). Off until the user accepts the warning.
   linkedinApplyEnabled  Boolean       @default(false)
   linkedinConsentAt     DateTime?
+  /// When the user allowed the extension to open jobs and press Submit by itself. Null = off.
+  linkedinAutoAt        DateTime?
   /// Set for a day when LinkedIn shows a human check or a warning
   linkedinHoldUntil     DateTime?
   linkedinDailyCap      Int           @default(10)

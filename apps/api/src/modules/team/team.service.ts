@@ -151,7 +151,7 @@ export class TeamService {
     ];
     return {
       working: false,
-      doing: settings.linkedinApplyEnabled ? 'Writes messages every morning, and fills Easy Apply forms you open.' : 'Writes messages every morning. You press Send.',
+      doing: settings.linkedinAutoAt ? 'Writes messages every morning, and applies with Easy Apply while Chrome is open.' : settings.linkedinApplyEnabled ? 'Writes messages every morning, and fills Easy Apply forms you open.' : 'Writes messages every morning. You press Send.',
       did: [...(sent ? [`You sent ${n(sent, 'message')} it wrote`] : []), ...(filled ? [`Filled ${n(filled, 'Easy Apply form')}`] : [])],
       needs,
     };
