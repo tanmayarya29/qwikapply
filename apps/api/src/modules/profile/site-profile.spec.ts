@@ -23,7 +23,7 @@ describe('what the resume lacks', () => {
   });
 });
 
-function setup(o: { rows?: any[]; easy?: object | null } = {}) {
+function setup(o: { rows?: any[]; easy?: object | null; anySite?: boolean; held?: string[] } = {}) {
   const rows: any[] = o.rows ?? [];
   const prisma: any = {
     siteProfile: {
@@ -34,6 +34,8 @@ function setup(o: { rows?: any[]; easy?: object | null } = {}) {
       deleteMany: vi.fn(async () => void rows.splice(0)),
     },
     autopilotSettings: { findUnique: vi.fn(async () => (o.easy === undefined ? { linkedinApplyEnabled: true, linkedinHoldUntil: null } : o.easy)) },
+    siteAccountSettings: { findUnique: vi.fn(async () => (o.anySite ? { anySiteAt: NOW } : null)) },
+    siteApplying: { findMany: vi.fn(async () => (o.held ?? []).map((site) => ({ site }))) },
     resume: { findFirst: vi.fn(async () => ({ id: 'r1', contentJson: RESUME })), update: vi.fn(async () => ({})) },
   };
   const profile: any = { checkProfile: vi.fn(async () => ({ score: 80 })), comparedWith: vi.fn(async () => ({ contentJson: RESUME, jobTexts: [] })) };
@@ -54,6 +56,11 @@ describe('reading a profile', () => {
     expect(await due(null)).toEqual(['naukri']);
     expect(await due({ linkedinApplyEnabled: true, linkedinHoldUntil: ago(-1) })).toEqual(['naukri']);
     await expect(setup({ easy: null }).svc.ask('u1', 'linkedin')).rejects.toBeInstanceOf(BadRequestException);
+  });
+  it('reads other sites only for accounts that may, and not while one shows a warning', async () => {
+    await expect(setup().svc.ask('u1', 'instahyre')).rejects.toBeInstanceOf(BadRequestException);
+    expect(await setup({ anySite: true }).svc.ask('u1', 'instahyre')).toMatchObject({ on: true, waiting: true });
+    expect((await setup({ rows: [row({ site: 'instahyre' })], held: ['instahyre'] }).svc.due('u1', NOW)).due).toEqual([]);
   });
   it('keeps what was read only while it is on', async () => {
     const { svc } = setup();

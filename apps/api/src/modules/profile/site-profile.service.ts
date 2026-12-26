@@ -23,8 +23,12 @@ export class SiteProfileService {
 
   /** Sites whose profile the extension should read now. */
   async due(userId: string, now = new Date()): Promise<{ due: ProfileSite[] }> {
-    const [rows, linkedIn] = await Promise.all([this.prisma.siteProfile.findMany({ where: { userId } }), this.linkedInOn(userId, now)]);
-    return { due: rows.filter((r) => r.site !== 'linkedin' || linkedIn).filter((r) => !r.readAt || r.readAt < r.askedAt || now.getTime() - r.readAt.getTime() > REFRESH_MS).map((r) => r.site as ProfileSite) };
+    const [rows, linkedIn, held] = await Promise.all([
+      this.prisma.siteProfile.findMany({ where: { userId } }),
+      this.linkedInOn(userId, now),
+      this.prisma.siteApplying.findMany({ where: { userId, holdUntil: { gt: now } }, select: { site: true } }),
+    ]);
+    return { due: rows.filter((r) => (r.site === 'linkedin' ? linkedIn : !held.some((h) => h.site === r.site))).filter((r) => !r.readAt || r.readAt < r.askedAt || now.getTime() - r.readAt.getTime() > REFRESH_MS).map((r) => r.site as ProfileSite) };
   }
 
   async save(userId: string, dto: ReadSiteProfileDto, now = new Date()): Promise<{ ok: true }> {
@@ -49,6 +53,8 @@ export class SiteProfileService {
   /** Turns it on, or asks for a fresh look. */
   async ask(userId: string, site: ProfileSite, now = new Date()): Promise<SiteProfileDto> {
     if (site === 'linkedin' && !(await this.linkedInOn(userId))) throw new BadRequestException('Turn on Easy Apply first. Its warning covers this too.');
+    // The other sites ban this as well: only for accounts whose owner chose every job site from the terminal.
+    if (site !== 'linkedin' && !(await this.prisma.siteAccountSettings.findUnique({ where: { userId }, select: { anySiteAt: true } }))?.anySiteAt) throw new BadRequestException('Reading this profile isn’t open for your account. Paste it instead.');
     await this.prisma.siteProfile.upsert({ where: { userId_site: { userId, site } }, create: { userId, site, askedAt: now }, update: { askedAt: now } });
     return this.get(userId, site);
   }

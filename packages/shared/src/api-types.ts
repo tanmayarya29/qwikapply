@@ -2286,6 +2286,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteApplyController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-apply/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turning it on needs acceptRisk: true. */
+        put: operations["SiteApplyController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteApplyController_facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply/{site}/signed-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SiteApplyController_signedIn"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply/{site}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteApplyController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply/{site}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteApplyController_hold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply/{site}/{applicationId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteApplyController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/site-apply/{site}/{applicationId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteApplyController_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/job-leads": {
         parameters: {
             query?: never;
@@ -4903,6 +5032,60 @@ export interface components {
         };
         FeatureSwitchDto: {
             enabled: boolean;
+        };
+        SiteApplyStatusDto: {
+            /** @enum {string} */
+            site: "instahyre" | "naukri" | "foundit";
+            /** @description Whether this account may use it at all. */
+            available: boolean;
+            enabled: boolean;
+            /** @description An application may start right now. */
+            allowed: boolean;
+            /** @description Plain words for the user; empty when allowed. */
+            reason: string;
+            /** Format: date-time */
+            nextAllowedAt: string | null;
+            startedToday: number;
+            dailyLimit: number;
+            /** @description null: the extension has not looked yet. */
+            signedIn: boolean | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+        };
+        SiteApplySettingDto: {
+            enabled: boolean;
+            /** @description Must be true when switching on: the user has read that the site may block the account. */
+            acceptRisk?: boolean;
+        };
+        SiteApplyFactsDto: {
+            sites: components["schemas"]["SiteApplyStatusDto"][];
+            profile: components["schemas"]["LinkedInProfileDto"] | null;
+            rules: components["schemas"]["EasyApplyRulesDto"];
+        };
+        SiteSignInDto: {
+            signedIn: boolean;
+        };
+        SiteApplyStartDto: {
+            /**
+             * Format: uri
+             * @description The job's own page on the site.
+             */
+            url: string;
+            title: string;
+            company: string;
+            location?: string;
+        };
+        SiteHoldDto: {
+            /** @enum {string} */
+            reason: "captcha" | "warning";
+        };
+        SiteApplyResultDto: {
+            /** @enum {string} */
+            outcome: "submitted" | "stopped";
+            /** @enum {string} */
+            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "form_changed" | "unconfirmed" | "error";
+            /** @description What the form asks and nobody has answered yet, for the Inbox. */
+            questions?: components["schemas"]["AnswerFieldDto"][];
         };
         JobLeadDto: {
             /** @enum {string} */
@@ -9186,6 +9369,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyApplySwitchDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteApplyStatusDto"][];
+                };
+            };
+        };
+    };
+    SiteApplyController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteApplySettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteApplyStatusDto"][];
+                };
+            };
+        };
+    };
+    SiteApplyController_facts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteApplyFactsDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_signedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteSignInDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteApplyStartDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyApplyStartedDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_hold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteHoldDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    SiteApplyController_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteApplyResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
                 };
             };
         };

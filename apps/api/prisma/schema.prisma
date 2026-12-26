@@ -36,6 +36,7 @@ model User {
   jobApplicationPatterns JobApplicationPattern[]
   autopilotSettings      AutopilotSettings?
   siteAccountSettings    SiteAccountSettings?
+  siteApplying SiteApplying[]
   aiModelSettings        AiModelSettings?
   applicationProfile     ApplicationProfile?
   notificationSettings   NotificationSettings?
@@ -222,6 +223,8 @@ model Application {
   submitAttemptedAt DateTime?
   /// When the extension last started filling this job's LinkedIn Easy Apply form; the daily limit counts these.
   easyApplyStartedAt DateTime?
+  /// The same for Instahyre, Naukri and Foundit; the job's platform says which. Each site's daily limit counts these.
+  siteApplyStartedAt DateTime?
   /// When autopilot read the form, found questions only the user may answer, and left the job in the matches.
   needsYouCheckedAt DateTime?
   /// The user deleted an email about this job, so none is written automatically again.
@@ -248,6 +251,7 @@ model Application {
   @@index([jobId])
   @@index([userId, archivedAt])
   @@index([userId, easyApplyStartedAt])
+  @@index([userId, siteApplyStartedAt])
   @@map("applications")
 }
 
@@ -738,6 +742,23 @@ model ExtensionDevice {
 
 /// Signing in to job sites and creating accounts there, in the user's browser. Null means not agreed to.
 /// Passwords and usernames are never here: they stay encrypted in the extension.
+/// Applying by itself on Instahyre, Naukri or Foundit, in the user's own browser. Off until they accept the warning.
+model SiteApplying {
+  userId    String
+  /// instahyre | naukri | foundit
+  site      String
+  onAt      DateTime?
+  /// Set for a day when the site shows a human check or a warning
+  holdUntil DateTime?
+  /// What the extension last saw. Null until it looked.
+  signedIn  Boolean?
+  checkedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, site])
+  @@map("site_applying")
+}
+
 model SiteAccountSettings {
   userId       String    @id
   signInAt     DateTime?

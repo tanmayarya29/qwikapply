@@ -1,0 +1,127 @@
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import { SiteApplyService, toSite } from './site-apply.service';
+
+const NOW = new Date('2026-12-26T10:00:00Z');
+const JOB = { url: 'https://www.instahyre.com/job-12-dev-at-acme/', title: 'Backend Engineer', company: 'Acme', location: 'Work From Home' };
+
+function setup(o: { settings?: object; mayUse?: boolean; row?: object | null; startedToday?: number; lastStart?: Date; app?: object; created?: boolean; concern?: string } = {}) {
+  const settings = {
+    timezone: 'UTC', dailyCap: 20, paused: false, companyCooldownDays: 30, activeHoursStart: 9, activeHoursEnd: 18, activeDays: [], mode: 'full_auto', perPlatformDailyCap: {},
+    includeCompanies: [], excludeCompanies: ['BadCo'], includeKeywords: ['rust'], excludeKeywords: ['sales'], minMatchScore: 60, ...o.settings,
+  };
+  const prisma: any = {
+    siteAccountSettings: { findUnique: vi.fn(async () => (o.mayUse === false ? null : { anySiteAt: NOW })) },
+    siteApplying: { findUnique: vi.fn(async () => (o.row === undefined ? { onAt: NOW } : o.row)), upsert: vi.fn(async () => ({})) },
+    application: {
+      count: vi.fn(async () => o.startedToday ?? 0),
+      findFirst: vi.fn(async ({ where }: any) => (where.siteApplyStartedAt && !where.id ? (o.lastStart ? { siteApplyStartedAt: o.lastStart } : null) : typeof where.id === 'string' ? { status: 'needs_input' } : null)),
+      findFirstOrThrow: vi.fn(async () => ({ status: 'matched', submitAttemptedAt: null, ...o.app })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      update: vi.fn(async () => ({})),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+    },
+    jobListing: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    applicationTimeline: { create: vi.fn(async () => ({})) },
+    $executeRaw: vi.fn(async () => 0),
+  };
+  prisma.$transaction = vi.fn(async (fn: any) => fn(prisma));
+  const tasks: any = { saveJob: vi.fn(async () => ({ applicationId: 'a1', created: o.created ?? true })), reportResult: vi.fn(async () => ({ ok: true })) };
+  const jobs: any = { concern: vi.fn(async () => (o.concern ? { reason: 'company', message: o.concern } : null)) };
+  const audit: any = { record: vi.fn(async () => undefined) };
+  const inbox: any = { createQuestionItem: vi.fn(async () => ({})) };
+  const notifications: any = { notify: vi.fn(async () => undefined) };
+  return { svc: new SiteApplyService(prisma, { get: async () => settings } as any, tasks, jobs, audit, inbox, notifications), prisma, tasks, audit, inbox, notifications };
+}
+const instahyre = async (o: Parameters<typeof setup>[0] = {}) => (await setup(o).svc.status('u1', NOW)).find((s) => s.site === 'instahyre')!;
+
+describe('the switch', () => {
+  it('needs the warning to be accepted, and an account that may use it', async () => {
+    const { svc, prisma } = setup();
+    await expect(svc.setEnabled('u1', 'instahyre', true)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(setup({ mayUse: false }).svc.setEnabled('u1', 'instahyre', true, true)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.setEnabled('u1', 'naukri', true, true)).rejects.toBeInstanceOf(ForbiddenException); // no script for it yet
+    expect(prisma.siteApplying.upsert).not.toHaveBeenCalled();
+    await svc.setEnabled('u1', 'instahyre', true, true);
+    expect(prisma.siteApplying.upsert.mock.calls[0][0].update).toEqual({ onAt: expect.any(Date) });
+  });
+  it('turns off without conditions', async () => {
+    const { svc, prisma } = setup({ mayUse: false });
+    await svc.setEnabled('u1', 'instahyre', false);
+    expect(prisma.siteApplying.upsert.mock.calls[0][0].update).toEqual({ onAt: null });
+  });
+  it('knows three sites', () => expect(() => toSite('linkedin')).toThrow(NotFoundException));
+});
+
+describe('when an application may start', () => {
+  it.each([
+    ['off', { row: null }],
+    ['not theirs to use', { mayUse: false }],
+    ['paused', { settings: { paused: true } }],
+    ['held', { row: { onAt: NOW, holdUntil: new Date(NOW.getTime() + 1) } }],
+    ['outside the hours', { settings: { activeHoursStart: 12, activeHoursEnd: 14 } }],
+    ['the site’s limit', { startedToday: 10 }],
+    ['the user’s own limit', { startedToday: 3, settings: { dailyCap: 3 } }],
+    ['too soon', { lastStart: new Date(NOW.getTime() - 60_000) }],
+  ])('not when %s', async (_why, o) => {
+    expect((await instahyre(o)).allowed).toBe(false);
+    const { svc, tasks } = setup(o);
+    await expect(svc.start('u1', 'instahyre', JOB, NOW)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(tasks.saveJob).not.toHaveBeenCalled();
+  });
+  it('otherwise yes', async () => expect(await instahyre({ startedToday: 9, lastStart: new Date(NOW.getTime() - 300_000) })).toMatchObject({ allowed: true, reason: '' }));
+});
+
+describe('start', () => {
+  it('saves the job with its place, and counts it', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.start('u1', 'instahyre', JOB, NOW)).toEqual({ applicationId: 'a1' });
+    expect(prisma.jobListing.updateMany.mock.calls[0][0].data).toMatchObject({ location: 'Work From Home', countries: ['india'] });
+    expect(prisma.application.update.mock.calls[0][0].data).toMatchObject({ siteApplyStartedAt: NOW });
+  });
+  it('takes that site’s pages only, and follows the user’s lists', async () => {
+    const { svc } = setup();
+    await expect(svc.start('u1', 'instahyre', { ...JOB, url: 'https://example.com/job-12/' }, NOW)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.start('u1', 'instahyre', { ...JOB, company: 'BadCo' }, NOW)).rejects.toThrow(/excluded companies/);
+    await expect(svc.start('u1', 'instahyre', { ...JOB, title: 'Sales Engineer' }, NOW)).rejects.toThrow(/sales/);
+  });
+  it('leaves nothing behind when a rule stops it, but keeps a job the user already had', async () => {
+    const fresh = setup({ concern: 'one per company' });
+    await expect(fresh.svc.start('u1', 'instahyre', JOB, NOW)).rejects.toThrow('one per company');
+    expect(fresh.prisma.application.deleteMany).toHaveBeenCalled();
+    const had = setup({ concern: 'one per company', created: false });
+    await expect(had.svc.start('u1', 'instahyre', JOB, NOW)).rejects.toThrow('one per company');
+    expect(had.prisma.application.deleteMany).not.toHaveBeenCalled();
+  });
+  it.each([[{ status: 'submitted' }], [{ status: 'applying' }], [{ submitAttemptedAt: NOW }]])('refuses %o', async (app) => {
+    await expect(setup({ app }).svc.start('u1', 'instahyre', JOB, NOW)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('sending and what came of it', () => {
+  it('gives the attempt once', async () => {
+    const { svc, prisma } = setup();
+    prisma.application.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(svc.claimSubmit('u1', 'instahyre', 'a1', NOW)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.application.updateMany.mock.calls[0][0].where).toMatchObject({ userId: 'u1', submitAttemptedAt: null });
+  });
+  it('holds for a day at a warning, and tells the user', async () => {
+    const { svc, prisma, notifications } = setup();
+    await svc.report('u1', 'instahyre', 'a1', { outcome: 'stopped', reason: 'warning' }, NOW);
+    expect(prisma.siteApplying.upsert.mock.calls[0][0].update.holdUntil).toEqual(new Date(NOW.getTime() + 86_400_000));
+    expect(notifications.notify).toHaveBeenCalled();
+    expect(prisma.application.updateMany).not.toHaveBeenCalled(); // it may have gone out: never again
+  });
+  it('asks the user what it could not answer, and gives the attempt back', async () => {
+    const { svc, prisma, inbox } = setup();
+    const questions = [{ key: 'q', label: 'Notice period?', fieldType: 'text', required: false }] as never;
+    await svc.report('u1', 'instahyre', 'a1', { outcome: 'stopped', reason: 'question_unanswered', questions }, NOW);
+    expect(inbox.createQuestionItem).toHaveBeenCalledWith('u1', 'a1', questions);
+    expect(prisma.application.updateMany.mock.calls[0][0].data).toEqual({ submitAttemptedAt: null });
+  });
+  it('records what was sent', async () => {
+    const { svc, tasks } = setup();
+    await svc.report('u1', 'instahyre', 'a1', { outcome: 'submitted' }, NOW);
+    expect(tasks.reportResult).toHaveBeenCalledWith('u1', 'a1', 'submitted');
+  });
+});

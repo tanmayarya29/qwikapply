@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createSiteRunner, jobAddress } from './site-run';
+
+const area = () => {
+  const data: Record<string, unknown> = {};
+  return { data, get: async (k: string) => ({ [k]: data[k] }), set: async (o: object) => void Object.assign(data, o), remove: async (k: string) => void delete data[k] };
+};
+let session: ReturnType<typeof area>;
+let tabs: { create: any; update: any; remove: any };
+let permitted: boolean;
+const page = { url: 'https://www.instahyre.com/candidate/opportunities/', frameId: 0, tab: { id: 7 } } as never;
+
+beforeEach(() => {
+  session = area();
+  permitted = true;
+  tabs = { create: vi.fn(async () => ({ id: 7 })), update: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) };
+  vi.stubGlobal('chrome', { storage: { session, local: area() }, tabs, permissions: { contains: async () => permitted }, scripting: { executeScript: vi.fn(async () => [{ result: '/job-12-dev-at-acme/' }]) } });
+});
+afterEach(() => vi.unstubAllGlobals());
+const runner = (allowed = true, due: string[] = []) => {
+  const api = vi.fn(async (_path: string, _init?: unknown) => ({ due, sites: [{ site: 'instahyre', allowed }] }) as any);
+  return { api, r: createSiteRunner(api, async () => true) };
+};
+
+it('opens one background tab when the server allows it, and none otherwise', async () => {
+  await runner(false).r.tick();
+  expect(tabs.create).not.toHaveBeenCalled();
+  const { r } = runner();
+  await r.tick();
+  await r.tick();
+  expect(tabs.create).toHaveBeenCalledTimes(1);
+  expect(tabs.create.mock.calls[0][0].active).toBe(false);
+});
+
+it('asks nothing until the user let the extension on the site', async () => {
+  permitted = false;
+  const { r, api } = runner();
+  await r.tick();
+  expect(api).not.toHaveBeenCalled();
+});
+
+it('rests when the user closes the tab, and leaves the tab open where the site stepped in', async () => {
+  const { r } = runner();
+  await r.tick();
+  await r.closed(7);
+  await r.tick();
+  expect(tabs.create).toHaveBeenCalledTimes(1);
+  delete session.data['siteRest:instahyre'];
+  await r.tick();
+  await r.handle({ type: 'siteEnd', end: 'stopped' }, page);
+  expect(tabs.remove).not.toHaveBeenCalled();
+});
+
+it('lets only its own tab start and submit', async () => {
+  const { r, api } = runner();
+  await expect(r.handle({ type: 'siteSubmit', applicationId: 'a' }, page)).rejects.toThrow('no such task');
+  expect(await r.handle({ type: 'siteTask' }, page)).toBe(null);
+  await r.tick();
+  await r.handle({ type: 'siteSubmit', applicationId: 'a' }, page);
+  expect(api).toHaveBeenLastCalledWith('/extension/site-apply/instahyre/a/submit', { method: 'POST' });
+  expect(await r.handle({ type: 'siteJobUrl' }, page)).toEqual({ url: 'https://www.instahyre.com/job-12-dev-at-acme/' });
+  await expect(r.handle({ type: 'siteSubmit', applicationId: 'a' }, { url: 'https://evil.example/', frameId: 0, tab: { id: 7 } } as never)).rejects.toThrow();
+});
+
+it('takes only a job’s address from the page', () => {
+  for (const bad of ['https://evil.example/job-1-x/', '//evil.example/job-1-x', '/login/', null, 5]) expect(jobAddress('instahyre', bad)).toBe(null);
+});
+
+it('reads the profile first when that is due, even with applying off', async () => {
+  const { r, api } = runner(false, ['instahyre']);
+  await r.tick();
+  expect(tabs.update.mock.calls[0][1].url).toContain('/candidate/profile/');
+  expect(await r.handle({ type: 'siteTask' }, page)).toEqual({ profile: true });
+  await r.handle({ type: 'siteProfile', text: 'x', skills: [] }, page);
+  expect(api).toHaveBeenLastCalledWith('/extension/site-profile', { method: 'PUT', body: { site: 'instahyre', text: 'x', skills: [] } });
+});

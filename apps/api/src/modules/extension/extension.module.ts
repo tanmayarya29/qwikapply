@@ -20,13 +20,15 @@ import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 import { LinkedInDiscoverService } from './linkedin-discover.service';
 import { LinkedInReachService } from './linkedin-reach.service';
 import { PageApplyService } from './page-apply.service';
+import { SiteApplyController } from './site-apply.controller';
+import { SiteApplyService } from './site-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
   imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule, ProfileModule],
-  controllers: [ExtensionController, EasyApplyController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, LinkedInReachService, PageApplyService, ExtensionDeviceGuard],
+  controllers: [ExtensionController, EasyApplyController, SiteApplyController],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, LinkedInReachService, PageApplyService, SiteApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

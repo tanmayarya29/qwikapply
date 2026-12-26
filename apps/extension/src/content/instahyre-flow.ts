@@ -1,0 +1,163 @@
+import type { AnswerResult, FieldDescriptor } from '../shared/types';
+import type { SiteFacts, SiteResult } from '../shared/sites';
+import { runAutofill } from './autofill';
+import { collectFields, hasValue } from './dom';
+import { appliedCompanies, closeJob, findTab, fits, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, worthOpening, type Card, type OpenJob } from './instahyre';
+
+/** Jobs opened in one run, and pages looked at in one list, before it rests. */
+export const MAX_OPENED = 8;
+const MAX_PAGES = 5;
+
+export interface Deps {
+  facts: SiteFacts;
+  seen: string[];
+  sleep: (ms: number) => Promise<void>;
+  saw: (key: string) => Promise<unknown>;
+  jobUrl: () => Promise<string | null>;
+  /** Throws when the server refuses this job. */
+  start: (job: { url: string; title: string; company: string; location?: string }) => Promise<string>;
+  /** Whether another job may start at all. */
+  allowed: () => Promise<boolean>;
+  submit: (applicationId: string) => Promise<unknown>;
+  report: (applicationId: string, result: SiteResult) => Promise<unknown>;
+  answers: (fields: FieldDescriptor[]) => Promise<AnswerResult[]>;
+  say: (text: string) => void;
+}
+
+export type FlowEnd = 'done' | 'empty' | { wall: 'login_wall' | 'captcha' | 'warning'; reported: boolean };
+
+/** Looks through the jobs Instahyre recommends and then the user's saved searches there, and applies to the first that fits. */
+export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
+  let wall: ReturnType<typeof siteWall> = null;
+  const until = async <T>(read: () => T | null | undefined | false, tries = 20): Promise<T | null> => {
+    for (let i = 0; i < tries; i++) {
+      await d.sleep(500);
+      wall = siteWall(doc);
+      if (wall) return null;
+      const got = read();
+      if (got) return got;
+    }
+    return null;
+  };
+  /** Presses something that changes the list, and waits for the new one. */
+  const list = async (press: HTMLElement): Promise<Card[]> => {
+    const before = readCards(doc).map((c) => c.key).join('|');
+    press.click();
+    return (await until(() => {
+      const cards = readCards(doc);
+      return cards.length > 0 && cards.map((c) => c.key).join('|') !== before && cards;
+    })) ?? [];
+  };
+
+  d.say('Looking at what you already applied to…');
+  // It opens on the jobs already applied to. An account without any shows none.
+  const applied = (await until(() => readCards(doc).some((c) => c.applied) && readCards(doc), 16)) ?? [];
+  if (wall) return { wall, reported: false };
+  const skip = { seen: new Set(d.seen), companies: appliedCompanies(applied) };
+  let opened = 0;
+
+  /** null: nothing here, go on with the next list. */
+  const look = async (cards: Card[], recommended: boolean): Promise<FlowEnd | null> => {
+    for (let page = 0; ; page++) {
+      for (const key of cards.filter((c) => worthOpening(c, d.facts, skip, recommended)).map((c) => c.key)) {
+        if (opened >= MAX_OPENED) return 'empty';
+        // Read again: the page may have drawn its list anew since.
+        const card = readCards(doc).find((c) => c.key === key);
+        if (!card?.open) continue;
+        opened++;
+        card.open.click();
+        const job = await until(() => {
+          const j = readOpenJob(doc);
+          return j && card.key.includes(j.title) && card.key.startsWith(j.company) && j;
+        });
+        if (wall) return { wall, reported: false };
+        const end = job && job.apply && fits(job, d.facts) ? await apply(card, job) : null;
+        if (end) return end;
+        skip.seen.add(key);
+        await d.saw(key);
+        closeJob(doc);
+        await until(() => !readOpenJob(doc), 6);
+        if (wall) return { wall, reported: false };
+      }
+      const next = page + 1 < MAX_PAGES ? nextPage(doc) : null;
+      if (recommended || !next) return null;
+      cards = await list(next);
+      if (wall) return { wall, reported: false };
+      if (!cards.length) return null;
+    }
+  };
+
+  /** null: this job is not for them after all. */
+  const apply = async (card: Card, job: OpenJob): Promise<FlowEnd | null> => {
+    const url = await d.jobUrl();
+    if (!url) return null;
+    let id: string;
+    try {
+      id = await d.start({ url, title: job.title, company: job.company, ...(job.location ? { location: job.location } : {}) });
+    } catch {
+      return (await d.allowed()) ? null : 'done';
+    }
+    d.say(`Applying to ${job.title} at ${job.company}…`);
+    const button = readOpenJob(doc)?.apply;
+    if (!button) {
+      await d.saw(card.key);
+      await d.report(id, { outcome: 'stopped', reason: 'form_changed' });
+      return 'done';
+    }
+    await d.submit(id); // recorded before the press, so it is never pressed twice
+    await d.saw(card.key);
+    button.click();
+    const asked = await until(() => questionsWindow(doc), 6);
+    if (wall) {
+      await d.report(id, { outcome: 'stopped', reason: wall });
+      return { wall, reported: true };
+    }
+    if (asked) {
+      await runAutofill(asked, { seen: new WeakSet(), url, fetchAnswers: (_u, fields) => d.answers(fields) });
+      const fields = collectFields(asked);
+      const open = fields.filter((t) => !t.elements.some((e) => ((e as HTMLInputElement).type === 'radio' || (e as HTMLInputElement).type === 'checkbox' ? (e as HTMLInputElement).checked : hasValue(e))));
+      const send = open.length ? null : sendAnswers(asked);
+      if (!send) {
+        // Nothing was sent: Instahyre waits for these answers first.
+        await d.report(id, { outcome: 'stopped', reason: open.length ? 'question_unanswered' : 'form_changed', questions: open.map((t) => t.descriptor) });
+        return 'done';
+      }
+      send.click();
+      await until(() => !questionsWindow(doc), 10);
+    }
+    if (!wall) await confirm(card.key).then((sent) => d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' }));
+    else await d.report(id, { outcome: 'stopped', reason: wall });
+    return wall ? { wall, reported: true } : 'done';
+  };
+
+  /** Instahyre's own list of applications says whether it went out. */
+  const confirm = async (key: string): Promise<boolean> => {
+    for (let i = 0; i < 3 && !wall; i++) {
+      closeJob(doc);
+      await until(() => !readOpenJob(doc), 4);
+      // From another list, as pressing the open one again does not read it anew.
+      if (i) findTab(doc, /^recommended jobs/i)?.click();
+      await d.sleep(1000);
+      findTab(doc, /^applied jobs/i)?.click();
+      if (await until(() => readCards(doc).some((c) => c.applied && c.key === key), 12)) return true;
+    }
+    return false;
+  };
+
+  d.say('Looking for a job that fits…');
+  const recommended = findTab(doc, /^recommended jobs/i);
+  if (!recommended) return wall ? { wall, reported: false } : 'empty';
+  const first = await look(await list(recommended), true);
+  if (first) return first;
+  if (wall) return { wall, reported: false };
+  const done = new Set<string>();
+  for (;;) {
+    const search = savedSearches(doc).find((s) => !done.has(s.name));
+    if (!search) break;
+    done.add(search.name);
+    const end = await look(await list(search.el), false);
+    if (end) return end;
+    if (wall) return { wall, reported: false };
+  }
+  return 'empty';
+}

@@ -4696,6 +4696,301 @@
         ]
       }
     },
+    "/api/v1/site-apply": {
+      "get": {
+        "operationId": "SiteApplyController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SiteApplyStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/site-apply/{site}": {
+      "put": {
+        "operationId": "SiteApplyController_set",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteApplySettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SiteApplyStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turning it on needs acceptRisk: true.",
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply": {
+      "get": {
+        "operationId": "SiteApplyController_facts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteApplyFactsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply/{site}/signed-in": {
+      "put": {
+        "operationId": "SiteApplyController_signedIn",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteSignInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply/{site}/start": {
+      "post": {
+        "operationId": "SiteApplyController_start",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteApplyStartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplyStartedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply/{site}/hold": {
+      "post": {
+        "operationId": "SiteApplyController_hold",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteHoldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply/{site}/{applicationId}/submit": {
+      "post": {
+        "operationId": "SiteApplyController_submit",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
+    "/api/v1/extension/site-apply/{site}/{applicationId}/result": {
+      "post": {
+        "operationId": "SiteApplyController_result",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteApplyResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteApply"
+        ]
+      }
+    },
     "/api/v1/job-leads": {
       "get": {
         "operationId": "JobLeadsController_list",
@@ -12891,6 +13186,199 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "SiteApplyStatusDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "enum": [
+              "instahyre",
+              "naukri",
+              "foundit"
+            ],
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether this account may use it at all."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowed": {
+            "type": "boolean",
+            "description": "An application may start right now."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Plain words for the user; empty when allowed."
+          },
+          "nextAllowedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "startedToday": {
+            "type": "number"
+          },
+          "dailyLimit": {
+            "type": "number"
+          },
+          "signedIn": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "null: the extension has not looked yet."
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "available",
+          "enabled",
+          "allowed",
+          "reason",
+          "nextAllowedAt",
+          "startedToday",
+          "dailyLimit",
+          "signedIn",
+          "checkedAt"
+        ]
+      },
+      "SiteApplySettingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "acceptRisk": {
+            "type": "boolean",
+            "description": "Must be true when switching on: the user has read that the site may block the account."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "SiteApplyFactsDto": {
+        "type": "object",
+        "properties": {
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteApplyStatusDto"
+            }
+          },
+          "profile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedInProfileDto"
+              }
+            ]
+          },
+          "rules": {
+            "$ref": "#/components/schemas/EasyApplyRulesDto"
+          }
+        },
+        "required": [
+          "sites",
+          "profile",
+          "rules"
+        ]
+      },
+      "SiteSignInDto": {
+        "type": "object",
+        "properties": {
+          "signedIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signedIn"
+        ]
+      },
+      "SiteApplyStartDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The job's own page on the site.",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "company"
+        ]
+      },
+      "SiteHoldDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "warning"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SiteApplyResultDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "stopped"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "warning",
+              "login_wall",
+              "question_unanswered",
+              "form_changed",
+              "unconfirmed",
+              "error"
+            ]
+          },
+          "questions": {
+            "description": "What the form asks and nobody has answered yet, for the Inbox.",
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerFieldDto"
+            }
+          }
+        },
+        "required": [
+          "outcome"
         ]
       },
       "JobLeadDto": {
