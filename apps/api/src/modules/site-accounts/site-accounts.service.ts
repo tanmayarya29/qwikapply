@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { AuditAction, AuditService } from '../audit/audit.service';
+import { GmailService } from '../gmail/gmail.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { SiteAccountsSettingDto, SiteAccountsStatusDto, SiteCheckResultDto, SiteEventDto } from './site-accounts.dto';
+import type { SiteAccountsSettingDto, SiteAccountsStatusDto, SiteCheckResultDto, SiteCodeResultDto, SiteEventDto } from './site-accounts.dto';
 import { CREATE_HOSTS, siteRule } from './site-rules';
 
 export const SITE_ACCOUNTS_SWITCH = 'site_accounts';
+const CODE_AGE_MS = 15 * 60_000;
 const hostKey = (host: string) => `${SITE_ACCOUNTS_SWITCH}:${host}`;
 
 /**
@@ -16,6 +18,7 @@ export class SiteAccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly gmail: GmailService,
   ) {}
 
   private async stopped(host?: string): Promise<boolean> {
@@ -66,6 +69,14 @@ export class SiteAccountsService {
       signIn: why(s?.signInAt, 'Signing in for you is off. Turn it on in QwikApply.', any || !!rule?.signIn, 'This site does not allow tools like QwikApply to sign in.'),
       create: why(s?.createAt, 'Creating accounts for you is off. Turn it on in QwikApply.', (any && !rule.banned) || !!rule?.create, rule?.banned ? 'This site does not allow tools like QwikApply to create accounts.' : 'QwikApply has not cleared this site’s terms for creating accounts.'),
     };
+  }
+
+  /** A code this site has just emailed, for the page that is waiting for it. Same consent as signing in. */
+  async code(userId: string, url: string, since: number): Promise<SiteCodeResultDto> {
+    const { signIn, create } = await this.check(userId, url);
+    if (!signIn.allowed && !create.allowed) return { mailbox: false, code: null };
+    const from = Math.min(Date.now(), Math.max(since, Date.now() - CODE_AGE_MS));
+    return this.gmail.findSiteCode(userId, new URL(url).hostname, new Date(from));
   }
 
   /** The user's own activity log: which site and what happened, nothing else. */

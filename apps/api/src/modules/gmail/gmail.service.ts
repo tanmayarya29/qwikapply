@@ -9,6 +9,7 @@ import MailComposer from 'nodemailer/lib/mail-composer';
 import { randomBytes } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { codeIsFor, extractSecurityCode } from './security-code';
+import { extractSiteCode, mailDomainsFor, sentBySite } from './site-code';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 
 type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
@@ -545,6 +546,56 @@ export class GmailService implements OnModuleInit {
       await conn.end();
     }
     return newest?.code ?? null;
+  }
+
+  /**
+   * One look for the newest code this job site emailed since `since`. Only mail from the site's own domain (or its hiring
+   * system's) counts. mailbox is false when none is connected. Never logs the code or any message content.
+   */
+  async findSiteCode(userId: string, host: string, since: Date): Promise<{ mailbox: boolean; code: string | null }> {
+    const config = await this.loadConfig(userId);
+    const useApi = !!(config?.accessToken && this.oauth2Client);
+    if (!config || config.status !== 'active' || (!useApi && !config.imapPassword)) return { mailbox: false, code: null };
+    const fresh = (at: number) => at >= since.getTime() - 30_000;
+    const domains = mailDomainsFor(host);
+    try {
+      if (useApi) {
+        const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
+        const q = `from:(${domains.join(' OR ')}) after:${Math.floor(since.getTime() / 1000) - 30}`;
+        const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: 5, includeSpamTrash: false });
+        for (const msg of res.data.messages ?? []) {
+          const full = await gmail.users.messages.get({ userId: 'me', id: msg.id!, format: 'full' });
+          const h = (n: string) => full.data.payload?.headers?.find((x) => x.name?.toLowerCase() === n)?.value ?? '';
+          if (!fresh(Number(full.data.internalDate ?? 0)) || !sentBySite(h('from'), host)) continue;
+          const code = extractSiteCode(h('subject'), this.collectBodies(full.data.payload));
+          if (code) return { mailbox: true, code };
+        }
+        return { mailbox: true, code: null };
+      }
+      let newest: { at: number; code: string } | null = null;
+      const conn = await imaps.connect({ imap: this.imapFor(config.email, config.imapPassword!) });
+      try {
+        await conn.openBox('INBOX');
+        const day = new Date(since.getTime() - 24 * 3600_000);
+        for (const domain of domains) {
+          for (const msg of await conn.search([['SINCE', day], ['FROM', domain]], { bodies: [''], markSeen: false })) {
+            const all = msg.parts.find((p: any) => p.which === '');
+            if (!all) continue;
+            const parsed: ParsedMail = await simpleParser(all.body);
+            const at = parsed.date?.getTime() ?? 0;
+            if (!fresh(at) || !sentBySite(parsed.from?.value[0]?.address ?? '', host)) continue;
+            const code = extractSiteCode(parsed.subject ?? '', (parsed.text || parsed.html || '').toString());
+            if (code && (!newest || at >= newest.at)) newest = { at, code };
+          }
+        }
+      } finally {
+        await conn.end();
+      }
+      return { mailbox: true, code: newest?.code ?? null };
+    } catch (err: any) {
+      this.logger.warn(`Site code mailbox read failed: ${String(err?.message ?? err).slice(0, 120)}`);
+      return { mailbox: false, code: null };
+    }
   }
 
   /** Whether this app may send from the user's mailbox, and which mailbox that is. */

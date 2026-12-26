@@ -5,7 +5,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ExtensionDeviceGuard } from '../extension/extension-device.guard';
 import {
-  SiteAccountsSettingDto, SiteAccountsStatusDto, SiteAccountsSwitchDto, SiteAccountsSwitchSettingDto, SiteCheckDto, SiteCheckResultDto, SiteEventDto,
+  SiteAccountsSettingDto, SiteAccountsStatusDto, SiteAccountsSwitchDto, SiteAccountsSwitchSettingDto, SiteCheckDto, SiteCheckResultDto, SiteCodeDto, SiteCodeResultDto, SiteEventDto,
 } from './site-accounts.dto';
 import { SiteAccountsService } from './site-accounts.service';
 
@@ -31,6 +31,14 @@ export class SiteAccountsController {
   @ApiCreatedResponse({ type: SiteCheckResultDto })
   check(@CurrentUser('sub') userId: string, @Body() dto: SiteCheckDto) {
     return this.sites.check(userId, dto.url);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('extension/site-accounts/code')
+  @ApiCreatedResponse({ type: SiteCodeResultDto })
+  code(@CurrentUser('sub') userId: string, @Body() dto: SiteCodeDto) {
+    return this.sites.code(userId, dto.url, dto.since);
   }
 
   @Public()

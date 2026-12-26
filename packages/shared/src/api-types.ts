@@ -2199,6 +2199,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/site-accounts/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteAccountsController_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/site-accounts/event": {
         parameters: {
             query?: never;
@@ -4558,6 +4574,16 @@ export interface components {
             email: string;
             /** @description Whether this user may keep a login for this address at all. */
             mayStore: boolean;
+        };
+        SiteCodeDto: {
+            url: string;
+            /** @description When the site was asked to send it, in milliseconds. */
+            since: number;
+        };
+        SiteCodeResultDto: {
+            code: string | null;
+            /** @description false: no mailbox to look in, so there is no point in asking again. */
+            mailbox: boolean;
         };
         SiteEventDto: {
             url: string;
@@ -8487,6 +8513,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteCheckResultDto"];
+                };
+            };
+        };
+    };
+    SiteAccountsController_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteCodeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCodeResultDto"];
                 };
             };
         };

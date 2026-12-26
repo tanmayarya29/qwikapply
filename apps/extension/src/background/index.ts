@@ -3,7 +3,7 @@ import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
 import { GOING_KEY, Going, OPENED_KEY, arrival, withOpened } from '../shared/linkedin-queue';
-import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
+import { AccountRequest, CodeReply, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
@@ -86,6 +86,7 @@ const accounts = createAccountService({
   vault,
   memory: chrome.storage.session,
   check: (origin) => api('/extension/site-accounts/check', { method: 'POST', body: { url: origin } }) as Promise<ServerCheck>,
+  code: (origin, since) => api('/extension/site-accounts/code', { method: 'POST', body: { url: origin, since } }) as Promise<CodeReply>,
   log: (origin, event) => api('/extension/site-accounts/event', { method: 'POST', body: { url: origin, event } }),
   openVaultPage: () => chrome.tabs.create({ url: chrome.runtime.getURL('vault.html') }),
   extensionUrl: chrome.runtime.getURL(''),

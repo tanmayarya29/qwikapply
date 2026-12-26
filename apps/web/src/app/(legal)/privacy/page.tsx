@@ -33,7 +33,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           To sign in to job sites and create accounts there, if you turn that on. Your site passwords are encrypted in
-          your browser and never reach us. We record which site it was, when, and whether it worked.
+          your browser and never reach us. We record which site it was, when, and whether it worked. If the site emails
+          you a code and your Gmail is connected, we look for that site’s email and enter the code there.
         </li>
         <li>
           Parts of your resume and the job description may be sent to AI services so we can match jobs and write answers.

@@ -4388,6 +4388,37 @@
         ]
       }
     },
+    "/api/v1/extension/site-accounts/code": {
+      "post": {
+        "operationId": "SiteAccountsController_code",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCodeResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteAccounts"
+        ]
+      }
+    },
     "/api/v1/extension/site-accounts/event": {
       "post": {
         "operationId": "SiteAccountsController_event",
@@ -11910,6 +11941,40 @@
           "create",
           "email",
           "mayStore"
+        ]
+      },
+      "SiteCodeDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "since": {
+            "type": "number",
+            "description": "When the site was asked to send it, in milliseconds."
+          }
+        },
+        "required": [
+          "url",
+          "since"
+        ]
+      },
+      "SiteCodeResultDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "mailbox": {
+            "type": "boolean",
+            "description": "false: no mailbox to look in, so there is no point in asking again."
+          }
+        },
+        "required": [
+          "code",
+          "mailbox"
         ]
       },
       "SiteEventDto": {

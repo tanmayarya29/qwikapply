@@ -26,6 +26,29 @@ describe('GmailService.waitForSecurityCode', () => {
   });
 });
 
+describe('a code from a job site', () => {
+  const now = Date.now();
+  const mail = (from: string, code: string, at = now) => ({
+    parts: [{ which: '', body: `From: ${from}\r\nDate: ${new Date(at).toUTCString()}\r\nSubject: Your code\r\n\r\nYour verification code is ${code}.\r\n` }],
+  });
+  const look = async (mails: object[]) => {
+    const end = vi.fn();
+    vi.mocked(imaps.connect).mockResolvedValue({ openBox: vi.fn(), search: vi.fn(async () => mails), end } as any);
+    const r = await make({ status: 'active', email: 'me@example.com', imapPassword: 'x' }).findSiteCode('u1', 'careers.acme.com', new Date(now - 60_000));
+    expect(end).toHaveBeenCalled();
+    vi.mocked(imaps.connect).mockReset();
+    return r;
+  };
+  it('takes the newest from that site, and nothing older or from anyone else', async () => {
+    const mails = [mail('no-reply@acme.com', '111111', now - 600_000), mail('no-reply@acme.com', '222222', now - 30_000), mail('no-reply@acme.com', '333333'), mail('"careers@acme.com" <x@evil.example>', '444444')];
+    expect(await look(mails)).toEqual({ mailbox: true, code: '333333' });
+    expect(await look([mails[0]!, mails[3]!])).toEqual({ mailbox: true, code: null });
+  });
+  it('says when there is no mailbox', async () => {
+    expect(await make(null).findSiteCode('u1', 'careers.acme.com', new Date())).toEqual({ mailbox: false, code: null });
+  });
+});
+
 describe('connecting with an app password', () => {
   it('names the server it wants, and accepts the password as Google shows it', async () => {
     const upsert = vi.fn();

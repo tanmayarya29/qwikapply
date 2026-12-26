@@ -18,6 +18,8 @@ export interface AccountState {
   email: string;
   /** What was under way in this tab before the page changed. */
   stage: Stage | null;
+  /** The site already asked for a code in this try. */
+  codeAsked?: boolean;
 }
 
 export type Stage = 'email_sent' | 'password_sent' | 'create_wanted' | 'creating' | 'create_sent';
@@ -25,6 +27,12 @@ export type AccountOutcome = 'signed_in' | 'failed' | 'no_account' | 'unknown' |
 export interface Credentials {
   username: string;
   password: string;
+}
+
+export interface CodeReply {
+  /** false: there is no mailbox to look in. */
+  mailbox: boolean;
+  code: string | null;
 }
 
 /** From the page the user has open. The site is read from the sender, never from the message. */
@@ -36,6 +44,8 @@ export type AccountRequest =
   | { type: 'accountCreate'; maxLength?: number }
   /** The user pressed the site's own button on the sign-up form. */
   | { type: 'accountPressed' }
+  /** The site waits for a code: has it been emailed? Asked again every few seconds. */
+  | { type: 'accountCode' }
   | { type: 'accountOutcome'; outcome: AccountOutcome }
   | { type: 'accountOpenVault' };
 

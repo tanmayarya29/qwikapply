@@ -39,7 +39,7 @@ export function SiteAccountsSettings() {
       </div>
       <SwitchRow
         title="Sign in with my saved logins"
-        description="When a job site asks you to sign in, the extension uses the login you saved for that exact site. It tries once and never resets a password."
+        description="When a job site asks you to sign in, the extension uses the login you saved for that exact site. It tries once and never resets a password. If the site emails a code, it is read from your connected Gmail and entered on that site only."
         checked={s.signIn}
         disabled={off && !s.signIn}
         onCheckedChange={(signIn) => set.mutate({ signIn })}
