@@ -1,0 +1,92 @@
+/** The extension's own tab, when its task is to write to someone rather than to apply. */
+import type { ReachRunState } from '../shared/types';
+import { banner } from './banner';
+import { detectBlocker } from './easy-apply';
+import { send, sleep } from './next-job';
+import { choose, inviteUrl, listShown, nobodyFound, onInvitePage, readPeople, sendInvitation, sendMessage } from './reach';
+
+declare global {
+  interface Window {
+    __qwikapplyReach?: boolean;
+  }
+}
+
+const end = (how: 'done' | 'empty' | 'stopped') => send({ type: 'autoEnd', end: how });
+const report = (outcome: 'sent' | 'unconfirmed' | 'skipped') => send({ type: 'reachResult', outcome });
+
+/** True when this tab has such a task, so nothing else here should act on the page. */
+export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | 'warning') => Promise<void>): Promise<boolean> {
+  if (window.__qwikapplyReach) return true;
+  const { task, claim, plain } = await send<ReachRunState>({ type: 'reachTask' });
+  if (!task) return false;
+  window.__qwikapplyReach = true;
+  const wall = () => detectBlocker(document);
+
+  if (onInvitePage(location.href)) {
+    if (!claim) {
+      await end('done');
+      return true;
+    }
+    banner(`Sending ${claim.name} a connection request…`);
+    const outcome = await sendInvitation(document, claim.name, plain ? null : claim.text, sleep);
+    if (outcome === 'no_note') {
+      await send({ type: 'reachPlain' });
+      location.reload();
+      return true;
+    }
+    await report(outcome);
+    const stop = wall();
+    if (stop) await steppedIn(stop);
+    else await end(outcome === 'skipped' ? 'empty' : 'done');
+    return true;
+  }
+  // The page was loaded again after the attempt was taken: whether it went out is not known, so it is not repeated.
+  if (claim) {
+    await end('done');
+    return true;
+  }
+
+  banner(task.kind === 'message' ? `Looking for people you know at ${task.company}…` : `Looking for someone at ${task.company}…`);
+  for (let i = 0; i < 30 && !listShown(document) && !nobodyFound(document); i++) {
+    const stop = wall();
+    if (stop) {
+      await steppedIn(stop);
+      return true;
+    }
+    await sleep(500);
+  }
+  await sleep(1500); // the rest of the list
+  const stop = wall();
+  if (stop) {
+    await steppedIn(stop);
+    return true;
+  }
+  // Neither people nor "no results": the page is not as expected, so nothing is concluded from it.
+  if (!listShown(document) && !nobodyFound(document)) {
+    await end('empty');
+    return true;
+  }
+  const person = choose(readPeople(document, task.kind), task.company, task.skip);
+  if (!person) {
+    await send({ type: 'reachNone' });
+    await end('done');
+    return true;
+  }
+  const take = async () => (await send<{ text: string }>({ type: 'reachClaim', profileUrl: person.profileUrl, name: person.name })).text;
+  try {
+    if (task.kind === 'request') {
+      await take();
+      location.assign(inviteUrl(person.profileUrl));
+      return true;
+    }
+    banner(`Asking ${person.name} for a referral…`);
+    const outcome = await sendMessage(document, person, take, sleep);
+    await report(outcome);
+    const after = wall();
+    if (after) await steppedIn(after);
+    else await end(outcome === 'skipped' ? 'empty' : 'done');
+  } catch {
+    await end('empty'); // the limit was reached meanwhile, or the app does not answer
+  }
+  return true;
+}

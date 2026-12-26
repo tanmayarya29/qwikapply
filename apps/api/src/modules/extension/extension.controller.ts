@@ -1,15 +1,16 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, OkDto, PageStartedDto, SavedAnswersDto } from './dto/extension-response.dto';
+import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, OkDto, PageStartedDto, ReachClaimedDto, ReachNextDto, SavedAnswersDto } from './dto/extension-response.dto';
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
 import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 import { LinkedInDiscoverService } from './linkedin-discover.service';
+import { LinkedInReachService } from './linkedin-reach.service';
 import { PageApplyService } from './page-apply.service';
 
 @Controller('extension')
@@ -21,6 +22,7 @@ export class ExtensionController {
     private readonly page: PageApplyService,
     private readonly linkedin: LinkedInDiscoverService,
     private readonly companyApply: LinkedInCompanyApplyService,
+    private readonly reach: LinkedInReachService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -182,6 +184,40 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: OkDto })
   easyApplySubmit(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string) {
     return this.easyApply.claimSubmit(userId, applicationId);
+  }
+
+  /** The next person to look for on LinkedIn, for a user who allowed sending there. null: nothing now. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Get('linkedin/reach')
+  @ApiOkResponse({ type: ReachNextDto })
+  async reachNext(@CurrentUser('sub') userId: string) {
+    return { task: await this.reach.next(userId) };
+  }
+
+  /** Asked right before writing to someone. Given once per person. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/reach/claim')
+  @ApiCreatedResponse({ type: ReachClaimedDto })
+  reachClaim(@CurrentUser('sub') userId: string, @Body() dto: ReachClaimDto) {
+    return this.reach.claim(userId, dto);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/reach/none')
+  @ApiCreatedResponse({ type: OkDto })
+  reachNone(@CurrentUser('sub') userId: string, @Body() dto: ReachNoneDto) {
+    return this.reach.none(userId, dto);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/reach/:id/result')
+  @ApiCreatedResponse({ type: OkDto })
+  reachResult(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: ReachResultDto) {
+    return this.reach.report(userId, id, dto);
   }
 
   @Public()

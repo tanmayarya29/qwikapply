@@ -25,6 +25,8 @@ export const AuditAction = {
   EasyApplyHeld: 'easy_apply.held',
   EasyApplyAutoOn: 'easy_apply.auto_on',
   EasyApplyAutoOff: 'easy_apply.auto_off',
+  LinkedInReachOn: 'linkedin_reach.on',
+  LinkedInReachOff: 'linkedin_reach.off',
   EasyApplySwitch: 'admin.easy_apply_switch',
   SiteAccountsConsent: 'site_accounts.consent',
   SiteAccountsUsed: 'site_accounts.used',

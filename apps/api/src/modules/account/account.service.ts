@@ -31,7 +31,7 @@ export class AccountService {
       resumes, applications, qaBank, inboxItems, notifications, notificationSettings, autopilot, profile,
       follows, preferences, discoveredQuestions, platformAccounts, gmail, devices, aiKeys, subscription,
       usageByTask, usageTotals, audit, jobLeads, outreach, recruiterEmails, recruiterEmailBlocks,
-      linkedInConnections, connectionAsks,
+      linkedInConnections, connectionAsks, linkedInReach,
       govJobs, govDocuments, govDetails, personalAnswers,
     ] = await Promise.all([
       p.resume.findMany({
@@ -76,6 +76,7 @@ export class AccountService {
       p.recruiterEmailBlock.findMany({ where: { userId }, select: { email: true, reason: true, createdAt: true } }),
       p.linkedInConnection.findMany({ where: { userId }, select: { name: true, profileUrl: true, company: true, position: true, connectedOn: true, importedAt: true } }),
       p.connectionAsk.findMany({ where: { userId }, select: { applicationId: true, profileUrl: true, askedAt: true } }),
+      p.linkedInReach.findMany({ where: { userId }, select: { applicationId: true, kind: true, state: true, name: true, profileUrl: true, createdAt: true } }),
       p.govJobSave.findMany({ where: { userId }, select: { status: true, createdAt: true, govJob: { select: { title: true, noticeUrl: true, closesAt: true } } } }),
       p.govDocument.findMany({ where: { userId }, select: { kind: true, name: true, mimeType: true, size: true, createdAt: true } }),
       p.govDetails.findUnique({ where: { userId }, select: { data: true, personal: true } }),
@@ -97,6 +98,7 @@ export class AccountService {
       recruiterEmailBlocks,
       linkedInConnections,
       connectionAsks,
+      linkedInReach,
       governmentJobs: govJobs,
       governmentDocuments: govDocuments,
       governmentFormDetails: this.openDetails(govDetails?.data),

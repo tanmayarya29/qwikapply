@@ -3,7 +3,8 @@
  * they are signed in, and on a job it shows how well the job fits and whether a visa is offered, with buttons to fill the
  * Easy Apply form or go to the next job. It sends no job text anywhere. It opens a job and starts its form when the user
  * presses "Fill next job", one job for each press. For a user who turned on applying by itself, the extension's own tab
- * does the same without the press, and passes over every job that is not a clear fit.
+ * does the same without the press, and passes over every job that is not a clear fit. A second switch lets that tab write
+ * to people too (reach-main.ts).
  */
 import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
 import type { EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
@@ -14,6 +15,7 @@ import { pageProblem } from './job-fit';
 import { readJobDescription } from './job-text';
 import { GOOD_FIT, jobFit, jobVerdict, needsVisa } from './job-verdict';
 import { chooseOnArrival, nextJob, passOver, send, sleep, worksAlone } from './next-job';
+import { reachPeople } from './reach-main';
 import { readCards } from './search-list';
 
 declare global {
@@ -146,6 +148,7 @@ void (async () => {
   if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
   const wall = detectBlocker(document) ?? (state === 'signed_out' ? 'login_wall' : null);
   if (wall && (await worksAlone())) return steppedIn(wall);
+  if (state !== 'signed_out' && (await reachPeople(steppedIn))) return;
   const url = linkedInJobUrl(location.href);
   if (url && state !== 'signed_out') await offer(url);
 })().catch(() => undefined); // not linked, or the app is not running: the page stays as it is

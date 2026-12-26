@@ -110,3 +110,40 @@ export class PageStartedDto {
   /** Plain words on why it only fills here; null when it may submit. */
   fillOnlyReason: string | null;
 }
+
+export class ReachTaskDto {
+  @ApiProperty({ enum: ['request', 'message'] })
+  kind: 'request' | 'message';
+  applicationId: string;
+  company: string;
+  searchUrl: string;
+  /** People written to before. */
+  skip: string[];
+}
+export class ReachNextDto {
+  task: ReachTaskDto | null;
+}
+export class ReachClaimedDto {
+  id: string;
+  text: string;
+}
+export class ReachedPersonDto {
+  id: string;
+  kind: string;
+  /** sent | unconfirmed */
+  state: string;
+  name: string;
+  profileUrl: string;
+  createdAt: Date;
+  jobTitle: string;
+  company: string;
+}
+export class ReachStatusDto {
+  /** The extension may send connection requests and referral messages by itself. */
+  enabled: boolean;
+  requestsToday: number;
+  messagesToday: number;
+  requestLimit: number;
+  messageLimit: number;
+  recent: ReachedPersonDto[];
+}

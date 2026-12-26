@@ -4056,6 +4056,131 @@
         ]
       }
     },
+    "/api/v1/extension/linkedin/reach": {
+      "get": {
+        "operationId": "ExtensionController_reachNext",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachNextDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The next person to look for on LinkedIn, for a user who allowed sending there. null: nothing now.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/reach/claim": {
+      "post": {
+        "operationId": "ExtensionController_reachClaim",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachClaimedDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Asked right before writing to someone. Given once per person.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/reach/none": {
+      "post": {
+        "operationId": "ExtensionController_reachNone",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachNoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/reach/{id}/result": {
+      "post": {
+        "operationId": "ExtensionController_reachResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/linkedin/hold": {
       "post": {
         "operationId": "ExtensionController_linkedInHold",
@@ -4227,6 +4352,57 @@
           }
         },
         "summary": "The extension opens jobs and presses Submit by itself. Turning it on needs acceptRisk: true.",
+        "tags": [
+          "EasyApply"
+        ]
+      }
+    },
+    "/api/v1/linkedin/reach": {
+      "get": {
+        "operationId": "EasyApplyController_reachStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "EasyApply"
+        ]
+      },
+      "put": {
+        "operationId": "EasyApplyController_setReach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyApplySettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The extension sends connection requests and referral messages by itself. Turning it on needs acceptRisk: true.",
         "tags": [
           "EasyApply"
         ]
@@ -4412,6 +4588,120 @@
         "summary": "The user applied on the job site: track it like any other application.",
         "tags": [
           "JobSites"
+        ]
+      }
+    },
+    "/api/v1/outreach": {
+      "get": {
+        "operationId": "OutreachController_list",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutreachDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Referral and connection requests to send, newest first.",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/outreach": {
+      "post": {
+        "operationId": "OutreachController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOutreachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutreachDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/api/v1/outreach/{id}": {
+      "patch": {
+        "operationId": "OutreachController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOutreachDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutreachDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Outreach"
         ]
       }
     },
@@ -5122,120 +5412,6 @@
         },
         "tags": [
           "Insights"
-        ]
-      }
-    },
-    "/api/v1/outreach": {
-      "get": {
-        "operationId": "OutreachController_list",
-        "parameters": [
-          {
-            "name": "applicationId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OutreachDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "Referral and connection requests to send, newest first.",
-        "tags": [
-          "Outreach"
-        ]
-      }
-    },
-    "/api/v1/applications/{id}/outreach": {
-      "post": {
-        "operationId": "OutreachController_create",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateOutreachDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OutreachDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Outreach"
-        ]
-      }
-    },
-    "/api/v1/outreach/{id}": {
-      "patch": {
-        "operationId": "OutreachController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateOutreachDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OutreachDto"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Outreach"
         ]
       }
     },
@@ -11831,6 +12007,141 @@
           "url"
         ]
       },
+      "ReachTaskDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "request",
+              "message"
+            ],
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "searchUrl": {
+            "type": "string"
+          },
+          "skip": {
+            "description": "People written to before.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "applicationId",
+          "company",
+          "searchUrl",
+          "skip"
+        ]
+      },
+      "ReachNextDto": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReachTaskDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "task"
+        ]
+      },
+      "ReachClaimDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "message"
+            ]
+          },
+          "applicationId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "profileUrl": {
+            "type": "string",
+            "pattern": "^https:\\/\\/www\\.linkedin\\.com\\/in\\/[^/?#\\s]{1,200}\\/$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "kind",
+          "applicationId",
+          "profileUrl",
+          "name"
+        ]
+      },
+      "ReachClaimedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "ReachNoneDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "request",
+              "message"
+            ]
+          },
+          "applicationId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "kind",
+          "applicationId"
+        ]
+      },
+      "ReachResultDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "skipped: nothing was sent. unconfirmed: Send was pressed, but LinkedIn did not show that it went.",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
       "LinkedInHoldDto": {
         "type": "object",
         "properties": {
@@ -11899,6 +12210,82 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "ReachedPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "sent | unconfirmed"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profileUrl": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "name",
+          "profileUrl",
+          "createdAt",
+          "jobTitle",
+          "company"
+        ]
+      },
+      "ReachStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The extension may send connection requests and referral messages by itself."
+          },
+          "requestsToday": {
+            "type": "number"
+          },
+          "messagesToday": {
+            "type": "number"
+          },
+          "requestLimit": {
+            "type": "number"
+          },
+          "messageLimit": {
+            "type": "number"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReachedPersonDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "requestsToday",
+          "messagesToday",
+          "requestLimit",
+          "messageLimit",
+          "recent"
         ]
       },
       "EasyApplySwitchDto": {
@@ -12106,6 +12493,139 @@
         "required": [
           "applicationId"
         ]
+      },
+      "OutreachJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "matchScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "matchReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromPost": {
+            "type": "boolean",
+            "description": "The user saved this job from a LinkedIn post."
+          },
+          "hiringEmail": {
+            "type": "string",
+            "nullable": true,
+            "description": "A hiring address the posting itself gives out."
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "company",
+          "matchScore",
+          "matchReason",
+          "fromPost",
+          "hiringEmail"
+        ]
+      },
+      "OutreachDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "connection",
+              "referral",
+              "fit"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "sent",
+              "replied",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "maxLength": {
+            "type": "number",
+            "description": "Longest text the place it is sent from accepts."
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/OutreachJobDto"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "id",
+          "applicationId",
+          "text",
+          "maxLength",
+          "sentAt",
+          "createdAt",
+          "job"
+        ]
+      },
+      "CreateOutreachDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "connection",
+              "referral",
+              "fit"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "UpdateOutreachDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "replied",
+              "dismissed"
+            ]
+          }
+        }
       },
       "SiteAccountsStatusDto": {
         "type": "object",
@@ -12784,139 +13304,6 @@
           "body",
           "sendAfter"
         ]
-      },
-      "OutreachJobDto": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "company": {
-            "type": "string"
-          },
-          "matchScore": {
-            "type": "number",
-            "nullable": true
-          },
-          "matchReason": {
-            "type": "string",
-            "nullable": true
-          },
-          "fromPost": {
-            "type": "boolean",
-            "description": "The user saved this job from a LinkedIn post."
-          },
-          "hiringEmail": {
-            "type": "string",
-            "nullable": true,
-            "description": "A hiring address the posting itself gives out."
-          }
-        },
-        "required": [
-          "title",
-          "url",
-          "company",
-          "matchScore",
-          "matchReason",
-          "fromPost",
-          "hiringEmail"
-        ]
-      },
-      "OutreachDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "enum": [
-              "connection",
-              "referral",
-              "fit"
-            ],
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "draft",
-              "sent",
-              "replied",
-              "dismissed"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "applicationId": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "maxLength": {
-            "type": "number",
-            "description": "Longest text the place it is sent from accepts."
-          },
-          "sentAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "job": {
-            "$ref": "#/components/schemas/OutreachJobDto"
-          }
-        },
-        "required": [
-          "kind",
-          "status",
-          "id",
-          "applicationId",
-          "text",
-          "maxLength",
-          "sentAt",
-          "createdAt",
-          "job"
-        ]
-      },
-      "CreateOutreachDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "connection",
-              "referral",
-              "fit"
-            ]
-          }
-        },
-        "required": [
-          "kind"
-        ]
-      },
-      "UpdateOutreachDto": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1200
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "sent",
-              "replied",
-              "dismissed"
-            ]
-          }
-        }
       },
       "ConnectionsSummaryDto": {
         "type": "object",

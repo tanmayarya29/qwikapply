@@ -9,6 +9,7 @@ import {
   IsString,
   IsUrl,
   Length,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -138,4 +139,21 @@ export class PageResultDto {
   /** not_sent: the site rejected the form, nothing went out. unconfirmed: Submit was pressed and no confirmation showed. */
   @IsIn(PAGE_OUTCOMES as unknown as string[]) outcome!: (typeof PAGE_OUTCOMES)[number];
   @IsOptional() @IsString() @MaxLength(2048) pageUrl?: string;
+}
+
+export const REACH_KINDS = ['request', 'message'] as const;
+/** The person LinkedIn's search shows, whom the extension is about to write to. */
+export class ReachClaimDto {
+  @IsIn(REACH_KINDS) kind!: (typeof REACH_KINDS)[number];
+  @IsString() @MaxLength(64) applicationId!: string;
+  @Matches(/^https:\/\/www\.linkedin\.com\/in\/[^/?#\s]{1,200}\/$/) profileUrl!: string;
+  @IsString() @Length(1, 120) name!: string;
+}
+export class ReachNoneDto {
+  @IsIn(REACH_KINDS) kind!: (typeof REACH_KINDS)[number];
+  @IsString() @MaxLength(64) applicationId!: string;
+}
+export class ReachResultDto {
+  /** skipped: nothing was sent. unconfirmed: Send was pressed, but LinkedIn did not show that it went. */
+  @IsIn(['sent', 'unconfirmed', 'skipped']) outcome!: 'sent' | 'unconfirmed' | 'skipped';
 }

@@ -1,4 +1,4 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
@@ -7,7 +7,7 @@ import { AccountRequest, CodeReply, VaultRequest, isAccountRequest, isVaultReque
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
-import { MAX_PASSED, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, nextStep, restUntil, type AutoRun, type RunEnd } from './auto-run';
+import { MAX_PASSED, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
 import { mayRepeat, reach } from './reach';
 
 const TOKEN_KEY = 'deviceToken';
@@ -155,7 +155,8 @@ async function endRun(end: RunEnd) {
   const run = await autoRun();
   if (!run) return;
   await chrome.storage.session.remove(RUN_KEY); // first: closing the tab below is not the user's doing
-  await chrome.storage.session.set({ [REST_KEY]: restUntil(end, Date.now()) });
+  const rest = restUntil(end, Date.now());
+  await chrome.storage.session.set(Object.fromEntries(restsAfter(end, !!run.reach).map((key) => [key, rest])));
   // Where LinkedIn stepped in, the user should see it.
   if (end === 'done' || end === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
 }
@@ -163,9 +164,15 @@ async function endRun(end: RunEnd) {
 /** The user allowed it in Settings: opens the next job in a tab of its own, when the server says one may start. */
 async function autoStart() {
   if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
-  const step = nextStep(await autoRun(), (await chrome.storage.session.get(REST_KEY))[REST_KEY] as number | undefined, Date.now());
-  if (step === 'wait') return;
-  if (step === 'replace') return endRun('done');
+  const run = await autoRun();
+  const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY]);
+  const step = (key: string) => nextStep(run, rest[key] as number | undefined, Date.now());
+  if (step(REST_KEY) === 'replace') return endRun('done');
+  if (step(REACH_REST_KEY) === 'start') {
+    const { task } = (await api('/extension/linkedin/reach').catch(() => ({ task: null }))) as { task: ReachTask | null };
+    if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { task });
+  }
+  if (step(REST_KEY) === 'wait') return;
   const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
   if (!status.autoNow) return;
   const retried = ((await chrome.storage.session.get(RETRIED_KEY))[RETRIED_KEY] as string[] | undefined) ?? [];
@@ -174,9 +181,12 @@ async function autoStart() {
   if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
   const url = retry ?? ((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl;
   if (!isLinkedIn(url)) return;
+  await openRun(url, retry);
+}
+async function openRun(url: string, job: string | null, reach?: ReachRunState) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0 } satisfies AutoRun });
-  await setGoing(tab.id, retry);
+  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, ...(reach ? { reach } : {}) } satisfies AutoRun });
+  if (!reach) await setGoing(tab.id, job);
   await chrome.tabs.update(tab.id, { url });
 }
 chrome.alarms.create('linkedInAuto', { periodInMinutes: TRY_EVERY_MIN });
@@ -210,6 +220,14 @@ const pageAddress = (sender: Sender) => (sender.frameId === 0 && isLinkedIn(send
 
 /** The page's address without its query, which can hold a session or application number. */
 const bare = (href = '') => href.split(/[?#]/)[0];
+
+/** The run of the tab that asks, when it is there to write to someone. */
+async function reachRun(tabId?: number) {
+  const run = await autoRun();
+  if (!run?.reach?.task || run.tabId !== tabId) throw new Error('This tab has no such task.');
+  const { reach } = run;
+  return { task: run.reach.task, reach, save: (more: Partial<ReachRunState>) => chrome.storage.session.set({ [RUN_KEY]: { ...run, reach: { ...reach, ...more } } }) };
+}
 
 async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, tabId?: number, senderUrl?: string): Promise<unknown> {
   switch (req.type) {
@@ -308,6 +326,27 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
     case 'autoEnd':
       if ((await autoRun())?.tabId === tabId) await endRun(req.end);
       return { ok: true };
+    case 'reachTask': {
+      const run = await autoRun();
+      return (run && run.tabId === tabId && run.reach) || { task: null };
+    }
+    case 'reachClaim': {
+      const { task, save } = await reachRun(tabId);
+      const r = await api('/extension/linkedin/reach/claim', { method: 'POST', body: { kind: task.kind, applicationId: task.applicationId, profileUrl: req.profileUrl, name: req.name } });
+      await save({ claim: { id: r.id, name: req.name, text: r.text } });
+      return { text: r.text };
+    }
+    case 'reachPlain':
+      await (await reachRun(tabId)).save({ plain: true });
+      return { ok: true };
+    case 'reachResult': {
+      const { claim } = (await reachRun(tabId)).reach;
+      return claim ? api(`/extension/linkedin/reach/${encodeURIComponent(claim.id)}/result`, { method: 'POST', body: { outcome: req.outcome } }) : { ok: true };
+    }
+    case 'reachNone': {
+      const { task } = await reachRun(tabId);
+      return api('/extension/linkedin/reach/none', { method: 'POST', body: { kind: task.kind, applicationId: task.applicationId } });
+    }
     case 'linkedInHold':
       return api('/extension/linkedin/hold', { method: 'POST', body: { reason: req.reason } });
     case 'easySubmit':

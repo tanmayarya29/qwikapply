@@ -8,6 +8,7 @@ import { DiscoveryModule } from '../discovery/discovery.module';
 import { InboxModule } from '../inbox/inbox.module';
 import { JobSitesModule } from '../job-sites/job-sites.module';
 import { JobsModule } from '../jobs/jobs.module';
+import { OutreachModule } from '../outreach/outreach.module';
 import { EasyApplyController } from './easy-apply.controller';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionController } from './extension.controller';
@@ -16,14 +17,15 @@ import { ExtensionDevicesService } from './extension-devices.service';
 import { ExtensionTasksService } from './extension-tasks.service';
 import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 import { LinkedInDiscoverService } from './linkedin-discover.service';
+import { LinkedInReachService } from './linkedin-reach.service';
 import { PageApplyService } from './page-apply.service';
 
 /** Browser-extension API: device linking + autofill answers + result reporting. Register in AppModule. */
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
-  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule],
+  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule],
   controllers: [ExtensionController, EasyApplyController],
-  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, PageApplyService, ExtensionDeviceGuard],
+  providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, LinkedInReachService, PageApplyService, ExtensionDeviceGuard],
 })
 export class ExtensionModule {}

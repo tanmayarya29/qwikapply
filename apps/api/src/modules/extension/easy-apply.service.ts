@@ -72,7 +72,7 @@ export class EasyApplyService {
     await this.autopilot.get(userId); // creates the row on first use
     await this.prisma.autopilotSettings.update({
       where: { userId },
-      data: enabled ? { linkedinApplyEnabled: true, linkedinConsentAt: new Date() } : { linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null },
+      data: enabled ? { linkedinApplyEnabled: true, linkedinConsentAt: new Date() } : { linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null, linkedinReachAt: null },
     });
     await this.audit.record({ userId, actor: userId, action: enabled ? AuditAction.EasyApplyOn : AuditAction.EasyApplyOff, target: userId });
     return this.status(userId);
