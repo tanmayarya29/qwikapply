@@ -95,13 +95,20 @@ export class LinkedInCompanyApplyDto {
 
 export const EASY_APPLY_OUTCOMES = ['ready', 'submitted', 'stopped'] as const;
 export const EASY_APPLY_STOPS = [
-  'captcha', 'warning', 'login_wall', 'question_unanswered', 'resume_unavailable', 'resume_upload_failed', 'form_changed', 'closed', 'error',
+  'captcha', 'warning', 'login_wall', 'question_unanswered', 'resume_unavailable', 'resume_upload_failed', 'form_changed', 'closed', 'unconfirmed', 'error',
 ] as const;
 
 export class EasyApplyResultDto {
   /** ready: the form is filled and waits for the user to press Submit. */
   @IsIn(EASY_APPLY_OUTCOMES as unknown as string[]) outcome!: (typeof EASY_APPLY_OUTCOMES)[number];
   @IsOptional() @IsIn(EASY_APPLY_STOPS as unknown as string[]) reason?: (typeof EASY_APPLY_STOPS)[number];
+  /** What the form asks and nobody has answered yet. Sent when the extension works by itself, so the Inbox can ask. */
+  @IsOptional() @IsArray() @ArrayMaxSize(60) @ValidateNested({ each: true }) @Type(() => AnswerFieldDto) questions?: AnswerFieldDto[];
+}
+
+/** LinkedIn stepped in while the extension worked by itself, outside a form. */
+export class LinkedInHoldDto {
+  @IsIn(['captcha', 'warning']) reason!: 'captcha' | 'warning';
 }
 
 export class EasyApplySettingDto {

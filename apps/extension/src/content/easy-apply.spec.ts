@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser, type FillDeps } from './easy-apply';
+import { detectBlocker, fillEasyApply, findSubmit, pressSubmit, readJobPage, waitForUser, type FillDeps } from './easy-apply';
 import type { FieldDescriptor } from '../shared/types';
 
 /**
@@ -283,6 +283,32 @@ describe('waitForUser', () => {
     expect(await waitForUser(document, opts)).toBe('submitted');
     document.querySelector('[role=dialog]')!.remove();
     expect(await waitForUser(document, opts)).toBe('closed');
+  });
+});
+
+describe('pressSubmit', () => {
+  const form = (after: string) => {
+    document.body.innerHTML = '<div role="dialog"><h2>Review</h2><button id="s">Submit application</button></div>';
+    let presses = 0;
+    document.getElementById('s')!.addEventListener('click', () => {
+      presses++;
+      document.body.innerHTML = after;
+    });
+    return () => presses;
+  };
+  const quick = { sleep: async () => undefined, maxChecks: 3 };
+  it('says submitted only when the site does, and presses once', async () => {
+    const presses = form('<div role="dialog"><h2>Application sent</h2><button>Done</button></div>');
+    expect(await pressSubmit(document, quick)).toBe('submitted');
+    expect(presses()).toBe(1);
+    form('<main><p>Applied 2 seconds ago</p></main>');
+    expect(await pressSubmit(document, quick)).toBe('submitted');
+    form('<main><p>Engineer at Acme</p></main>');
+    expect(await pressSubmit(document, quick)).toBe('unconfirmed');
+  });
+  it('stops at a human check', async () => {
+    form('<div role="dialog"><h2>Quick security check</h2><button>Start</button></div>');
+    expect(await pressSubmit(document, quick)).toBe('captcha');
   });
 });
 

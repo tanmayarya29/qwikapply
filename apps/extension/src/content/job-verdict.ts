@@ -17,6 +17,12 @@ export function visaLine(facts: LinkedInJobFacts, description: string): string |
   return countries.length ? 'This job is abroad, and nothing shows that the employer sponsors a visa.' : null;
 }
 
+/** Abroad, and neither the post nor an official list shows that the employer sponsors a visa. */
+export function needsVisa(facts: LinkedInJobFacts, description: string): boolean {
+  const line = visaLine(facts, description);
+  return !!line && !/offers a visa|may sponsor/.test(line);
+}
+
 /** From here on, a press on "Fill next job" fills the form right away. Below it the user decides first. */
 export const GOOD_FIT = 60;
 

@@ -103,12 +103,21 @@ more. It is one job for each press, and it waits out the minutes between forms.
 5. At the last step it marks the Submit button and waits. The user checks the form and presses Submit. When LinkedIn's
    confirmation appears, the application is recorded.
 
+**Applying by itself** is a second switch with a warning of its own (`PUT /easy-apply/auto {enabled, acceptRisk}`), off for everyone
+until they turn it on. Every five minutes `background/auto-run.ts` asks the server whether a job may start: the same limits as
+above, the user's hours, and not while autopilot is paused. Then it opens the search in a background tab of its own, passes over
+jobs that are under 60% fit, need a visa nobody offers, or are against the rules (eight at most), fills one form, and presses
+Submit if every required answer is known. `POST /extension/easy-apply/:id/submit` records the one attempt before the press, so an
+application is never sent twice. It counts as sent only when LinkedIn says so. A form with an open question is left, the Inbox asks
+it, and the job is tried once more after the answer. The tab closes after each job; closing it by hand rests it for an hour. When
+the switch is on, **Fill this form** also ends with Submit.
+
 A sign-in page, a human check or a warning always stops it. After a human check or a warning it rests for 24 hours. It does
 nothing to hide that it fills the form. QwikApply never receives a LinkedIn password or cookie.
 
 The page reading follows general patterns (dialogs, button names). Checked on a live form in December 2026, up to Submit: the form is
 a native `<dialog>` that draws its fields late, the address gains `/apply/` while it is open, and radio buttons have no label text
-of their own. What LinkedIn shows after Submit has not been seen, so a pressed Submit followed by a closed form counts as sent.
+of their own. What LinkedIn shows after Submit has not been seen, so when the user pressed it, a closed form counts as sent.
 
 ## Eligibility (years of experience, graduation year)
 In Settings you can set a maximum years of experience a job may ask for and the graduation years you can apply with. One

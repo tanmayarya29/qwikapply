@@ -1,14 +1,14 @@
 /**
- * Injected into the LinkedIn job page the user has open when they press "Fill this Easy Apply form" in the popup.
- * Checks the page against the user's own rules, asks the server whether their limits allow it, fills the form and
- * stops at Submit. Then it only watches for the confirmation so the application can be recorded.
+ * Injected into a LinkedIn job page when the user presses "Fill this form", or by the tab that works by itself. Checks the
+ * page against the user's own rules, asks the server whether their limits allow it and fills the form. At Submit it stops
+ * and watches for the confirmation, unless the user turned on sending by itself: then it presses Submit too.
  */
 import { jobNames, linkedInJobUrl } from '../shared/linkedin';
 import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, SavedAnswer, StopReason } from '../shared/types';
 import { FOR_THIS_JOB } from './apply-flow';
 import type { FieldItem } from './autofill';
 import { banner } from './banner';
-import { detectBlocker, fillEasyApply, findModal, findSubmit, readJobPage, waitForUser } from './easy-apply';
+import { detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
 import { nextJob, send } from './next-job';
 import { currentValue } from './page';
@@ -28,8 +28,10 @@ const STOP_TEXT: Record<StopReason, string> = {
   resume_upload_failed: 'The resume could not be attached. Attach it yourself, then carry on.',
   form_changed: 'This form does not look as expected. Please finish it yourself.',
   closed: 'The form was closed, so nothing was sent.',
+  unconfirmed: 'Submit was pressed, but LinkedIn showed no confirmation. Look under “My jobs” on LinkedIn. We won’t try this one again.',
   error: 'Something went wrong. Please finish the form yourself.',
 };
+const WALLS: StopReason[] = ['captcha', 'warning', 'login_wall'];
 const CAN_CARRY_ON: StopReason[] = ['question_unanswered', 'resume_unavailable', 'resume_upload_failed'];
 
 const again = { label: 'Fill this form', run: () => void run() };
@@ -58,9 +60,13 @@ async function run() {
   const mine = ++current;
   banner('Opening the form…');
   let applicationId: string | null = null;
-  const report = (outcome: 'ready' | 'submitted' | 'stopped', reason?: StopReason) =>
-    applicationId ? send({ type: 'easyResult', applicationId, outcome, reason }) : Promise.resolve();
+  const report = (outcome: 'ready' | 'submitted' | 'stopped', reason?: StopReason, questions?: FieldDescriptor[]) =>
+    applicationId ? send({ type: 'easyResult', applicationId, outcome, reason, questions }) : Promise.resolve();
+  let alone = false;
+  /** In the tab that works by itself, this job is over. */
+  const end = (how: 'done' | 'stopped') => (alone ? send({ type: 'autoEnd', end: how }) : Promise.resolve());
   try {
+    alone = (await send<{ auto: boolean }>({ type: 'autoRun?' })).auto;
     const url = linkedInJobUrl(location.href);
     if (!url) return banner('Open a LinkedIn job first.');
     const wall = detectBlocker(document);
@@ -73,7 +79,10 @@ async function run() {
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
     const names = jobNames(page.label, document.title);
     const problem = pageProblem(status, names.title ?? '');
-    if (problem) return banner(problem, nextJob);
+    if (problem) {
+      banner(problem, nextJob);
+      return void (await end('done'));
+    }
 
     // The server has the last word on switches, limits and pauses.
     applicationId = (await send<{ applicationId: string }>({ type: 'easyStart', url, ...names })).applicationId;
@@ -96,7 +105,9 @@ async function run() {
       };
       const canKeep = result.reason === 'question_unanswered' && items.some((i) => i.state === 'needs');
       banner(`${STOP_TEXT[result.reason]}${asks}`, ...(canKeep ? [keep] : []), ...(CAN_CARRY_ON.includes(result.reason) ? [carryOn] : []));
-      await report('stopped', result.reason);
+      const byItself = status.auto && result.reason === 'question_unanswered';
+      await report('stopped', result.reason, byItself ? result.questions : undefined);
+      if (alone) return void (await end(WALLS.includes(result.reason) ? 'stopped' : 'done'));
       if (result.reason === 'closed') return banner(STOP_TEXT.closed, again, nextJob);
       // The user may finish the form without us.
       if (CAN_CARRY_ON.includes(result.reason) || result.reason === 'form_changed') void follow(mine, report).catch(() => undefined);
@@ -106,6 +117,14 @@ async function run() {
     const submit = findSubmit(document);
     submit?.scrollIntoView({ block: 'center' });
     if (submit) submit.style.outline = '3px solid #16a34a';
+    if (submit && status.auto) {
+      banner('Every answer is known. Sending…');
+      await send({ type: 'easySubmit', applicationId: id });
+      const sent = await pressSubmit(document);
+      banner(sent === 'submitted' ? 'Sent, and recorded in QwikApply.' : STOP_TEXT[sent], nextJob);
+      await (sent === 'submitted' ? report('submitted') : report('stopped', sent));
+      return void (await end(sent === 'submitted' ? 'done' : 'stopped'));
+    }
     banner(`The form is filled${result.resume ? `, with ${result.resume}` : ''}. Check every answer, then press Submit yourself.`);
     await report('ready');
     void follow(mine, report).catch((e: Error) => banner(e.message, nextJob));
@@ -113,6 +132,7 @@ async function run() {
     // With the form open, going on from here is better than starting over.
     banner((err as Error).message, findModal(document) ? { label: 'Carry on filling', run: () => void run() } : nextJob);
     await report('stopped', 'error').catch(() => undefined);
+    await end('done').catch(() => undefined);
   } finally {
     busy = false;
   }

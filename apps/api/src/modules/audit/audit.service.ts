@@ -23,6 +23,8 @@ export const AuditAction = {
   EasyApplyOn: 'easy_apply.on',
   EasyApplyOff: 'easy_apply.off',
   EasyApplyHeld: 'easy_apply.held',
+  EasyApplyAutoOn: 'easy_apply.auto_on',
+  EasyApplyAutoOff: 'easy_apply.auto_off',
   EasyApplySwitch: 'admin.easy_apply_switch',
   SiteAccountsConsent: 'site_accounts.consent',
   SiteAccountsUsed: 'site_accounts.used',

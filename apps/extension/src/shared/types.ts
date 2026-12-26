@@ -39,6 +39,12 @@ export interface EasyApplyStatus {
   nextAllowedAt: string | null;
   startedToday: number;
   dailyLimit: number;
+  /** The user allowed opening jobs and pressing Submit without them. */
+  auto: boolean;
+  /** The next job may be opened right now. */
+  autoNow: boolean;
+  /** A form that stopped at questions the user has answered since. */
+  retryUrl: string | null;
   rules: { excludeKeywords: string[]; includeKeywords: string[]; maxYearsRequired: number | null; graduationYears: number[] } | null;
 }
 
@@ -81,9 +87,9 @@ export interface NextJobRules {
 }
 
 export type StopReason =
-  | 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'resume_unavailable' | 'resume_upload_failed' | 'form_changed' | 'closed' | 'error';
+  | 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'resume_unavailable' | 'resume_upload_failed' | 'form_changed' | 'closed' | 'unconfirmed' | 'error';
 
-/** How filling one Easy Apply form ended. There is no "submitted": only the user submits. */
+/** How filling one Easy Apply form ended. Filling never submits: what happens at Submit is decided afterwards. */
 export type FillResult = { outcome: 'ready'; /** The file that goes with it. */ resume?: string } | { outcome: 'stopped'; reason: StopReason; questions: FieldDescriptor[] };
 
 /** Resume bytes passed from the background worker to the page (base64, since runtime messages are JSON). */
@@ -174,7 +180,15 @@ export type BgRequest =
   /** From the Easy Apply script, on the job page the user has open. */
   | { type: 'easyStart'; url: string; title?: string; company?: string }
   | { type: 'resumeFile'; applicationId: string }
-  | { type: 'easyResult'; applicationId: string; outcome: 'ready' | 'submitted' | 'stopped'; reason?: StopReason }
+  | { type: 'easyResult'; applicationId: string; outcome: 'ready' | 'submitted' | 'stopped'; reason?: StopReason; questions?: FieldDescriptor[] }
+  /** Takes the one attempt to press Submit. Refused unless the user turned that on. */
+  | { type: 'easySubmit'; applicationId: string }
+  /** From a LinkedIn page: is this the tab that works by itself? */
+  | { type: 'autoRun?' }
+  /** From that tab: this job was not suitable. Answers whether to look at another. */
+  | { type: 'autoPassed' }
+  | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }
+  | { type: 'linkedInHold'; reason: 'captcha' | 'warning' }
   /** From the government form script. The page's address comes from Chrome, not from the page. */
   | { type: 'govForm'; fields: { key: string; label: string }[] }
   | { type: 'govFile'; id: string }

@@ -4011,6 +4011,68 @@
         ]
       }
     },
+    "/api/v1/extension/easy-apply/{applicationId}/submit": {
+      "post": {
+        "operationId": "ExtensionController_easyApplySubmit",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The extension is about to press Submit for a user who allowed that. Given once for each application.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/hold": {
+      "post": {
+        "operationId": "ExtensionController_linkedInHold",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInHoldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/easy-apply/{applicationId}/result": {
       "post": {
         "operationId": "ExtensionController_easyApplyResult",
@@ -4119,6 +4181,38 @@
           }
         },
         "summary": "Turning it on needs acceptRisk: true.",
+        "tags": [
+          "EasyApply"
+        ]
+      }
+    },
+    "/api/v1/easy-apply/auto": {
+      "put": {
+        "operationId": "EasyApplyController_setAuto",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyApplySettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyApplyStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The extension opens jobs and presses Submit by itself. Turning it on needs acceptRisk: true.",
         "tags": [
           "EasyApply"
         ]
@@ -11199,6 +11293,19 @@
           },
           "dailyLimit": {
             "type": "number"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "The user allowed the extension to open jobs and press Submit by itself."
+          },
+          "autoNow": {
+            "type": "boolean",
+            "description": "It may open the next job right now: allowed, inside the user's hours, and autopilot is not paused."
+          },
+          "retryUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A job it stopped at whose questions the user has answered since: that one first."
           }
         },
         "required": [
@@ -11209,7 +11316,10 @@
           "reason",
           "nextAllowedAt",
           "startedToday",
-          "dailyLimit"
+          "dailyLimit",
+          "auto",
+          "autoNow",
+          "retryUrl"
         ]
       },
       "CompanyPostingDto": {
@@ -11535,6 +11645,19 @@
           "dailyLimit": {
             "type": "number"
           },
+          "auto": {
+            "type": "boolean",
+            "description": "The user allowed the extension to open jobs and press Submit by itself."
+          },
+          "autoNow": {
+            "type": "boolean",
+            "description": "It may open the next job right now: allowed, inside the user's hours, and autopilot is not paused."
+          },
+          "retryUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A job it stopped at whose questions the user has answered since: that one first."
+          },
           "rules": {
             "nullable": true,
             "description": "null: the user turned \"only jobs that fit\" off.",
@@ -11555,6 +11678,9 @@
           "nextAllowedAt",
           "startedToday",
           "dailyLimit",
+          "auto",
+          "autoNow",
+          "retryUrl",
           "rules"
         ]
       },
@@ -11580,6 +11706,21 @@
           "url"
         ]
       },
+      "LinkedInHoldDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "warning"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "EasyApplyResultDto": {
         "type": "object",
         "properties": {
@@ -11603,8 +11744,17 @@
               "resume_upload_failed",
               "form_changed",
               "closed",
+              "unconfirmed",
               "error"
             ]
+          },
+          "questions": {
+            "description": "What the form asks and nobody has answered yet. Sent when the extension works by itself, so the Inbox can ask.",
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerFieldDto"
+            }
           }
         },
         "required": [
