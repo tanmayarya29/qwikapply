@@ -204,7 +204,7 @@ describe('answers only the user can give', () => {
   const visa = f({ key: 'v', label: 'Will you now or in the future require sponsorship?', fieldType: 'select', options: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }] });
   const nda = f({ key: 's', label: 'Type your name to accept the NDA' });
   const felony = f({ key: 'x', label: 'Have you ever been convicted of a felony?', fieldType: 'select', options: visa.options });
-  const use = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
+  const use = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: false };
   const ctx = { use, jobLocation: 'Pune, India', saved: { work: { india: { authorized: true, sponsorship: false } } } };
 
   it('fills what the user saved, asks what they allowed, and leaves signatures on the page', () => {
@@ -215,7 +215,7 @@ describe('answers only the user can give', () => {
     expect(r.userOnly.map((x) => x.key)).toEqual(['s']);
   });
   it('fills nothing without permission', () => {
-    const r = resolveFields([visa, nda, felony], {}, [], null, undefined, { ...ctx, use: { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false } });
+    const r = resolveFields([visa, nda, felony], {}, [], null, undefined, { ...ctx, use: { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false } });
     expect(r.values).toEqual([]);
     expect(r.userOnly).toHaveLength(3);
   });

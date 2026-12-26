@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
 import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-answers.dto';
 import { lacksSponsorship, type PlacedJob } from './abroad';
+import { TERMS_OPTIONS, type TermsAnswer } from './terms';
 import { STANDING_KEYS, STANDING_QUESTIONS, type StandingKey } from './standing';
 import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, clashesWithSaved, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
 
@@ -22,7 +23,7 @@ interface AskedQuestion {
   country?: string | null;
 }
 
-const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true };
+const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: true };
 const exactId = (e: Pick<ExactAnswer, 'question' | 'country'>) =>
   createHash('sha256').update(`${questionIdentity(e.question, null)}|${e.country ?? ''}`).digest('hex').slice(0, 16);
 
@@ -52,15 +53,15 @@ export class PersonalAnswersService {
     const row = await this.prisma.personalAnswers.findUnique({ where: { userId } });
     if (!row) return { use: NO_USE, saved: {}, savedAt: null };
     return {
-      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent, jobContact: row.jobContact, noAiInterviews: row.noAiInterviews, truthful: row.truthful },
+      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent, jobContact: row.jobContact, noAiInterviews: row.noAiInterviews, truthful: row.truthful, askTerms: row.askTerms },
       saved: row.data ? this.encryption.decryptJson<SavedPersonal>(row.data) : {},
       savedAt: row.updatedAt,
     };
   }
 
-  async context(userId: string, job?: { location?: string | null; countries?: string[] } | null, homeCountry?: string | null): Promise<PersonalContext> {
+  async context(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null, homeCountry?: string | null): Promise<PersonalContext> {
     const { use, saved } = await this.open(userId);
-    return { use, saved: withLearned(saved), jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null };
+    return { use, saved: withLearned(saved), jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null, company: job?.company?.name ?? null };
   }
 
   /** Whether autopilot should leave this job alone because the user needs a visa sponsor and none is known. */
@@ -77,7 +78,7 @@ export class PersonalAnswersService {
       elsewhere: saved.elsewhere ?? null,
       facts: saved.facts ?? {},
       traits: saved.traits ?? {},
-      exact: [...standingRows(saved), ...(saved.exact ?? []).map((e) => ({ id: exactId(e), ...e }))],
+      exact: [...standingRows(saved), ...(saved.terms ?? []).map((t) => ({ id: `terms-${t.id}`, question: `${t.company}: ${t.question}`, country: null, answer: TERMS_OPTIONS[t.agreed ? 0 : 1] })), ...(saved.exact ?? []).map((e) => ({ id: exactId(e), ...e }))],
       savedAt,
       waiting: waiting.length,
     };
@@ -98,7 +99,7 @@ export class PersonalAnswersService {
       if (allowed && value !== DECLINE && !allowed.includes(value)) throw new BadRequestException(`"${value}" is not one of the choices for ${key}`);
       traits[key] = value;
     }
-    const { exact, standing } = (await this.open(userId)).saved;
+    const { exact, standing, terms } = (await this.open(userId)).saved;
     const { over18, restrictedCountry, boundByAgreement, publicOfficial, recording } = dto.facts;
     await this.write(
       userId,
@@ -109,6 +110,7 @@ export class PersonalAnswersService {
         traits,
         exact,
         standing,
+        terms,
       },
       dto.use,
     );
@@ -125,6 +127,15 @@ export class PersonalAnswersService {
     const byId = new Map((saved.exact ?? []).map((e) => [exactId(e), e]));
     for (const { question, country, answer } of answers) byId.set(exactId({ question, country }), { question, country, answer });
     await this.write(userId, { ...saved, exact: [...byId.values()].slice(-300) });
+  }
+
+  /** What the user said to employers' terms, word for word what they read. The newest answer wins. */
+  async saveTerms(userId: string, given: Omit<TermsAnswer, 'at'>[]): Promise<void> {
+    if (!given.length) return;
+    const { saved } = await this.open(userId);
+    const at = new Date().toISOString();
+    const kept = (saved.terms ?? []).filter((t) => !given.some((g) => g.id === t.id));
+    await this.write(userId, { ...saved, terms: [...kept, ...given.map((g) => ({ ...g, at }))].slice(-300) });
   }
 
   /** The questions whose answer contradicts what the user saved about working in that country. */
@@ -159,6 +170,10 @@ export class PersonalAnswersService {
       await this.write(userId, { ...saved, standing });
       return;
     }
+    if (saved.terms?.some((t) => `terms-${t.id}` === id)) {
+      await this.write(userId, { ...saved, terms: saved.terms.filter((t) => `terms-${t.id}` !== id) });
+      return;
+    }
     if (saved.exact?.some((e) => exactId(e) === id)) await this.write(userId, { ...saved, exact: saved.exact.filter((e) => exactId(e) !== id) });
   }
 
@@ -169,7 +184,7 @@ export class PersonalAnswersService {
 
   private async write(userId: string, saved: SavedPersonal, use?: PersonalUse) {
     const data = this.encryption.encryptJson(saved);
-    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, jobContact: use.jobContact, noAiInterviews: use.noAiInterviews, truthful: use.truthful, consentAt: new Date() };
+    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, jobContact: use.jobContact, noAiInterviews: use.noAiInterviews, truthful: use.truthful, askTerms: use.askTerms, consentAt: new Date() };
     await this.prisma.personalAnswers.upsert({ where: { userId }, create: { userId, data, ...flags }, update: { data, ...flags } });
   }
 

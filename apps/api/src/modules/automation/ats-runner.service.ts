@@ -129,7 +129,7 @@ export class AtsRunnerService {
     adapter: AtsAdapter,
     ref: AtsJobRef,
     newPage: () => Promise<Page>,
-    who: { userId: string; job?: { location?: string | null; countries?: string[] } | null },
+    who: { userId: string; job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null },
   ): Promise<{ onPage: string[]; ask: InboxQuestion[] }> {
     try {
       let plan = await adapter.plan(ref);
@@ -148,7 +148,7 @@ export class AtsRunnerService {
   }
 
   /** The user's own work permit, legal and personal answers, as far as they allow their use. */
-  private async personalContext(userId: string, job?: { location?: string | null; countries?: string[] } | null): Promise<PersonalContext | null> {
+  private async personalContext(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null): Promise<PersonalContext | null> {
     if (!this.personal) return null;
     const profile = await this.profiles.get(userId);
     return this.personal.context(userId, job, profile?.country);
@@ -417,7 +417,8 @@ export class AtsRunnerService {
         companyName: job.company?.name ?? null, resumeText: resume.text, resumeCompanies: resume.companies, resumeSkills: resume.skills, facts: resume.facts,
         fromCareersPage: true, jobLocation: job.location, jobCountries: job.countries, preferredLocations,
       };
-      const { values } = resolveFields(questions.map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [] });
+      // An employer's terms are settled only by the user's answer to that text, never from the question alone.
+      const { values } = resolveFields(questions.filter((q) => !q.terms).map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [], company: job.company?.name ?? null });
       // Ashby's education block was once asked as a single question; the form is now read box by box.
       return new Set([...values.map((v) => v.key), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
     };

@@ -8,6 +8,8 @@ import { toRemote, toVisa } from '../jobs/who-can-apply';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { questionIdentity, saysTooLittle } from '../profile/answer-resolver';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
+import { AppStatus, skippedUpdate } from '../applications/statuses';
+import { TERMS_OPTIONS } from '../personal-answers/terms';
 import { STANDING_QUESTIONS, standingKey, standingValue, type StandingKey } from '../personal-answers/standing';
 import { traitKey, type PersonalField } from '../personal-answers/personal-answers';
 import { mergePatches, profilePatchFromAnswer } from './profile-writeback';
@@ -49,7 +51,7 @@ function withVisa(item: any, home: string[]) {
 }
 
 /** The same question on two forms. A work permit question is the same one only when it is about the same country. */
-const questionNorm = (q: InboxQuestion) => (q.personal ? `${questionIdentity(q.label, q.key)}|${q.country ?? ''}` : questionIdentity(q.label, q.key));
+const questionNorm = (q: InboxQuestion) => (q.terms ? `terms|${q.terms.id}` : q.personal ? `${questionIdentity(q.label, q.key)}|${q.country ?? ''}` : questionIdentity(q.label, q.key));
 /** Visa, legal and personal questions are asked only when marked as allowed by the user. Signatures and terms never are. */
 const mayAsk = (q: InboxQuestion) => q.personal === true || !isUserOnly(q.label, q.key);
 const questionId = (q: InboxQuestion) =>
@@ -75,6 +77,7 @@ function shown({ draftTries: _tries, draftTriedAt: _at, ...q }: InboxQuestion): 
   return { ...q, multiple: true, ...(max < q.options!.length ? { max } : {}) };
 }
 
+const agrees = (answer: string) => answer === TERMS_OPTIONS[0];
 const fieldOf = (q: InboxQuestion) => ({ ...q, fieldType: q.fieldType as PersonalField['fieldType'] });
 const topicId = (topic: string) => createHash('sha256').update(`topic|${topic}`).digest('hex').slice(0, 16);
 
@@ -299,7 +302,8 @@ export class InboxService {
       response = { answers: forRecord(questions, answers) };
       await this.keep(userId, questions, answers); // first: a failed save must not lose the answer or unblock a run without it
       await this.markResolved(userId, id, response);
-      if (item.applicationId) resolvedApplicationIds.add(item.applicationId);
+      const ended = await this.endRefused(userId, questions, answers, item.applicationId);
+      if (item.applicationId && !ended) resolvedApplicationIds.add(item.applicationId);
       for (const appId of await this.settleOthers(userId, questions, answers, id)) resolvedApplicationIds.add(appId);
       for (const appId of await this.settleMore(userId)) resolvedApplicationIds.add(appId);
     } else if (item.kind === 'approval') {
@@ -450,6 +454,23 @@ export class InboxService {
     return resolved;
   }
 
+  /** Terms the user turned down on a form that takes only a yes: those applications end here. Says whether `applicationId` is one. */
+  private async endRefused(userId: string, questions: InboxQuestion[], answers: Record<string, string>, applicationId?: string | null): Promise<boolean> {
+    const refused = new Map(questions.filter((q) => q.terms && !q.terms.refusable && answers[q.key] && !agrees(answers[q.key])).map((q) => [q.terms!.id, q]));
+    if (!refused.size) return false;
+    const items = (await this.openQuestionItems(userId)).flatMap((i) => {
+      const q = askable(i.payload).find((x) => x.terms && refused.has(x.terms.id));
+      return q && i.applicationId ? [{ id: i.id, applicationId: i.applicationId, label: q.label }] : [];
+    });
+    const own = applicationId ? [{ id: null, applicationId, label: [...refused.values()][0].label }] : [];
+    for (const it of [...own, ...items]) {
+      const { count } = await this.prisma.application.updateMany({ where: { id: it.applicationId, userId, status: { in: [AppStatus.NEEDS_INPUT, AppStatus.MATCHED] } }, data: skippedUpdate('terms_declined') });
+      if (it.id) await this.prisma.inboxItem.updateMany({ where: { id: it.id, userId, status: 'open' }, data: { status: 'answered', response: { declined: true }, resolvedAt: new Date() } });
+      if (count) await this.trace([it.applicationId], `You didn’t agree to “${it.label.slice(0, 120)}”, so this application was not sent`);
+    }
+    return own.length > 0;
+  }
+
   /** Every question waiting for the user, once each, most-asked first. */
   async questions(userId: string): Promise<InboxQuestionGroupDto[]> {
     return (await this.groups(userId)).map(({ standing: _standing, ...g }) => g);
@@ -467,6 +488,7 @@ export class InboxService {
     ]);
     const short = new Map(saved.filter((e) => saysTooLittle(e.question, e.answer)).map((e) => [questionIdentity(e.question, null), e.answer]));
     const topicOf = (q: InboxQuestion): { id: string; standing?: StandingKey } => {
+      if (q.terms) return { id: questionId(q) };
       const standing = known && standingKey(fieldOf(q));
       if (standing && known.standing[standing] === undefined) return { id: topicId(standing), standing };
       const trait = known && q.personal ? traitKey(fieldOf(q)) : null;
@@ -503,6 +525,7 @@ export class InboxService {
     const asked = questions.filter((q) => !groups.some((g) => g.id === q.key && g.standing));
     if (Object.keys(once).length) await this.personal!.saveStanding(userId, once);
     await this.keep(userId, asked, answers);
+    await this.endRefused(userId, asked, answers);
     const ids = [...new Set([...(await this.settleOthers(userId, asked, answers)), ...(await this.settleMore(userId))])];
     await this.trace(ids, traceText('question'));
     if (ids.length) await this.emit({ userId, applicationIds: ids, kind: 'question' });
@@ -520,8 +543,13 @@ export class InboxService {
 
   /** Keeps the answers for next time: ordinary ones with the saved answers, personal ones encrypted and apart. */
   private async keep(userId: string, questions: InboxQuestion[], answers: Record<string, string>) {
-    const personal = questions.filter((q) => q.personal && answers[q.key]);
+    const terms = questions.filter((q) => q.terms && answers[q.key]);
+    const personal = questions.filter((q) => q.personal && !q.terms && answers[q.key]);
     const ordinary = questions.filter((q) => !q.personal);
+    if (terms.length) {
+      if (!this.personal) throw new BadRequestException('These answers cannot be saved here');
+      await this.personal.saveTerms(userId, terms.map((q) => ({ id: q.terms!.id, company: q.terms!.company, question: q.label, agreed: agrees(answers[q.key]) })));
+    }
     if (personal.length) {
       if (!this.personal) throw new BadRequestException('These answers cannot be saved here');
       const [clash] = await this.personal.clashes(userId, personal.map((q) => ({ question: fieldOf(q), answer: answers[q.key] })));
