@@ -22,6 +22,7 @@ import type { PersonalContext } from '../personal-answers/personal-answers';
 import { SubmitGateService } from './submit-gate.service';
 import { TelegramCodesService } from '../telegram-inbox/telegram-codes.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
+import { HumanCheckService, type HumanCheckResult } from './human-check.service';
 import { resumeFacts, resumeSkills, type ResumeFacts } from '../profile/resume-facts';
 import { DRAFT_SCHEMA, WRITE_SYSTEM, checkedAnswer, isSafeAnswer, mayWrite, writePrompt, type Draft } from './answer-drafts';
 import {
@@ -73,6 +74,9 @@ export const SECURITY_CODE_WAIT_MS = 3 * 60_000;
 /** A person needs longer than a mailbox, and is asked only once the email should have arrived. */
 const ASK_USER_AFTER_MS = 40_000;
 const USER_CODE_WAIT_MS = 6 * 60_000;
+/** A form's questions seldom change within this time, and the resume seldom does. */
+const KEEP_ANSWERS_MS = 7 * 24 * 3600_000;
+interface KeptAnswer { key: string; label: string; value: string; written?: boolean }
 /** Reason recorded on the Inbox item. The run itself parks as submit_unconfirmed (see parkSecurityCode). */
 export const SECURITY_CODE_REASON = 'security_code';
 export const SECURITY_CODE_TITLE = 'Enter the security code Greenhouse emailed you';
@@ -83,8 +87,9 @@ const isDocumentKey = (key?: string | null): key is string =>
 /**
  * ServerRunner: applies through a known ATS adapter (Greenhouse / Lever / Ashby) using a deterministic
  * plan -> decide -> fill -> approve -> submit -> confirm flow. Nothing is typed before every required
- * field has a decided value, so a parked run never leaves a half-filled form. It NEVER waits for a
- * person: anything needing the user becomes an Inbox item (via ParkingService) and the run ends.
+ * field has a decided value, so a parked run never leaves a half-filled form. Anything needing the user becomes an
+ * Inbox item (via ParkingService) and the run ends. Only an emailed code or a CAPTCHA picture, which would be useless
+ * later, keeps the form open for the user's answer on Telegram, for a few minutes.
  * Every park is a thrown RunAbort; success returns `{ kind: 'submitted' }`.
  */
 @Injectable()
@@ -102,6 +107,7 @@ export class AtsRunnerService {
     @Optional() private readonly gmail?: GmailService,
     @Optional() private readonly personal?: PersonalAnswersService,
     @Optional() private readonly telegramCodes?: TelegramCodesService,
+    @Optional() private readonly humanCheck?: HumanCheckService,
   ) {}
 
   /** The adapter + posting reference for a job URL, or null when the generic page loop must handle it. */
@@ -166,6 +172,8 @@ export class AtsRunnerService {
     const label = `${app.job.title} at ${app.job.company.name}`;
     let cleanupResume: (() => Promise<void>) | null = null;
     let page: Page | undefined;
+    /** What was worked out for this form, so another try after a CAPTCHA starts from it. */
+    let kept: KeptAnswer[] = [];
 
     /** Between-step budget check: over budget parks needs_input/timeout (finalizeOutcome makes it submit_unconfirmed if the marker is set). */
     const checkBudget = () => {
@@ -191,7 +199,7 @@ export class AtsRunnerService {
       await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
 
       if (await detectLoginWall(page)) throw await this.parking.parkRequiresExtension(userId, app);
-      if (await detectCaptchaChallenge(page)) throw await this.parking.parkCaptcha(userId, app);
+      await this.passCaptcha(input, page, kept);
 
       if (adapter.discoverFields) plan = await adapter.discoverFields(page, plan);
       input.stats.fieldsTotal = plan.fields.length;
@@ -202,8 +210,12 @@ export class AtsRunnerService {
       checkBudget();
       // b. decide every value BEFORE touching the form
       input.emit('FILLING', 'Deciding answers...');
-      const { values, resumeCleanup, personalKeys, agreed, written } = await this.decideValues(input, plan);
+      const { values, resumeCleanup, personalKeys, agreed, written, fromAi } = await this.decideValues(input, plan);
       cleanupResume = resumeCleanup;
+      kept = plan.fields.flatMap((f) => {
+        const value = fromAi.includes(f.key) ? values.find((v) => v.key === f.key)?.value : undefined;
+        return typeof value === 'string' ? [{ key: f.key, label: f.label, value, ...(written.includes(f.key) ? { written: true } : {}) }] : [];
+      });
 
       // c. fill
       checkBudget();
@@ -230,9 +242,9 @@ export class AtsRunnerService {
       const preview = buildSubmissionPreview(plan, values, report.filled, personalKeys, agreed, written);
       await this.gate.assertMaySubmit(app, { site: plan.applyUrl, userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
 
-      // e. submit. A captcha is never solved; a visible challenge parks the run.
+      // e. submit. A captcha is only ever answered by the user.
       checkBudget(); // last chance: after the marker is set the click and confirm always run to completion
-      if (await detectCaptchaChallenge(page)) throw await this.parking.parkCaptcha(userId, app);
+      await this.passCaptcha(input, page, kept);
 
       input.emit('SUBMITTING', 'Submitting the application...');
       await input.markSubmitAttempt(); // persisted BEFORE the irreversible click
@@ -249,10 +261,8 @@ export class AtsRunnerService {
       }
       await input.timeline('SUBMITTING', 'Final submission button clicked');
 
-      if (await detectCaptchaChallenge(page)) {
-        // The challenge blocks the submission: it did not go through.
-        throw await this.parking.parkCaptcha(userId, app, { submitNotSent: true });
-      }
+      // The challenge holds the submission back until it is answered; the site then sends the form itself.
+      await this.passCaptcha(input, page, kept, { submitNotSent: true });
 
       let result = await adapter.confirm(page);
       if (result.status === 'security_code') {
@@ -261,8 +271,8 @@ export class AtsRunnerService {
         result = await this.resolveSecurityCode(input, page, submitStartedAt, label);
       }
       // A picture challenge can open seconds after the click, and it holds the submission back.
-      if (result.status === 'unknown' && (await detectCaptchaChallenge(page))) {
-        throw await this.parking.parkCaptcha(userId, app, { submitNotSent: true });
+      for (let i = 0; i < 3 && result.status === 'unknown' && (await this.passCaptcha(input, page, kept, { submitNotSent: true })); i++) {
+        result = await adapter.confirm(page);
       }
       if (result.status === 'submitted') {
         // The submit is confirmed: a failing bookkeeping write must never undo it.
@@ -297,6 +307,34 @@ export class AtsRunnerService {
     } finally {
       await cleanupResume?.().catch(() => undefined);
     }
+  }
+
+  /** True when a challenge was up and the user answered it from its picture; parks the run when they did not. */
+  private async passCaptcha(input: AtsRunInput, page: Page, kept: KeptAnswer[], extra: { submitNotSent?: boolean } = {}): Promise<boolean> {
+    if (!(await detectCaptchaChallenge(page))) return false;
+    const { application: app } = input;
+    let result: HumanCheckResult = 'cannot_ask';
+    if (this.humanCheck) {
+      input.emit('CAPTCHA', 'The site asks for a check that you’re human. Look at Telegram.');
+      const left = input.budgetMs !== undefined && input.startedAt !== undefined ? input.budgetMs - (Date.now() - input.startedAt) : undefined;
+      result = await this.humanCheck.ask(page, { userId: app.userId, applicationId: app.id, label: `${app.job.title} at ${app.job.company.name}` }, left);
+      if (result === 'passed') {
+        await input.timeline('USER', 'You did the site’s human check on Telegram');
+        return true;
+      }
+    }
+    throw await this.parking.parkCaptcha(app.userId, app, extra, { why: result, kept });
+  }
+
+  /** What an earlier try worked out, when it stopped at a CAPTCHA. */
+  private async keptAnswers(applicationId: string): Promise<KeptAnswer[]> {
+    const item = await this.prisma.inboxItem.findFirst({
+      where: { applicationId, kind: 'captcha', createdAt: { gt: new Date(Date.now() - KEEP_ANSWERS_MS) } },
+      orderBy: { createdAt: 'desc' },
+      select: { payload: true },
+    });
+    const kept = (item?.payload as { kept?: unknown } | null)?.kept;
+    return Array.isArray(kept) ? (kept as KeptAnswer[]).filter((k) => k && typeof k.value === 'string') : [];
   }
 
   /**
@@ -483,7 +521,7 @@ export class AtsRunnerService {
   private async decideValues(
     input: AtsRunInput,
     plan: ApplyPlan,
-  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null; personalKeys: string[]; agreed: Record<string, AgreedTo>; written: string[] }> {
+  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null; personalKeys: string[]; agreed: Record<string, AgreedTo>; written: string[]; fromAi: string[] }> {
     const { application: app } = input;
     const userId = app.userId;
 
@@ -545,27 +583,43 @@ export class AtsRunnerService {
       }
 
       const values = [...resolved.values];
-      let stillUnknown: ApplyField[] = [...resolved.mustAsk];
+      const written: string[] = [];
+      const fromAi: string[] = [];
+      const handsFree = !!personalCtx?.use.handsFree;
+      const corpus = { resume: resume.text, answers: formatQa(qaRows) };
+      const earlier = resolved.needsLlm.length + resolved.mustAsk.length ? await this.keptAnswers(app.id) : [];
+      const reuse = (f: ApplyField): boolean => {
+        const had = earlier.find((k) => k.key === f.key && k.label === f.label);
+        if (!had || (f.options?.length && !f.options.some((o) => o.label === had.value || o.value === had.value))) return false;
+        if (had.written && !(handsFree && isSafeAnswer(had.value, toInboxQuestion(f), corpus, { title: app.job.title, company: app.job.company.name }))) return false;
+        values.push({ key: f.key, value: had.value });
+        fromAi.push(f.key);
+        if (had.written) written.push(f.key);
+        return true;
+      };
+      let stillUnknown: ApplyField[] = resolved.mustAsk.filter((f) => !reuse(f));
+      const needsLlm = resolved.needsLlm.filter((f) => !reuse(f));
 
       // One grounded model call for the whole batch of required, non-sensitive unknowns.
-      if (resolved.needsLlm.length > 0) {
-        const accepted = await this.askModel(app, resolved.needsLlm, resume.text, profile, qaRows);
+      if (needsLlm.length > 0) {
+        const accepted = await this.askModel(app, needsLlm, resume.text, profile, qaRows);
         values.push(...accepted.accepted);
+        fromAi.push(...accepted.accepted.map((a) => a.key));
         const rejected = new Set(accepted.rejectedKeys);
-        stillUnknown = [...stillUnknown, ...resolved.needsLlm.filter((f) => rejected.has(f.key))];
+        stillUnknown = [...stillUnknown, ...needsLlm.filter((f) => rejected.has(f.key))];
       }
 
-      const written: string[] = [];
-      if (personalCtx?.use.handsFree && stillUnknown.length > 0) {
-        const answers = await this.writeAnswers(app, stillUnknown, { resume: resume.text, answers: formatQa(qaRows) });
+      if (handsFree && stillUnknown.length > 0) {
+        const answers = await this.writeAnswers(app, stillUnknown, corpus);
         values.push(...answers);
+        fromAi.push(...answers.map((a) => a.key));
         written.push(...answers.map((a) => a.key));
         stillUnknown = stillUnknown.filter((f) => !written.includes(f.key));
       }
 
       const questions = [...resolved.personal.map((f) => toPersonalQuestion(f, personalCtx!)), ...stillUnknown.map((f) => toInboxQuestion(withPayPlace(f, derivedCtx, profile?.country)))];
       if (questions.length > 0) throw await this.parking.parkQuestions(userId, app, questions);
-      return { values, resumeCleanup, personalKeys: resolved.personalKeys, agreed: resolved.agreed, written };
+      return { values, resumeCleanup, personalKeys: resolved.personalKeys, agreed: resolved.agreed, written, fromAi };
     } catch (err) {
       await resumeCleanup?.().catch(() => undefined);
       throw err;

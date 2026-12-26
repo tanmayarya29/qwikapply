@@ -1,5 +1,6 @@
 import * as path from 'path';
 import type { Frame, Locator, Page } from 'patchright';
+import { detectCaptchaChallenge } from '../automation/page-checks';
 import type { AdapterOptions, ApplyField, ConfirmResult, FilledValue, FillReport } from './ats.types';
 
 /** Both Page and Frame expose locator()/evaluate(); forms may live in either. */
@@ -247,6 +248,8 @@ export async function pollConfirm(page: Page, pacer: Pacer, probe: ConfirmProbe)
     if (await probe.success(page).catch(() => false)) return { status: 'submitted' };
     const early = await probe.early?.(page).catch(() => null);
     if (early) return early;
+    // It closes unanswered within two minutes, and nothing else will happen until it is answered.
+    if (await detectCaptchaChallenge(page)) return { status: 'unknown' };
     if (Date.now() >= deadline) break;
     await new Promise((r) => setTimeout(r, poll));
   }

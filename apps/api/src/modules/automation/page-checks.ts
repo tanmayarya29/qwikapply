@@ -15,15 +15,18 @@ export function requiresUserSession(platform: string | null | undefined, url: st
   }
 }
 
+/** Where the services that check for humans serve their challenge from. */
+export const CHALLENGE_SRC =
+  'recaptcha/(api2|enterprise)/bframe|hcaptcha[.]com/captcha|challenges[.]cloudflare[.]com|captcha-delivery[.]com|arkoselabs|funcaptcha';
+
 /**
  * True when a captcha CHALLENGE is visibly on screen. The invisible-reCAPTCHA badge and the hidden
  * challenge frame that reCAPTCHA keeps in the DOM do not count; we never solve a challenge.
  */
 export async function detectCaptchaChallenge(page: Page): Promise<boolean> {
   try {
-    return await page.evaluate(() => {
-      const CHALLENGE_SRC =
-        /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/captcha|challenges\.cloudflare\.com|captcha-delivery\.com|arkoselabs|funcaptcha/i;
+    return await page.evaluate((src) => {
+      const challenge = new RegExp(src, 'i');
       const onScreen = (el: Element) => {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
@@ -31,9 +34,9 @@ export async function detectCaptchaChallenge(page: Page): Promise<boolean> {
         return r.width >= 100 && r.height >= 100 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight * 3;
       };
       return Array.from(document.querySelectorAll('iframe')).some(
-        (f) => CHALLENGE_SRC.test(f.getAttribute('src') ?? '') && onScreen(f),
+        (f) => challenge.test(f.getAttribute('src') ?? '') && onScreen(f),
       );
-    });
+    }, CHALLENGE_SRC);
   } catch {
     return false;
   }

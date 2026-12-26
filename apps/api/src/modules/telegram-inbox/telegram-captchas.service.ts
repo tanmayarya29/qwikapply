@@ -8,9 +8,20 @@ const KIND = 'captcha';
 /** Several at once would bury the chat; the rest follow a minute later. */
 const AT_ONCE = 3;
 
+const TRY_AGAIN = 'Press Try again when you have a minute: we fill in the form again and send you its new check here as a picture.';
+const BY_HAND = 'Open the form in Chrome, do the check and press Submit. The QwikApply extension can fill it in for you first.';
+const WHY: Record<string, string> = {
+  timed_out: 'Time ran out for the check that you’re human, so the form closed.',
+  expired: 'The site closed its check that you’re human before it was answered.',
+  stopped: 'You left the site’s check that you’re human for later.',
+  busy: 'The site asks for a check that you’re human. It came while another one was waiting for you.',
+  no_picture: 'The site asks for a check that you’re human, and this one can’t be answered from a picture.',
+  other: 'The site asks for a check that you’re human.',
+};
+
 /**
- * Hands each application that stopped at a CAPTCHA to the user's chat: a link to the form, and buttons for what became of
- * it. Nothing here solves or passes on the check itself. Each one is sent once.
+ * Tells the user in their chat about each application that stopped at a CAPTCHA, and offers another try: the form is
+ * opened again and its new check comes as a picture (see TelegramPicturesService). Each one is sent once.
  */
 @Injectable()
 export class TelegramCaptchasService {
@@ -26,28 +37,34 @@ export class TelegramCaptchasService {
       this.prisma.inboxItem.findMany({
         where: { userId, kind: KIND, status: 'open', applicationId: { not: null } },
         orderBy: { createdAt: 'desc' },
-        select: { id: true, application: { select: { job: { select: { title: true, url: true, company: { select: { name: true } } } } } } },
+        select: { id: true, payload: true, application: { select: { job: { select: { title: true, url: true, company: { select: { name: true } } } } } } },
       }),
       this.prisma.telegramMessage.findMany({ where: { userId, kind: KIND } }),
     ]);
     const open = new Set(items.map((i) => i.id));
     for (const row of rows) {
+      // Sent before there were pictures: said again, with the new buttons.
+      if (row.state === 'resend') await this.telegram.deleteMessage(chatId, row.messageId);
       if (row.state !== 'waiting' || open.has(row.ref)) continue;
       await this.prisma.telegramMessage.update({ where: { id: row.id }, data: { state: 'closed' } });
       await this.telegram.editMessage(chatId, row.messageId, 'This one is settled. Nothing to do here.');
     }
-    const sent = new Set(rows.map((r) => r.ref));
+    const sent = new Set(rows.filter((r) => r.state !== 'resend').map((r) => r.ref));
     let count = 0;
-    for (const { id, application } of items) {
+    for (const { id, payload, application } of items) {
       if (sent.has(id) || !application || !/^https:\/\//.test(application.job.url)) continue;
       if (count === AT_ONCE) break;
       const { title, url, company } = application.job;
+      const why = String((payload as { why?: unknown } | null)?.why ?? '');
+      const byHand = why === 'no_picture';
       const buttons: TelegramButton[][] = [[{ text: 'Open the form', url }]];
       // Another program reads this bot's messages, so a press would not reach us.
+      if (!this.telegram.isUsedElsewhere()) buttons.unshift([{ text: 'Try again', data: `ca:${id}` }]);
+      if (byHand) buttons.reverse();
       if (!this.telegram.isUsedElsewhere()) buttons.push([{ text: 'I sent it', data: `cs:${id}` }, { text: 'Skip this job', data: `cx:${id}` }]);
       const messageId = await this.telegram.sendWithButtons(
         chatId,
-        `${title} at ${company.name}\n\nThe site asks for a check that you’re human. Open the form, fill it in, do the check and press Submit. On your computer, the QwikApply extension can fill it in for you first.`,
+        `${title} at ${company.name}\n\n${WHY[why] ?? WHY.other} ${byHand ? BY_HAND : TRY_AGAIN}`,
         buttons,
       );
       await this.prisma.telegramMessage.upsert({
@@ -63,7 +80,7 @@ export class TelegramCaptchasService {
   /** True when the pressed button was on one of these messages. */
   async pressed(r: TelegramReply): Promise<boolean> {
     const [action, id] = r.pressed!.split(':');
-    if ((action !== 'cs' && action !== 'cx') || !id) return false;
+    if (!['cs', 'cx', 'ca'].includes(action) || !id) return false;
     const item = await this.prisma.inboxItem.findFirst({
       where: { id, userId: r.userId, kind: KIND, status: 'open' },
       select: { applicationId: true, application: { select: { job: { select: { title: true, company: { select: { name: true } } } } } } },
@@ -72,13 +89,14 @@ export class TelegramCaptchasService {
     if (item?.applicationId && item.application) {
       const label = `${item.application.job.title} at ${item.application.job.company.name}`;
       try {
-        if (action === 'cs') await this.applications.updateStatus(r.userId, item.applicationId, AppStatus.SUBMITTED);
+        if (action === 'ca') await this.applications.enqueueApply(item.applicationId, r.userId, { userInitiated: true });
+        else if (action === 'cs') await this.applications.updateStatus(r.userId, item.applicationId, AppStatus.SUBMITTED);
         else await this.skip(r.userId, item.applicationId);
         await this.prisma.inboxItem.updateMany({ where: { id, userId: r.userId, status: 'open' }, data: { status: 'dismissed', resolvedAt: new Date() } });
-        said = `${label}\n\n${action === 'cs' ? 'Marked as applied.' : 'Skipped.'}`;
+        said = `${label}\n\n${action === 'ca' ? 'Opening the form again. If it asks for a check, the picture comes here in a few minutes.' : action === 'cs' ? 'Marked as applied.' : 'Skipped.'}`;
       } catch (err) {
         if (!(err instanceof ConflictException) && !(err instanceof NotFoundException)) throw err;
-        await this.telegram.sendWithButtons(r.chatId, `${label} is being worked on right now. Try again in a few minutes.`);
+        await this.telegram.sendWithButtons(r.chatId, action === 'ca' ? `${label}: ${err.message}` : `${label} is being worked on right now. Try again in a few minutes.`);
         return true;
       }
     }

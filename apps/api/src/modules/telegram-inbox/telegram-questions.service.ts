@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TelegramReply, TelegramService } from '../telegram/telegram.service';
 import { chosenIn, choicesOf, matchTyped, MOST_BUTTONS, questionMessage } from './question-message';
 import { TelegramCaptchasService } from './telegram-captchas.service';
+import { TelegramPicturesService } from './telegram-pictures.service';
 import { TelegramCodesService } from './telegram-codes.service';
 
 const KIND = 'question';
@@ -29,6 +30,7 @@ export class TelegramQuestionsService implements OnModuleInit {
     private readonly telegram: TelegramService,
     private readonly codes: TelegramCodesService,
     private readonly captchas: TelegramCaptchasService,
+    private readonly pictures: TelegramPicturesService,
     private readonly ephemeral: EphemeralStoreService,
   ) {}
 
@@ -99,6 +101,7 @@ export class TelegramQuestionsService implements OnModuleInit {
   async receive(r: TelegramReply): Promise<void> {
     if (r.pressed) return this.pressed(r);
     if (await this.codes.receive(r)) return;
+    if (await this.pictures.receive(r)) return;
     const rows = await this.prisma.telegramMessage.findMany({ where: { userId: r.userId, kind: KIND, state: { in: ['waiting', 'skipped'] } }, orderBy: { updatedAt: 'desc' } });
     const row = r.replyTo ? rows.find((x) => x.messageId === r.replyTo) : rows.find((x) => x.state === 'waiting');
     if (!row) {
@@ -138,7 +141,7 @@ export class TelegramQuestionsService implements OnModuleInit {
   }
 
   private async pressed(r: TelegramReply): Promise<void> {
-    if (await this.captchas.pressed(r)) return;
+    if ((await this.pictures.pressed(r)) || (await this.captchas.pressed(r))) return;
     const [action, id, index] = r.pressed!.split(':');
     if (!['q', 's', 'a', 'n', 'd', 'm', 'k'].includes(action) || !id) return;
     if (action === 'n') {

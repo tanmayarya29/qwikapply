@@ -5,11 +5,12 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramCodesService } from './telegram-codes.service';
+import { TelegramPicturesService } from './telegram-pictures.service';
 import { TelegramQuestionsService } from './telegram-questions.service';
 
 @Module({
   imports: [ApplicationsModule, PrismaModule, InboxModule, TelegramModule],
-  providers: [TelegramCaptchasService, TelegramCodesService, TelegramQuestionsService],
-  exports: [TelegramCodesService],
+  providers: [TelegramCaptchasService, TelegramCodesService, TelegramPicturesService, TelegramQuestionsService],
+  exports: [TelegramCodesService, TelegramPicturesService],
 })
 export class TelegramInboxModule {}

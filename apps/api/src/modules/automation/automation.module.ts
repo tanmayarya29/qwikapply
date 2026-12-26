@@ -17,6 +17,7 @@ import { InboxModule } from "../inbox/inbox.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { ProfileModule } from "../profile/profile.module";
 import { PersonalAnswersModule } from "../personal-answers/personal-answers.module";
+import { HumanCheckService } from './human-check.service';
 import { AtsRunnerService } from "./ats-runner.service";
 import { ParkingService } from "./parking.service";
 import { SubmitGateService } from "./submit-gate.service";
@@ -46,6 +47,7 @@ import { AutopilotSchedulerService } from "./autopilot-scheduler.service";
     JobApplicationPatternService,
     ModalDecisionService,
     AtsRunnerService,
+    HumanCheckService,
     ParkingService,
     SubmitGateService,
     InboxResumeService,
