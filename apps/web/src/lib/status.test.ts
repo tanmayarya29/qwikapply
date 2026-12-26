@@ -85,6 +85,11 @@ describe('not_eligible skips', () => {
     expect(applicationSkipReason({ status: 'skipped', lastError: 'not_eligible', timeline: [{ status: 'SKIPPED', details: 'Skipped: is for the 2023 graduating batch (you chose 2025, 2026)' }] as never })).toBe('Skipped: meant for a different graduation year');
     expect(applicationSkipReason({ status: 'skipped', lastError: 'skipped_by_user', timeline: [{ status: 'SKIPPED', details: 'Skipped: you skipped this' }] as never })).toBeNull();
   });
+  it('says which terms made it leave a job alone', () => {
+    expect(applicationSkipReason({ status: 'skipped', lastError: 'terms_binding', timeline: [] })).toMatch(/bind you beyond the application/);
+    expect(applicationSkipReason({ status: 'skipped', lastError: 'terms_untrue', timeline: [] })).toMatch(/without help/);
+    expect(timelineText({ status: 'SKIPPED', details: 'The form asks you to accept terms: “NDA”. Nothing was sent.' })).toContain('“NDA”');
+  });
   it('never shows the raw note', () => {
     expect(plainFailureReason('not_eligible: asks for 3+ years')).toBe('Skipped: asks for 3+ years of experience');
     expect(timelineText({ status: 'SKIPPED', details: 'not_eligible' })).toMatch(/^Skipped: /);

@@ -23,6 +23,7 @@ import { SubmitGateService } from './submit-gate.service';
 import { TelegramCodesService } from '../telegram-inbox/telegram-codes.service';
 import { detectCaptchaChallenge, detectLoginWall } from './page-checks';
 import { resumeFacts, resumeSkills, type ResumeFacts } from '../profile/resume-facts';
+import { DRAFT_SCHEMA, WRITE_SYSTEM, checkedAnswer, isSafeAnswer, mayWrite, writePrompt, type Draft } from './answer-drafts';
 import {
   FIELD_DECISION_SCHEMA,
   FIELD_DECISION_SYSTEM,
@@ -36,7 +37,11 @@ import {
   toInboxQuestion,
   toPersonalQuestion,
   isUserOnlyField,
+  isLlmEligible,
+  skipText,
+  type AgreedTo,
 } from './field-values';
+import { questionIdentity } from '../profile/answer-resolver';
 
 export interface AtsApplication extends ParkApp {
   userId: string;
@@ -130,7 +135,7 @@ export class AtsRunnerService {
     ref: AtsJobRef,
     newPage: () => Promise<Page>,
     who: { userId: string; job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null },
-  ): Promise<{ onPage: string[]; ask: InboxQuestion[] }> {
+  ): Promise<{ onPage: string[]; ask: InboxQuestion[]; skip?: { reason: string; text: string } }> {
     try {
       let plan = await adapter.plan(ref);
       if (adapter.id === 'ashby' && adapter.discoverFields) {
@@ -139,7 +144,8 @@ export class AtsRunnerService {
         plan = await adapter.discoverFields(page, plan);
       }
       const ctx = await this.personalContext(who.userId, who.job);
-      const { userOnly, personal } = resolveFields(plan.fields.filter((f) => f.fieldType !== 'file' && isUserOnlyField(f)), {}, [], null, undefined, ctx);
+      const { userOnly, personal, skip } = resolveFields(plan.fields.filter((f) => f.fieldType !== 'file' && isUserOnlyField(f)), {}, [], null, undefined, ctx);
+      if (skip) return { onPage: [], ask: [], skip: { reason: skip.why, text: skipText(skip) } };
       return { onPage: userOnly.map((f) => f.label || f.key), ask: personal.map((f) => toPersonalQuestion(f, ctx!)) };
     } catch (err: any) {
       this.logger.warn(`Could not read the ${adapter.id} form ahead of the run: ${err?.message ?? err}`);
@@ -151,7 +157,7 @@ export class AtsRunnerService {
   private async personalContext(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null): Promise<PersonalContext | null> {
     if (!this.personal) return null;
     const profile = await this.profiles.get(userId);
-    return this.personal.context(userId, job, profile?.country);
+    return this.personal.context(userId, job, profile?.country, [profile?.firstName, profile?.lastName].filter(Boolean).join(' '));
   }
 
   async run(input: AtsRunInput): Promise<RunOutcome> {
@@ -196,7 +202,7 @@ export class AtsRunnerService {
       checkBudget();
       // b. decide every value BEFORE touching the form
       input.emit('FILLING', 'Deciding answers...');
-      const { values, resumeCleanup, personalKeys } = await this.decideValues(input, plan);
+      const { values, resumeCleanup, personalKeys, agreed, written } = await this.decideValues(input, plan);
       cleanupResume = resumeCleanup;
 
       // c. fill
@@ -221,7 +227,7 @@ export class AtsRunnerService {
 
       checkBudget();
       // d. dry run / approval gate: never click submit unless allowed (parks, never waits)
-      const preview = buildSubmissionPreview(plan, values, report.filled, personalKeys);
+      const preview = buildSubmissionPreview(plan, values, report.filled, personalKeys, agreed, written);
       await this.gate.assertMaySubmit(app, { site: plan.applyUrl, userInitiated: input.userInitiated, filledCount: report.filled.length, preview });
 
       // e. submit. A captcha is never solved; a visible challenge parks the run.
@@ -418,14 +424,55 @@ export class AtsRunnerService {
         fromCareersPage: true, jobLocation: job.location, jobCountries: job.countries, preferredLocations,
       };
       // An employer's terms are settled only by the user's answer to that text, never from the question alone.
-      const { values } = resolveFields(questions.filter((q) => !q.terms).map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [], company: job.company?.name ?? null });
+      const handsFree = !!personal?.use.handsFree;
+      const { values, skip } = resolveFields(questions.filter((q) => handsFree || !q.terms).map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [], company: job.company?.name ?? null });
       // Ashby's education block was once asked as a single question; the form is now read box by box.
-      return new Set([...values.map((v) => v.key), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
+      // A form with terms the app never accepts is opened once more, which ends it.
+      return new Set([...values.map((v) => v.key), ...(skip ? questions.map((q) => q.key) : []), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
     };
   }
 
   async resumeText(userId: string): Promise<string> {
     return (await this.loadResume(userId, null)).text;
+  }
+
+  /** What an answer about the user may rest on. */
+  async writingFrom(userId: string): Promise<{ resume: string; answers: string }> {
+    const [resume, qa] = await Promise.all([this.resumeText(userId), this.savedAnswers(userId)]);
+    return { resume, answers: formatQa(qa) };
+  }
+
+  /** Answers to open questions, from what the app wrote for this form before, else in one call. Each has passed every check. */
+  private async writeAnswers(app: AtsApplication, fields: ApplyField[], corpus: { resume: string; answers: string }): Promise<FilledValue[]> {
+    const open = fields.filter((f) => isLlmEligible(f) && mayWrite(toInboxQuestion(f)));
+    if (!open.length || !corpus.resume.trim()) return [];
+    const job = { title: app.job.title, company: app.job.company.name };
+    const earlier = await this.prisma.inboxItem.findMany({ where: { applicationId: app.id, kind: 'question' }, orderBy: { createdAt: 'desc' }, take: 5, select: { payload: true } });
+    const before = new Map<string, string>();
+    for (const q of earlier.flatMap((i) => (i.payload as { questions?: InboxQuestion[] } | null)?.questions ?? [])) {
+      const id = questionIdentity(q.label, q.key);
+      if (q.draft && !before.has(id)) before.set(id, q.draft);
+    }
+    const out: FilledValue[] = [];
+    const ask: ApplyField[] = [];
+    for (const f of open) {
+      const had = before.get(questionIdentity(f.label, f.key));
+      if (had && isSafeAnswer(had, toInboxQuestion(f), corpus, job)) out.push({ key: f.key, value: had });
+      else ask.push(f);
+    }
+    if (!ask.length) return out;
+    try {
+      const questions = ask.map(toInboxQuestion);
+      const res = await this.llm.generateJSON<{ drafts: Draft[] }>('draft', WRITE_SYSTEM, writePrompt(questions, corpus, { ...job, description: app.job.description ?? '' }), DRAFT_SCHEMA, { userId: app.userId });
+      for (const q of questions) {
+        const text = checkedAnswer((Array.isArray(res?.drafts) ? res.drafts : []).find((d) => d.key === q.key), q, corpus, job);
+        if (text) out.push({ key: q.key, value: text });
+      }
+    } catch (err: any) {
+      if (err instanceof LlmError && err.kind === 'rate_limit') throw err;
+      this.logger.warn(`Could not write answers for ${app.id}: ${err?.message ?? err}`);
+    }
+    return out;
   }
 
   private savedAnswers(userId: string) {
@@ -436,7 +483,7 @@ export class AtsRunnerService {
   private async decideValues(
     input: AtsRunInput,
     plan: ApplyPlan,
-  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null; personalKeys: string[] }> {
+  ): Promise<{ values: FilledValue[]; resumeCleanup: (() => Promise<void>) | null; personalKeys: string[]; agreed: Record<string, AgreedTo>; written: string[] }> {
     const { application: app } = input;
     const userId = app.userId;
 
@@ -479,6 +526,8 @@ export class AtsRunnerService {
       const personalCtx = await this.personalContext(userId, app.job);
       const resolved = resolveFields(plan.fields, profile as any, qaRows, resumePath, derivedCtx, personalCtx);
 
+      if (resolved.skip) throw new RunAbort({ kind: 'skipped', reason: resolved.skip.why, details: skipText(resolved.skip) });
+
       if (resolved.userOnly.length > 0) {
         throw await this.parking.parkForUserOnly(userId, app, [...resolved.userOnly, ...resolved.personal].map((f) => f.label || f.key));
       }
@@ -506,9 +555,17 @@ export class AtsRunnerService {
         stillUnknown = [...stillUnknown, ...resolved.needsLlm.filter((f) => rejected.has(f.key))];
       }
 
+      const written: string[] = [];
+      if (personalCtx?.use.handsFree && stillUnknown.length > 0) {
+        const answers = await this.writeAnswers(app, stillUnknown, { resume: resume.text, answers: formatQa(qaRows) });
+        values.push(...answers);
+        written.push(...answers.map((a) => a.key));
+        stillUnknown = stillUnknown.filter((f) => !written.includes(f.key));
+      }
+
       const questions = [...resolved.personal.map((f) => toPersonalQuestion(f, personalCtx!)), ...stillUnknown.map((f) => toInboxQuestion(withPayPlace(f, derivedCtx, profile?.country)))];
       if (questions.length > 0) throw await this.parking.parkQuestions(userId, app, questions);
-      return { values, resumeCleanup, personalKeys: resolved.personalKeys };
+      return { values, resumeCleanup, personalKeys: resolved.personalKeys, agreed: resolved.agreed, written };
     } catch (err) {
       await resumeCleanup?.().catch(() => undefined);
       throw err;
@@ -615,9 +672,17 @@ export function parseLocations(raw: unknown): string[] {
 }
 
 /** One line per filled field, exactly as it will be submitted, for the dry-run / approval Inbox item. */
-export interface SubmissionPreviewRow { label: string; value: string; required: boolean }
+export interface SubmissionPreviewRow {
+  label: string;
+  value: string;
+  required: boolean;
+  /** What the app did without asking first: agreed to terms, typed the user's name, or wrote the answer. */
+  by?: 'agreed' | 'signed' | 'written';
+  /** The terms as the form showed them. */
+  text?: string;
+}
 
-export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], filledKeys: string[], personalKeys: string[] = []): SubmissionPreviewRow[] {
+export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], filledKeys: string[], personalKeys: string[] = [], agreed: Record<string, AgreedTo> = {}, written: string[] = []): SubmissionPreviewRow[] {
   const filled = new Set(filledKeys);
   const byKey = new Map(plan.fields.map((f) => [f.key, f]));
   return values
@@ -625,11 +690,15 @@ export function buildSubmissionPreview(plan: ApplyPlan, values: FilledValue[], f
     .map((v) => {
       const f = byKey.get(v.key);
       const raw = v.value;
+      const terms = agreed[v.key];
+      if (terms) return { label: f?.label ?? v.key, value: terms.value, required: !!f?.required, by: terms.by, ...(terms.text ? { text: terms.text } : {}) };
       const value = personalKeys.includes(v.key) ? 'Your saved answer'
         : typeof raw === 'string' ? raw
         : Array.isArray(raw) ? raw.join(', ')
         : `file: ${(raw.filePath.split('/').pop() ?? 'upload').replace(/^[0-9a-f-]{36}-/, '')}`;
-      return { label: f?.label ?? v.key, value: value.length > 500 ? `${value.slice(0, 500)}…` : value, required: !!f?.required };
+      const mine = written.includes(v.key);
+      const longest = mine ? 2000 : 500;
+      return { label: f?.label ?? v.key, value: value.length > longest ? `${value.slice(0, longest)}…` : value, required: !!f?.required, ...(mine ? { by: 'written' as const } : {}) };
     });
 }
 

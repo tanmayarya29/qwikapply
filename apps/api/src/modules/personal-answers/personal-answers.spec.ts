@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerPersonal, canSettle, clashesWithSaved, mayUse, personalIdentity, withLearned, type PersonalContext, type PersonalField, type SavedPersonal } from './personal-answers';
 
-const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: false };
+const ALL = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: false, handsFree: false };
 const saved: SavedPersonal = {
   work: { india: { authorized: true, sponsorship: false }, germany: { authorized: false, sponsorship: true } },
   elsewhere: { authorized: false, sponsorship: true },
@@ -243,7 +243,7 @@ describe('privacy notices', () => {
 
 describe('permission and exact answers', () => {
   it('uses nothing the user has not allowed', () => {
-    const none = { use: { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false } };
+    const none = { use: { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false } };
     expect(ask(q('Will you require sponsorship?'), none)).toBeNull();
     expect(ask(q('Gender', ['Male', 'Female']), none)).toBeNull();
     expect(ask(q('Privacy notice', ['I agree']), none)).toBeNull();

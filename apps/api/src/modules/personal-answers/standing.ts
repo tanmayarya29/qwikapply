@@ -51,7 +51,7 @@ const NOT_JUST_OFFICE = /\bsalary\b|\bcompensation\b|\btravel\w*|\bvisa\b|\bspon
 const LIVES = /\b(?:currently|presently) (?:\w+ )?(?:based|located|live|living|reside|residing)\b|\bare you (?:based|located)\b|\byou (?:live|reside)\b/;
 
 const RECORDING = /\brecord(?:ed|ings?|s)?\b.*\binterview\w*|\binterview\w*\b.*\b(?:record(?:ed|ings?|s)?|transcri\w+)\b|\bnote ?takers?\b|\bnotetaking\b|\bbrighthire\b|\bmetaview\b/;
-const NOT_JUST_RECORDING = /\barbitrat\w+|\bterms (?:of|and)\b|\bnon disclosure\b|\bbackground check\b|\breference checks?\b|\btalent (?:pool|community)\b|\bexperience\b|\bobject\b|\bpurposes\b/;
+const NOT_JUST_RECORDING = /\barbitrat\w+|\bterms (?:of|and)\b|\bnon disclosure\b|\bbackground check\b|\breference checks?\b|\btalent (?:pool|community)\b|\bexperience\b|\bobject\b|\bpurposes\b|\brefrain from\b/;
 
 /** Which of these a question asks, and nothing more; null when in doubt. */
 export function standingKey(f: Pick<ResolverField, 'label' | 'fieldType' | 'options'>): StandingKey | null {

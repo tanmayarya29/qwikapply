@@ -19,6 +19,8 @@ export class PersonalUseDto {
   @IsBoolean() truthful: boolean;
   /** Ask about an employer's terms in the Inbox, and pass on exactly what the user said. Never covers a typed signature. */
   @IsBoolean() askTerms: boolean;
+  /** Agree to terms, sign with the user's name and answer open questions without asking first. Includes the smaller ones about terms. */
+  @IsBoolean() handsFree: boolean;
 }
 
 export class WorkRightDto {

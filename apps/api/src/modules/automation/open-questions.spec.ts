@@ -17,6 +17,7 @@ function build(items: any[], knownKeys: string[], drafts: any[] = []) {
   const runner: any = {
     knownAnswers: async () => (_job: any, qs: any[]) => new Set(qs.map((x) => x.key).filter((k) => knownKeys.includes(k))),
     resumeText: async () => 'Built a deployment tool in Go.',
+    writingFrom: async () => ({ resume: 'Built a deployment tool in Go.', answers: '' }),
   };
   const svc = new OpenQuestionsService(prisma, {} as any, {} as any, runner, { isAvailableFor: async () => true, generateJSON } as any);
   return { svc, rows, timeline, generateJSON };
@@ -37,6 +38,16 @@ describe('questions already waiting', () => {
     await (t.svc as any).draft('u1');
     expect(t.rows.map((r) => r.payload.questions[0].draft)).toEqual(['I built a deployment tool in Go.', 'I built a deployment tool in Go.', undefined]);
     await (t.svc as any).draft('u1');
+    expect(t.generateJSON).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the answers itself when the user lets it, and keeps only what it cannot write', async () => {
+    const pay = { key: 'p', label: 'Expected salary', fieldType: 'text', required: true };
+    const t = build([[q('x', 'Describe a tool you built')], [q('y', 'Describe a tool you built'), pay], [q('z', 'Tell us about a hard project')]], [], [{ key: 'q1', draft: 'I built a deployment tool in Go.', evidence: ['built a deployment tool'] }, { key: 'q2', draft: 'I built a hard project in Erlang.', evidence: ['built a deployment tool'] }]);
+    await (t.svc as any).answerOpen('u1');
+    expect(t.rows.map((r) => r.status)).toEqual(['answered', 'open', 'open']);
+    expect(t.rows[2].payload.questions[0].draft).toBeUndefined();
+    await (t.svc as any).answerOpen('u1');
     expect(t.generateJSON).toHaveBeenCalledTimes(1);
   });
 

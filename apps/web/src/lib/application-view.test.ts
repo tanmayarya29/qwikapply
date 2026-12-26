@@ -51,6 +51,10 @@ describe('submittedAnswers', () => {
     const rows = submittedAnswers({ timeline: [entry('FILLING', null), entry('SUBMITTED', { submittedAnswers: [{ label: 'Phone', value: '555', required: true }, { label: '', value: 'x' }, { label: 'Why us?', value: 'Fit' }] })] });
     expect(rows).toEqual([{ label: 'Phone', value: '555' }, { label: 'Why us?', value: 'Fit' }]);
   });
+  it('says what the app agreed to, signed and wrote', () => {
+    const rows = submittedAnswers({ timeline: [entry('SUBMITTED', { submittedAnswers: [{ label: 'Terms', value: 'Ticked', by: 'agreed', text: 'Be kind.' }, { label: 'Why us?', value: 'Fit', by: 'someone' }] })] });
+    expect(rows).toEqual([{ label: 'Terms', value: 'Ticked', by: 'agreed', text: 'Be kind.' }, { label: 'Why us?', value: 'Fit' }]);
+  });
   it('is empty when nothing was recorded', () => {
     expect(submittedAnswers({ timeline: [entry('SUBMITTED', null)] })).toEqual([]);
     expect(submittedAnswers({ timeline: undefined })).toEqual([]);

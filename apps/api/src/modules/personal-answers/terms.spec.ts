@@ -8,7 +8,7 @@ import { canAskTerms, termsId } from './terms';
 const AI_RULE = 'Our AI policy: you may use AI to prepare, but not during live interviews or take-home tests unless we say so. We ask every candidate to follow this policy so that everyone is compared on the same work, and we may ask how you worked. Do you agree to the terms of this policy?';
 const field = (over: Partial<ApplyField> = {}): ApplyField => ({ key: 'q1', label: AI_RULE, fieldType: 'select', required: true, options: ['Yes, I agree', 'No'].map((label) => ({ label, value: label })), ...over }) as ApplyField;
 const NDA = field({ key: 'q2', label: 'I agree to the terms of the Non-Disclosure Agreement', fieldType: 'checkbox', options: undefined, meta: { descriptionHtml: '<p>Read the <a href="https://example.com/nda">agreement</a>.</p>' } } as Partial<ApplyField>);
-const ctx = (over: Partial<PersonalContext> = {}): PersonalContext => ({ saved: {}, use: { ...NO_USE, askTerms: true }, company: 'Acme', ...over }) as PersonalContext;
+const ctx = (over: Partial<PersonalContext> = {}): PersonalContext => ({ saved: {}, use: { ...NO_USE, askTerms: true, handsFree: false }, company: 'Acme', ...over }) as PersonalContext;
 const said = (f: ApplyField, company: string, agreed: boolean) => {
   const description = f.meta?.descriptionHtml ? 'Read the agreement.' : undefined;
   return { terms: [{ id: termsId(company, { label: f.label, description }), company, question: f.label, agreed, at: '2026-12-26' }] };

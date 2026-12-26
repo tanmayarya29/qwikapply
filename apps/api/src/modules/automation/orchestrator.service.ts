@@ -560,11 +560,17 @@ export class OrchestratorService {
 
       // Autopilot reads the form first: no AI is spent on one it cannot send, and only a few a day go to the user.
       if (atsTarget && !opts.userInitiated) {
-        const { onPage: onlyYou, ask } = await this.atsRunner.onlyYouQuestions(atsTarget.adapter, atsTarget.ref, async () => {
+        const { onPage: onlyYou, ask, skip } = await this.atsRunner.onlyYouQuestions(atsTarget.adapter, atsTarget.ref, async () => {
           const p = await this.browser.getPage(`user:${application.userId}`, platform);
           trackPage(p);
           return p;
         }, { userId, job: application.job });
+        if (skip) {
+          await this.persistOutcome(applicationId, userId, AppState.SKIPPED, { kind: "skipped", reason: skip.reason, details: skip.text });
+          persisted = true;
+          await this.parking.closeOutdated(userId, applicationId, new Date(start), false).catch(() => undefined);
+          return { applicationId, status: "skipped", state: AppState.SKIPPED, pagesProcessed: 0, fieldsTotal: 0, fieldsFilled: 0, needsHuman: [], durationMs: Date.now() - start };
+        }
         // The user lets us ask these here: one answer covers every form that asks the same.
         if (ask.length && !onlyYou.length) {
           const abort = await this.parking.parkQuestions(userId, application, ask);
@@ -1304,7 +1310,9 @@ export class OrchestratorService {
             ? "success"
             : finalOutcome.kind === "needs_input"
               ? "needs_human"
-              : "error",
+              : finalOutcome.kind === "skipped"
+                ? "skipped"
+                : "error",
         state: sm.state,
         pagesProcessed,
         fieldsTotal: totalFields,
@@ -1409,7 +1417,7 @@ export class OrchestratorService {
           });
           this.logger.debug(`Recorded job application pattern for ${jobUrl}`);
         });
-      } else {
+      } else if (finalOutcome.kind !== "skipped") {
         await safely("knowledge.recordFailure", () =>
           this.knowledge.recordFailure(
             platform,
@@ -1481,7 +1489,9 @@ export class OrchestratorService {
             ? "success"
             : fallback.kind === "needs_input"
               ? "needs_human"
-              : "error",
+              : fallback.kind === "skipped"
+                ? "skipped"
+                : "error",
         state: outcomeToState(fallback),
         pagesProcessed,
         fieldsTotal: totalFields,
@@ -1568,7 +1578,9 @@ export class OrchestratorService {
         ? "submit"
         : outcome.kind === "needs_input"
           ? "park"
-          : "fail";
+          : outcome.kind === "skipped"
+            ? "skip"
+            : "fail";
     const from = sm.state;
     if (sm.transition(action)) return outcome;
 
@@ -1615,6 +1627,9 @@ export class OrchestratorService {
 
     // The outcome is saved; the rest is best-effort and must not throw.
     try {
+      if (outcome.kind === "skipped") {
+        await this.addTimelineEvent(applicationId, "SKIPPED", outcome.details);
+      }
       if (outcome.kind === "needs_input") {
         if (!opts.skipTimeline) {
           await this.addTimelineEvent(

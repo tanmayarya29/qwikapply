@@ -3,12 +3,13 @@ import { choiceLimit, splitChoices } from '../../common/form-rules/multi-choice'
 import { notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly } from '../../common/form-rules/user-only';
 import { LONGEST_READ, refusing } from '../personal-answers/agreements';
+import { AI_HELPED, SKIP_REASONS, asksIfAiHelped, signingDate, wantsNoAi, type SkipReason } from '../personal-answers/hands-free';
 import { TERMS_OPTIONS, termsId } from '../personal-answers/terms';
 import { standingAnswer, standingKey } from '../personal-answers/standing';
-import { answerPersonal, asksTerms, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
+import { answerPersonal, asksTerms, handsFreeTerms, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { HEARD_RE, RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
-import { normalizeQuestion, resolveAnswer, saysTooLittle, wantsMoreThanYesNo } from '../profile/answer-resolver';
+import { normalizeQuestion, resolveAnswer, saysTooLittle, wantsMoreThanYesNo, yesNo } from '../profile/answer-resolver';
 import { homeRegion } from '../profile/home-region';
 import { historyAnswer, isHistoryField } from '../profile/resume-facts';
 import type { ResolverField, ResolverProfile, ResolverQAEntry } from '../profile/answer-resolver';
@@ -53,6 +54,7 @@ export function isLlmEligible(f: ApplyField): boolean {
   // A name on the resume can be a skill; where the user would work from, or heard of the job, is theirs to say.
   if (standingKey(toResolverField(f)) || asksWorkedThere(n) || RE_WORK_FROM.test(n) || HEARD_RE.test(n)) return false;
   if (f.fieldType === 'checkbox' && !isExperienceCheck(f)) return false;
+  if ((f.fieldType === 'text' || f.fieldType === 'textarea') && wantsNoAi(f.label, describeQuestion(f.meta?.descriptionHtml).description)) return false;
   return (LLM_TYPES.includes(f.fieldType) || f.fieldType === 'checkbox') && !PERSONAL_CHOICE_RE.test(`${f.label} ${f.key}`) && !isUserOnlyField(f);
 }
 
@@ -71,8 +73,9 @@ export function toResolverField(f: ApplyField): ResolverField {
 }
 
 export function toPersonalField(f: ApplyField): PersonalField {
-  const { description, links } = describeQuestion(f.meta?.descriptionHtml);
-  return { ...toResolverField(f), ...(description ? { description } : {}), ...(links ? { linked: true } : {}), signature: f.meta?.signature === true };
+  const { description: fullText, links } = describeQuestion(f.meta?.descriptionHtml, Infinity);
+  const description = fullText?.slice(0, MAX_DESCRIPTION);
+  return { ...toResolverField(f), ...(description ? { description } : {}), ...(fullText !== description ? { fullText } : {}), ...(links ? { linked: true } : {}), signature: f.meta?.signature === true };
 }
 
 /** A work permit, legal or personal question the user agreed to answer here: kept apart from ordinary answers. */
@@ -98,7 +101,7 @@ function decodeEntities(text: string): string {
   return cheerio.load(`<div>${text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`)('div').text();
 }
 
-export function describeQuestion(html: unknown): { description?: string; links?: { text: string; url: string }[] } {
+export function describeQuestion(html: unknown, longest = MAX_DESCRIPTION): { description?: string; links?: { text: string; url: string }[] } {
   if (typeof html !== 'string' || !html.trim()) return {};
   // Some ATS APIs return the HTML entity-escaped (&lt;p&gt; … &amp;ldquo;): decode it once, fully, before parsing.
   const raw = /&lt;\w+/.test(html) && !/<\w+/.test(html) ? decodeEntities(html) : html;
@@ -110,7 +113,7 @@ export function describeQuestion(html: unknown): { description?: string; links?:
     if (!/^https?:\/\//i.test(url) || links.some((l) => l.url === url)) continue;
     links.push({ text: decodeEntities(htmlToText(m[2])).replace(/\s+/g, ' ').trim() || url, url });
   }
-  const description = decodeEntities(htmlToText(raw)).replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_DESCRIPTION);
+  const description = decodeEntities(htmlToText(raw)).replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, longest);
   return { ...(description ? { description } : {}), ...(links.length ? { links } : {}) };
 }
 
@@ -153,6 +156,11 @@ export function pendingToInboxQuestion(q: PendingQuestion): InboxQuestion {
   };
 }
 
+export interface AgreedTo { by: 'agreed' | 'signed'; value: string; text?: string }
+
+/** Why a job was left alone, as a sentence for the user. */
+export const skipText = ({ label, why }: { label: string; why: SkipReason }): string => `The form ${SKIP_REASONS[why]}: “${label.replace(/\s+/g, ' ').trim().slice(0, 160)}”. Nothing was sent. You can still apply on the job page.`;
+
 export interface ResolvedFields {
   values: FilledValue[];
   /** Required, unresolved, safe to try the model on (one batched call). */
@@ -167,6 +175,10 @@ export interface ResolvedFields {
   userOnly: ApplyField[];
   /** Required file inputs we have no file for (resume missing, cover letter, any other upload). */
   missingFiles: ApplyField[];
+  /** What the app agreed to or signed for the user on its own, for the record. */
+  agreed: Record<string, AgreedTo>;
+  /** Why this job is left alone: its terms bind the user beyond applying, or say something untrue. */
+  skip: { label: string; why: SkipReason } | null;
   /** field key -> why a derived answer was chosen (e.g. "Rubrik not in your work history"), for previews. */
   bases: Record<string, string>;
 }
@@ -179,7 +191,9 @@ export function resolveFields(
   ctx?: Omit<DerivedContext, 'profile'>,
   personal?: PersonalContext | null,
 ): ResolvedFields {
-  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], personal: [], personalKeys: [], userOnly: [], missingFiles: [], bases: {} };
+  const out: ResolvedFields = { values: [], needsLlm: [], mustAsk: [], personal: [], personalKeys: [], userOnly: [], missingFiles: [], agreed: {}, skip: null, bases: {} };
+  const handsFree = !!personal?.use.handsFree;
+  const signs = handsFree && fields.some((f) => personalKind(toPersonalField(f)) === 'signature');
   for (const f of fields) {
     if (f.fieldType === 'file') {
       // Only the resume is ever uploaded. Cover letters and other files are skipped unless required.
@@ -194,7 +208,22 @@ export function resolveFields(
       if (own) {
         out.values.push(toFilledValue(f, own));
         out.personalKeys.push(f.key);
-      } else (personal && (mayUse(pf, personal.use) || (personal.company && asksTerms(pf, personal.use))) ? out.personal : out.userOnly).push(f);
+        const kind = personalKind(pf);
+        if (handsFree && (kind === 'terms' || kind === 'signature')) out.agreed[f.key] = { by: 'agreed', value: own === 'true' ? 'Ticked' : own, ...(pf.description ? { text: pf.description.slice(0, 1500) } : {}) };
+        continue;
+      }
+      const decided = personal ? handsFreeTerms(pf, personal) : null;
+      if (decided?.do === 'skip') {
+        out.skip ??= { label: f.label || f.key, why: decided.why };
+        continue;
+      }
+      if (decided) {
+        out.values.push(toFilledValue(f, decided.value));
+        out.personalKeys.push(f.key);
+        out.agreed[f.key] = { by: decided.do === 'sign' ? 'signed' : 'agreed', value: decided.value === 'true' ? 'Ticked' : decided.value, ...(pf.description ? { text: pf.description.slice(0, 1500) } : {}) };
+        continue;
+      }
+      (personal && (mayUse(pf, personal.use) || (personal.company && asksTerms(pf, personal.use))) ? out.personal : out.userOnly).push(f);
       continue;
     }
     if (isHistoryField(f.key)) {
@@ -204,6 +233,14 @@ export function resolveFields(
         out.bases[f.key] = 'From your resume';
       } else if (!fact && f.required) out.mustAsk.push(f);
       continue;
+    }
+    if (handsFree && f.required) {
+      const date = signingDate(f, signs);
+      const helped = !date && asksIfAiHelped(f.label) ? (f.options?.length ? yesNo(true, toResolverField(f)) : f.fieldType === 'text' || f.fieldType === 'textarea' ? AI_HELPED : null) : null;
+      if (date || helped) {
+        out.values.push(toFilledValue(f, (date ?? helped)!));
+        continue;
+      }
     }
     if (notAQuestion(f.label, f.key)) continue;
     const said = personal ? standingAnswer(toResolverField(f), standingOf(personal.saved), livesAtJob(profile, ctx?.jobLocation)) : null;

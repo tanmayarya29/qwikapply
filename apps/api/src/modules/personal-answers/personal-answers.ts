@@ -5,7 +5,8 @@
  * Every rule returns null when the question is not plainly the one the user answered. A wrong answer here is worse than
  * asking, so doubt always means asking.
  */
-import { canAskTerms, mayBeTerms, termsAnswer, type TermsAnswer } from './terms';
+import { canAskTerms, mayBeTerms, termsAnswer, termsId, type TermsAnswer } from './terms';
+import { decideTerms, type TermsDecision } from './hands-free';
 import { asksToText, declineTexts } from '../../common/form-rules/text-messages';
 import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchOption } from '../../common/form-rules/option-match';
@@ -63,9 +64,15 @@ export interface PersonalUse extends Record<AgreementKey, boolean> {
   surveyConsent: boolean;
   /** Ask the user about an employer's terms in the Inbox, and pass on exactly what they said. */
   askTerms: boolean;
+  /** Agree, sign and answer without asking first, and skip a job whose terms would bind the user or be untrue. */
+  handsFree: boolean;
 }
 
-export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false };
+export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false };
+
+/** The one switch covers every smaller permission about terms. What the user wrote about themselves keeps its own. */
+export const inEffect = (use: PersonalUse): PersonalUse =>
+  use.handsFree ? { ...use, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: true } : use;
 
 export interface PersonalContext {
   saved: SavedPersonal;
@@ -76,12 +83,16 @@ export interface PersonalContext {
   homeCountry?: string | null;
   /** The employer whose form it is. */
   company?: string | null;
+  /** The name typed where a form wants a signature. */
+  signAs?: string | null;
 }
 
 export interface PersonalField extends ResolverField {
   /** Help text shown with the question. */
   description?: string;
   signature?: boolean;
+  /** All of the help text, where `description` is cut. */
+  fullText?: string;
   /** Its help text links to a document. */
   linked?: boolean;
 }
@@ -520,6 +531,14 @@ export function asksTerms(f: PersonalField, use: PersonalUse): boolean {
   return use.askTerms && (kind === 'terms' || kind === 'signature') && !mayUse(f, use) && canAskTerms(f);
 }
 
+/** What the app does by itself with a question about terms, once the user turned that on; null when it is left to them. */
+export function handsFreeTerms(f: PersonalField, ctx: PersonalContext): TermsDecision | null {
+  const kind = personalKind(f);
+  // A no the user gave to exactly this text stands.
+  if (ctx.company && ctx.saved.terms?.some((t) => !t.agreed && t.id === termsId(ctx.company!, f))) return null;
+  return ctx.use.handsFree && (kind === 'terms' || kind === 'signature') && !mayUse(f, ctx.use) ? decideTerms(f, ctx.signAs) : null;
+}
+
 /** The user's saved answer to this question, or null when they have to answer it themselves. */
 export function answerPersonal(f: PersonalField, ctx: PersonalContext): string | null {
   const kind = personalKind(f);
@@ -559,7 +578,9 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
  */
 export function canSettle(label: string, use: PersonalUse): boolean {
   const f: PersonalField = { key: '', label, fieldType: 'select', required: true };
+  const kind = personalKind(f);
+  if (use.handsFree && (kind === 'terms' || kind === 'signature')) return true;
   if (mayUse(f, use) || mayAgree(label, use) || asksToText(label) || (use.askTerms && mayBeTerms(label))) return true;
-  if (personalKind(f) !== 'terms') return false;
+  if (kind !== 'terms') return false;
   return isSurveyConsent(textOf(f)) ? use.surveyConsent : use.privacyNotices && isPrivacyNotice(f, textOf(f));
 }

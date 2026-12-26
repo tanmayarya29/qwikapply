@@ -7,6 +7,8 @@ import type { PendingQuestion } from '../agents/specialized/form-filler.agent';
  */
 export type RunOutcome =
   | { kind: 'submitted' }
+  /** Left alone on purpose, such as for terms the app never accepts for the user. */
+  | { kind: 'skipped'; reason: string; details: string }
   | { kind: 'failed'; reason: string; nextRetryAt?: Date | null }
   | {
       kind: 'needs_input';
@@ -41,6 +43,8 @@ export function outcomeToState(outcome: RunOutcome): AppState {
       return AppState.SUBMITTED;
     case 'needs_input':
       return AppState.NEEDS_INPUT;
+    case 'skipped':
+      return AppState.SKIPPED;
     default:
       return AppState.FAILED;
   }
