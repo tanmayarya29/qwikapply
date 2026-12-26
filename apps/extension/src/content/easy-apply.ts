@@ -6,8 +6,8 @@
  * Written against generic dialog patterns (role=dialog, buttons by accessible name). No chrome.* usage, so it runs under jsdom.
  */
 import type { FieldDescriptor, FillResult, ResumeFile } from '../shared/types';
-import { FetchAnswers, runAutofill } from './autofill';
-import { collectFields, extractLabel, fileContextText } from './dom';
+import { FetchAnswers, FieldItem, runAutofill } from './autofill';
+import { collectFields, extractLabel, fileContextText, fillText } from './dom';
 import { base64ToFile, setFileOnInput } from './resume-file';
 
 export interface FillDeps {
@@ -15,6 +15,8 @@ export interface FillDeps {
   /** The resume file to attach, or null when the server has none. */
   getResume: () => Promise<ResumeFile | null>;
   url: string;
+  /** Told about every field that matters to the user. */
+  onItem?: (item: FieldItem) => void;
   sleep?: (ms: number) => Promise<void>;
   /** Time for the form to settle after each step. */
   settleMs?: number;
@@ -114,12 +116,35 @@ function signature(modal: HTMLElement): string {
 /** The step is there once it has a way on: the form opens empty and draws its fields a moment later. */
 const hasWayOn = (modal: HTMLElement) => [SUBMIT_RE, REVIEW_RE, NEXT_RE].some((re) => findButton(modal, re, true));
 
-/** Fields the site itself marks as wrong, such as words where it wants a number. */
+const REFUSED_TEXT_RE = /\binvalid\b|\bnot valid\b|\bmust be\b|^(?:please )?enter a (?:valid|whole|decimal|number)/i;
+
+/** Fields the site itself marks as wrong, such as words where it wants a number. Some only say so in the note below. */
+function refusedFields(modal: HTMLElement): HTMLElement[] {
+  return Array.from(modal.querySelectorAll<HTMLElement>('input, select, textarea, [aria-invalid="true"]')).filter((el) => {
+    if (el.getAttribute('aria-invalid') === 'true') return true;
+    const notes = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    return notes.some((id) => REFUSED_TEXT_RE.test(norm(el.ownerDocument.getElementById(id)?.textContent)));
+  });
+}
+
 function refused(modal: HTMLElement): FieldDescriptor[] {
-  return Array.from(modal.querySelectorAll<HTMLElement>('[aria-invalid="true"]')).map((el) => {
+  return refusedFields(modal).map((el) => {
     const label = extractLabel(el);
     return { key: el.id || label, label, fieldType: 'text', required: true };
   });
+}
+
+/** "30 days" where the site takes only a number becomes "30". True when something was changed. */
+function dropUnits(modal: HTMLElement): boolean {
+  let changed = false;
+  for (const el of refusedFields(modal)) {
+    if (el.tagName !== 'INPUT' || el.dataset.qwikapply !== 'filled') continue; // what the user typed stays
+    const number = /^(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)\s*(?:[A-Z]{3}|days?|years?|months?)?$/i.exec((el as HTMLInputElement).value.trim())?.[1].replace(/,/g, '');
+    if (!number || number === (el as HTMLInputElement).value) continue;
+    fillText(el as HTMLInputElement, number);
+    changed = true;
+  }
+  return changed;
 }
 
 /** The saved resume that is picked on this step, by file name. */
@@ -228,7 +253,7 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
     }
 
     // Everything else comes from the profile and saved answers.
-    const summary = await runAutofill(modal, { seen, fetchAnswers: deps.fetchAnswers, url: deps.url });
+    const summary = await runAutofill(modal, { seen, fetchAnswers: deps.fetchAnswers, url: deps.url, onItem: deps.onItem });
     unanswered.push(...(summary.unanswered ?? []));
     if (unanswered.length) return stop('question_unanswered', unanswered);
 
@@ -240,11 +265,26 @@ export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<Fill
     const next = findButton(modal, REVIEW_RE) ?? findButton(modal, NEXT_RE);
     if (!next) return stop('form_changed');
     before = signature(modal);
-    next.click();
-    const changed = await waitFor(() => {
+    const press = () => {
+      const now = findModal(doc) ?? modal;
+      const marked = refusedFields(now).length > 0; // left over from an earlier try: says nothing about this one
+      (findButton(now, REVIEW_RE) ?? findButton(now, NEXT_RE) ?? next).click();
+      return waitFor(() => {
+        const m = findModal(doc);
+        return !m || signature(m) !== before || (!marked && refusedFields(m).length > 0);
+      });
+    };
+    const moved = () => {
       const m = findModal(doc);
       return !m || signature(m) !== before;
-    });
+    };
+    await press();
+    const stuck = moved() ? null : findModal(doc);
+    if (stuck && dropUnits(stuck)) {
+      await settle();
+      await press();
+    }
+    const changed = moved();
     if (!changed) {
       const m = findModal(doc);
       const left = m ? [...requiredLeftovers(m), ...refused(m)] : [];

@@ -98,7 +98,8 @@ more. It is one job for each press, and it waits out the minutes between forms.
    forms per day (1 to 25, default 10), minutes between forms (2 to 60, default 4), company list and company cooldown.
 4. The script fills each step from the profile and saved answers, keeps the saved resume LinkedIn has picked (or attaches one
    where the form asks for a file) and moves to the next step. It stops at
-   the first question it cannot answer; **Carry on filling** continues once the user has answered it.
+   the first question it cannot answer. Once the user has answered it, **Save answers and carry on** keeps what they typed for the
+   next forms, and **Carry on filling** does not. Where the site takes only a number, a unit in our own answer ("30 days") is dropped.
 5. At the last step it marks the Submit button and waits. The user checks the form and presses Submit. When LinkedIn's
    confirmation appears, the application is recorded.
 

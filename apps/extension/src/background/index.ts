@@ -164,6 +164,12 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string; url
   })().catch(() => undefined);
 });
 
+/**
+ * Where the script that asks is. On LinkedIn the tab's address: a job picked from the list changes it without loading a
+ * new page, and Chrome keeps naming the address the page was loaded with.
+ */
+const pageAddress = (sender: Sender) => (sender.frameId === 0 && isLinkedIn(sender.url) && isLinkedIn(sender.tab?.url) ? sender.tab?.url : sender.url);
+
 /** The page's address without its query, which can hold a session or application number. */
 const bare = (href = '') => href.split(/[?#]/)[0];
 
@@ -281,7 +287,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
 }
 
 chrome.runtime.onMessage.addListener((msg: BgRequest, sender: Sender, sendResponse: (r: BgResponse) => void) => {
-  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id, sender.url);
+  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id, pageAddress(sender));
   run.then(
     (data) => sendResponse({ ok: true, data }),
     (err: Error) => sendResponse({ ok: false, error: err.message }),

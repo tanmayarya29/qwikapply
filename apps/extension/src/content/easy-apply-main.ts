@@ -4,11 +4,14 @@
  * stops at Submit. Then it only watches for the confirmation so the application can be recorded.
  */
 import { jobNames, linkedInJobUrl } from '../shared/linkedin';
-import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, StopReason } from '../shared/types';
+import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, ResumeFile, SavedAnswer, StopReason } from '../shared/types';
+import { FOR_THIS_JOB } from './apply-flow';
+import type { FieldItem } from './autofill';
 import { banner } from './banner';
 import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
 import { nextJob, send } from './next-job';
+import { currentValue } from './page';
 
 declare global {
   interface Window {
@@ -30,6 +33,21 @@ const STOP_TEXT: Record<StopReason, string> = {
 const CAN_CARRY_ON: StopReason[] = ['question_unanswered', 'resume_unavailable', 'resume_upload_failed'];
 
 const again = { label: 'Fill this form', run: () => void run() };
+
+/** What the user typed here that QwikApply could not answer and that another job may ask too. */
+function typedAnswers(items: FieldItem[], company = ''): SavedAnswer[] {
+  return items
+    .filter((i) => i.state === 'needs' && i.target.elements[0].isConnected && !['checkbox', 'file'].includes(i.target.descriptor.fieldType))
+    .map((i) => ({ key: i.target.descriptor.key, question: i.target.descriptor.label, answer: currentValue(i.target) }))
+    .filter((a) => a.question && a.answer && a.answer.length <= 2000 && !FOR_THIS_JOB.test(a.question) && !(company && a.question.toLowerCase().includes(company.toLowerCase())));
+}
+
+/** Only on the user's press: keeps the answers for the next forms, then goes on. */
+async function saveAndCarryOn(items: FieldItem[], company?: string) {
+  const answers = typedAnswers(items, company);
+  if (answers.length) await send({ type: 'saveAnswers', answers });
+  await run();
+}
 
 let busy = false;
 /** Goes up with each run, so an earlier one stops speaking for the page. */
@@ -61,18 +79,23 @@ async function run() {
     applicationId = (await send<{ applicationId: string }>({ type: 'easyStart', url, ...names })).applicationId;
     banner('Filling the form…');
     const id = applicationId;
+    const items: FieldItem[] = [];
     const result: FillResult = await fillEasyApply(document, {
       url,
       fetchAnswers: async (u: string, fields: FieldDescriptor[]) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url: u, fields })).answers,
       getResume: () => send<ResumeFile | null>({ type: 'resumeFile', applicationId: id }),
+      onItem: (i) => items.push(i),
     });
 
     if (result.outcome === 'stopped') {
       const asks = result.questions.map((q) => `\n• ${q.label}`).join('');
-      banner(
-        `${STOP_TEXT[result.reason]}${asks}`,
-        ...(CAN_CARRY_ON.includes(result.reason) ? [{ label: 'Carry on filling', run: () => void run() }] : []),
-      );
+      const carryOn = { label: 'Carry on filling', run: () => void run() };
+      const keep = {
+        label: 'Save answers and carry on',
+        run: () => void saveAndCarryOn(items, names.company).catch((e: Error) => banner(`Your answers were not saved: ${e.message}`, carryOn)),
+      };
+      const canKeep = result.reason === 'question_unanswered' && items.some((i) => i.state === 'needs');
+      banner(`${STOP_TEXT[result.reason]}${asks}`, ...(canKeep ? [keep] : []), ...(CAN_CARRY_ON.includes(result.reason) ? [carryOn] : []));
       await report('stopped', result.reason);
       if (result.reason === 'closed') return banner(STOP_TEXT.closed, again, nextJob);
       // The user may finish the form without us.

@@ -151,6 +151,13 @@ describe('numbers, dates', () => {
   it('salary null when not set', () => {
     expect(r('Salary expectations', {}, { ...profile, salaryExpectation: null }).answer).toBeNull();
   });
+  it('gives a bare number where the form shows one as its example', () => {
+    expect(r('Please enter your notice period in days').answer).toBe('30');
+    expect(r('Please enter your notice period in days', {}, { ...profile, noticePeriodDays: 0 }).answer).toBe('0');
+    const inr = { ...profile, salaryExpectation: 4_000_000, salaryCurrency: 'INR', salaryPeriod: 'year' };
+    expect(r('Expected yearly salary (CTC) in INR, as a full amount. Example: 350000', {}, inr).answer).toBe('4000000');
+    expect(r('Expected yearly salary in INR', {}, inr).answer).toBe('4000000 INR');
+  });
   it('notice period', () => {
     expect(r('Notice period').answer).toBe('30 days');
     expect(r('Notice period', {}, { ...profile, noticePeriodDays: 0 }).answer).toBe('Immediately');

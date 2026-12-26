@@ -460,7 +460,27 @@ function inPlaceCurrency(own: ResolvedAnswer, f: ResolverField): ResolvedAnswer 
   return code && free && own.answer && /\d/.test(own.answer) && !namesCurrency(own.answer) ? { ...own, answer: `${own.answer} ${code}` } : own;
 }
 
+const TAKES_NUMBER = /\b(?:example|e\.?g\.?)[:,]?\s*\d[\d,]*\s*\)?\s*\*?\s*$|\bin days\b|\bnumber of days\b|\bnumbers? only\b/i;
+const NUMBER_WITH_UNIT = /^(?:[A-Z]{3}|₹|rs\.?|\$|€|£)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:[A-Z]{3}|days?|₹|€|£)?$/i;
+
+/** "30 days" to "Notice period in days. Example: 45" goes on the form as "30": such fields refuse anything else. */
+function asPlainNumber(r: ResolvedAnswer, f: ResolverField): ResolvedAnswer {
+  if (!r.answer || (f.fieldType !== 'text' && f.fieldType !== 'textarea') || !TAKES_NUMBER.test(f.label)) return r;
+  if (/\bin days\b/i.test(f.label) && /^immediate(?:ly)?$/i.test(r.answer.trim())) return { ...r, answer: '0' };
+  const number = NUMBER_WITH_UNIT.exec(r.answer.trim())?.[1];
+  return number ? { ...r, answer: number.replace(/,/g, '') } : r;
+}
+
 export function resolveAnswer(
+  asked: ResolverField,
+  profile: ResolverProfile,
+  qaEntries: ResolverQAEntry[],
+  ctx?: Omit<DerivedContext, 'profile'>,
+): ResolvedAnswer {
+  return asPlainNumber(findAnswer(asked, profile, qaEntries, ctx), asked);
+}
+
+function findAnswer(
   asked: ResolverField,
   profile: ResolverProfile,
   qaEntries: ResolverQAEntry[],

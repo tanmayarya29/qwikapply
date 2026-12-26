@@ -110,6 +110,43 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('fillEasyApply', () => {
+  /** A step that takes only digits, and says so in a note under the field, as LinkedIn does. */
+  const numberStep = (value: string) => {
+    mountFixture([
+      { title: 'Work experience', html: '<label for="np">Notice period *</label><input type="text" id="np" aria-describedby="np-info" required><div id="np-info"><p></p><span>0/20</span></div>', button: 'Review' },
+      { title: 'Review your application', html: '<p>Looks good</p>', button: 'Submit application' },
+    ]);
+    document.addEventListener(
+      'click',
+      (e) => {
+        const np = document.querySelector<HTMLInputElement>('#np');
+        if ((e.target as Element).id !== 'go' || !np || /^\d+$/.test(np.value)) return;
+        document.querySelector('#np-info p')!.textContent = 'Invalid input';
+        e.stopImmediatePropagation();
+      },
+      { capture: true, signal: stopListening.signal },
+    );
+    return deps({ fetchAnswers: async (_u, fields) => fields.map((f) => ({ key: f.key, value: value, source: 'profile' })) });
+  };
+  let stopListening: AbortController;
+  beforeEach(() => {
+    stopListening = new AbortController();
+  });
+  afterEach(() => stopListening.abort());
+
+  it('drops the unit when the site takes only a number', async () => {
+    const d = numberStep('30 days');
+    const seenValues: string[] = [];
+    document.addEventListener('change', (e) => seenValues.push((e.target as HTMLInputElement).value), { signal: stopListening.signal });
+    expect(await fillEasyApply(document, d)).toEqual({ outcome: 'ready' });
+    expect(seenValues).toEqual(['30 days', '30']);
+  });
+
+  it('names the field the site refused', async () => {
+    const res = await fillEasyApply(document, numberStep('a month or so'));
+    expect(res).toMatchObject({ outcome: 'stopped', reason: 'question_unanswered', questions: [{ label: expect.stringMatching(/notice period/i) }] });
+  });
+
   it('fills every step, attaches the resume and stops at Submit without pressing it', async () => {
     const fx = mountFixture(steps3);
     const picked: string[] = [];
