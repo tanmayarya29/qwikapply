@@ -153,6 +153,12 @@ function citizenOf(saved: SavedPersonal): string | null {
   return said.size === 1 ? [...said][0] : null;
 }
 
+/** India gives its overseas card only to people with another country's passport, so an Indian citizen never holds one. */
+const OCI = /^(?:are|do) you\b.*\b(?:overseas citizen(?:ship)? of india|oci)\b/;
+function overseasCitizen(f: PersonalField, text: string, saved: SavedPersonal): string | null {
+  return OCI.test(text) && !/\bnot\b|\bif\b|\b(?:indian|either)\b/.test(text) && citizenOf(saved) === 'india' ? yesNo(false, f) : null;
+}
+
 const US_PERSON = /\bu ?s person\b/;
 
 /** Citizens, permanent residents and refugees of the US need no sponsor there, so someone who does is no "U.S. person". */
@@ -525,7 +531,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   if (none) return none;
   // The list of sanctioned countries is asked as citizenship, residence or location; one saved answer covers all three.
   if (factFor(text) === 'restrictedCountry') return ctx.use.legal ? factAnswer(f, text, ctx.saved) : null;
-  if (kind === 'work_eligibility') return workAnswer(f, text, ctx);
+  if (kind === 'work_eligibility') return overseasCitizen(f, text, ctx.saved) ?? workAnswer(f, text, ctx);
   if (kind === 'demographic') return traitAnswer(f, text, ctx.saved);
   return factAnswer(f, text, ctx.saved);
 }
