@@ -11,6 +11,8 @@ import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.se
 import { ApplicationsService } from '../applications/applications.service';
 import { bumpCounters, loadPolicyCounters, withinDailyCaps } from '../automation/autopilot-counters';
 import type { PolicyCounters, PolicySettings } from '../autopilot/autopilot-policy';
+import { AppStatus } from '../applications/statuses';
+import { companyTaken } from '../jobs/same-job';
 import { isRetryable, retryCandidateWhere, shouldIncrementRetry } from '../applications/retry-policy';
 import { MatchingService } from '../matching/matching.service';
 import { whoCanApply } from '../discovery/discovery.util';
@@ -66,7 +68,7 @@ export class ScraperService {
         where: retryCandidateWhere(now),
         orderBy: { updatedAt: 'asc' },
         take: 50,
-        include: { job: { select: { platform: true } } },
+        include: { job: { select: { platform: true, companyId: true } } },
       });
       const due = candidates.filter((a) => isRetryable(a, now));
       this.logger.log(`Found ${due.length} failed applications due for retry.`);
@@ -94,6 +96,11 @@ export class ScraperService {
             this.logger.log(`Skipping retry of ${app.id}: daily cap reached`);
             continue;
           }
+          // It would be refused at every retry for weeks, so it waits with the matches until its company is free again.
+          if (await companyTaken(this.prisma, app.userId, app.id, app.job.companyId, now)) {
+            await this.standBy(app.id);
+            continue;
+          }
           await this.applications.enqueueApply(app.id, app.userId, { incrementRetry: shouldIncrementRetry(app.lastError) });
           if (ctx.counters) bumpCounters(ctx.counters, app.job.platform);
           await this.prisma.applicationTimeline.create({
@@ -112,6 +119,17 @@ export class ScraperService {
           }
         }
       }
+    });
+  }
+
+  private async standBy(id: string): Promise<void> {
+    const { count } = await this.prisma.application.updateMany({
+      where: { id, status: AppStatus.FAILED, submitAttemptedAt: null },
+      data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null },
+    });
+    if (!count) return;
+    await this.prisma.applicationTimeline.create({
+      data: { applicationId: id, status: 'SET_ASIDE', details: 'Another application at this company is running or was sent recently. The job stays in your matches.', automated: true },
     });
   }
 
