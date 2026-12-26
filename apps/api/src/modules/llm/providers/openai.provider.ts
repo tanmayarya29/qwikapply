@@ -23,22 +23,22 @@ const NON_CHAT = /(embedding|tts|whisper|transcribe|audio|realtime|image|dall-e|
 /** Uses the Chat Completions API (`client.chat.completions.create`), non-streaming. */
 @Injectable()
 export class OpenAiProvider implements LlmProvider {
-  readonly id = 'openai';
-  private readonly logger = new Logger(OpenAiProvider.name);
+  readonly id: string = 'openai';
+  protected readonly logger = new Logger(OpenAiProvider.name);
   private clients = new Map<string, OpenAI>();
 
   /** Overridable in tests. Router owns retries, so the SDK never retries. */
   clientFactory: (apiKey: string) => OpenAI = (apiKey) => new OpenAI({ apiKey, maxRetries: 0 });
 
-  constructor(private readonly creds: ProviderCredentialResolver) {}
+  constructor(protected readonly creds: ProviderCredentialResolver) {}
 
   isConfigured(): boolean {
-    return !!this.creds.resolve('openai');
+    return !!this.creds.resolve(this.id);
   }
 
-  private client(userId?: string): OpenAI {
-    const key = this.creds.resolve('openai', userId);
-    if (!key) throw new LlmError('auth', 'OPENAI_API_KEY not configured');
+  protected client(userId?: string): OpenAI {
+    const key = this.creds.resolve(this.id, userId);
+    if (!key) throw new LlmError('auth', `No ${this.id} key configured`);
     let c = this.clients.get(key);
     if (!c) {
       c = this.clientFactory(key);
@@ -75,6 +75,7 @@ export class OpenAiProvider implements LlmProvider {
       params.tool_choice = 'auto';
     }
     if (req.jsonSchema) params.response_format = openAiResponseFormat(req.jsonSchema);
+    this.adjust(params);
 
     let completion: ChatCompletion;
     try {
@@ -84,6 +85,9 @@ export class OpenAiProvider implements LlmProvider {
     }
     return this.fromCompletion(completion, model);
   }
+
+  /** For services that speak the same language with other limits. */
+  protected adjust(_params: ChatCompletionCreateParamsNonStreaming): void {}
 
   async embed(texts: string[], model: string, signal: AbortSignal) {
     let res;
@@ -143,7 +147,7 @@ export class OpenAiProvider implements LlmProvider {
       outputTokens: completion.usage?.completion_tokens ?? 0,
     };
     if (!choice) {
-      return { text: '', toolCalls: [], stopReason: 'end', usage, provider: 'openai', model, assistantMessage: { role: 'assistant', parts: [] } };
+      return { text: '', toolCalls: [], stopReason: 'end', usage, provider: this.id, model, assistantMessage: { role: 'assistant', parts: [] } };
     }
     const message = choice.message;
     if (message.refusal) throw new LlmError('refusal', `Model ${model} refused: ${message.refusal.slice(0, 200)}`);
@@ -171,7 +175,7 @@ export class OpenAiProvider implements LlmProvider {
       toolCalls,
       stopReason: this.mapFinish(choice.finish_reason, toolCalls.length > 0),
       usage,
-      provider: 'openai',
+      provider: this.id,
       model,
       assistantMessage: {
         role: 'assistant',

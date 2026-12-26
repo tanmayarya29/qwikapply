@@ -19,6 +19,7 @@ const TASKS: Record<string, string> = {
   field_decision: 'Deciding form answers',
   qa_match: 'Matching saved answers',
   qa_agent: 'Writing new answers',
+  draft: 'Writing drafts for you to approve',
   login_selectors: 'Finding sign-in fields',
   job_extract: 'Reading job listings',
   company_intel: 'Company research',

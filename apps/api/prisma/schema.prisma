@@ -36,6 +36,7 @@ model User {
   jobApplicationPatterns JobApplicationPattern[]
   autopilotSettings      AutopilotSettings?
   siteAccountSettings    SiteAccountSettings?
+  aiModelSettings        AiModelSettings?
   applicationProfile     ApplicationProfile?
   notificationSettings   NotificationSettings?
   telegramMessages       TelegramMessage[]
@@ -760,11 +761,21 @@ model FeatureSwitch {
   @@map("feature_switches")
 }
 
+/// Which AI connections the owner of this computer switched on, and their order for each kind of work (llm/own-models.ts).
+model AiModelSettings {
+  userId    String   @id
+  config    Json
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_model_settings")
+}
+
 /// Bring-your-own AI key (encrypted with EncryptionService). One per provider per user.
 model UserProviderKey {
   id           String   @id @default(uuid())
   userId       String
-  /// gemini | anthropic | openai
+  /// gemini | anthropic | openai | groq | openrouter (the last two on the owner's own computer only)
   provider     String
   encryptedKey String
   /// last 4 characters, for display only

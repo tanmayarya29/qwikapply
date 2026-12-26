@@ -45,6 +45,7 @@ import { SiteAccountsModule } from './modules/site-accounts/site-accounts.module
 import { MatchingModule } from './modules/matching/matching.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { OwnAiModule } from './modules/own-ai/own-ai.module';
 import { AiKeysModule } from './modules/ai-keys/ai-keys.module';
 import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
@@ -133,6 +134,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     AuditModule,
     BillingModule,
     AiKeysModule,
+    OwnAiModule,
     AccountModule,
     InsightsModule,
     OutreachModule,

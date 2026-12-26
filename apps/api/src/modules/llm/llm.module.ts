@@ -9,9 +9,12 @@ import { AnthropicProvider } from './providers/anthropic.provider';
 import { BedrockProvider } from './providers/bedrock.provider';
 import { GeminiProvider } from './providers/gemini.provider';
 import { OpenAiProvider } from './providers/openai.provider';
+import { ClaudeCodeProvider } from './providers/claude-code.provider';
+import { GroqProvider, OpenRouterProvider } from './providers/free.providers';
+import { OllamaProvider } from './providers/ollama.provider';
 
 /** To add a provider: write a class implementing LlmProvider and append it here. */
-const PROVIDER_CLASSES = [AnthropicProvider, GeminiProvider, OpenAiProvider, BedrockProvider];
+const PROVIDER_CLASSES = [AnthropicProvider, GeminiProvider, OpenAiProvider, BedrockProvider, OllamaProvider, ClaudeCodeProvider, GroqProvider, OpenRouterProvider];
 
 @Global()
 @Module({
@@ -28,6 +31,6 @@ const PROVIDER_CLASSES = [AnthropicProvider, GeminiProvider, OpenAiProvider, Bed
     },
     LlmService,
   ],
-  exports: [LlmService, LlmConfigService, ProviderCredentialResolver],
+  exports: [LLM_PROVIDERS, LlmService, LlmConfigService, ProviderCredentialResolver],
 })
 export class LlmModule {}

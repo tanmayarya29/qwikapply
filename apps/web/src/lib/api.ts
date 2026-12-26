@@ -215,6 +215,14 @@ export const api = {
     reset: (token: string, password: string) => request<{ ok: boolean }>('auth/reset-password', { method: 'POST', json: { token, password } }),
   },
 
+  /** Which AI does which work, on the owner's own computer. */
+  ownAi: {
+    get: () => request<OwnAi>('own-ai'),
+    save: (data: Schemas['SaveOwnAiDto']) => request<OwnAi>('own-ai', { method: 'PUT', json: data }),
+    test: (provider: OwnAiConnection['id'], model: string) => request<ConnectionCheck>('own-ai/test', { method: 'POST', json: { provider, model } }),
+    compare: (provider: OwnAiConnection['id'], model: string) => request<OwnAi>('own-ai/compare', { method: 'POST', json: { provider, model } }),
+  },
+
   admin: {
     overview: () => request<AdminOverview>('admin/overview'),
     users: (p: { search?: string; page?: number; pageSize?: number }) => request<AdminUsersPage>(`admin/users${qs(p)}`),
@@ -510,6 +518,10 @@ export const api = {
 
 export type BillingOverview = Schemas['BillingOverviewDto'];
 export type AiKey = Schemas['AiKeyDto'];
+export type OwnAi = Schemas['OwnAiDto'];
+export type OwnAiConnection = Schemas['OwnAiConnectionDto'];
+export type OwnAiWork = Schemas['OwnAiWorkDto'];
+export type ScoreComparison = Schemas['ScoreComparisonDto'];
 export type ExtensionDevice = Schemas['ExtensionDeviceDto'];
 export const BYOK_PROVIDERS = ['gemini', 'anthropic', 'openai'] as const;
 export const optionalApi = {

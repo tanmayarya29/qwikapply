@@ -106,7 +106,7 @@ export class InsightsService {
     ].join('\n\n');
 
     const out = await this.llm.generateJSON<{ questions: any[]; topicsToReview: string[]; companyNotes: string[] }>(
-      'resume_tailor', PREP_SYSTEM, user, PREP_SCHEMA, { userId },
+      'draft', PREP_SYSTEM, user, PREP_SCHEMA, { userId },
     );
     const doc = {
       questions: (out.questions ?? []).slice(0, 12).map((q) => ({
@@ -148,7 +148,7 @@ export class InsightsService {
       `CANDIDATE NAME: ${app.user?.name ?? ''}`,
     ].join('\n');
     const out = await this.llm.generateJSON<{ subject: string; body: string }>(
-      'resume_tailor', FOLLOW_UP_SYSTEM, user, FOLLOW_SCHEMA, { userId },
+      'draft', FOLLOW_UP_SYSTEM, user, FOLLOW_SCHEMA, { userId },
     );
     const doc = { subject: String(out.subject ?? ''), body: String(out.body ?? ''), sendAfter };
     await this.save(userId, id, FOLLOW_UP, doc);

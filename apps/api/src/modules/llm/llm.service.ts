@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { LlmConfigService } from './llm-config.service';
 import { ProviderCredentialResolver } from './credential-resolver';
+import { CLAUDE, dayOf, nextMidnight, ownRoute } from './own-models';
 import {
   EmbedResult, JsonSchema, LLM_PROVIDERS, LlmError, LlmProvider, LlmRequest, LlmResponse, LlmTask, RouteEntry,
 } from './llm.types';
@@ -51,6 +52,9 @@ export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly ajv = new Ajv({ allErrors: true, strict: false });
   private readonly validators = new WeakMap<object, ValidateFunction>();
+
+  /** Questions to the Claude plan today, per user: counted here, as usage rows are written after the answer. */
+  private readonly planUse = new Map<string, { day: string; used: number }>();
 
   /** Replaceable in tests. */
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -181,12 +185,38 @@ export class LlmService {
   async availability(userId: string, task: LlmTask): Promise<{ configured: boolean; availableAt: Date | null }> {
     return this.withUserKeys(userId, async () => {
       const waits: number[] = [];
-      for (const e of await this.config.getRoute(task)) {
-        if (this.provider(e.provider)?.isConfigured()) waits.push(await this.cooldownRemainingMs(e.provider, e.model));
+      for (const e of await this.routeFor(task)) {
+        if (this.provider(e.provider)?.isConfigured()) waits.push(await this.restingMs(e, userId));
       }
       const soonest = waits.length ? Math.min(...waits) : 0;
       return { configured: waits.length > 0, availableAt: soonest > 0 ? new Date(Date.now() + soonest) : null };
     });
+  }
+
+  /** Which model this user's next piece of work of one kind goes to, or null when none can take it now. */
+  next(userId: string, task: LlmTask): Promise<RouteEntry | null> {
+    return this.withUserKeys(userId, async () => {
+      for (const e of await this.routeFor(task)) {
+        if (this.provider(e.provider)?.isConfigured() && !(await this.restingMs(e, userId))) return e;
+      }
+      return null;
+    });
+  }
+
+  /** How many questions the Claude plan got today. */
+  async planUsedToday(userId: string): Promise<number> {
+    const day = dayOf(new Date());
+    const known = this.planUse.get(userId);
+    if (known?.day === day) return known.used;
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    // Refused because the plan itself was used up: that took nothing from it.
+    const rows = await this.prisma.llmUsage.count({ where: { userId, provider: CLAUDE, createdAt: { gte: since } } });
+    const refused = await this.prisma.llmUsage.count({ where: { userId, provider: CLAUDE, createdAt: { gte: since }, error: { startsWith: 'rate_limit' } } });
+    const now = this.planUse.get(userId);
+    if (now?.day === day) return now.used;
+    this.planUse.set(userId, { day, used: rows - refused });
+    return rows - refused;
   }
 
   async isInCooldown(provider: string, model: string): Promise<boolean> {
@@ -204,6 +234,21 @@ export class LlmService {
   }
 
   // ---- routing -------------------------------------------------------
+
+  /** The owner's own order when there is one, else the standard one. Call inside withUserKeys. */
+  private async routeFor(task: LlmTask): Promise<RouteEntry[]> {
+    const standard = await this.config.getRoute(task);
+    const own = this.creds?.ownModels?.();
+    return own ? ownRoute(own, task, standard) : standard;
+  }
+
+  /** How long a model rests: its own limit, or the owner's daily cap on the Claude plan. 0 = ready. */
+  private async restingMs(e: RouteEntry, userId?: string): Promise<number> {
+    const cooling = await this.cooldownRemainingMs(e.provider, e.model);
+    const cap = e.provider === CLAUDE ? this.creds?.ownModels?.()?.claudeDailyCap : undefined;
+    if (cap === undefined || !userId || (await this.planUsedToday(userId)) < cap) return cooling;
+    return Math.max(cooling, nextMidnight().getTime() - Date.now());
+  }
 
   /** Limits belong to a key, so a user's own key resting does not stop anyone else. */
   private cooldownKey(provider: string, model: string) {
@@ -228,19 +273,19 @@ export class LlmService {
     if (pin) {
       const p = this.provider(pin.provider);
       if (!p?.isConfigured()) throw new LlmError('auth', `Pinned provider ${pin.provider} is not configured`);
-      const remaining = await this.cooldownRemainingMs(pin.provider, pin.model);
+      const remaining = await this.restingMs(pin, req.userId);
       if (remaining > 0) {
         throw new LlmError('rate_limit', `${pin.provider}:${pin.model} is cooling down`, remaining);
       }
       return [pin];
     }
-    const route = req.route?.length ? req.route : await this.config.getRoute(req.task);
+    const route = req.route?.length ? req.route : await this.routeFor(req.task);
     const out: RouteEntry[] = [];
     let soonestCooldownMs: number | undefined;
     for (const e of route) {
       const p = this.provider(e.provider);
-      if (!p?.isConfigured()) continue;
-      const remaining = await this.cooldownRemainingMs(e.provider, e.model);
+      if (!p?.isConfigured() || (p.noTools && req.tools?.length)) continue;
+      const remaining = await this.restingMs(e, req.userId);
       if (remaining > 0) {
         soonestCooldownMs = Math.min(soonestCooldownMs ?? Infinity, remaining);
         continue;
@@ -319,7 +364,25 @@ export class LlmService {
     }
 
     const last = failures[failures.length - 1];
+    // A better model that is only resting will be back: the work waits for it instead of failing on what was left to try.
+    const back = pin ? undefined : await this.earlierBackIn(req, entries[0]);
+    if (back !== undefined) {
+      throw new LlmError('rate_limit', `Waiting for a used-up model for "${req.task}": ${labels.join(' | ')}`, back, last);
+    }
     throw new LlmError(last.kind, `All LLM routes failed for "${req.task}": ${labels.join(' | ')}`, last.retryAfterMs, last);
+  }
+
+  /** When the soonest of the models before `tried` in the order is ready again; undefined when none of them rests. */
+  private async earlierBackIn(req: LlmRequest, tried: RouteEntry): Promise<number | undefined> {
+    let soonest: number | undefined;
+    for (const e of req.route?.length ? req.route : await this.routeFor(req.task)) {
+      if (e.provider === tried.provider && e.model === tried.model) break;
+      const p = this.provider(e.provider);
+      if (!p?.isConfigured() || (p.noTools && req.tools?.length)) continue;
+      const rest = await this.restingMs(e, req.userId);
+      if (rest > 0) soonest = Math.min(soonest ?? Infinity, rest);
+    }
+    return soonest;
   }
 
   private callWithRetries(
@@ -330,7 +393,7 @@ export class LlmService {
     hasNext = false,
   ): Promise<LlmResponse> {
     const provider = this.provider(entry.provider)!;
-    return this.withRetries(entry, () => this.callOnce(provider, entry, req, Math.max(timeoutMs, req.minTimeoutMs ?? 0)), req.task, pinned, hasNext);
+    return this.withRetries(entry, () => this.callOnce(provider, entry, req, Math.max(timeoutMs, req.minTimeoutMs ?? 0, provider.minTimeoutMs ?? 0)), req.task, pinned, hasNext);
   }
 
   /** Retry/backoff/cooldown policy shared by generation and embedding. */
@@ -391,6 +454,7 @@ export class LlmService {
     req: LlmRequest,
     timeoutMs: number,
   ): Promise<LlmResponse> {
+    const plan = entry.provider === CLAUDE ? await this.takeFromPlan(req.userId) : undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const started = Date.now();
@@ -402,11 +466,24 @@ export class LlmService {
       const err = e instanceof LlmError
         ? e
         : new LlmError(controller.signal.aborted ? 'timeout' : 'network', e?.message ?? String(e), undefined, e);
+      if (plan && err.kind === 'rate_limit') plan.used--;
       this.logUsage(req, entry, started, false, 0, 0, `${err.kind}: ${err.message}`);
       throw err;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Counts one question to the Claude plan, or refuses when today's cap is reached (also when several ask at once). */
+  private async takeFromPlan(userId?: string): Promise<{ used: number }> {
+    const cap = this.creds?.ownModels?.()?.claudeDailyCap;
+    if (!userId || cap === undefined) throw new LlmError('auth', 'The Claude plan is only for the owner of this computer');
+    await this.planUsedToday(userId);
+    const use = this.planUse.get(userId)!;
+    // Not a retryable kind: the cap is no limit of the model, so nothing may put the model itself to rest.
+    if (use.used >= cap) throw new LlmError('bad_request', 'Today\'s cap on the Claude plan is reached');
+    use.used++;
+    return use;
   }
 
   private async setCooldown(entry: RouteEntry, retryAfterMs?: number) {
