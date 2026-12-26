@@ -232,11 +232,25 @@ export function createFlow(o: FlowOptions) {
     return finish('unconfirmed');
   }
 
+  /** Signed in by hand, for example with Google: go on without another press. */
+  let waiting = false;
+  async function afterSignIn() {
+    if (waiting) return;
+    waiting = true;
+    let left = 300;
+    while (left-- > 0 && phase === 'idle' && findObstacle(doc) === 'login') await sleep(2000);
+    waiting = false;
+    if (left > 0 && phase === 'idle') await fill();
+  }
+
   async function fill() {
     if (phase === 'filling' || phase === 'sending' || phase === 'over') return;
     const obstacle = findObstacle(doc);
     if (accounts?.isAccountPage() && (obstacle === 'login' || !findApplicationForm(doc))) return accounts.run();
-    if (obstacle === 'login') return say('Sign in or create the account on this page yourself, then fill again.', { actions: [again] });
+    if (obstacle === 'login') {
+      say('Sign in or create the account on this page yourself. QwikApply then carries on.', { actions: [again] });
+      return void afterSignIn();
+    }
     const form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
     if (!form) {
       const framed = embeddedForm(doc);

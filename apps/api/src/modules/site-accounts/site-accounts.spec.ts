@@ -14,7 +14,8 @@ function setup(o: { settings?: object | null; off?: string[]; profileEmail?: str
     applicationProfile: { findUnique: vi.fn(async () => ({ email: o.profileEmail ?? null })) },
   };
   const audit: any = { record: vi.fn(async () => undefined) };
-  return { svc: new SiteAccountsService(prisma, audit), prisma, audit };
+  const gmail: any = { findSiteCode: vi.fn(async () => ({ mailbox: true, code: '482913' })) };
+  return { svc: new SiteAccountsService(prisma, audit, gmail), prisma, audit, gmail };
 }
 
 describe('site rules', () => {
@@ -75,6 +76,17 @@ it('logs the site and the event only', async () => {
   const { svc, audit } = setup();
   await svc.log('u1', { url: 'https://jobs.example.com/login?email=me@example.com', event: 'signed_in' });
   expect(audit.record).toHaveBeenCalledWith({ userId: 'u1', actor: 'u1', action: 'site_accounts.used', target: 'jobs.example.com', meta: { event: 'signed_in' } });
+});
+
+it('looks for a code only with consent, for that site, and never far back', async () => {
+  const on = setup();
+  expect(await on.svc.code('u1', 'https://careers.example.com/x', 0)).toEqual({ mailbox: true, code: '482913' });
+  const [user, host, since] = on.gmail.findSiteCode.mock.calls[0];
+  expect([user, host]).toEqual(['u1', 'careers.example.com']);
+  expect(Date.now() - since.getTime()).toBeLessThan(16 * 60_000);
+  const off = setup({ settings: { signInAt: null, createAt: null, realLoginsAt: ON } });
+  expect(await off.svc.code('u1', 'https://careers.example.com', Date.now())).toEqual({ mailbox: false, code: null });
+  expect(off.gmail.findSiteCode).not.toHaveBeenCalled();
 });
 
 it('lists the sites that are stopped one by one', async () => {

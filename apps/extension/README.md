@@ -60,7 +60,12 @@ Off until the user turns on each part in the web app: signing in with saved logi
    `apps/api/src/modules/site-accounts/site-rules.ts` (none yet: a site is added after its terms were read). The form gets
    the profile email and a random password, which is saved before the page receives it. The user ticks the terms, does any
    human check and presses the site's own button.
-3. Then it signs in with the new login and carries on with the application. Codes and email links are left to the user.
+3. Then it signs in with the new login and carries on with the application. 
+4. When the site asks for a code, the server looks for it in the user's connected Gmail: only mail from the site's own domain, or
+   its hiring system's (`apps/api/src/modules/gmail/site-code.ts`), sent since that sign-in. It is entered once, on that site.
+   Codes by phone and email links are left to the user.
+5. Whatever is left to the user (unlocking the logins, a human check, a code, a corrected password), the panel says so once and
+   carries on by itself when it is done, for up to ten minutes.
 
 **The vault** (`src/vault`): one AES-256-GCM blob in `chrome.storage.local` that also hides sites and usernames. Its random
 key is wrapped with a key from the user's passphrase (PBKDF2-SHA-256, 600,000 rounds). The open key is held in
