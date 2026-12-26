@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { matchTyped, questionMessage } from './question-message';
 import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramCodesService } from './telegram-codes.service';
+import { TelegramPicturesService } from './telegram-pictures.service';
 import { TelegramQuestionsService } from './telegram-questions.service';
 
 const group = (id: string, q: any = {}, companies = ['Acme']) => ({
@@ -42,8 +43,9 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
   };
   prisma.application = { updateMany: vi.fn(async () => ({ count: 1 })) };
   prisma.applicationTimeline = { create: vi.fn(async () => undefined) };
-  const applications: any = { updateStatus: vi.fn(async () => undefined) };
+  const applications: any = { updateStatus: vi.fn(async () => undefined), enqueueApply: vi.fn(async () => ({})) };
   const ephemeral: any = {
+    get: async (k: string) => store.get(k) ?? null,
     set: async (k: string, v: string) => { store.set(k, v); },
     del: async (k: string) => { store.delete(k); },
     consume: async (k: string) => { const v = store.get(k) ?? null; store.delete(k); return v; },
@@ -54,6 +56,8 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     isEnabled: () => true,
     isUsedElsewhere: () => false,
     sendWithButtons: vi.fn(async (_chatId: string, _text: string, _buttons?: any) => nextId++),
+    sendPicture: vi.fn(async () => nextId++),
+    editButtons: vi.fn(async () => undefined),
     editMessage: vi.fn(async () => undefined),
     deleteMessage: vi.fn(async () => undefined),
   };
@@ -63,10 +67,11 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     answerQuestions: vi.fn(async (_u: string, given: any) => { open = open.filter((g) => given[g.id] === undefined); return { saved: 1, resolvedApplicationIds: ['a1', 'a2'] }; }),
   };
   const codes = new TelegramCodesService(prisma, telegram, ephemeral);
-  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications), ephemeral);
+  const pictures = new TelegramPicturesService(prisma, telegram, ephemeral);
+  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications), pictures, ephemeral);
   svc.onModuleInit();
   const say = (r: any) => handler({ userId: 'u1', chatId: '7', messageId: 900, ...r });
-  return { items, applications, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
+  return { items, applications, pictures, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
 }
 
 const NOON = new Date('2026-12-25T06:30:00Z'); // 12:00 in India
@@ -225,16 +230,38 @@ describe('questions with several choices or a draft', () => {
 describe('CAPTCHAs on Telegram', () => {
   const item = (id: string) => ({ id, status: 'open', applicationId: `app-${id}`, application: { job: { title: 'Engineer', url: `https://jobs.lever.co/acme/${id}`, company: { name: 'Acme' } } } });
 
-  it('sends each form once, with its link, a few at a time', async () => {
+  it('offers another try for each form once, a few at a time', async () => {
     const t = build([]);
     t.items.push(...['a', 'b', 'c', 'd'].map(item));
     await t.svc.run(NOON);
     expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(3);
     const buttons = buttonsOf(t.telegram.sendWithButtons.mock.calls[0]);
-    expect(buttons[0]).toEqual({ text: 'Open the form', url: 'https://jobs.lever.co/acme/a' });
+    expect(buttons.slice(0, 2)).toEqual([{ text: 'Try again', data: 'ca:a' }, { text: 'Open the form', url: 'https://jobs.lever.co/acme/a' }]);
     await t.svc.run(NOON);
     await t.svc.run(NOON);
     expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(4);
+  });
+
+  it('opens the form again when asked, and says why it closed', async () => {
+    const t = build([]);
+    t.items.push({ ...item('a'), payload: { why: 'timed_out' } }, { ...item('b'), payload: { why: 'no_picture' } });
+    await t.svc.run(NOON);
+    expect(t.telegram.sendWithButtons.mock.calls[0][1]).toContain('Time ran out');
+    expect(buttonsOf(t.telegram.sendWithButtons.mock.calls[1])[0].text).toBe('Open the form');
+    await t.say({ pressed: 'ca:a', messageId: 100 });
+    expect(t.applications.enqueueApply).toHaveBeenCalledWith('app-a', 'u1', { userInitiated: true });
+    expect(t.items[0].status).toBe('dismissed');
+  });
+
+  it('sends the older link messages again with the new buttons', async () => {
+    const t = build([]);
+    t.items.push(item('a'));
+    t.rows.push({ id: 'old', userId: 'u1', kind: 'captcha', ref: 'a', messageId: 55, state: 'resend' });
+    await t.svc.run(NOON);
+    await t.svc.run(NOON);
+    expect(t.telegram.deleteMessage.mock.calls).toEqual([['7', 55]]);
+    expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(1);
+    expect(t.rows[0].state).toBe('waiting');
   });
 
   it('waits for quiet hours to end', async () => {
@@ -272,5 +299,61 @@ describe('CAPTCHAs on Telegram', () => {
     t.items[0].status = 'dismissed';
     await t.svc.run(NOON);
     expect(t.telegram.editMessage).toHaveBeenCalledWith('7', 100, expect.stringContaining('settled'));
+  });
+});
+
+describe('CAPTCHA pictures on Telegram', () => {
+  const CHAT = { chatId: '7', timezone: 'Asia/Kolkata' };
+  const ask = { applicationId: 'app', label: 'Engineer at Acme', prompt: 'Select all squares with buses', kind: 'squares' as const, columns: 3, count: 9, picked: [], until: new Date('2026-12-25T06:32:00Z') };
+  const png = Buffer.from('png');
+
+  it('shows the picture with a button for each square and the time it closes', async () => {
+    const t = build([]);
+    await t.pictures.show('u1', CHAT, png, ask);
+    const [chatId, sent, caption, rows] = t.telegram.sendPicture.mock.calls[0];
+    expect([chatId, sent]).toEqual(['7', png]);
+    expect(caption).toContain('Select all squares with buses');
+    expect(caption).toContain('Answer by 12:02');
+    expect(rows.slice(0, 3).map((r: any[]) => r.map((b) => b.text))).toEqual([['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']]);
+  });
+
+  it('passes on exactly what the user pressed, also when they press fast', async () => {
+    const t = build([]);
+    await t.pictures.show('u1', CHAT, png, ask);
+    await Promise.all(['ct:1:4', 'ct:1:0', 'ct:1:8', 'ct:1:4'].map((pressed) => t.say({ pressed, messageId: 100 })));
+    expect(await t.pictures.take('app')).toBeNull();
+    await t.say({ pressed: 'cd:1', messageId: 100 });
+    expect(await t.pictures.take('app')).toEqual({ do: 'answer', squares: [0, 8] });
+    expect(await t.pictures.take('app')).toBeNull();
+  });
+
+  it('replaces the picture with a fresh one, and ignores presses on the old', async () => {
+    const t = build([]);
+    await t.pictures.show('u1', CHAT, png, ask);
+    await t.pictures.show('u1', CHAT, png, { ...ask, note: 'The site wants one more.' });
+    expect(t.telegram.deleteMessage).toHaveBeenCalledWith('7', 100);
+    await t.say({ pressed: 'cd:1', messageId: 100 });
+    expect(await t.pictures.take('app')).toBeNull();
+  });
+
+  it('takes a typed answer only for a check that asks for text', async () => {
+    const t = build([]);
+    await t.pictures.show('u1', CHAT, png, { ...ask, kind: 'text', columns: 0, count: 0 });
+    await t.say({ text: 'x7 Kp' });
+    expect(await t.pictures.take('app')).toEqual({ do: 'answer', text: 'x7 Kp' });
+    await t.pictures.close('u1', '7');
+    await t.say({ text: 'x7 Kp' });
+    expect(await t.pictures.take('app')).toBeNull();
+  });
+
+  it('asks nobody in quiet hours or with Telegram switched off', async () => {
+    const t = build([]);
+    const user = (s: any) => t.prisma.user.findUnique.mockResolvedValueOnce({ telegramChatId: '7', notificationSettings: s, autopilotSettings: { timezone: 'Asia/Kolkata' } });
+    user({ telegram: true, quietStart: null, quietEnd: null });
+    expect(await t.pictures.chatOf('u1', NOON)).toEqual(CHAT);
+    user({ telegram: true, quietStart: 11, quietEnd: 13 });
+    expect(await t.pictures.chatOf('u1', NOON)).toBeNull();
+    user({ telegram: false });
+    expect(await t.pictures.chatOf('u1', NOON)).toBeNull();
   });
 });

@@ -44,6 +44,7 @@ interface Setup {
   approvalResolvedAt?: Date;
   gmail?: any;
   codes?: any;
+  humanCheck?: any;
   personal?: any;
   page?: { captchaAtLoad?: boolean; captchaAfterClick?: boolean; login?: boolean };
 }
@@ -107,7 +108,7 @@ function build(o: Setup = {}) {
   const llm: any = o.llm ?? { generateJSON: vi.fn(async () => ({ answers: [] })) };
   const cleanup = vi.fn(async () => {});
   const storage: any = { downloadToTempFile: vi.fn(async () => ({ path: '/tmp/cv.pdf', cleanup })), uploadFile: vi.fn(async (k: string) => k) };
-  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail, o.personal, o.codes);
+  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail, o.personal, o.codes, o.humanCheck);
 
   const markSubmitAttempt = vi.fn(async () => {
     order.push('mark');
@@ -452,6 +453,21 @@ describe('AtsRunner: submit outcomes', () => {
 });
 
 describe('AtsRunner: captcha and login walls', () => {
+  it('goes on once the user has answered the check from its picture', async () => {
+    const o = { captchaAfterClick: true };
+    const humanCheck = { ask: vi.fn(async () => { o.captchaAfterClick = false; return 'passed'; }) };
+    const t = build({ page: o, humanCheck });
+    expect((await t.run()).outcome).toEqual({ kind: 'submitted' });
+    expect(t.adapter.submit).toHaveBeenCalledTimes(1);
+    expect(t.inbox.createItem).not.toHaveBeenCalled();
+  });
+
+  it('gives up when time runs out, and says so on the item', async () => {
+    const t = build({ page: { captchaAfterClick: true }, humanCheck: { ask: vi.fn(async () => 'timed_out') } });
+    expect(outcomeOf(await t.run())).toMatchObject({ reason: 'captcha', submitNotSent: true });
+    expect(t.inbox.createItem).toHaveBeenCalledWith('u1', expect.objectContaining({ kind: 'captcha', payload: expect.objectContaining({ why: 'timed_out' }) }));
+  });
+
   it('a visible captcha challenge on load parks with a captcha item (never solved)', async () => {
     const t = build({ page: { captchaAtLoad: true } });
     const r = await t.run();
@@ -812,5 +828,17 @@ describe('AtsRunner: answering and agreeing by itself', () => {
     expect(r.abort!.outcome).toMatchObject({ kind: 'skipped', reason: 'terms_binding' });
     expect(t.adapter.fill).not.toHaveBeenCalled();
     expect(t.inbox.createItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('AtsRunner: another try after a CAPTCHA', () => {
+  it('starts from the answers it had, without asking the AI again', async () => {
+    const field = F({ key: 'why', label: 'Which payments stack have you used?', fieldType: 'text', required: true } as any);
+    const adapter = { discoverFields: vi.fn(async (_p: unknown, plan: any) => ({ ...plan, fields: [field] })) };
+    const t = build({ adapter } as any);
+    t.prisma.inboxItem.findFirst.mockImplementation(async ({ where }: any) => (where.kind === 'captcha' ? { payload: { kept: [{ key: 'why', label: field.label, value: 'Rust' }] } } : null));
+    expect((await t.run()).outcome).toEqual({ kind: 'submitted' });
+    expect(t.llm.generateJSON).not.toHaveBeenCalled();
+    expect(t.adapter.fill.mock.calls[0][2]).toContainEqual({ key: 'why', value: 'Rust' });
   });
 });

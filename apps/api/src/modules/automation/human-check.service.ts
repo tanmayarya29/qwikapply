@@ -1,0 +1,107 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { Page } from 'patchright';
+import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { TelegramPicturesService } from '../telegram-inbox/telegram-pictures.service';
+import { anotherCaptcha, captchaPicture, enterCaptchaAnswer, readCaptcha } from './captcha-page';
+import { detectCaptchaChallenge } from './page-checks';
+
+/**
+ * How long a form stays open for each picture, and for all of them together. An unanswered hCaptcha or reCAPTCHA closes
+ * by itself after 120 seconds (measured on their demo pages, 26 December 2026).
+ */
+export const PICTURE_WAIT_MS = 115_000;
+export const CHECK_WAIT_MS = 8 * 60_000;
+const LOOK_EVERY_MS = 1_000;
+
+/** passed: the user's answers were accepted. Any other result leaves the check on the form, unanswered. */
+export type HumanCheckResult = 'passed' | 'cannot_ask' | 'busy' | 'no_picture' | 'timed_out' | 'expired' | 'stopped';
+
+/**
+ * Keeps a form open at its CAPTCHA while the user answers it from a picture on Telegram. Every answer is the user's own.
+ * A user is asked about one form at a time; other applications go on meanwhile.
+ */
+@Injectable()
+export class HumanCheckService {
+  private readonly logger = new Logger('HumanCheck');
+
+  constructor(
+    private readonly pictures: TelegramPicturesService,
+    private readonly ephemeral: EphemeralStoreService,
+  ) {}
+
+  async ask(page: Page, who: { userId: string; applicationId: string; label: string }, budgetMs = Infinity): Promise<HumanCheckResult> {
+    const total = Math.min(CHECK_WAIT_MS, budgetMs);
+    const chat = total >= 60_000 ? await this.pictures.chatOf(who.userId) : null;
+    if (!chat) return 'cannot_ask';
+    const lock = `captcha-chat:${who.userId}`;
+    if (!(await this.ephemeral.acquireLock(lock, Math.ceil(CHECK_WAIT_MS / 1000) + 60))) return 'busy';
+    let result: HumanCheckResult = 'no_picture';
+    try {
+      result = await this.rounds(page, who, chat, Date.now() + total);
+    } catch (err: any) {
+      this.logger.warn(`Could not pass on the check for ${who.applicationId}: ${String(err?.message ?? err).split('\n')[0].slice(0, 160)}`);
+    } finally {
+      await this.pictures.close(who.userId, chat.chatId, result === 'passed' ? `${who.label}\n\nThe check is done. We’re finishing the application now.` : undefined).catch(() => undefined);
+      await this.ephemeral.releaseLock(lock);
+    }
+    return result;
+  }
+
+  private async rounds(page: Page, who: { userId: string; applicationId: string; label: string }, chat: { chatId: string; timezone: string }, end: number): Promise<HumanCheckResult> {
+    let note: string | undefined;
+    let answered = false;
+    for (;;) {
+      const view = await readCaptcha(page);
+      if (!view) return answered ? 'passed' : 'expired';
+      if (view.kind === 'unsupported') return 'no_picture';
+      const png = await captchaPicture(page);
+      if (!png) return 'no_picture';
+      const until = Math.min(end, Date.now() + PICTURE_WAIT_MS);
+      await this.pictures.show(who.userId, chat, png, { applicationId: who.applicationId, label: who.label, kind: view.kind, prompt: view.prompt, columns: view.columns, count: view.count, picked: view.picked, until: new Date(until), note });
+
+      const answer = await this.wait(page, who.applicationId, view.prompt, until);
+      if (answer === 'gone') return 'expired';
+      if (answer === null) return 'timed_out';
+      if (answer === 'changed') {
+        note = 'The site changed its question. Here is the new one.';
+        continue;
+      }
+      if (answer.do === 'stop') return 'stopped';
+      if (answer.do === 'another') {
+        await anotherCaptcha(page);
+        await page.waitForTimeout(3_000);
+        note = undefined;
+        continue;
+      }
+      const sent = await enterCaptchaAnswer(page, answer);
+      answered = sent;
+      note = 'New pictures came in. Press any that still fit, then Done.';
+      if (!sent) continue;
+      note = 'The site wants one more.';
+      if (await this.closes(page)) return 'passed';
+    }
+  }
+
+  private async wait(page: Page, applicationId: string, prompt: string, until: number) {
+    let look = 0;
+    while (Date.now() < until) {
+      const answer = await this.pictures.take(applicationId);
+      if (answer) return answer;
+      await page.waitForTimeout(LOOK_EVERY_MS);
+      if (++look % 3) continue;
+      const now = await readCaptcha(page);
+      if (!now) return 'gone' as const;
+      if (now.prompt !== prompt) return 'changed' as const;
+    }
+    return null;
+  }
+
+  /** The check goes away once the site accepts the answer. */
+  private async closes(page: Page): Promise<boolean> {
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(1_000);
+      if (!(await detectCaptchaChallenge(page))) return true;
+    }
+    return false;
+  }
+}

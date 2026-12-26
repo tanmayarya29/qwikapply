@@ -286,6 +286,20 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       .catch((err: any) => this.logger.debug(`Could not edit a Telegram message: ${this.reason(err)}`));
   }
 
+  /** Sends a picture with a caption and buttons, and returns the message's id. */
+  async sendPicture(chatId: string, png: Buffer, caption: string, rows: TelegramButton[][] = []): Promise<number> {
+    if (!this.bot) throw new Error("Telegram bot is not configured");
+    const sent = await this.bot.sendPhoto(chatId, png, { caption, ...this.keyboard(rows) }, { filename: "check.png", contentType: "image/png" });
+    return sent.message_id;
+  }
+
+  /** Changes only the buttons under a message. Best effort. */
+  async editButtons(chatId: string, messageId: number, rows: TelegramButton[][]): Promise<void> {
+    await this.bot
+      ?.editMessageReplyMarkup(this.keyboard(rows).reply_markup ?? { inline_keyboard: [] }, { chat_id: chatId, message_id: messageId })
+      .catch((err: any) => this.logger.debug(`Could not edit a Telegram message: ${this.reason(err)}`));
+  }
+
   /** Removes a message, such as a private answer the user typed. Best effort. */
   async deleteMessage(chatId: string, messageId: number): Promise<void> {
     await this.bot?.deleteMessage(chatId, messageId).catch(() => undefined);

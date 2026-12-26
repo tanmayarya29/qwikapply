@@ -138,17 +138,18 @@ export class ParkingService {
     return this.abort(reason, extra);
   }
 
-  /** A captcha challenge: never solved by us. */
+  /** A CAPTCHA the user did not answer. Nothing but the user ever answers one. */
   async parkCaptcha(
     userId: string,
     app: ParkApp,
     extra: Partial<Extract<RunOutcome, { kind: 'needs_input' }>> = {},
+    more: { why?: string; kept?: unknown[] } = {},
   ): Promise<RunAbort> {
     await this.inbox.createItem(userId, {
       kind: 'captcha',
       title: `Captcha: ${this.label(app)}`,
       applicationId: app.id,
-      payload: { url: app.job.url, platform: app.job.platform },
+      payload: { url: app.job.url, platform: app.job.platform, ...(more.why ? { why: more.why } : {}), ...(more.kept?.length ? { kept: more.kept } : {}) } as Record<string, unknown>,
     });
     await this.notifications.notify(userId, {
       kind: 'needs_input',
@@ -158,7 +159,7 @@ export class ParkingService {
       link: '/inbox',
       page: app.job.url,
       handsNeeded: true,
-      notVia: ['telegram'], // it sends the form itself, with buttons, once quiet hours are over
+      notVia: ['telegram'], // it offers another try there, with buttons, once quiet hours are over
     });
     return this.abort('captcha', extra);
   }
