@@ -345,6 +345,14 @@ describe('what the saved answers settle about where the user is from', () => {
     expect(ask(f, { ...abroad, saved: passport() })).not.toBe(why[0]);
   });
 
+  it('is no Overseas Citizen of India with an Indian passport', () => {
+    const oci = q('Are you an Overseas Citizen of India (OCI) cardholder holding a foreign passport?');
+    expect(ask(oci, { saved: passport() })).toBe('No');
+    expect(ask(oci, { saved: passport('Canada') })).toBeNull();
+    expect(ask(oci)).toBeNull();
+    expect(ask(q('Are you an Indian citizen or an OCI cardholder?'), { saved: passport() })).toBeNull();
+  });
+
   it('is no U.S. person when the user needs a sponsor there', () => {
     expect(ask(q('Are you a US person?'))).toBe('No');
     expect(ask(q('Are you a US person?'), { saved: { ...saved, elsewhere: null } })).toBeNull();
