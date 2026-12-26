@@ -93,7 +93,7 @@ const DEFAULT_LIMITS: Record<string, RateLimit> = {
  * - Per-user per-site limits (configurable)
  * - Adaptive mode: automatically reduces limits if errors detected
  * - Cooldown periods after bursts
- * - Human-like delay calculation with jitter
+ * - A suggested wait before the next action, longer near the limits
  */
 @Injectable()
 export class RateLimiterService {
@@ -182,8 +182,7 @@ export class RateLimiterService {
     const dailyAllowed = dailyUsed < limits.maxAppsPerDay;
     const allowed = hourlyAllowed && dailyAllowed;
 
-    // Calculate delay with jitter for human-like behavior
-    const baseDelay = limits.delayMinMs + Math.random() * (limits.delayMaxMs - limits.delayMinMs);
+    const baseDelay = (limits.delayMinMs + limits.delayMaxMs) / 2;
     // Increase delay as we approach limits (adaptive)
     const usageRatio = Math.max(hourlyUsed / limits.maxActionsPerHour, dailyUsed / limits.maxAppsPerDay);
     const adaptiveMultiplier = limits.adaptiveMode ? 1 + usageRatio * 1.5 : 1;
@@ -273,7 +272,7 @@ export class RateLimiterService {
   }
 
   /**
-   * Get a human-like delay before the next action.
+   * How long to wait before the next action.
    */
   async getDelay(userId: string, siteId: string): Promise<number> {
     const status = await this.checkRate(userId, siteId);

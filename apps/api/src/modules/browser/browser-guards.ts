@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { BrowserContext, Page } from 'patchright';
+import type { BrowserContext, Page } from 'playwright';
 
 const logger = new Logger('BrowserGuards');
 

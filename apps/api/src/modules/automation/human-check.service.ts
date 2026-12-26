@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Page } from 'patchright';
+import type { Page } from 'playwright';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { TelegramPicturesService } from '../telegram-inbox/telegram-pictures.service';
 import { anotherCaptcha, captchaPicture, enterCaptchaAnswer, readCaptcha } from './captcha-page';

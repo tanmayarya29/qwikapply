@@ -9,7 +9,7 @@
  * session instead of registering a throwaway user), A11Y_JSON=1 for full JSON output.
  * Exits 1 when any violation is found. Needs no secrets: it registers a fresh example.com user.
  */
-import { chromium } from 'patchright';
+import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 
 const BASE = (process.env.A11Y_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');

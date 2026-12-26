@@ -23,7 +23,7 @@ jobs:
       - run: npx tsc --noEmit -p apps/api/tsconfig.json
       - run: npm run lint --workspace=apps/api
       # The form-filling tests drive a real browser.
-      - run: npx patchright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium
         working-directory: apps/api
       - run: npm test --workspace=apps/api
       - name: OpenAPI spec and generated types are up to date

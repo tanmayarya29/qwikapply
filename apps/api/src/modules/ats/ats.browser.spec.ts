@@ -1,13 +1,13 @@
 /**
  * DOM tests: each adapter drives a LOCAL fixture page that mimics the real ATS form structure
- * (see the recon notes at the top of each adapter), using headless patchright chromium.
+ * (see the recon notes at the top of each adapter), using headless playwright chromium.
  */
 import { createServer, Server } from 'http';
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { chromium, Browser, Page } from 'patchright';
+import { chromium, Browser, Page } from 'playwright';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AshbyAdapter } from './ashby.adapter';
 import { ApplyPlan } from './ats.types';
@@ -25,7 +25,7 @@ let browser: Browser;
 let page: Page;
 let resumePath = '';
 
-const opts = { humanDelay: false as const, stepTimeoutMs: 4000, confirmTimeoutMs: 1500 };
+const opts = { pause: false as const, stepTimeoutMs: 4000, confirmTimeoutMs: 1500 };
 const ref = (ats: 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'workable') => ({ ats, boardToken: 'examplecorp', jobId: '1' });
 
 beforeAll(async () => {

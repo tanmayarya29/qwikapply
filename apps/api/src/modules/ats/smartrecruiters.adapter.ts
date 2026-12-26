@@ -18,7 +18,7 @@
  * not try to evade DataDome. Route SmartRecruiters applications to the browser extension / Inbox (see the orchestrator notes in
  * the change report: add 'smartrecruiters' to the extension platforms and treat captcha-delivery.com as a captcha challenge).
  */
-import type { Locator, Page } from 'patchright';
+import type { Locator, Page } from 'playwright';
 import type {
   AdapterOptions,
   ApplyField,
@@ -246,7 +246,7 @@ export class SmartRecruitersAdapter implements AtsAdapter {
                 : [],
         };
       });
-    }, undefined, false); // main world: window.__qaDeep is installed there by the context init script
+    }); // runs in the page: window.__qaDeep is installed there by the context init script
     const fields: ApplyField[] = raw.map((r) => {
       const base = { key: r.key, label: r.label || r.key, required: r.required, selector: attr('name', r.key) };
       const opts = r.options.map((l) => ({ label: l, value: l }));

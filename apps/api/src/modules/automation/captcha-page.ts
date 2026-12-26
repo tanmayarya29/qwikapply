@@ -1,4 +1,4 @@
-import type { ElementHandle, Frame, Page } from 'patchright';
+import type { ElementHandle, Frame, Page } from 'playwright';
 import { CHALLENGE_SRC } from './page-checks';
 
 /**

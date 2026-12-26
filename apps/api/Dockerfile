@@ -4,7 +4,7 @@
 #
 # Two runtime targets from one build:
 #   api    HTTP only (ROLE=api). No browser.
-#   worker apply processor + crons (ROLE=worker). Ships patchright's Chromium and its system libs.
+#   worker apply processor + crons (ROLE=worker). Ships playwright's Chromium and its system libs.
 
 # ---- build ----
 FROM node:22-bookworm-slim AS build
@@ -51,7 +51,7 @@ CMD ["node", "dist/main"]
 FROM base AS worker
 ENV ROLE=worker BROWSER_HEADLESS=true PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Chromium + the OS libraries it needs, installed system-wide, then readable by the unprivileged user.
-RUN npx patchright install --with-deps chromium \
+RUN npx playwright install --with-deps chromium \
   && chmod -R a+rX /ms-playwright \
   && rm -rf /var/lib/apt/lists/*
 USER node

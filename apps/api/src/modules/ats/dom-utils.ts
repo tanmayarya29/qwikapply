@@ -1,32 +1,31 @@
 import * as path from 'path';
-import type { Frame, Locator, Page } from 'patchright';
+import type { Frame, Locator, Page } from 'playwright';
 import { detectCaptchaChallenge } from '../automation/page-checks';
 import type { AdapterOptions, ApplyField, ConfirmResult, FilledValue, FillReport } from './ats.types';
 
 /** Both Page and Frame expose locator()/evaluate(); forms may live in either. */
 export type Scope = Page | Frame;
 
-export const DEFAULT_HUMAN_DELAY = { minMs: 60, maxMs: 180 };
+export const DEFAULT_PAUSE = 120;
 export const DEFAULT_STEP_TIMEOUT = 8000;
 export const DEFAULT_CONFIRM_TIMEOUT = 15_000;
 
 export class Pacer {
-  private readonly range: { minMs: number; maxMs: number } | false;
+  private readonly wait: number | false;
   readonly stepTimeout: number;
   readonly confirmTimeout: number;
   constructor(opts: AdapterOptions = {}) {
-    this.range = opts.humanDelay === undefined ? DEFAULT_HUMAN_DELAY : opts.humanDelay;
+    this.wait = opts.pause === undefined ? DEFAULT_PAUSE : opts.pause;
     this.stepTimeout = opts.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT;
     this.confirmTimeout = opts.confirmTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT;
   }
   /** Per-key typing delay for pressSequentially (0 when disabled). */
   get typeDelay(): number {
-    return this.range ? 25 : 0;
+    return this.wait ? 25 : 0;
   }
   async pause(): Promise<void> {
-    if (!this.range) return;
-    const ms = this.range.minMs + Math.random() * (this.range.maxMs - this.range.minMs);
-    await new Promise((r) => setTimeout(r, ms));
+    if (!this.wait) return;
+    await new Promise((r) => setTimeout(r, this.wait as number));
   }
 }
 

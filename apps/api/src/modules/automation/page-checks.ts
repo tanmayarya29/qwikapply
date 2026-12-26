@@ -1,4 +1,4 @@
-import type { Page } from 'patchright';
+import type { Page } from 'playwright';
 
 /** Platforms whose apply flow needs the user's own logged-in browser session (handled by the extension). */
 export const EXTENSION_PLATFORMS = ['linkedin', 'workday', 'indeed', 'smartrecruiters'];

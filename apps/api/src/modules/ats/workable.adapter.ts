@@ -32,7 +32,7 @@
  * type:"boolean", onlyTrueAllowed:true}` with NO label, rendered as div[data-ui=gdpr] > label > div[role=checkbox] (hidden input[name=gdpr]).
  * NOT verified against a live submit.
  */
-import type { Locator, Page } from 'patchright';
+import type { Locator, Page } from 'playwright';
 import type {
   AdapterOptions,
   ApplyField,

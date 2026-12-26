@@ -21,7 +21,7 @@
  *          After the click (read from Ashby's own page code, 2026-12-25) the form is replaced by one of the boxes in OUTCOME;
  *          the success text can be the company's own. Server-side corrections show in an alert above the form.
  */
-import type { Locator, Page } from 'patchright';
+import type { Locator, Page } from 'playwright';
 import type {
   AdapterOptions,
   ApplyField,

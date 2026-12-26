@@ -19,7 +19,7 @@
  * NOT verified against a live submit; fill/confirm verified against a local fixture modelled on the real page.
  */
 import * as cheerio from 'cheerio';
-import type { Locator, Page } from 'patchright';
+import type { Locator, Page } from 'playwright';
 import type {
   AdapterOptions,
   ApplyField,

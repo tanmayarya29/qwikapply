@@ -6,11 +6,11 @@ import { LeverAdapter } from './lever.adapter';
 import { SmartRecruitersAdapter } from './smartrecruiters.adapter';
 import { WorkableAdapter } from './workable.adapter';
 
-const gh = new GreenhouseAdapter({ humanDelay: false });
-const lever = new LeverAdapter({ humanDelay: false });
-const ashby = new AshbyAdapter({ humanDelay: false });
-const sr = new SmartRecruitersAdapter({ humanDelay: false });
-const wk = new WorkableAdapter({ humanDelay: false });
+const gh = new GreenhouseAdapter({ pause: false });
+const lever = new LeverAdapter({ pause: false });
+const ashby = new AshbyAdapter({ pause: false });
+const sr = new SmartRecruitersAdapter({ pause: false });
+const wk = new WorkableAdapter({ pause: false });
 const UUID = '6ed76ce8-4156-4b60-b120-403538bd66cd';
 
 describe('GreenhouseAdapter.parseUrl', () => {

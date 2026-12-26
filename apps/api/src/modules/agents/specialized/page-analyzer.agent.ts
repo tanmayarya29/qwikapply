@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { LlmService } from "../../llm/llm.service";
 import { JsonSchema, LlmTask } from "../../llm/llm.types";
 import { BaseAgent, AgentTool } from "../core/base-agent";
-import { Page } from "patchright";
+import { Page } from "playwright";
 
 export interface FormField {
   selector: string;
@@ -519,7 +519,7 @@ Also detect:
         errors,
         html: document.body.innerText?.substring(0, 3000) || "",
       };
-    }, undefined, false); // main world, where the context init script's window.__qaDeep lives
+    }); // runs in the page, where the context init script's window.__qaDeep lives
 
     // Classify platform, page type, scenario and recommended actions
     const prompt = `Classify this web page and recommend the next automated action to navigate the hiring flow.
