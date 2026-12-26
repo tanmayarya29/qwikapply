@@ -3,7 +3,7 @@ import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDt
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
@@ -173,6 +173,24 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: EasyApplyStartedDto })
   easyApplyStart(@CurrentUser('sub') userId: string, @Body() dto: EasyApplyStartDto) {
     return this.easyApply.start(userId, dto);
+  }
+
+  /** The extension is about to press Submit for a user who allowed that. Given once for each application. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('easy-apply/:applicationId/submit')
+  @ApiCreatedResponse({ type: OkDto })
+  easyApplySubmit(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string) {
+    return this.easyApply.claimSubmit(userId, applicationId);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/hold')
+  @ApiCreatedResponse({ type: OkDto })
+  async linkedInHold(@CurrentUser('sub') userId: string, @Body() dto: LinkedInHoldDto) {
+    await this.easyApply.hold(userId, dto.reason);
+    return { ok: true };
   }
 
   @Public()

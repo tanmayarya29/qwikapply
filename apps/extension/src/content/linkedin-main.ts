@@ -1,8 +1,9 @@
 /**
  * Runs on LinkedIn pages the user opens, once they pressed "Connect LinkedIn" in the popup. It tells QwikApply whether
  * they are signed in, and on a job it shows how well the job fits and whether a visa is offered, with buttons to fill the
- * Easy Apply form or go to the next job. It sends no job text anywhere. It opens a job and starts its form only when the
- * user presses "Fill next job", one job for each press, and never presses Submit.
+ * Easy Apply form or go to the next job. It sends no job text anywhere. It opens a job and starts its form when the user
+ * presses "Fill next job", one job for each press. For a user who turned on applying by itself, the extension's own tab
+ * does the same without the press, and passes over every job that is not a clear fit.
  */
 import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
 import type { EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
@@ -11,8 +12,8 @@ import { detectBlocker, findModal, readJobPage } from './easy-apply';
 import { updateWaiting } from './finish-update';
 import { pageProblem } from './job-fit';
 import { readJobDescription } from './job-text';
-import { GOOD_FIT, jobFit, jobVerdict } from './job-verdict';
-import { chooseOnArrival, nextJob, send, sleep } from './next-job';
+import { GOOD_FIT, jobFit, jobVerdict, needsVisa } from './job-verdict';
+import { chooseOnArrival, nextJob, passOver, send, sleep, worksAlone } from './next-job';
 import { readCards } from './search-list';
 
 declare global {
@@ -28,6 +29,12 @@ const fill = () => {
   banner('Opening the form…');
   send({ type: 'easyRun' }).catch((e: Error) => banner(e.message, { label: 'Fill this form', run: fill }, nextJob));
 };
+
+/** LinkedIn asks for something only the user can do. Everything rests, and the tab stays open for them. */
+async function steppedIn(wall: 'login_wall' | 'captcha' | 'warning') {
+  if (wall !== 'login_wall') await send({ type: 'linkedInHold', reason: wall });
+  await send({ type: 'autoEnd', end: 'stopped' });
+}
 
 const READING = 'Reading this job…';
 
@@ -62,12 +69,15 @@ async function look(url: string, wanted: boolean) {
     }
     wanted = !!ask;
   }
+  const alone = wanted && (await worksAlone());
   if (window.__qwikapplyBanner) banner(READING);
   // The job's own part of the page shows up after the address changes.
   for (let i = 0; i < 20; i++) {
     await sleep(500);
     if (linkedInJobUrl(location.href) !== url) return;
-    if (detectBlocker(document) || findModal(document)) return;
+    const wall = detectBlocker(document);
+    if (wall && alone) return steppedIn(wall);
+    if (wall || findModal(document)) return;
     const page = readJobPage(document);
     if (page.kind === 'none') continue;
     const description = readJobDescription(document);
@@ -75,6 +85,7 @@ async function look(url: string, wanted: boolean) {
     if (i < 12 && (!description || (read && read.url !== url && read.text === description))) continue;
     window.__qwikapplyRead = { url, text: description };
     const next = nextJob;
+    if (alone && page.kind !== 'ready') return passOver();
     if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', next);
     const names = jobNames(page.kind === 'ready' ? page.label : '', document.title);
     const applyUrl = page.kind === 'external' ? companyApplyUrl(page.href) : null;
@@ -100,6 +111,7 @@ async function look(url: string, wanted: boolean) {
     const fit = jobFit(facts, names.title ?? '', description);
     const starts = wanted && (!fit || fit.score >= GOOD_FIT);
     const problem = pageProblem(status, names.title ?? '') ?? (status.allowed ? null : status.reason);
+    if (problem && alone) return status.allowed ? passOver() : void (await send({ type: 'autoEnd', end: 'done' }));
     if (problem) {
       const at = status.code === 'too_soon' && status.nextAllowedAt ? new Date(status.nextAllowedAt) : null;
       banner(say(at ? `${problem} ${starts ? 'This form starts by itself' : 'You can fill this one'} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : problem), next);
@@ -112,6 +124,7 @@ async function look(url: string, wanted: boolean) {
       }
       return;
     }
+    if (alone) return fit && fit.score >= GOOD_FIT && !needsVisa(facts, description) ? fill() : passOver();
     if (starts) return fill();
     banner(
       say(`You check the form and press Submit. ${status.startedToday} of ${status.dailyLimit} used today.`),
@@ -131,6 +144,8 @@ void (async () => {
     state = signInState(document, location.href, i >= 9);
   }
   if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
+  const wall = detectBlocker(document) ?? (state === 'signed_out' ? 'login_wall' : null);
+  if (wall && (await worksAlone())) return steppedIn(wall);
   const url = linkedInJobUrl(location.href);
   if (url && state !== 'signed_out') await offer(url);
 })().catch(() => undefined); // not linked, or the app is not running: the page stays as it is

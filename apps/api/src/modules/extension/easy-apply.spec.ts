@@ -27,6 +27,8 @@ function setup(o: { settings?: object; on?: boolean; startedToday?: number; last
         return o.lastStart ? { easyApplyStartedAt: o.lastStart } : null;
       }),
       findFirstOrThrow: vi.fn(async () => ({ status: 'matched', submitAttemptedAt: null, ...o.app })),
+      findMany: vi.fn(async () => []),
+      updateMany: vi.fn(async () => ({ count: 1 })),
       update: vi.fn(async () => ({})),
     },
     applicationTimeline: { create: vi.fn(async () => ({})) },
@@ -35,8 +37,10 @@ function setup(o: { settings?: object; on?: boolean; startedToday?: number; last
   prisma.$transaction = vi.fn(async (fn: any) => fn(prisma));
   const tasks: any = { saveJob: vi.fn(async () => ({ applicationId: 'a1' })), reportResult: vi.fn(async () => ({ ok: true })) };
   const audit: any = { record: vi.fn(async () => undefined) };
-  const svc = new EasyApplyService(prisma, { get: vi.fn(async () => settings) } as any, tasks, audit);
-  return { svc, prisma, tasks, audit };
+  const inbox: any = { createQuestionItem: vi.fn(async () => ({})) };
+  const notifications: any = { notify: vi.fn(async () => undefined) };
+  const svc = new EasyApplyService(prisma, { get: vi.fn(async () => settings) } as any, tasks, audit, inbox, notifications);
+  return { svc, prisma, tasks, audit, inbox, notifications };
 }
 
 describe('turning Easy Apply on', () => {
@@ -51,7 +55,7 @@ describe('turning Easy Apply on', () => {
   it('turning it off needs nothing and withdraws the consent', async () => {
     const { svc, prisma } = setup();
     await svc.setEnabled('u1', false);
-    expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinApplyEnabled: false, linkedinConsentAt: null });
+    expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null });
   });
 });
 
@@ -108,8 +112,9 @@ describe('start', () => {
 
 describe('report', () => {
   it.each(['captcha', 'warning'] as const)('%s rests Easy Apply for a day', async (reason) => {
-    const { svc, prisma, audit } = setup();
+    const { svc, prisma, audit, notifications } = setup();
     await svc.report('u1', 'a1', { outcome: 'stopped', reason }, NOW);
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
     expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinHoldUntil: new Date(NOW.getTime() + HOLD_MS) });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'easy_apply.held' }));
   });
@@ -143,4 +148,52 @@ it('does not hold the job the user has open back for its own start', async () =>
   prisma.application.findFirst.mockImplementation(async ({ where }: any) => (where.job ? { id: 'a1' } : where.id?.not === 'a1' ? null : { easyApplyStartedAt: new Date(NOW.getTime() - 1000) }));
   expect(await svc.status('u1', NOW)).toMatchObject({ allowed: false, code: 'too_soon' });
   expect(await svc.status('u1', NOW, 'https://www.linkedin.com/jobs/view/4012345678/')).toMatchObject({ allowed: true });
+});
+
+describe('applying by itself', () => {
+  const auto = { linkedinAutoAt: NOW, paused: false };
+  it('needs Easy Apply and a warning of its own', async () => {
+    const { svc, prisma, audit } = setup();
+    await expect(svc.setAuto('u1', true)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(setup({ settings: { linkedinApplyEnabled: false } }).svc.setAuto('u1', true, true)).rejects.toThrow(/Easy Apply first/);
+    await svc.setAuto('u1', true, true);
+    expect(prisma.autopilotSettings.update).toHaveBeenCalledTimes(1);
+    expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinAutoAt: expect.any(Date) });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'easy_apply.auto_on' }));
+  });
+  it('opens a job only when it is on, allowed, inside the hours and not paused', async () => {
+    const now = async (o: object) => (await setup(o).svc.status('u1', NOW)).autoNow;
+    expect(await now({ settings: { ...auto, activeDays: [1, 2, 3, 4, 5, 6, 7] } })).toBe(true);
+    for (const settings of [{}, { ...auto, paused: true }, { ...auto, activeHoursStart: 11 }, { ...auto, linkedinApplyEnabled: false }, { ...auto, linkedinHoldUntil: new Date(NOW.getTime() + 1) }]) {
+      expect(await now({ settings: { activeDays: [1, 2, 3, 4, 5, 6, 7], ...settings } })).toBe(false);
+    }
+    expect(await now({ startedToday: 10, settings: { ...auto, activeDays: [1, 2, 3, 4, 5, 6, 7] } })).toBe(false);
+  });
+  it('gives one attempt to press Submit, and none when it is off or resting', async () => {
+    const { svc, prisma } = setup({ settings: auto });
+    await svc.claimSubmit('u1', 'a1', NOW);
+    expect(prisma.application.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'a1', userId: 'u1', submitAttemptedAt: null }, data: { submitAttemptedAt: NOW } });
+    prisma.application.updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.claimSubmit('u1', 'a1', NOW)).rejects.toBeInstanceOf(ConflictException);
+    for (const o of [{}, { on: false, settings: auto }, { settings: { ...auto, linkedinHoldUntil: new Date(NOW.getTime() + 1) } }]) {
+      const s = setup(o);
+      await expect(s.svc.claimSubmit('u1', 'a1', NOW)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(s.prisma.application.updateMany).not.toHaveBeenCalled();
+    }
+  });
+  it('asks what it could not answer in the Inbox, and comes back once that is answered', async () => {
+    const q = [{ key: 'k', label: 'Current salary?', fieldType: 'text' as const, required: true }];
+    const { svc, prisma, inbox } = setup({ settings: { ...auto, activeDays: [1, 2, 3, 4, 5, 6, 7] } });
+    await svc.report('u1', 'a1', { outcome: 'stopped', reason: 'question_unanswered', questions: q }, NOW);
+    expect(inbox.createQuestionItem).toHaveBeenCalledWith('u1', 'a1', q);
+    inbox.createQuestionItem.mockRejectedValue(new BadRequestException()); // only a signature: nothing to ask
+    await expect(svc.report('u1', 'a1', { outcome: 'stopped', reason: 'question_unanswered', questions: q }, NOW)).resolves.toEqual({ ok: true });
+
+    const url = 'https://www.linkedin.com/jobs/view/4012345678/';
+    const app = (resolvedAt: number) => [{ easyApplyStartedAt: NOW, job: { url }, inboxItems: [{ resolvedAt: new Date(NOW.getTime() + resolvedAt) }] }];
+    prisma.application.findMany.mockResolvedValue(app(1000));
+    expect((await svc.status('u1', NOW)).retryUrl).toBe(url);
+    prisma.application.findMany.mockResolvedValue(app(-1000)); // tried since
+    expect((await svc.status('u1', NOW)).retryUrl).toBeNull();
+  });
 });

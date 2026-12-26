@@ -1,5 +1,5 @@
 import { newPassword } from './crypto';
-import type { AccountRequest, AccountState, Credentials, Permission, Stage, VaultRequest } from './messages';
+import type { AccountRequest, AccountState, CodeReply, Credentials, Permission, Stage, VaultRequest } from './messages';
 import { loginOrigin } from './sites';
 import type { Area, Vault } from './vault';
 
@@ -25,6 +25,8 @@ export interface Deps {
   memory: Area;
   /** The user's switches, the list of sites and the stop for everyone, asked again before every step. */
   check: (origin: string) => Promise<ServerCheck>;
+  /** Looks once in the user's connected mailbox for a code this site sent since then. */
+  code: (origin: string, since: number) => Promise<CodeReply>;
   /** The audit log. Site and event only. */
   log: (origin: string, event: string) => Promise<unknown>;
   openVaultPage: () => Promise<unknown>;
@@ -36,6 +38,7 @@ interface Attempt {
   origin: string;
   stage: Stage;
   at: number;
+  codeAsked?: boolean;
 }
 const ATTEMPT_MS = 15 * 60_000;
 const attemptKey = (tabId: number) => `account:${tabId}`;
@@ -71,7 +74,7 @@ export function createAccountService(d: Deps) {
         const [vault, { mayStore: _m, ...check }, a] = [await d.vault.status(), await d.check(origin), await attempt(tabId, origin)];
         const login = vault === 'open' ? await d.vault.find(origin) : null;
         const { password: _, ...info } = login ?? { password: '' };
-        return { host, vault, login: login ? (info as AccountState['login']) : null, ...check, stage: a?.stage ?? null } satisfies AccountState;
+        return { host, vault, login: login ? (info as AccountState['login']) : null, ...check, stage: a?.stage ?? null, codeAsked: !!a?.codeAsked } satisfies AccountState;
       }
 
       case 'accountSignIn': {
@@ -120,6 +123,18 @@ export function createAccountService(d: Deps) {
       case 'accountPressed': {
         if ((await attempt(tabId, origin))?.stage === 'creating') await begin(tabId, origin, 'create_sent');
         return { ok: true };
+      }
+
+      case 'accountCode': {
+        // Only for a sign-in or sign-up QwikApply has just sent in this tab.
+        const a = await attempt(tabId, origin);
+        if (!a || a.stage === 'create_wanted' || a.stage === 'creating') return { mailbox: false, code: null } satisfies CodeReply;
+        if (!a.codeAsked) {
+          await d.memory.set({ [attemptKey(tabId)]: { ...a, codeAsked: true } satisfies Attempt });
+          // The site took the sign-up, so the account is there even if nobody finishes this.
+          if (a.stage === 'create_sent' && (await d.vault.find(origin))?.state === 'draft') await d.vault.mark(origin, 'new');
+        }
+        return d.code(origin, a.at);
       }
 
       case 'accountOutcome': {

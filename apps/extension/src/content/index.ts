@@ -1,6 +1,6 @@
 /** Injected into the page the user has open when they press "Fill this application" in the popup. */
 import type { AnswerResult, BgRequest, BgResponse, PageStarted, ResumeFile } from '../shared/types';
-import type { AccountState, Credentials } from '../vault/messages';
+import type { AccountState, CodeReply, Credentials } from '../vault/messages';
 import { createFlow } from './apply-flow';
 import { banner } from './banner';
 import { isSent } from './page';
@@ -35,6 +35,7 @@ if (!window.__qwikapplyLoaded) {
         create: (maxLength) => send<Credentials>({ type: 'accountCreate', maxLength }),
         pressed: () => send({ type: 'accountPressed' }),
         outcome: (outcome) => send({ type: 'accountOutcome', outcome }),
+        code: () => send<CodeReply>({ type: 'accountCode' }),
         openVault: () => send({ type: 'accountOpenVault' }),
       },
       openTab: (url) => void window.open(url, '_blank', 'noopener'),

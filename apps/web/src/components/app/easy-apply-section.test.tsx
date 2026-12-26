@@ -7,10 +7,10 @@ import { EasyApplySettings } from './easy-apply-section';
 
 vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>();
-  return { ...real, api: { ...real.api, easyApply: { get: vi.fn(), set: vi.fn() }, autopilot: { ...real.api.autopilot, get: vi.fn(), update: vi.fn() } } };
+  return { ...real, api: { ...real.api, easyApply: { get: vi.fn(), set: vi.fn(), setAuto: vi.fn() }, autopilot: { ...real.api.autopilot, get: vi.fn(), update: vi.fn() } } };
 });
 
-const status = { available: true, enabled: false, allowed: false, code: 'off', reason: '', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, rules: null };
+const status = { available: true, enabled: false, allowed: false, code: 'off', reason: '', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, auto: false, autoNow: false, retryUrl: null, rules: null };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><EasyApplySettings /></QueryClientProvider>);
 
 beforeEach(() => {
@@ -41,4 +41,21 @@ it('cannot be turned on while it is stopped for everyone', async () => {
   show();
   expect(await screen.findByRole('switch')).toBeDisabled();
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('off for everyone'));
+});
+
+it('applies by itself only after a warning of its own', async () => {
+  vi.mocked(api.easyApply.get).mockResolvedValue({ ...status, enabled: true });
+  vi.mocked(api.easyApply.setAuto).mockResolvedValue({ ...status, enabled: true, auto: true });
+  show();
+  await userEvent.click(await screen.findByRole('switch', { name: /Apply by itself/ }));
+  expect(api.easyApply.setAuto).not.toHaveBeenCalled();
+  const on = screen.getByRole('button', { name: 'Let it apply' });
+  expect(on).toBeDisabled();
+  await userEvent.click(screen.getByRole('checkbox'));
+  await userEvent.click(on);
+  expect(api.easyApply.setAuto).toHaveBeenCalledWith(true);
+  await waitFor(() => expect(screen.getByRole('switch', { name: /Apply by itself/ })).toBeChecked());
+  // Off needs no question.
+  await userEvent.click(screen.getByRole('switch', { name: /Apply by itself/ }));
+  expect(api.easyApply.setAuto).toHaveBeenLastCalledWith(false);
 });

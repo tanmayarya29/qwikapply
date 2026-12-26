@@ -88,12 +88,13 @@ it('random passwords are long, mixed and never the same', () => {
 describe('what a page may ask for', () => {
   const page: Sender = { id: 'x', tab: { id: 7 }, frameId: 0, origin: SITE, url: `${SITE}/login` };
   const yes = { allowed: true, reason: '' };
-  let rules: any, log: any, svc: ReturnType<typeof createAccountService>;
+  let rules: any, log: any, codes: any, svc: ReturnType<typeof createAccountService>;
   const state = async () => (await vault.find(SITE))?.state;
   beforeEach(() => {
     rules = { signIn: yes, create: yes, email: 'asha@example.com', mayStore: true };
     log = vi.fn(async () => undefined);
-    svc = createAccountService({ vault, memory, check: async () => rules, log, openVaultPage: async () => undefined, extensionUrl: 'chrome-extension://x/', now: () => now });
+    codes = vi.fn(async () => ({ mailbox: true, code: '482913' }));
+    svc = createAccountService({ vault, memory, check: async () => rules, code: async (...a) => codes(...a), log, openVaultPage: async () => undefined, extensionUrl: 'chrome-extension://x/', now: () => now });
   });
   const signIn = (again = false, from = page) => svc.account({ type: 'accountSignIn', step: 'password', again }, from) as Promise<any>;
 
@@ -181,6 +182,19 @@ describe('what a page may ask for', () => {
   it('saves a login only where the server lets this user', async () => {
     rules.mayStore = false;
     await expect(svc.manage({ type: 'vaultSave', url: SITE, username: 'a', password: 'b' }, { url: 'chrome-extension://x/vault.html' })).rejects.toThrow('security test');
+  });
+  it('looks for a code only after a sign-in or sign-up sent in this tab, and keeps the new account', async () => {
+    const code = () => svc.account({ type: 'accountCode' }, page) as Promise<any>;
+    expect(await code()).toEqual({ mailbox: false, code: null });
+    await svc.account({ type: 'accountWantCreate' }, page);
+    await svc.account({ type: 'accountCreate' }, page);
+    expect((await code()).code).toBeNull();
+    expect(codes).not.toHaveBeenCalled();
+    await svc.account({ type: 'accountPressed' }, page);
+    expect((await code()).code).toBe('482913');
+    expect(codes).toHaveBeenCalledWith(SITE, now);
+    expect(await state()).toBe('new');
+    expect(await svc.account({ type: 'accountState' }, page)).toMatchObject({ stage: 'create_sent', codeAsked: true });
   });
   it('imports only from the logins page, and only where the server lets this user', async () => {
     const own = { url: 'chrome-extension://x/vault.html' };

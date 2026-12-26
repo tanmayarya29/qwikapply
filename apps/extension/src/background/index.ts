@@ -3,10 +3,11 @@ import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
 import { GOING_KEY, Going, OPENED_KEY, arrival, withOpened } from '../shared/linkedin-queue';
-import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
+import { AccountRequest, CodeReply, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
+import { MAX_PASSED, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, nextStep, restUntil, type AutoRun, type RunEnd } from './auto-run';
 import { mayRepeat, reach } from './reach';
 
 const TOKEN_KEY = 'deviceToken';
@@ -86,6 +87,7 @@ const accounts = createAccountService({
   vault,
   memory: chrome.storage.session,
   check: (origin) => api('/extension/site-accounts/check', { method: 'POST', body: { url: origin } }) as Promise<ServerCheck>,
+  code: (origin, since) => api('/extension/site-accounts/code', { method: 'POST', body: { url: origin, since } }) as Promise<CodeReply>,
   log: (origin, event) => api('/extension/site-accounts/event', { method: 'POST', body: { url: origin, event } }),
   openVaultPage: () => chrome.tabs.create({ url: chrome.runtime.getURL('vault.html') }),
   extensionUrl: chrome.runtime.getURL(''),
@@ -93,6 +95,7 @@ const accounts = createAccountService({
 chrome.alarms.create('lockVault', { periodInMinutes: 5 });
 chrome.alarms.onAlarm.addListener((a: { name: string }) => {
   if (a.name === 'lockVault') void vault.lockIfIdle();
+  if (a.name === 'linkedInAuto') void autoStart().catch(() => undefined);
 });
 
 /** Signing in or signing up took the tab to a new page: look at that page, on the same site only. */
@@ -146,6 +149,42 @@ const opened = async () => ((await chrome.storage.session.get(OPENED_KEY))[OPENE
 const markOpened = async (url: string) => chrome.storage.session.set({ [OPENED_KEY]: withOpened(await opened(), url) });
 
 const setGoing = (tabId: number, url: string | null) => chrome.storage.session.set({ [GOING_KEY]: { tabId, url, at: Date.now() } satisfies Going });
+
+const autoRun = async () => (await chrome.storage.session.get(RUN_KEY))[RUN_KEY] as AutoRun | undefined;
+async function endRun(end: RunEnd) {
+  const run = await autoRun();
+  if (!run) return;
+  await chrome.storage.session.remove(RUN_KEY); // first: closing the tab below is not the user's doing
+  await chrome.storage.session.set({ [REST_KEY]: restUntil(end, Date.now()) });
+  // Where LinkedIn stepped in, the user should see it.
+  if (end === 'done' || end === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
+}
+
+/** The user allowed it in Settings: opens the next job in a tab of its own, when the server says one may start. */
+async function autoStart() {
+  if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
+  const step = nextStep(await autoRun(), (await chrome.storage.session.get(REST_KEY))[REST_KEY] as number | undefined, Date.now());
+  if (step === 'wait') return;
+  if (step === 'replace') return endRun('done');
+  const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
+  if (!status.autoNow) return;
+  const retried = ((await chrome.storage.session.get(RETRIED_KEY))[RETRIED_KEY] as string[] | undefined) ?? [];
+  const answered = status.retryUrl ? linkedInJobUrl(status.retryUrl) : null;
+  const retry = answered && !retried.includes(answered) ? answered : null;
+  if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
+  const url = retry ?? ((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl;
+  if (!isLinkedIn(url)) return;
+  const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0 } satisfies AutoRun });
+  await setGoing(tab.id, retry);
+  await chrome.tabs.update(tab.id, { url });
+}
+chrome.alarms.create('linkedInAuto', { periodInMinutes: TRY_EVERY_MIN });
+chrome.tabs.onRemoved.addListener((tabId: number) => {
+  void (async () => {
+    if ((await autoRun())?.tabId === tabId) await endRun('closed');
+  })();
+});
 
 async function runEasyApply(tabId: number) {
   // Right away: LinkedIn keeps loading things, and Chrome would otherwise wait for a quiet moment.
@@ -258,12 +297,27 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
       if (ask) await chrome.storage.session.remove(GOING_KEY);
       return { ask };
     }
+    case 'autoRun?':
+      return { auto: tabId !== undefined && (await autoRun())?.tabId === tabId };
+    case 'autoPassed': {
+      const run = await autoRun();
+      if (!run || run.tabId !== tabId) return { more: false };
+      await chrome.storage.session.set({ [RUN_KEY]: { ...run, passed: run.passed + 1 } });
+      return { more: run.passed + 1 < MAX_PASSED };
+    }
+    case 'autoEnd':
+      if ((await autoRun())?.tabId === tabId) await endRun(req.end);
+      return { ok: true };
+    case 'linkedInHold':
+      return api('/extension/linkedin/hold', { method: 'POST', body: { reason: req.reason } });
+    case 'easySubmit':
+      return api(`/extension/easy-apply/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST' });
     case 'easyStart':
       return api('/extension/easy-apply/start', { method: 'POST', body: { url: req.url, title: req.title, company: req.company } });
     case 'easyResult':
       return api(`/extension/easy-apply/${encodeURIComponent(req.applicationId)}/result`, {
         method: 'POST',
-        body: { outcome: req.outcome, reason: req.reason },
+        body: { outcome: req.outcome, reason: req.reason, ...(req.questions?.length ? { questions: req.questions.slice(0, 60) } : {}) },
       });
     case 'resumeFile':
       return fetchResume(req.applicationId);

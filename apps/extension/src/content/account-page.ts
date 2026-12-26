@@ -27,9 +27,13 @@ const NEXT = /^(next|continue)( with email)?$/i;
 /** Sign-in through another company stays with the user. */
 const OTHER = /google|apple|facebook|linkedin|microsoft|github|sso|passkey/i;
 
+/** A box for a code, which can mention the email it was sent to. */
+const CODE = /one-?time|\botp\b|pass ?code|(verif\w*|security|confirm\w*|access|email|auth\w*)[ _-]?(code|pin)\b|\bcode\b/i;
+const NOT_CODE = /zip|post(al)?[ _-]?code|country|area|dial|phone|promo|referr|coupon|captcha/i;
 const usable = (el: HTMLInputElement) => !el.disabled && !el.readOnly && isShown(el);
 const describe = (el: HTMLInputElement) => `${el.name} ${el.id} ${el.autocomplete} ${el.getAttribute('aria-label') ?? ''} ${el.placeholder} ${norm(el.labels?.[0]?.textContent)}`;
-const isUser = (el: HTMLInputElement) => (el.type === 'email' || (el.type === 'text' && /e-?mail|user.?name|login/i.test(describe(el)))) && !/confirm|repeat|re-?enter|verify/i.test(describe(el));
+const isCode = (el: HTMLInputElement) => el.autocomplete === 'one-time-code' || (el.type !== 'email' && CODE.test(describe(el)) && !NOT_CODE.test(describe(el)));
+const isUser = (el: HTMLInputElement) => !isCode(el) && (el.type === 'email' || (el.type === 'text' && /e-?mail|user.?name|login/i.test(describe(el)))) && !/confirm|repeat|re-?enter|verify/i.test(describe(el));
 
 function buttonsIn(root: Root): HTMLElement[] {
   return Array.from((root as ParentNode).querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')).filter(
@@ -139,6 +143,31 @@ export function readReply(messages: string[]): SiteReply | null {
   if (NO_ACCOUNT.test(text)) return /password/i.test(text) ? 'failed' : 'no_account';
   return FAILED.test(text) ? 'failed' : null;
 }
+
+export interface CodeForm {
+  /** One box, or one for each character. */
+  boxes: HTMLInputElement[];
+  /** Missing where the site goes on by itself once the code is in. */
+  button: HTMLElement | null;
+}
+
+/** Where an emailed code goes, when the page leaves no doubt about it. */
+export function readCodeForm(doc: Document): CodeForm | null {
+  const inputs = queryControls(doc)
+    .filter((e): e is HTMLInputElement => e.tagName === 'INPUT' && e.ownerDocument === doc)
+    .filter((e) => usable(e) && ['text', 'tel', 'number', 'password'].includes(e.type));
+  const single = inputs.filter((e) => e.maxLength === 1);
+  const boxes = single.length >= 4 && single.length <= 8 ? single : inputs.filter(isCode);
+  if (!boxes.length || (boxes !== single && boxes.length > 1)) return null;
+  const root = around(boxes[0]!);
+  if (sendsElsewhere(root)) return null;
+  const button = one(buttonsIn(root).filter((b) => SIGN_IN.test(nameOf(b)) || /^(verify|confirm|continue|submit|next)( (the |my )?(code|email|account|identity))?$/i.test(nameOf(b))));
+  return { boxes, button };
+}
+
+/** The code goes to a phone or an app, so there is nothing to find in the mailbox. */
+export const codeByPhone = (doc: Document): boolean =>
+  /\b(text message|sms|texted|authenticator|to your (phone|mobile))\b/i.test(norm(Array.from(doc.querySelectorAll('h1, h2, h3, p, label')).filter(isShown).map((e) => e.textContent).join(' ')).slice(0, 5000));
 
 /** The site waits for a code or an emailed link. */
 export function wantsCode(doc: Document): boolean {

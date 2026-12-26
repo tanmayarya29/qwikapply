@@ -286,9 +286,8 @@ export class AutopilotSchedulerService {
     return [...first, ...rest].sort(byPlaceThenScore(home));
   }
 
-  /** Its questions are answered but one of the user's limits holds it back, so it no longer says that it needs the user. */
-  private async standBy(r: { id: string; inboxItems: { kind: string; response: unknown }[] }): Promise<void> {
-    if (r.inboxItems.some((i) => i.kind === 'approval' && (i.response as any)?.approved === true)) return; // an approval counts from where it was given
+  /** Its questions are answered but one of the user's limits holds it back, so it no longer says that it needs the user. A yes given earlier still counts. */
+  private async standBy(r: { id: string }): Promise<void> {
     await this.prisma.application.updateMany({
       where: { id: r.id, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null },
       data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null },

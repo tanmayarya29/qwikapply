@@ -45,6 +45,12 @@ export class EasyApplyStatusDto {
   nextAllowedAt: Date | null;
   startedToday: number;
   dailyLimit: number;
+  /** The user allowed the extension to open jobs and press Submit by itself. */
+  auto: boolean;
+  /** It may open the next job right now: allowed, inside the user's hours, and autopilot is not paused. */
+  autoNow: boolean;
+  /** A job it stopped at whose questions the user has answered since: that one first. */
+  retryUrl: string | null;
   /** null: the user turned "only jobs that fit" off. */
   rules: EasyApplyRulesDto | null;
 }
