@@ -26,6 +26,7 @@ function build(answers: any[], o: { chat?: any; locked?: boolean } = {}) {
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.mocked(captcha.readCaptcha).mockResolvedValue(VIEW);
+  vi.mocked(captcha.loadedCaptcha).mockImplementation((p) => captcha.readCaptcha(p));
   vi.mocked(captcha.captchaPicture).mockResolvedValue(Buffer.from('png'));
   vi.mocked(captcha.enterCaptchaAnswer).mockResolvedValue(true);
   vi.mocked(checks.detectCaptchaChallenge).mockResolvedValue(false);
