@@ -558,6 +558,7 @@ export class GmailService implements OnModuleInit {
     if (!config || config.status !== 'active' || (!useApi && !config.imapPassword)) return { mailbox: false, code: null };
     const fresh = (at: number) => at >= since.getTime() - 30_000;
     const domains = mailDomainsFor(host);
+    if (!domains.length) return { mailbox: false, code: null };
     try {
       if (useApi) {
         const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });

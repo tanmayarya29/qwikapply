@@ -20,9 +20,13 @@ const MAIL_DOMAINS: Record<string, string[]> = {
   'sapsf.com': ['successfactors.com'],
 };
 
+/** Their mail opens far more than a job site, and some let anyone publish a page on their domain. The user types these codes. */
+const NEVER = ['google.com', 'microsoft.com', 'live.com', 'office.com', 'sharepoint.com', 'apple.com', 'amazon.com', 'yahoo.com', 'github.com', 'facebook.com'];
+
 /** Where a code for this site may come from. A code from anyone else is never used on it. */
 export function mailDomainsFor(host: string): string[] {
   const own = ownDomain(host);
+  if (NEVER.includes(own)) return [];
   return [own, ...(MAIL_DOMAINS[own] ?? [])];
 }
 

@@ -10,6 +10,9 @@ describe('who a code may come from', () => {
     expect(sentBySite('acme@myworkday.com', 'acme.wd5.myworkdayjobs.com')).toBe(true);
     expect(mailDomainsFor('jobs.example.com')).toEqual(['example.com']);
   });
+  it('leaves the codes of big account providers to the user', () => {
+    expect(sentBySite('no-reply@accounts.google.com', 'sites.google.com')).toBe(false);
+  });
   it.each([
     'no-reply@bank.example',
     '"no-reply@acme.com" <x@evil.example>',
