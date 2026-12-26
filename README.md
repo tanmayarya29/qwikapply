@@ -4,9 +4,8 @@ Applies to jobs for you from your resume, in the background, within limits you s
 server, with your own AI keys.
 
 > **Read this first.** Some of what QwikApply can do is against the rules of the sites it works on. LinkedIn, Naukri,
-> Instahyre and Indeed ban automation and may restrict or close your account. The automatic browser also comes from a
-> package made to look less like a robot (Patchright). LinkedIn features are off until you turn them on. Check each
-> site's terms, use only your own accounts, and read what is sent in your name: you are responsible for it.
+> Instahyre and Indeed ban automation and may restrict or close your account. The app does not hide that it
+> is automated, so sites can tell. LinkedIn features are off until you turn them on. Check each site's terms, use only your own accounts, and read what is sent in your name: you are responsible for it.
 
 | Part | Where | Runs on |
 |---|---|---|
