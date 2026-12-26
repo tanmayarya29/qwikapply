@@ -9,6 +9,7 @@ import { isQuietHour, localHour } from '../notifications/quiet-hours';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramReply, TelegramService } from '../telegram/telegram.service';
 import { chosenIn, choicesOf, matchTyped, MOST_BUTTONS, questionMessage } from './question-message';
+import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramCodesService } from './telegram-codes.service';
 
 const KIND = 'question';
@@ -27,6 +28,7 @@ export class TelegramQuestionsService implements OnModuleInit {
     private readonly inbox: InboxService,
     private readonly telegram: TelegramService,
     private readonly codes: TelegramCodesService,
+    private readonly captchas: TelegramCaptchasService,
     private readonly ephemeral: EphemeralStoreService,
   ) {}
 
@@ -36,7 +38,7 @@ export class TelegramQuestionsService implements OnModuleInit {
 
   @Cron(CronExpression.EVERY_MINUTE)
   async tick() {
-    if (!this.telegram.isEnabled() || this.telegram.isUsedElsewhere()) return;
+    if (!this.telegram.isEnabled()) return;
     await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'telegram-questions', 50, () => this.run(new Date()));
   }
 
@@ -49,9 +51,10 @@ export class TelegramQuestionsService implements OnModuleInit {
     for (const u of users) {
       if (isQuietHour(localHour(now, u.autopilotSettings?.timezone || 'UTC'), u.notificationSettings?.quietStart ?? null, u.notificationSettings?.quietEnd ?? null)) continue;
       try {
-        if (await this.next(u.id, u.telegramChatId!)) sent++;
+        sent += await this.captchas.run(u.id, u.telegramChatId!);
+        if (!this.telegram.isUsedElsewhere() && (await this.next(u.id, u.telegramChatId!))) sent++;
       } catch (err: any) {
-        this.logger.warn(`Could not ask a question on Telegram: ${err?.response?.statusCode ?? err?.code ?? 'error'}`);
+        this.logger.warn(`Could not send a question or a check on Telegram: ${err?.response?.statusCode ?? err?.code ?? 'error'}`);
       }
     }
     return sent;
@@ -135,6 +138,7 @@ export class TelegramQuestionsService implements OnModuleInit {
   }
 
   private async pressed(r: TelegramReply): Promise<void> {
+    if (await this.captchas.pressed(r)) return;
     const [action, id, index] = r.pressed!.split(':');
     if (!['q', 's', 'a', 'n', 'd', 'm', 'k'].includes(action) || !id) return;
     if (action === 'n') {
