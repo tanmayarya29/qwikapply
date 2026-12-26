@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nextStep, REACH_REST_KEY, REST_KEY, RUN_MS, restsAfter, restUntil } from './auto-run';
+import { listToOpen, nextStep, PROFILE_REST_KEY, REACH_REST_KEY, REST_KEY, RUN_MS, restsAfter, restUntil } from './auto-run';
 
 const NOW = 1_000_000_000;
 const run = { tabId: 1, at: NOW, passed: 0 };
@@ -19,7 +19,15 @@ it('goes straight on after a job, and rests when there is nothing to do or someo
 });
 
 it('applying and writing to people rest apart, unless someone stepped in', () => {
-  expect(restsAfter('empty', false)).toEqual([REST_KEY]);
-  expect(restsAfter('empty', true)).toEqual([REACH_REST_KEY]);
-  expect(restsAfter('stopped', true)).toEqual([REST_KEY, REACH_REST_KEY]);
+  expect(restsAfter('empty', {})).toEqual([REST_KEY]);
+  expect(restsAfter('empty', { reach: { task: null } })).toEqual([REACH_REST_KEY]);
+  expect(restsAfter('empty', { profile: { step: 0, text: [], skills: [] } })).toEqual([PROFILE_REST_KEY]);
+  expect(restsAfter('stopped', {})).toEqual([REST_KEY, REACH_REST_KEY, PROFILE_REST_KEY]);
+});
+
+it('LinkedIn’s picks and the search take turns, and the search is not only Easy Apply', () => {
+  const search = 'https://www.linkedin.com/jobs/search/?keywords=SRE&f_AL=true&sortBy=DD';
+  expect([0, 1, 2, 3].map((n) => listToOpen(search, n))).toEqual([
+    'https://www.linkedin.com/jobs/', 'https://www.linkedin.com/jobs/', 'https://www.linkedin.com/jobs/search/?keywords=SRE&sortBy=DD', 'https://www.linkedin.com/jobs/',
+  ]);
 });

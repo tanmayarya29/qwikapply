@@ -5,12 +5,16 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
   Length,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -81,6 +85,8 @@ export class LinkedInJobDto {
   @IsOptional() @IsString() @MaxLength(200) company?: string;
   /** Where the page's Apply button leads, when that is the company's own site. */
   @IsOptional() @IsUrl() @MaxLength(2048) applyUrl?: string;
+  /** As the search results show it, such as "Pune (Hybrid)". */
+  @IsOptional() @IsString() @MaxLength(200) location?: string;
 }
 
 export class EasyApplyStatusQueryDto {
@@ -92,6 +98,20 @@ export class LinkedInCompanyApplyDto {
   @IsUrl() @MaxLength(2048) url!: string;
   @IsUrl() @MaxLength(2048) applyUrl!: string;
   @IsOptional() @IsString() @MaxLength(200) company?: string;
+  /** Nobody pressed anything: the extension came to this job by itself. */
+  @IsOptional() @IsBoolean() auto?: boolean;
+}
+
+/** A job that fits, whose form is on a company site where only the user may press Submit. No description is sent. */
+export class LinkedInKeepDto {
+  @IsUrl() @MaxLength(2048) url!: string;
+  @IsUrl() @MaxLength(2048) applyUrl!: string;
+  @IsString() @IsNotEmpty() @MaxLength(300) title!: string;
+  @IsString() @IsNotEmpty() @MaxLength(200) company!: string;
+  @IsOptional() @IsString() @MaxLength(200) location?: string;
+  /** Worked out in the browser, against the user's own skills. */
+  @IsInt() @Min(0) @Max(100) score!: number;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 
 export const EASY_APPLY_OUTCOMES = ['ready', 'submitted', 'stopped'] as const;

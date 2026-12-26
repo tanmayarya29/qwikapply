@@ -1,6 +1,7 @@
 import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { KEPT_FROM_LINKEDIN } from '../applications/statuses';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { POST_PLATFORM } from '../../common/manual-apply';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
@@ -74,7 +75,7 @@ export class RecruiterEmailAutopilot {
         recruiterEmailSkippedAt: null,
         recruiterEmails: { none: {} },
         job: { isActive: true, OR: [{ description: { contains: '@' } }, { company: { hiringEmail: { not: null } } }] },
-        OR: [{ status: { in: APPLIED } }, { status: { in: NOT_APPLIED }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }],
+        OR: [{ status: { in: APPLIED } }, { status: { in: NOT_APPLIED }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }, KEPT_FROM_LINKEDIN],
       },
       orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { matchScore: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
       select: { id: true, job: { select: { description: true, location: true, platform: true, company: { select: { name: true, hiringEmail: true } } } } },

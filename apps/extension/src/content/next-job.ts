@@ -57,9 +57,13 @@ async function go(arrived = false): Promise<boolean> {
 /** Whether this is the tab that works by itself, for a user who turned that on. */
 export const worksAlone = async () => (await send<{ auto: boolean }>({ type: 'autoRun?' })).auto;
 
+/** Between two jobs, so that the tab goes through a list at an easy pace. */
+const PAUSE_MS = 4000;
+
 /** In that tab: this job is not one to apply to, so look at the next, or end when enough were passed over. */
-export async function passOver(): Promise<void> {
-  if (!(await send<{ more: boolean }>({ type: 'autoPassed' })).more) return void (await send({ type: 'autoEnd', end: 'empty' }));
+export async function passOver(url?: string): Promise<void> {
+  await sleep(PAUSE_MS);
+  if (!(await send<{ more: boolean }>({ type: 'autoPassed', url })).more) return void (await send({ type: 'autoEnd', end: 'empty' }));
   // A page with only this job on it has no list to go on with.
   if (!readCards(document).length) return void (await send({ type: 'autoEnd', end: 'done' }));
   await go();

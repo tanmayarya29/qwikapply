@@ -15,6 +15,9 @@ export const AppStatus = {
   SKIPPED: 'skipped',
 } as const;
 
+/** Jobs LinkedIn showed the user that fit and wait for them on the company's site. Scored in the browser, so by rules: referrals may start for these too. */
+export const KEPT_FROM_LINKEDIN = { status: AppStatus.NEEDS_INPUT, lastError: 'requires_extension', matchSource: 'rules', matchScore: { gte: 60 } };
+
 /** Counted as "applied" in stats and analytics. */
 export const APPLIED_STATUSES = ['submitted', 'applied', 'interviewing', 'offered', 'rejected'];
 /** Counted as "in progress". */

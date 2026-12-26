@@ -85,13 +85,20 @@ export class LinkedInJobFactsDto {
   /** The user's own skills and roles, for their own extension. Null without a resume or wanted roles. */
   profile: LinkedInProfileDto | null;
   home: string[];
-  /** From the alert email, when the job came with one. */
+  /** From the alert email, when the job came with one, else from the place the search results show. */
   countries: string[];
   sponsorCountries: string[];
   /** The job is on a company job board where the app can apply by itself. */
   canApply: boolean;
   /** Companies the user applied to too recently for another application, so "Fill next job" passes them by. */
   recentCompanies: string[];
+  /** The user keeps this company out, such as their employer. */
+  excluded: boolean;
+}
+
+export class LinkedInKeptDto {
+  /** null: the user already has this job. */
+  applicationId: string | null;
 }
 
 export class EasyApplyStartedDto {

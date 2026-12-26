@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
@@ -73,4 +76,33 @@ export class ProfileCheckDto {
   @IsString()
   @MaxLength(60000)
   text?: string;
+}
+
+export class SiteParamDto {
+  @IsIn(PROFILE_SITES)
+  @ApiProperty({ enum: PROFILE_SITES })
+  site: ProfileSite;
+}
+
+/** From the extension: the user's own profile page, as they see it. */
+export class ReadSiteProfileDto extends SiteParamDto {
+  @IsString()
+  @MaxLength(60000)
+  text: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  skills?: string[];
+}
+
+export class AddSkillsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  skills: string[];
 }

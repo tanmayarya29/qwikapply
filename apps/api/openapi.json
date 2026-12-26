@@ -2997,6 +2997,160 @@
         ]
       }
     },
+    "/api/v1/profile/site/{site}": {
+      "get": {
+        "operationId": "ProfileController_site",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linkedin",
+                "instahyre",
+                "naukri",
+                "foundit"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The profile the extension read in the user's own browser, checked, and what it says that the resume does not.",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "post": {
+        "operationId": "ProfileController_readSite",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linkedin",
+                "instahyre",
+                "naukri",
+                "foundit"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turns that reading on, or asks for it again.",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "delete": {
+        "operationId": "ProfileController_stopSite",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linkedin",
+                "instahyre",
+                "naukri",
+                "foundit"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Turns it off and deletes what was read.",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/site/{site}/skills": {
+      "post": {
+        "operationId": "ProfileController_addSkills",
+        "parameters": [
+          {
+            "name": "site",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linkedin",
+                "instahyre",
+                "naukri",
+                "foundit"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSkillsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Puts the skills the user ticked on their resume.",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
     "/api/v1/scraper/career-page/{monitorId}": {
       "post": {
         "operationId": "ScraperController_scrapeCareerPage",
@@ -3874,6 +4028,57 @@
         ]
       }
     },
+    "/api/v1/extension/site-profile": {
+      "get": {
+        "operationId": "ExtensionController_dueProfiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueSitesDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Job sites whose profile page the extension should read for the user now.",
+        "tags": [
+          "Extension"
+        ]
+      },
+      "put": {
+        "operationId": "ExtensionController_saveProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadSiteProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/linkedin/discover": {
       "get": {
         "operationId": "ExtensionController_linkedInDiscover",
@@ -3954,6 +4159,38 @@
           }
         },
         "summary": "The user pressed \"Apply for me\" on a LinkedIn job that takes applications on the company's own job board.",
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
+    "/api/v1/extension/linkedin/keep": {
+      "post": {
+        "operationId": "ExtensionController_linkedInKeep",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInKeepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInKeptDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The extension came to a job that fits by itself, and its form is on a site where the user presses Submit.",
         "tags": [
           "Extension"
         ]
@@ -10479,6 +10716,106 @@
           "findings"
         ]
       },
+      "ProfileJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "dates": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "company",
+          "dates"
+        ]
+      },
+      "MissingFactsDto": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillDemandDto"
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileJobDto"
+            }
+          }
+        },
+        "required": [
+          "skills",
+          "jobs"
+        ]
+      },
+      "SiteProfileDto": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "The extension reads this profile once a week."
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "It was asked for and has not been read yet."
+          },
+          "readAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "check": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfileCheckResultDto"
+              }
+            ]
+          },
+          "missing": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MissingFactsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "on",
+          "waiting",
+          "readAt",
+          "check",
+          "missing"
+        ]
+      },
+      "AddSkillsDto": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "skills"
+        ]
+      },
       "CreateMonitorDto": {
         "type": "object",
         "properties": {
@@ -11682,6 +12019,56 @@
           "state"
         ]
       },
+      "DueSitesDto": {
+        "type": "object",
+        "properties": {
+          "due": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "linkedin",
+                "instahyre",
+                "naukri",
+                "foundit"
+              ]
+            }
+          }
+        },
+        "required": [
+          "due"
+        ]
+      },
+      "ReadSiteProfileDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "enum": [
+              "linkedin",
+              "instahyre",
+              "naukri",
+              "foundit"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 60000
+          },
+          "skills": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "site",
+          "text"
+        ]
+      },
       "EasyApplyStateDto": {
         "type": "object",
         "properties": {
@@ -11881,6 +12268,11 @@
             "description": "Where the page's Apply button leads, when that is the company's own site.",
             "maxLength": 2048,
             "format": "uri"
+          },
+          "location": {
+            "type": "string",
+            "description": "As the search results show it, such as \"Pune (Hybrid)\".",
+            "maxLength": 200
           }
         },
         "required": [
@@ -11933,7 +12325,7 @@
             }
           },
           "countries": {
-            "description": "From the alert email, when the job came with one.",
+            "description": "From the alert email, when the job came with one, else from the place the search results show.",
             "type": "array",
             "items": {
               "type": "string"
@@ -11955,6 +12347,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "The user keeps this company out, such as their employer."
           }
         },
         "required": [
@@ -11963,7 +12359,8 @@
           "countries",
           "sponsorCountries",
           "canApply",
-          "recentCompanies"
+          "recentCompanies",
+          "excluded"
         ]
       },
       "LinkedInCompanyApplyDto": {
@@ -11982,6 +12379,10 @@
           "company": {
             "type": "string",
             "maxLength": 200
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "Nobody pressed anything: the extension came to this job by itself."
           }
         },
         "required": [
@@ -11994,6 +12395,63 @@
         "properties": {
           "applicationId": {
             "type": "string"
+          }
+        },
+        "required": [
+          "applicationId"
+        ]
+      },
+      "LinkedInKeepDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "applyUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "score": {
+            "type": "number",
+            "description": "Worked out in the browser, against the user's own skills.",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "url",
+          "applyUrl",
+          "title",
+          "company",
+          "score"
+        ]
+      },
+      "LinkedInKeptDto": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "nullable": true,
+            "description": "null: the user already has this job."
           }
         },
         "required": [

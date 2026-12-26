@@ -4,7 +4,7 @@ import { AtsRegistry } from '../ats/ats.registry';
 import { SUBMITTED_FAMILY_STATUSES, SUBMIT_UNCONFIRMED } from '../automation/run-outcome';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { maySubmitOn, noToolsOn } from '../ats/apply-sites';
+import { maySubmitOn, noToolsOn, withoutTracking } from '../ats/apply-sites';
 import { detectPlatform } from './device-token';
 import type { PageResultDto, PageStartDto } from './dto/extension.dto';
 import type { PageStartedDto } from './dto/extension-response.dto';
@@ -102,11 +102,7 @@ export class PageApplyService {
       });
       if (job) return job.url;
     }
-    const u = new URL(raw);
-    u.hash = '';
-    for (const k of [...u.searchParams.keys()]) if (/^(utm_|gh_src$|lever-|source$|src$|ref$|fbclid$|gclid$)/i.test(k)) u.searchParams.delete(k);
-    if (maySubmitOn(raw)) u.pathname = u.pathname.replace(/\/(apply|application)\/?$/i, '');
-    return u.toString();
+    return withoutTracking(raw);
   }
 
   private async note(applicationId: string, details: string) {

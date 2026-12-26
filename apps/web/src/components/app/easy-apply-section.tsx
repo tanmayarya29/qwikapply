@@ -99,7 +99,7 @@ function ByItself({ on }: { on: boolean }) {
       <RiskSwitch
         id="auto-apply-warning"
         title="Apply by itself, and press Submit"
-        description="While Chrome is open, the extension opens jobs that fit in a tab of its own, fills the form and sends it if every answer is known. Questions it can’t answer go to your Inbox."
+        description="While Chrome is open, the extension goes through the jobs LinkedIn shows you in a tab of its own. It sends Easy Apply forms if every answer is known, and starts the application on the company’s site for other jobs that fit. What needs you goes to your Inbox."
         on={on}
         pending={set.isPending}
         onChange={(v) => set.mutate(v)}

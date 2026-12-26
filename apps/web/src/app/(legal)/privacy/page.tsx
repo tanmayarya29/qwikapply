@@ -20,6 +20,7 @@ export default function PrivacyPage() {
           If you use Government jobs: the documents and form details you save there, encrypted and never sent to AI services. Your birth date, category and disability are
           saved only if you turn that on, and wiped when you turn it off.
         </li>
+        <li>If you turn it on: the text of your own profile on a job site such as LinkedIn, read by the extension in your browser once a week to check it against your resume. Turning it off deletes it.</li>
         <li>A record of the jobs we found and the applications we sent for you.</li>
       </ul>
       <h2>How we use it</h2>
@@ -43,7 +44,7 @@ export default function PrivacyPage() {
       <h2>Emails and LinkedIn</h2>
       <ul>
         <li>If you turn it on, we send referral emails and follow-ups from your own Gmail account, with your resume attached.</li>
-        <li>We use your LinkedIn list only to show you who you know at a company. We never contact those people.</li>
+        <li>We use your LinkedIn list to show you who you know at a company. The extension writes to people on LinkedIn only if you turn that on, in your own browser.</li>
       </ul>
       <h2>Your choices</h2>
       <ul>
