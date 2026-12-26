@@ -3743,6 +3743,8 @@ export interface components {
             truthful: boolean;
             /** @description Ask about an employer's terms in the Inbox, and pass on exactly what the user said. Never covers a typed signature. */
             askTerms: boolean;
+            /** @description Agree to terms, sign with the user's name and answer open questions without asking first. Includes the smaller ones about terms. */
+            handsFree: boolean;
         };
         CountryWorkRightDto: {
             authorized: boolean;

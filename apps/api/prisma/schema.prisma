@@ -1200,6 +1200,8 @@ model PersonalAnswers {
   truthful       Boolean   @default(false)
   /// Ask about an employer's terms in the Inbox instead of on the employer's page.
   askTerms       Boolean   @default(false)
+  /// The app agrees to terms, signs with the user's name and answers open questions without asking first.
+  handsFree      Boolean   @default(false)
   consentAt      DateTime?
   updatedAt      DateTime  @updatedAt
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)

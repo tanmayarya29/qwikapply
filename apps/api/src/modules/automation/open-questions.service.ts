@@ -9,7 +9,8 @@ import { LlmService } from '../llm/llm.service';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
-import { DRAFT_SCHEMA, DRAFT_SYSTEM, checkedDraft, draftPrompt, mayDraft } from './answer-drafts';
+import { DRAFT_SCHEMA, DRAFT_SYSTEM, WRITE_SYSTEM, checkedAnswer, checkedDraft, draftPrompt, isSafeAnswer, mayDraft, mayWrite, writePrompt, type Draft } from './answer-drafts';
+import { fromInboxQuestion, isLlmEligible } from './field-values';
 import { AtsRunnerService } from './ats-runner.service';
 import { SUBMITTED_FAMILY_STATUSES } from './run-outcome';
 
@@ -19,7 +20,7 @@ const sameQuestion = (q: InboxQuestion) => questionIdentity(q.label, q.key);
 /**
  * Looks again at questions already waiting in the Inbox. What the resume, the profile and earlier answers settle by now is
  * taken out, and an application with nothing left goes back to autopilot, which fills the form afresh within its own
- * limits. Open questions about experience get a draft to check.
+ * limits. Open questions about experience get a draft to check, or an answer for users who let the app write those itself.
  */
 @Injectable()
 export class OpenQuestionsService implements OnModuleInit {
@@ -47,7 +48,8 @@ export class OpenQuestionsService implements OnModuleInit {
       for (const { userId } of users) {
         try {
           await this.settle(userId);
-          await this.draft(userId);
+          if (await this.personal?.handsFree(userId)) await this.answerOpen(userId);
+          else await this.draft(userId);
         } catch (err: any) {
           this.logger.warn(`Could not look again at the questions of ${userId}: ${err?.message ?? err}`);
         }
@@ -113,6 +115,42 @@ export class OpenQuestionsService implements OnModuleInit {
       done.push(item.applicationId!);
     }
     return done;
+  }
+
+  /** Writes what the app may answer by itself, and lets a form go on once nothing else is left to ask. */
+  private async answerOpen(userId: string): Promise<void> {
+    const corpus = await this.runner.writingFrom(userId);
+    if (!corpus.resume.trim()) return;
+    const mine = (q: InboxQuestion) => !q.personal && !q.terms && mayWrite(q) && isLlmEligible(fromInboxQuestion(q));
+    const ready = (q: InboxQuestion) => mine(q) && !!q.draft && isSafeAnswer(q.draft, q, corpus);
+    const items = (await this.open(userId)).map((i) => ({ ...i, questions: (i.payload as { questions?: InboxQuestion[] } | null)?.questions ?? [] }));
+    const ask = new Map<string, InboxQuestion>();
+    for (const q of items.flatMap((i) => i.questions)) {
+      const id = sameQuestion(q);
+      if (mine(q) && !ready(q) && mayDraft({ ...q, draft: undefined }) && !ask.has(id) && ask.size < DRAFTS_PER_RUN) ask.set(id, { ...q, key: `q${ask.size + 1}` });
+    }
+    let drafts: Draft[] = [];
+    if (ask.size && (await this.llm.isAvailableFor(userId))) {
+      const res = await this.llm.generateJSON<{ drafts: Draft[] }>('draft', WRITE_SYSTEM, writePrompt([...ask.values()], corpus), DRAFT_SCHEMA, { userId });
+      drafts = Array.isArray(res?.drafts) ? res.drafts : [];
+    } else ask.clear();
+    for (const item of items) {
+      const questions = item.questions.map((q) => {
+        const asked = mine(q) && !ready(q) ? ask.get(sameQuestion(q)) : undefined;
+        if (!asked) return q;
+        const draft = checkedAnswer(drafts.find((d) => d.key === asked.key), q, corpus);
+        return { ...q, draftTries: (q.draftTries ?? 0) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft } : {}) };
+      });
+      if (questions.some((q, i) => q !== item.questions[i])) await this.write(item.id, item.payload, questions, item.application?.job);
+      const required = questions.filter((q) => q.required);
+      if (!required.length || !required.every(ready)) continue;
+      const res = await this.prisma.inboxItem.updateMany({ where: { id: item.id, status: 'open' }, data: { status: 'answered', response: { written: true }, resolvedAt: new Date() } });
+      if (res.count) {
+        await this.prisma.applicationTimeline.create({
+          data: { applicationId: item.applicationId!, status: 'QUESTIONS', details: 'Its questions are answered from your resume and saved answers', automated: true },
+        });
+      }
+    }
   }
 
   /** One draft per question, however many forms ask it. */

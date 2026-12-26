@@ -11,7 +11,7 @@ import type { PersonalAnswersDto, SavePersonalAnswersDto } from './dto/personal-
 import { lacksSponsorship, type PlacedJob } from './abroad';
 import { TERMS_OPTIONS, type TermsAnswer } from './terms';
 import { STANDING_KEYS, STANDING_QUESTIONS, type StandingKey } from './standing';
-import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, clashesWithSaved, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
+import { DECLINE, NO_USE, TRAIT_VALUES, answerPersonal, canSettle, clashesWithSaved, inEffect, standingOf, withLearned, type ExactAnswer, type PersonalContext, type PersonalField, type PersonalUse, type SavedPersonal, type TraitKey } from './personal-answers';
 
 interface AskedQuestion {
   key: string;
@@ -23,7 +23,7 @@ interface AskedQuestion {
   country?: string | null;
 }
 
-const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: true };
+const ALL_ON: PersonalUse = { eligibility: true, legal: true, traits: true, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: true, handsFree: false };
 const exactId = (e: Pick<ExactAnswer, 'question' | 'country'>) =>
   createHash('sha256').update(`${questionIdentity(e.question, null)}|${e.country ?? ''}`).digest('hex').slice(0, 16);
 
@@ -38,7 +38,7 @@ const standingRows = ({ standing }: SavedPersonal) =>
 
 /** Keeps the user's own work permit, legal and personal answers: encrypted, never sent to AI, deletable at any time. */
 /** When the rules for filling forms last changed in a way that lets stopped forms go on. Move it with such a change, never past the release. */
-const RULES_AS_OF = new Date('2026-12-26T05:57:00Z');
+const RULES_AS_OF = new Date('2026-12-26T07:40:00Z');
 const RETRY_REASONS = ['user_only_questions', 'fill_failed'];
 
 @Injectable()
@@ -53,15 +53,15 @@ export class PersonalAnswersService {
     const row = await this.prisma.personalAnswers.findUnique({ where: { userId } });
     if (!row) return { use: NO_USE, saved: {}, savedAt: null };
     return {
-      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent, jobContact: row.jobContact, noAiInterviews: row.noAiInterviews, truthful: row.truthful, askTerms: row.askTerms },
+      use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent, jobContact: row.jobContact, noAiInterviews: row.noAiInterviews, truthful: row.truthful, askTerms: row.askTerms, handsFree: row.handsFree },
       saved: row.data ? this.encryption.decryptJson<SavedPersonal>(row.data) : {},
       savedAt: row.updatedAt,
     };
   }
 
-  async context(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null, homeCountry?: string | null): Promise<PersonalContext> {
+  async context(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null, homeCountry?: string | null, signAs?: string | null): Promise<PersonalContext> {
     const { use, saved } = await this.open(userId);
-    return { use, saved: withLearned(saved), jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null, company: job?.company?.name ?? null };
+    return { use: inEffect(use), saved: withLearned(saved), signAs: signAs?.trim() || null, jobLocation: job?.location ?? null, jobCountries: job?.countries ?? [], homeCountry: homeCountry ?? null, company: job?.company?.name ?? null };
   }
 
   /** Whether autopilot should leave this job alone because the user needs a visa sponsor and none is known. */
@@ -117,7 +117,7 @@ export class PersonalAnswersService {
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersSaved, meta: { ...dto.use } });
     // Forms set aside because only the user could finish them may be ready now, so autopilot opens them again.
     await this.prisma.application.updateMany({ where: { userId, status: AppStatus.MATCHED, needsYouCheckedAt: { not: null } }, data: { needsYouCheckedAt: null } });
-    return { resumed: (await this.resumeWaiting(userId, dto.use)) + (await this.settleQuestions(userId)) };
+    return { resumed: (await this.resumeWaiting(userId, inEffect(dto.use))) + (await this.settleQuestions(userId)) };
   }
 
   /** Keeps answers given one by one in the Inbox. The newest answer to a question wins. */
@@ -144,6 +144,11 @@ export class PersonalAnswersService {
     return given
       .filter(({ question: q, answer }) => clashesWithSaved({ key: q.key, label: q.label, fieldType: q.fieldType, required: !!q.required, options: q.options }, answer, { ...ctx, jobLocation: q.country ?? null }))
       .map(({ question }) => question);
+  }
+
+  /** Whether the app answers and agrees for this user without asking first. */
+  async handsFree(userId: string): Promise<boolean> {
+    return !!(await this.prisma.personalAnswers.findUnique({ where: { userId }, select: { handsFree: true } }))?.handsFree;
   }
 
   /** What the user has said once for every employer, and which personal details are saved. */
@@ -184,7 +189,7 @@ export class PersonalAnswersService {
 
   private async write(userId: string, saved: SavedPersonal, use?: PersonalUse) {
     const data = this.encryption.encryptJson(saved);
-    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, jobContact: use.jobContact, noAiInterviews: use.noAiInterviews, truthful: use.truthful, askTerms: use.askTerms, consentAt: new Date() };
+    const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, jobContact: use.jobContact, noAiInterviews: use.noAiInterviews, truthful: use.truthful, askTerms: use.askTerms, handsFree: use.handsFree, consentAt: new Date() };
     await this.prisma.personalAnswers.upsert({ where: { userId }, create: { userId, data, ...flags }, update: { data, ...flags } });
   }
 
@@ -222,7 +227,7 @@ export class PersonalAnswersService {
     for (const item of items) {
       const labels = (item.payload as { onlyYou?: string[] } | null)?.onlyYou;
       if (labels) {
-        const use = uses.get(item.userId) ?? (await this.open(item.userId)).use;
+        const use = uses.get(item.userId) ?? inEffect((await this.open(item.userId)).use);
         uses.set(item.userId, use);
         if (!labels.length || !labels.every((l) => canSettle(l, use))) continue;
       }

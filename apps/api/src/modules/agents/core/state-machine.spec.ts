@@ -184,7 +184,7 @@ describe('orchestrator reachability', () => {
 
   // Outcome actions are chosen by applyOutcomeToMachine's ternary rather than a literal step() call.
   const applyOutcomeBody = orchestrator.slice(orchestrator.indexOf('private applyOutcomeToMachine'));
-  const outcomeActions = ['submit', 'park', 'fail'].filter((a) => applyOutcomeBody.includes(`"${a}"`));
+  const outcomeActions = ['submit', 'park', 'skip', 'fail'].filter((a) => applyOutcomeBody.includes(`"${a}"`));
 
   const used = new Set<string>([
     ...callActions(orchestrator),
@@ -195,7 +195,7 @@ describe('orchestrator reachability', () => {
   it('finds the orchestrator step() actions (sanity check on the scan)', () => {
     expect(used.has('start_filling')).toBe(true);
     expect(used.has('restart')).toBe(true);
-    expect(outcomeActions.sort()).toEqual(['fail', 'park', 'submit']);
+    expect(outcomeActions.sort()).toEqual(['fail', 'park', 'skip', 'submit']);
   });
 
   it('SUBMITTED is reachable from IDLE using only actions the orchestrator uses', () => {

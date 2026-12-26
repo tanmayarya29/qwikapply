@@ -11,6 +11,12 @@ describe('SubmittedAnswers', () => {
     expect(within(dl).getAllByRole('definition').map((d) => d.textContent)).toEqual(['555-0100', 'Great fit']);
   });
 
+  it('marks what was agreed for the user and shows the terms', () => {
+    render(<SubmittedAnswers rows={[{ label: 'Terms', value: 'Ticked', by: 'agreed', text: 'Be kind.' }]} />);
+    expect(screen.getByText('Agreed for you')).toBeInTheDocument();
+    expect(screen.getByText('Be kind.')).toBeInTheDocument();
+  });
+
   it('says so when nothing was recorded', () => {
     render(<SubmittedAnswers rows={[]} />);
     expect(screen.getByText(/didn’t keep a copy/)).toBeInTheDocument();

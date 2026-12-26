@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkedDraft, mayDraft } from './answer-drafts';
+import type { InboxQuestion } from '../inbox/inbox.types';
+import { checkedAnswer, checkedDraft, mayDraft } from './answer-drafts';
 
 const q = (label: string, over: any = {}) => ({ key: 'k', label, fieldType: 'textarea', required: true, ...over });
 const RESUME = 'Built a deployment tool in Go that cut release time by 40%.';
@@ -29,5 +30,29 @@ describe('drafts for paragraph questions', () => {
     expect(checkedDraft({ draft: 'I cut release time by forty percent.', evidence }, RESUME)).toMatch(/forty/);
     expect(checkedDraft({ draft: 'I cut release time by sixty percent.', evidence }, RESUME)).toBeNull();
     expect(checkedDraft({ draft: 'Yes, I built a deployment tool in Go.', evidence }, RESUME)).toBeNull();
+  });
+});
+
+describe('answers that go on a form unread', () => {
+  const corpus = { resume: 'Built event-driven services with Kafka and PostgreSQL at Globex. Led a Kubernetes migration.', answers: 'Q: Side projects?\nA: A chess engine in Rust' };
+  const q = (label: string): InboxQuestion => ({ key: 'a', label, fieldType: 'textarea', required: true });
+  const check = (draft: string, label = 'Describe your experience with Kafka and JAX', job?: { title: string; company: string }) =>
+    checkedAnswer({ key: 'a', draft, evidence: ['event-driven services with Kafka'] }, q(label), corpus, job);
+
+  it('keeps what the resume and earlier answers show', () => {
+    expect(check('I built event-driven services with Kafka at Globex. I also wrote a chess engine in Rust.')).toBeTruthy();
+    expect(check('I built event-driven services with Kafka. I have not used JAX so far.')).toBeTruthy();
+  });
+
+  it('drops tools and employers nobody mentioned, and experience only the question names', () => {
+    expect(check('I built services with Kafka and Cassandra at Globex.')).toBeNull();
+    expect(check('I built event-driven services with Kafka and trained models with JAX.')).toBeNull();
+    expect(check('I built event-driven services with Kafka for 7 years.')).toBeNull();
+  });
+
+  it('may name the company and the role, but claims nothing from the title', () => {
+    const job = { title: 'Go Engineer', company: 'Acme' };
+    expect(check('The Go Engineer role at Acme fits my work on event-driven services with Kafka.', 'Why us?', job)).toBeTruthy();
+    expect(check('I built event-driven services with Kafka in Go.', 'Why us?', job)).toBeNull();
   });
 });

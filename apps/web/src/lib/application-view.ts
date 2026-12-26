@@ -56,7 +56,10 @@ export function canRemove(app: Pick<Application, 'status'>): boolean {
   return app.status !== 'queued' && app.status !== 'applying';
 }
 
-export interface SubmittedAnswer { label: string; value: string }
+export type DoneBy = 'agreed' | 'signed' | 'written';
+export interface SubmittedAnswer { label: string; value: string; by?: DoneBy; text?: string }
+
+const doneBy = (v: unknown): DoneBy | undefined => (v === 'agreed' || v === 'signed' || v === 'written' ? v : undefined);
 
 /** The question -> answer list recorded when the application went out (newest SUBMITTED entry that has one). */
 export function submittedAnswers(app: Pick<Application, 'timeline'>): SubmittedAnswer[] {
@@ -65,9 +68,9 @@ export function submittedAnswers(app: Pick<Application, 'timeline'>): SubmittedA
     const raw = (e.metadata as { submittedAnswers?: unknown } | null)?.submittedAnswers;
     if (!Array.isArray(raw)) continue;
     const rows = raw
-      .map((r) => r as { label?: unknown; value?: unknown })
+      .map((r) => r as { label?: unknown; value?: unknown; by?: unknown; text?: unknown })
       .filter((r) => typeof r.label === 'string' && r.label && r.value != null)
-      .map((r) => ({ label: r.label as string, value: String(r.value) }));
+      .map((r) => ({ label: r.label as string, value: String(r.value), ...(doneBy(r.by) ? { by: doneBy(r.by) } : {}), ...(typeof r.text === 'string' && r.text ? { text: r.text } : {}) }));
     if (rows.length) return rows;
   }
   return [];

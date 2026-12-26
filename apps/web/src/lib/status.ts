@@ -102,12 +102,20 @@ export function skipReason(raw: string | null | undefined): string | null {
   return 'Skipped: doesn’t fit your experience or graduation settings';
 }
 
+const SKIPPED_FOR_TERMS: Record<string, string> = {
+  terms_binding: 'Skipped: the form asks you to accept terms that would bind you beyond the application. You can still apply on the job page.',
+  terms_untrue: 'Skipped: the form asks you to state that you wrote the application yourself, without help. You can still apply on the job page.',
+  terms_declined: 'Skipped: you didn’t agree to this employer’s terms.',
+};
+
 /**
  * The skip reason for an application. The error field only says "not_eligible"; the specific reason ("asks for 3+
  * years…") is in the newest SKIPPED timeline note, so the two are read together.
  */
 export function applicationSkipReason(app: Pick<Application, 'status' | 'lastError' | 'timeline'>): string | null {
   if ((app.status || '').toLowerCase() !== 'skipped') return null;
+  const terms = SKIPPED_FOR_TERMS[app.lastError ?? ''];
+  if (terms) return terms;
   const notes = (app.timeline ?? []).filter((e) => (e.status || '').toUpperCase() === 'SKIPPED' || isNotEligible(e.details)).map((e) => e.details ?? '');
   const specific = notes.find((d) => /^skipped:/i.test(d)) ?? notes.find((d) => isNotEligible(d)) ?? '';
   // Only an eligibility skip: the marker is in the error field (what the API sets) or in the note itself.
@@ -144,7 +152,7 @@ const TIMELINE_COPY: Record<string, string> = {
 export function timelineText(e: Pick<TimelineEntry, 'status' | 'details'>): string {
   const key = (e.status || '').toUpperCase();
   const base = TIMELINE_COPY[key] ?? 'Update';
-  if (key === 'SKIPPED') return skipReason(e.details) ?? base;
+  if (key === 'SKIPPED') return e.details?.startsWith('The form asks you to ') ? e.details : skipReason(e.details) ?? base;
   if (key === 'FAILED') return `${base}. ${plainFailureReason(e.details)}`;
   // Written by us (never by a job site), so safe to show as is: "Resume sent: ..."
   if (['RESUME', 'TAILORED', 'USER', 'OUTREACH'].includes(key) && e.details) return e.details;

@@ -44,6 +44,7 @@ interface Setup {
   approvalResolvedAt?: Date;
   gmail?: any;
   codes?: any;
+  personal?: any;
   page?: { captchaAtLoad?: boolean; captchaAfterClick?: boolean; login?: boolean };
 }
 
@@ -106,7 +107,7 @@ function build(o: Setup = {}) {
   const llm: any = o.llm ?? { generateJSON: vi.fn(async () => ({ answers: [] })) };
   const cleanup = vi.fn(async () => {});
   const storage: any = { downloadToTempFile: vi.fn(async () => ({ path: '/tmp/cv.pdf', cleanup })), uploadFile: vi.fn(async (k: string) => k) };
-  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail, undefined, o.codes);
+  const runner = new AtsRunnerService(prisma, {} as any, profiles, llm, storage, parking, gate, o.gmail, o.personal, o.codes);
 
   const markSubmitAttempt = vi.fn(async () => {
     order.push('mark');
@@ -784,5 +785,32 @@ describe('AtsRunner: failure screenshots', () => {
     expect(outcomeOf(r).reason).toBe('submit_unconfirmed');
     expect(t.page.screenshot).toHaveBeenCalledTimes(1);
     expect(t.prisma.applicationTimeline.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AtsRunner: answering and agreeing by itself', () => {
+  const personal = { context: async (_u: string, job: any, _h: any, signAs: string) => ({ saved: {}, use: { eligibility: false, legal: false, traits: false, privacyNotices: true, surveyConsent: true, jobContact: true, noAiInterviews: true, truthful: true, askTerms: true, handsFree: true }, company: job?.company?.name, signAs }) };
+  const form = (fields: any[]) => ({ discoverFields: vi.fn(async (_p: unknown, plan: any) => ({ ...plan, fields })) });
+  const open = F({ key: 'why', label: 'Describe a system you built', fieldType: 'textarea', required: true } as any);
+
+  it('writes, agrees and signs, and keeps a record of each', async () => {
+    const llm = { generateJSON: vi.fn(async (task: string) => (task === 'draft' ? { drafts: [{ key: 'why', draft: 'I built payment services in Rust.', evidence: ['payment services in Rust'] }] } : { answers: [] })) };
+    const t = build({ personal, llm, resumeText: 'Built payment services in Rust.', adapter: form([open, F({ key: 'terms', label: 'I agree to the terms and conditions', fieldType: 'checkbox', required: true } as any), F({ key: 'sig', label: 'Signature', required: true } as any)]) } as any);
+    const r = await t.run();
+    expect(r.outcome).toEqual({ kind: 'submitted' });
+    const sent = (t.timeline.mock.calls as any[]).find((c) => c[0] === 'SUBMITTED')![2].submittedAnswers;
+    expect(sent).toEqual([
+      expect.objectContaining({ value: 'Ticked', by: 'agreed' }),
+      expect.objectContaining({ value: 'Ada Lovelace', by: 'signed' }),
+      expect.objectContaining({ value: 'I built payment services in Rust.', by: 'written' }),
+    ]);
+  });
+
+  it('leaves a job alone when its terms bind the user', async () => {
+    const t = build({ personal, adapter: form([F({ key: 'arb', label: 'I agree to the Arbitration Agreement', fieldType: 'checkbox', required: true } as any)]) } as any);
+    const r = await t.run();
+    expect(r.abort!.outcome).toMatchObject({ kind: 'skipped', reason: 'terms_binding' });
+    expect(t.adapter.fill).not.toHaveBeenCalled();
+    expect(t.inbox.createItem).not.toHaveBeenCalled();
   });
 });

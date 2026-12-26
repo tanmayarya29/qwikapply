@@ -131,17 +131,30 @@ export function PersonalAnswersForm({ saved }: { saved: PersonalAnswers }) {
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (changes.length) setReviewing(true); else save.mutate(); }}>
       <Card className="p-4">
+        <SwitchRow title="Answer, agree and sign for me" description="Autopilot finishes forms without asking you first." checked={use.handsFree} onCheckedChange={(handsFree) => setUse({ ...use, handsFree })} />
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>It agrees to employers’ terms, policies and notices. You have to keep to them, such as not using AI in an interview.</li>
+          <li>It types your name from your profile, and the date, where a form wants a signature.</li>
+          <li>It writes answers from your resume and saved answers. It asks you only for facts it doesn’t have, once for all jobs.</li>
+          <li>It skips jobs that want an NDA, arbitration, a non-compete, money or rights to your work, or a statement that isn’t true. You find them under Applications, as skipped.</li>
+        </ul>
+        <p className="mt-2 text-sm text-muted-foreground">Each application lists what was agreed, signed and written for you. CAPTCHAs still come to you.</p>
+      </Card>
+
+      <Card className="p-4">
         <h2 className="text-base font-semibold">What autopilot may use</h2>
         <div className="mt-2 divide-y divide-border">
           <SwitchRow title="Work permit and sponsorship answers" checked={use.eligibility} onCheckedChange={(eligibility) => setUse({ ...use, eligibility })} />
           <SwitchRow title="Legal answers" checked={use.legal} onCheckedChange={(legal) => setUse({ ...use, legal })} />
           <SwitchRow title="Personal answers" checked={use.traits} onCheckedChange={(v) => setUse({ ...use, traits: v })} />
-          <SwitchRow title="Agree to employers’ privacy notices for me" description="Only notices on how they use your data. NDAs, arbitration and other terms always come to you." checked={use.privacyNotices} onCheckedChange={(privacyNotices) => setUse({ ...use, privacyNotices })} />
+          {!use.handsFree && <>
+          <SwitchRow title="Agree to employers’ privacy notices for me" description="Only notices on how they use your data. NDAs, arbitration and other terms still come to you." checked={use.privacyNotices} onCheckedChange={(privacyNotices) => setUse({ ...use, privacyNotices })} />
           <SwitchRow title="Let employers store my survey answers" description="Some forms can’t be sent until you tick a box that lets the employer keep and use your gender and race answers." checked={use.surveyConsent} onCheckedChange={(surveyConsent) => setUse({ ...use, surveyConsent })} />
           <SwitchRow title="Let employers contact me about jobs" description="Agrees that an employer may keep your details and contact you about jobs, for up to about two years." checked={use.jobContact} onCheckedChange={(jobContact) => setUse({ ...use, jobContact })} />
           <SwitchRow title="Promise no AI in live interviews" description="Agrees for you, so you have to keep to it. Wider rules, such as for take-home work, still come to you." checked={use.noAiInterviews} onCheckedChange={(noAiInterviews) => setUse({ ...use, noAiInterviews })} />
           <SwitchRow title="Confirm that my details are true" description="Employers may withdraw an offer over false details, so keep your profile and saved answers correct." checked={use.truthful} onCheckedChange={(truthful) => setUse({ ...use, truthful })} />
           <SwitchRow title="Ask me about employers’ terms in the Inbox" description="NDAs, arbitration, AI rules and similar. You read each one there and agree or not, and autopilot passes on exactly that. Without this you do it on the employer’s page. Typed signatures always stay there." checked={use.askTerms} onCheckedChange={(askTerms) => setUse({ ...use, askTerms })} />
+          </>}
         </div>
       </Card>
 

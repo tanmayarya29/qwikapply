@@ -111,6 +111,8 @@ export class ApplicationStateMachine {
     { from: AppState.ACCOUNT_CHECKED, to: AppState.ACCOUNT_CHECKED, action: 'check_account' },
     // Park: the run ends and waits for the user
     ...PARKABLE.map((from) => ({ from, to: AppState.NEEDS_INPUT, action: 'park' })),
+    // Left alone on purpose: the run found terms the user would not want accepted
+    { from: AppState.FORM_FILLING, to: AppState.SKIPPED, action: 'skip' },
     // Fresh runs from failed/parked (`forNewRun` uses `restart`)
     { from: AppState.NEEDS_INPUT, to: AppState.IDLE, action: 'restart' },
     { from: AppState.FAILED, to: AppState.IDLE, action: 'restart' },
