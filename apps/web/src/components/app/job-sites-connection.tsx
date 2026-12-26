@@ -7,12 +7,18 @@ import { timeAgo } from '@/lib/utils';
 import { ErrorState, Skeleton } from '@/components/ui/card';
 import { SITES } from './job-sites-view';
 import { Section } from './optional-sections';
+import { signInText, useSiteApply } from './site-apply';
 
-/** These sites offer no sign-in for apps, so what connects them is the job emails they send. */
+function InBrowser({ site, label }: { site: string; label: string }) {
+  const own = useSiteApply(site);
+  return own ? <span className="block text-sm text-muted-foreground">{signInText(own, label)} Applying there is {own.enabled ? 'on' : 'off'}.</span> : null;
+}
+
+/** These sites offer no sign-in for apps, so what connects them is the job emails they send and, where allowed, the user's own browser. */
 export function JobSitesConnection() {
   const q = useQuery({ queryKey: keys.jobSites, queryFn: api.jobSites.get });
   return (
-    <Section id="job-sites" title="Instahyre, Naukri and Foundit" description="These sites don’t let apps sign in for you. We read the job emails they send to your Gmail instead.">
+    <Section id="job-sites" title="Instahyre, Naukri and Foundit" description="We read the job emails these sites send to your Gmail. You sign in on the sites yourself, and we never ask for those passwords.">
       {q.isLoading ? <Skeleton className="h-28" /> : q.isError || !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
         <ul className="divide-y divide-border">
           {SITES.map(({ id, label }) => {
@@ -27,6 +33,7 @@ export function JobSitesConnection() {
                       : latest ? `Connected by email. ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} to look at, the latest from ${timeAgo(latest)}.`
                       : `No jobs to look at from the last two weeks. If this stays empty, turn on job alerts on ${label}.`}
                   </span>
+                  <InBrowser site={id} label={label} />
                 </p>
                 <Link href={id === 'instahyre' ? '/job-sites' : `/job-sites?site=${id}`} aria-label={`Jobs and profile check for ${label}`} className="text-sm font-medium text-primary underline">Jobs and profile check</Link>
               </li>

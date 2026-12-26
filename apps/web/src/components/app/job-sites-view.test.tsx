@@ -12,7 +12,7 @@ vi.mock('@/lib/api', async (orig) => {
     ...real,
     api: {
       ...real.api,
-      jobSites: { get: vi.fn(), companyPosting: vi.fn(async () => ({ applicationId: 'a1' })), applied: vi.fn(async () => ({ applicationId: 'a2' })) },
+      siteApply: { get: vi.fn(async () => []), set: vi.fn(async () => []) }, jobSites: { get: vi.fn(), companyPosting: vi.fn(async () => ({ applicationId: 'a1' })), applied: vi.fn(async () => ({ applicationId: 'a2' })) },
       jobs: { ...real.api.jobs, apply: vi.fn(async () => ({})) },
       profile: { ...real.api.profile, check: vi.fn() },
     },
@@ -63,4 +63,28 @@ it('starts each site afresh, and asks for the mailbox when none is connected', a
   await userEvent.type(await screen.findByLabelText('Your Instahyre profile'), 'abc');
   await userEvent.click(screen.getByRole('tab', { name: 'Foundit' }));
   expect(await screen.findByLabelText('Your Foundit profile')).toHaveValue('');
+});
+
+const own = (o = {}) => ({ site: 'instahyre', available: true, enabled: false, allowed: false, reason: '', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, signedIn: null, checkedAt: null, ...o });
+
+it('keeps applying on the site itself from accounts that may not', async () => {
+  vi.mocked(api.profile.check).mockResolvedValue(base as never);
+  vi.mocked(api.siteApply.get).mockResolvedValue([own({ available: false })] as never);
+  sites();
+  show('instahyre');
+  expect(await screen.findByText(/so we can’t apply there/)).toBeInTheDocument();
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+});
+
+it('turns applying on only after the warning is accepted', async () => {
+  vi.mocked(api.profile.check).mockResolvedValue(base as never);
+  vi.mocked(api.siteApply.get).mockResolvedValue([own()] as never);
+  sites();
+  show('instahyre');
+  await userEvent.click(await screen.findByRole('switch', { name: /Apply on Instahyre by itself/ }));
+  expect(screen.queryByText(/so we can’t apply there/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Let it apply' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('checkbox', { name: /could lose my Instahyre account/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Let it apply' }));
+  expect(api.siteApply.set).toHaveBeenCalledWith('instahyre', true);
 });

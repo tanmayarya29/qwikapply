@@ -1,0 +1,124 @@
+/**
+ * Applying on job sites such as Instahyre without a press, for a user who turned that on after its warning. One site and
+ * one job at a time, in a tab of its own that the user can see and close. The server says whether a job may start now.
+ */
+import { SITES, siteOf, type SiteFacts, type SiteId, type SiteRequest } from '../shared/sites';
+import type { Sender } from '../vault/service';
+import { nextStep, restUntil, type RunEnd } from './auto-run';
+
+const RUN = 'siteRun';
+const SEEN = 'siteSeen';
+const MAX_SEEN = 1500;
+const STATE = 'siteState';
+const RECHECK_MS = 60 * 60_000;
+const restKey = (site: SiteId) => `siteRest:${site}`;
+
+interface SiteRun {
+  site: SiteId;
+  tabId: number;
+  at: number;
+}
+
+type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
+
+/** Runs in the page itself: Instahyre keeps the address of the open job in its own script, not in the page. */
+function openJobPath(): string | null {
+  const ng = (window as unknown as { angular?: { element: (e: Element | null) => { scope: () => { opp?: { job?: { opportunity_url?: string } } } | undefined } } }).angular;
+  return ng?.element(document.querySelector('.application-modal-wrap .bar-actions .apply')).scope()?.opp?.job?.opportunity_url ?? null;
+}
+
+export function jobAddress(site: SiteId, path: unknown): string | null {
+  if (typeof path !== 'string' || !/^\/job-\d+[\w-]*\/?$/.test(path)) return null;
+  return new URL(path, SITES[site].start).href;
+}
+
+export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
+  const session = chrome.storage.session;
+  const current = async () => (await session.get(RUN))[RUN] as SiteRun | undefined;
+  const may = async (site: SiteId) => (await linked()) && ((await chrome.permissions.contains({ origins: SITES[site].origins })) as boolean);
+
+  async function end(how: RunEnd) {
+    const run = await current();
+    if (!run) return;
+    await session.remove(RUN); // first: closing the tab below is not the user's doing
+    await session.set({ [restKey(run.site)]: restUntil(how, Date.now()) });
+    // Where the site stepped in, the user should see it.
+    if (how === 'done' || how === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
+  }
+
+  async function tick() {
+    const run = await current();
+    if (run) return nextStep(run as never, undefined, Date.now()) === 'replace' ? end('empty') : undefined;
+    const sites: SiteId[] = [];
+    for (const site of Object.keys(SITES) as SiteId[]) {
+      const rest = (await session.get(restKey(site)))[restKey(site)] as number | undefined;
+      if ((await may(site)) && nextStep(undefined, rest, Date.now()) === 'start') sites.push(site);
+    }
+    if (!sites.length) return;
+    const facts = (await api('/extension/site-apply')) as SiteFacts;
+    const site = sites.find((id) => facts.sites.some((s) => s.site === id && s.allowed));
+    if (!site) return;
+    const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+    await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now() } satisfies SiteRun });
+    await chrome.tabs.update(tab.id, { url: SITES[site].start });
+  }
+
+  async function closed(tabId: number) {
+    if ((await current())?.tabId === tabId) await end('closed');
+  }
+
+  async function loaded(tabId: number, href: string | undefined) {
+    const site = siteOf(href);
+    if (site && (await may(site))) await chrome.scripting.executeScript({ target: { tabId }, files: [SITES[site].script] });
+  }
+
+  async function reportState(site: SiteId, signedIn: boolean) {
+    const key = `${STATE}:${site}`;
+    const seen = (await session.get(key))[key] as { signedIn: boolean; at: number } | undefined;
+    if (seen?.signedIn === signedIn && Date.now() - seen.at < RECHECK_MS) return { ok: true };
+    await api(`/extension/site-apply/${site}/signed-in`, { method: 'PUT', body: { signedIn } });
+    await session.set({ [key]: { signedIn, at: Date.now() } });
+    return { ok: true };
+  }
+
+  async function handle(req: SiteRequest, sender: Sender): Promise<unknown> {
+    if (req.type === 'siteFacts') return api('/extension/site-apply');
+    const site = siteOf(sender.url);
+    const tabId = sender.tab?.id;
+    if (!site || tabId === undefined || sender.frameId !== 0) throw new Error('This page is not one QwikApply works on.');
+    if (req.type === 'siteState') return reportState(site, req.signedIn);
+    const run = await current();
+    const mine = run?.tabId === tabId && run.site === site;
+    if (req.type === 'siteTask') {
+      if (!mine) return null;
+      const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
+      return { facts: await api('/extension/site-apply'), seen };
+    }
+    if (!mine) throw new Error('This tab has no such task.');
+    const path = `/extension/site-apply/${site}`;
+    switch (req.type) {
+      case 'siteSeen': {
+        const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
+        await chrome.storage.local.set({ [SEEN]: [...seen.filter((k) => k !== req.key), req.key].slice(-MAX_SEEN) });
+        return { ok: true };
+      }
+      case 'siteJobUrl': {
+        const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: openJobPath });
+        return { url: jobAddress(site, r?.result) };
+      }
+      case 'siteStart':
+        return api(`${path}/start`, { method: 'POST', body: { url: req.url, title: req.title, company: req.company, location: req.location } });
+      case 'siteSubmit':
+        return api(`${path}/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST' });
+      case 'siteResult':
+        return api(`${path}/${encodeURIComponent(req.applicationId)}/result`, { method: 'POST', body: { ...req.result, ...(req.result.questions ? { questions: req.result.questions.slice(0, 60) } : {}) } });
+      case 'siteHold':
+        return api(`${path}/hold`, { method: 'POST', body: { reason: req.reason } });
+      case 'siteEnd':
+        await end(req.end);
+        return { ok: true };
+    }
+  }
+
+  return { tick, closed, loaded, handle };
+}

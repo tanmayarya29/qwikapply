@@ -18,6 +18,8 @@ import type { SiteApplyFactsDto, SiteApplyResultDto, SiteApplyStartDto, SiteAppl
 import { ExtensionTasksService, REQUIRES_EXTENSION, SUBMITTABLE_STATUSES } from './extension-tasks.service';
 
 export const SITE_NAMES: Record<AlertOnlySite, string> = { instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit' };
+/** Sites the extension has a script for. The others keep to what their emails and the user bring. */
+const BUILT: AlertOnlySite[] = ['instahyre'];
 export const SITE_DAILY_LIMIT = 10;
 const GAP_MS = 4 * 60_000;
 const HOLD_MS = 24 * 60 * 60_000;
@@ -78,7 +80,7 @@ export class SiteApplyService {
   }
 
   async setEnabled(userId: string, site: AlertOnlySite, enabled: boolean, acceptRisk?: boolean): Promise<SiteApplyStatusDto[]> {
-    if (enabled && !(await this.mayUse(userId))) throw new ForbiddenException(`Applying on ${SITE_NAMES[site]} isn’t open for your account.`);
+    if (enabled && !(BUILT.includes(site) && (await this.mayUse(userId)))) throw new ForbiddenException(`Applying on ${SITE_NAMES[site]} isn’t open for your account.`);
     if (enabled && acceptRisk !== true) throw new BadRequestException(`Read and accept the ${SITE_NAMES[site]} warning first`);
     const onAt = enabled ? new Date() : null;
     await this.prisma.siteApplying.upsert({ where: { userId_site: { userId, site } }, create: { userId, site, onAt }, update: { onAt } });
@@ -101,7 +103,8 @@ export class SiteApplyService {
       db.application.findFirst({ where: { ...mine, siteApplyStartedAt: { not: null } }, orderBy: { siteApplyStartedAt: 'desc' }, select: { siteApplyStartedAt: true } }),
     ]);
     const dailyLimit = Math.min(SITE_DAILY_LIMIT, settings.dailyCap);
-    const base = { site, available: mayUse, enabled: mayUse && !!row?.onAt, startedToday, dailyLimit, signedIn: row?.signedIn ?? null, checkedAt: row?.checkedAt ?? null };
+    const available = mayUse && BUILT.includes(site);
+    const base = { site, available, enabled: available && !!row?.onAt, startedToday, dailyLimit, signedIn: row?.signedIn ?? null, checkedAt: row?.checkedAt ?? null };
     const no = (reason: string, nextAllowedAt: Date | null = null): SiteApplyStatusDto => ({ ...base, allowed: false, reason, nextAllowedAt });
 
     if (!base.enabled) return no(`Applying on ${SITE_NAMES[site]} is off.`);
@@ -200,6 +203,8 @@ export class SiteApplyService {
         if (!(e instanceof BadRequestException)) throw e;
       });
     }
+    // It stopped before anything went out, so the attempt is not used up.
+    if (reason === 'question_unanswered' || reason === 'form_changed') await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT }, data: { submitAttemptedAt: null } });
     if (SUBMITTABLE_STATUSES.includes(app.status)) {
       const name = SITE_NAMES[site];
       const note: Record<typeof reason, string> = {

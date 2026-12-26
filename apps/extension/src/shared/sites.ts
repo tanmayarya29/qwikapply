@@ -1,0 +1,61 @@
+import type { FieldDescriptor } from './types';
+
+/** Job sites besides LinkedIn that the extension can apply on in the user's own tab, for a user who turned that on. */
+export type SiteId = 'instahyre';
+
+export const SITES: Record<SiteId, { name: string; origins: string[]; start: string; script: string }> = {
+  // Starts at what the user already applied to there, so no company gets a second application.
+  instahyre: { name: 'Instahyre', origins: ['https://www.instahyre.com/*'], start: 'https://www.instahyre.com/candidate/opportunities/?matching=true&status=1', script: 'instahyre.js' },
+};
+
+export function siteOf(href: string | undefined): SiteId | null {
+  try {
+    const u = new URL(href ?? '');
+    return u.protocol === 'https:' && u.hostname === 'www.instahyre.com' ? 'instahyre' : null;
+  } catch {
+    return null;
+  }
+}
+
+/** From GET /extension/site-apply. */
+export interface SiteStatus {
+  site: string;
+  available: boolean;
+  enabled: boolean;
+  allowed: boolean;
+  reason: string;
+  nextAllowedAt: string | null;
+  startedToday: number;
+  dailyLimit: number;
+  signedIn: boolean | null;
+  checkedAt: string | null;
+}
+export interface SiteFacts {
+  sites: SiteStatus[];
+  profile: { skills: string[]; roles: string[]; years: number | null } | null;
+  rules: { excludeKeywords: string[]; includeKeywords: string[]; maxYearsRequired: number | null; graduationYears: number[] };
+}
+
+export type SiteStop = 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'form_changed' | 'unconfirmed' | 'error';
+export interface SiteResult {
+  outcome: 'submitted' | 'stopped';
+  reason?: SiteStop;
+  questions?: FieldDescriptor[];
+}
+
+/** From a script on one of these sites to the background script, which knows the site from the tab's own address. */
+export type SiteRequest =
+  | { type: 'siteState'; signedIn: boolean }
+  /** Is this the tab that works by itself? Answers with what it needs, or null. */
+  | { type: 'siteTask' }
+  | { type: 'siteSeen'; key: string }
+  | { type: 'siteJobUrl' }
+  | { type: 'siteStart'; url: string; title: string; company: string; location?: string }
+  | { type: 'siteSubmit'; applicationId: string }
+  | { type: 'siteResult'; applicationId: string; result: SiteResult }
+  | { type: 'siteHold'; reason: 'captcha' | 'warning' }
+  | { type: 'siteEnd'; end: 'done' | 'empty' | 'stopped' }
+  /** From the popup. */
+  | { type: 'siteFacts' };
+
+export const isSiteRequest = (m: { type: string }): m is SiteRequest => /^site[A-Z]/.test(m.type);

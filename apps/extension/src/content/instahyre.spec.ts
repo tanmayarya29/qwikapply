@@ -1,0 +1,154 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SiteFacts } from '../shared/sites';
+import { fits, readCards, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
+import { workInstahyre, type Deps } from './instahyre-flow';
+
+/** A made-up page that behaves like the real one: lists that change, a window with the job, and what Apply leads to. */
+interface Job { company: string; title: string; years?: string; text?: string; elsewhere?: boolean }
+const GOOD = 'We need a backend engineer who builds services with Node.js, PostgreSQL and AWS every day.';
+const facts: SiteFacts = {
+  sites: [],
+  profile: { skills: ['nodejs', 'postgresql', 'aws'], roles: ['Backend Engineer'], years: 4 },
+  rules: { excludeKeywords: ['sales'], includeKeywords: [], maxYearsRequired: 5, graduationYears: [] },
+};
+const keyOf = (j: Job) => `${j.company} - ${j.title}`;
+
+function site(o: { applied?: Job[]; recommended?: Job[]; searches?: Record<string, Job[]>; questions?: string; silent?: boolean; wallAfter?: string }) {
+  const applied = [...(o.applied ?? [])];
+  const sent: string[] = [];
+  document.title = 'Opportunities';
+  document.body.innerHTML = `<a href="/candidate/inbox/">Inbox</a><div class="tab">Recommended jobs 1</div><div class="tab">Applied jobs 1</div><div id="list"></div><div id="window"></div>
+    ${Object.keys(o.searches ?? {}).map((n) => `<div class="search-info"><b>${n}</b><div class="search-btn"><a>Search</a></div></div>`).join('')}`;
+  const list = document.getElementById('list')!;
+  const win = document.getElementById('window')!;
+  const send = (j: Job) => {
+    sent.push(keyOf(j));
+    if (!o.silent) applied.unshift(j);
+    win.innerHTML = '';
+  };
+  const open = (j: Job) => {
+    win.innerHTML = `<div class="application-modal-wrap"><div class="application-modal-close">x</div><div class="profile-info"><h1>${j.title}</h1><h2 class="company-name">${j.company}</h2>
+      <div class="job-locations"><span class="location-span">Pune</span><span class="experience">${j.years ?? '3-5 Years'}</span></div></div><div id="job-description">${j.text ?? GOOD}</div>
+      <div class="bar-actions"><div class="apply"><button>${j.elsewhere ? 'Apply on company site' : 'Apply'}</button></div></div></div>`;
+    win.querySelector<HTMLElement>('.application-modal-close')!.onclick = () => (win.innerHTML = '');
+    win.querySelector<HTMLElement>('.apply button')!.onclick = () => {
+      if (o.wallAfter) win.innerHTML = `<h2>${o.wallAfter}</h2>`;
+      else if (!o.questions) send(j);
+      else {
+        win.innerHTML = `<div class="instascreen-apply-modal"><div class="app-modal">${o.questions}<button>Submit</button></div></div>`;
+        win.querySelector('button')!.onclick = () => send(j);
+      }
+    };
+  };
+  const show = (jobs: Job[], done = false) => {
+    list.innerHTML = jobs.map((j) => `<a id="employer-profile-opportunity"><h2 class="company-name">${keyOf(j)}</h2><div class="action-links">${done ? 'Applied today' : '<button>View job »</button>'}</div></a>`).join('');
+    list.querySelectorAll('button').forEach((b, i) => (b.onclick = () => open(jobs[i])));
+  };
+  const [recommendedTab, appliedTab] = Array.from(document.querySelectorAll<HTMLElement>('.tab'));
+  recommendedTab.onclick = () => show(o.recommended ?? []);
+  appliedTab.onclick = () => show(applied, true);
+  document.querySelectorAll<HTMLElement>('.search-info').forEach((s) => (s.querySelector('a')!.onclick = () => show(o.searches![s.querySelector('b')!.textContent!])));
+  show(applied, true);
+  return { sent };
+}
+
+const deps = (o: Partial<Deps> = {}) => {
+  const d = {
+    facts, seen: [], sleep: async () => undefined, saw: vi.fn(async () => undefined), jobUrl: vi.fn(async () => 'https://www.instahyre.com/job-1-x/'),
+    start: vi.fn(async () => 'a1'), allowed: vi.fn(async () => true), submit: vi.fn(async () => undefined), report: vi.fn(async () => undefined),
+    answers: vi.fn(async () => []), say: () => undefined, ...o,
+  };
+  return d as typeof d & Deps;
+};
+const acme: Job = { company: 'Acme', title: 'Backend Engineer' };
+const beta: Job = { company: 'Beta', title: 'Backend Engineer' };
+
+beforeEach(() => (document.body.innerHTML = ''));
+
+describe('applying', () => {
+  it('applies to the first job that fits, and believes only the site’s own list of applications', async () => {
+    const { sent } = site({ applied: [beta], recommended: [{ company: 'Old', title: 'Backend Engineer', years: '9-12 Years' }, acme] });
+    const d = deps();
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(sent).toEqual(['Acme - Backend Engineer']);
+    expect(d.start).toHaveBeenCalledWith({ url: 'https://www.instahyre.com/job-1-x/', title: 'Backend Engineer', company: 'Acme', location: 'Pune' });
+    expect(d.submit.mock.invocationCallOrder[0]).toBeLessThan(d.report.mock.invocationCallOrder[0]);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
+  it('says so when no confirmation shows, and presses only once', async () => {
+    const { sent } = site({ applied: [beta], recommended: [acme], silent: true });
+    const d = deps();
+    await workInstahyre(document, d);
+    expect(sent).toHaveLength(1);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'stopped', reason: 'unconfirmed' });
+  });
+  it('goes on to each saved search, and leaves out companies already applied to and jobs seen before', async () => {
+    const { sent } = site({ applied: [beta], recommended: [beta], searches: { one: [{ company: 'Seen', title: 'Backend Engineer' }, { company: 'Shop', title: 'Store Manager' }], two: [acme] } });
+    const d = deps({ seen: ['Seen - Backend Engineer'] });
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(sent).toEqual(['Acme - Backend Engineer']);
+    expect(d.saw).toHaveBeenCalledTimes(1); // the others were never opened
+  });
+  it('presses nothing on a job the server refuses, or one that is applied to elsewhere', async () => {
+    const { sent } = site({ applied: [beta], recommended: [acme, { company: 'Far', title: 'Backend Engineer', elsewhere: true }] });
+    const d = deps({ start: vi.fn(async () => Promise.reject(new Error('one per company'))) });
+    expect(await workInstahyre(document, d)).toBe('empty');
+    expect(d.start).toHaveBeenCalledTimes(1);
+    expect(d.submit).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+  it('ends when the day’s limit is reached meanwhile, without marking the job as seen', async () => {
+    site({ applied: [beta], recommended: [acme] });
+    const d = deps({ start: vi.fn(async () => Promise.reject(new Error('limit'))), allowed: vi.fn(async () => false) });
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(d.saw).not.toHaveBeenCalled();
+  });
+});
+
+describe('questions and walls', () => {
+  const question = '<label for="q">Your notice period?</label><input id="q" type="text">';
+  it('answers what is known and sends it', async () => {
+    const { sent } = site({ applied: [beta], recommended: [acme], questions: question });
+    const d = deps({ answers: vi.fn(async (f) => [{ key: f[0].key, value: '30 days', source: 'profile' }]) as never });
+    await workInstahyre(document, d);
+    expect(sent).toHaveLength(1);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
+  it('hands over a question it cannot answer, even one not marked as required', async () => {
+    const { sent } = site({ applied: [beta], recommended: [acme], questions: question });
+    const d = deps();
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(sent).toEqual([]);
+    expect(d.report).toHaveBeenCalledWith('a1', expect.objectContaining({ reason: 'question_unanswered', questions: [expect.objectContaining({ label: 'Your notice period?' })] }));
+  });
+  it('stops at a warning after Apply', async () => {
+    site({ applied: [beta], recommended: [acme], wallAfter: 'Unusual activity on your account' });
+    const d = deps();
+    expect(await workInstahyre(document, d)).toEqual({ wall: 'warning', reported: true });
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'stopped', reason: 'warning' });
+  });
+  it('knows a warning from a job that mentions one', () => {
+    document.body.innerHTML = '<div class="application-modal-wrap"><h2>You will find unusual traffic</h2></div>';
+    expect(siteWall(document)).toBe(null);
+    document.body.innerHTML = '<h1>Sorry, you have been blocked</h1>';
+    expect(siteWall(document)).toBe('warning');
+  });
+});
+
+it('judges a job by the user’s own rules', () => {
+  const job: OpenJob = { title: 'Backend Engineer', company: 'Acme', location: 'Pune', text: `Experience: 3-5 Years of experience. ${GOOD}`, apply: null };
+  expect(fits(job, facts)).toBe(true);
+  expect(fits({ ...job, text: `Experience: 8-10 Years of experience. ${GOOD}` }, facts)).toBe(false);
+  expect(fits({ ...job, text: `${GOOD} Some sales work.` }, facts)).toBe(false);
+  expect(fits(job, { ...facts, profile: null })).toBe(false);
+  site({ applied: [acme] });
+  expect(readCards(document)[0]).toMatchObject({ company: 'Acme', title: 'Backend Engineer', applied: true, open: null });
+  expect(worthOpening(readCards(document)[0], facts, { seen: new Set(), companies: new Set() }, true)).toBe(false);
+});
+
+it('tells signed in from signed out', () => {
+  expect(signedIn(document, '/login/')).toBe(false);
+  expect(signedIn(document, '/')).toBe(null);
+  site({});
+  expect(signedIn(document, '/candidate/opportunities/')).toBe(true);
+});

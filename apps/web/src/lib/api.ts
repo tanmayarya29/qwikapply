@@ -89,6 +89,7 @@ export type AutopilotMode = AutopilotSettings['mode'];
 export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits' | 'linkedinApplyEnabled'>>;
 
 export type EasyApplyStatus = Schemas['EasyApplyStatusDto'];
+export type SiteApplyStatus = Schemas['SiteApplyStatusDto'];
 export type ReachStatus = Schemas['ReachStatusDto'];
 export type SiteAccountsStatus = Schemas['SiteAccountsStatusDto'];
 
@@ -387,6 +388,12 @@ export const api = {
   jobLeads: {
     list: () => request<JobLead[]>('job-leads'),
     dismiss: (id: string) => request<void>(`job-leads/${id}/dismiss`, { method: 'POST' }),
+  },
+
+  siteApply: {
+    get: () => request<SiteApplyStatus[]>('site-apply'),
+    /** Turning it on is only offered after the user has accepted that site's warning. */
+    set: (site: string, enabled: boolean) => request<SiteApplyStatus[]>(`site-apply/${site}`, { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
   },
 
   jobSites: {

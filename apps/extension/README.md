@@ -129,6 +129,22 @@ The page reading follows general patterns (dialogs, button names). Checked on a 
 a native `<dialog>` that draws its fields late, the address gains `/apply/` while it is open, and radio buttons have no label text
 of their own. What LinkedIn shows after Submit has not been seen, so when the user pressed it, a closed form counts as sent.
 
+## Instahyre
+
+Instahyre's terms ban tools like this and it may block the account. It is offered only to accounts whose owner chose every job
+site from the terminal, and stays off until they accept the warning on the app's Job sites page. **Connect Instahyre** in the
+popup asks Chrome for access to `www.instahyre.com`; the user signs in there themselves.
+
+Every five minutes the extension asks the server whether an application may start: at most 10 a day, a few minutes apart, within
+autopilot's hours, and not while it is paused. Then it opens one background tab, leaves out companies the user applied to there
+lately, and looks through the recommended jobs and the user's saved searches. Years, words to avoid and the fit are judged in the
+page. The server refuses a second application to a company and jobs abroad without a visa sponsor. The one attempt is recorded before **Apply** is pressed, and it counts as sent only when Instahyre's
+own list of applications shows it. Questions without a saved answer go to the Inbox. A human check or a warning stops
+everything there for a day, with the tab left open. It hides nothing and solves no checks.
+
+What Instahyre shows when a job asks questions of its own has not been seen on the live site; the script then answers only
+what is known, and otherwise sends nothing.
+
 ## Eligibility (years of experience, graduation year)
 In Settings you can set a maximum years of experience a job may ask for and the graduation years you can apply with. One
 pure function, `checkEligibility` (`packages/shared/src/eligibility.ts`, bundled into the extension through

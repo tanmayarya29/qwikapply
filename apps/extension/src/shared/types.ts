@@ -1,4 +1,5 @@
 import type { AccountRequest, VaultRequest } from '../vault/messages';
+import type { SiteRequest } from './sites';
 
 export type FieldType =
   | 'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'file'
@@ -157,6 +158,7 @@ export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 export type BgRequest =
   | AccountRequest
   | VaultRequest
+  | SiteRequest
   | { type: 'state' }
   | { type: 'finishUpdate' }
   | { type: 'link'; code: string; consent: boolean }

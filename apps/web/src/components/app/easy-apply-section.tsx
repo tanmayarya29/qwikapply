@@ -52,9 +52,9 @@ function Limits({ enabled }: { enabled: boolean }) {
   );
 }
 
-/** A switch that asks before it turns on, with a warning of its own: LinkedIn is likelier to notice than when the user presses. */
-function RiskSwitch({ id, title, description, on, pending, onChange, warning, accept, yes, no }: {
-  id: string; title: string; description: string; on: boolean; pending: boolean; onChange: (on: boolean) => void; warning: string; accept: string; yes: string; no: string;
+/** A switch that asks before it turns on, with a warning of its own: a site is likelier to notice than when the user presses. */
+export function RiskSwitch({ id, heading = 'This makes a ban more likely', title, description, on, pending, onChange, warning, accept, yes, no }: {
+  id: string; heading?: string; title: string; description: string; on: boolean; pending: boolean; onChange: (on: boolean) => void; warning: string; accept: string; yes: string; no: string;
 }) {
   const [asking, setAsking] = useState(false);
   const [read, setRead] = useState(false);
@@ -67,7 +67,7 @@ function RiskSwitch({ id, title, description, on, pending, onChange, warning, ac
       <SwitchRow title={title} description={description} checked={on} disabled={pending} onCheckedChange={(v) => (v ? setAsking(true) : (close(), onChange(false)))} />
       {asking && !on && (
         <div role="group" aria-labelledby={id} className="space-y-3 rounded-xl border border-warning-solid bg-warning-bg p-4 text-sm text-warning">
-          <h3 id={id} className="text-base font-semibold">This makes a ban more likely</h3>
+          <h3 id={id} className="text-base font-semibold">{heading}</h3>
           <p>{warning}</p>
           <label className="flex items-start gap-2 font-medium">
             <input type="checkbox" className="mt-1 size-4" checked={read} onChange={(e) => setRead(e.target.checked)} />

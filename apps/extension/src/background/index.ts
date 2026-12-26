@@ -9,6 +9,8 @@ import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
 import { MAX_PASSED, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
 import { mayRepeat, reach } from './reach';
+import { SITES, SiteRequest, isSiteRequest } from '../shared/sites';
+import { createSiteRunner } from './site-run';
 
 const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
@@ -96,6 +98,7 @@ chrome.alarms.create('lockVault', { periodInMinutes: 5 });
 chrome.alarms.onAlarm.addListener((a: { name: string }) => {
   if (a.name === 'lockVault') void vault.lockIfIdle();
   if (a.name === 'linkedInAuto') void autoStart().catch(() => undefined);
+  if (a.name === 'siteAuto') void sites.tick().catch(() => undefined);
 });
 
 /** Signing in or signing up took the tab to a new page: look at that page, on the same site only. */
@@ -108,6 +111,19 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
   })().catch(() => undefined); // the tab went to a site we have no access to
 });
 chrome.tabs.onRemoved.addListener((tabId: number) => void accounts.forget(tabId));
+
+const sites = createSiteRunner(api, async () => !!(await store()).token);
+chrome.alarms.create('siteAuto', { periodInMinutes: TRY_EVERY_MIN });
+chrome.tabs.onRemoved.addListener((tabId: number) => void sites.closed(tabId).catch(() => undefined));
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, tab: { url?: string }) => {
+  if (change.status === 'complete') void sites.loaded(tabId, tab.url).catch(() => undefined);
+});
+
+chrome.permissions.onAdded.addListener(() => {
+  void (async () => {
+    for (const { origins } of Object.values(SITES)) for (const tab of await chrome.tabs.query({ url: origins, discarded: false })) await sites.loaded(tab.id, tab.url);
+  })().catch(() => undefined);
+});
 
 const LINKEDIN_KEY = 'linkedInSeen';
 const CONNECTING_KEY = 'linkedInConnecting';
@@ -229,7 +245,7 @@ async function reachRun(tabId?: number) {
   return { task: run.reach.task, reach, save: (more: Partial<ReachRunState>) => chrome.storage.session.set({ [RUN_KEY]: { ...run, reach: { ...reach, ...more } } }) };
 }
 
-async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, tabId?: number, senderUrl?: string): Promise<unknown> {
+async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | SiteRequest>, tabId?: number, senderUrl?: string): Promise<unknown> {
   switch (req.type) {
     case 'state': {
       const { token, apiBase } = await store();
@@ -379,7 +395,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest>, ta
 }
 
 chrome.runtime.onMessage.addListener((msg: BgRequest, sender: Sender, sendResponse: (r: BgResponse) => void) => {
-  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : handle(msg, sender.tab?.id, pageAddress(sender));
+  const run = isVaultRequest(msg) ? accounts.manage(msg, sender) : isAccountRequest(msg) ? accounts.account(msg, sender) : isSiteRequest(msg) ? sites.handle(msg, sender) : handle(msg, sender.tab?.id, pageAddress(sender));
   run.then(
     (data) => sendResponse({ ok: true, data }),
     (err: Error) => sendResponse({ ok: false, error: err.message }),

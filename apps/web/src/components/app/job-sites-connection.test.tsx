@@ -6,7 +6,7 @@ import { JobSitesConnection } from './job-sites-connection';
 
 vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>();
-  return { ...real, api: { ...real.api, jobSites: { get: vi.fn() } } };
+  return { ...real, api: { ...real.api, siteApply: { get: vi.fn(async () => []), set: vi.fn(async () => []) }, jobSites: { get: vi.fn() } } };
 });
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><JobSitesConnection /></QueryClientProvider>);
 const sites = [{ site: 'instahyre', jobs: [{ emailedAt: new Date().toISOString() }] }, { site: 'naukri', jobs: [] }, { site: 'foundit', jobs: [] }];

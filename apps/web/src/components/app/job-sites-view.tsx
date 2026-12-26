@@ -9,6 +9,7 @@ import { ErrorState, Skeleton } from '@/components/ui/card';
 import { Tabs, tabIds } from '@/components/ui/tabs';
 import { LeadRow } from './lead-row';
 import { ProfileCheck } from './profile-check';
+import { SiteApply, useSiteApply } from './site-apply';
 
 type Site = JobSite['site'];
 
@@ -44,15 +45,20 @@ function Jobs({ site, label }: { site: Site; label: string }) {
   );
 }
 
-/** Instahyre, Naukri and Foundit. Nothing here opens those sites: jobs come from their emails, profiles from the user. */
+/**
+ * Instahyre, Naukri and Foundit. Jobs come from their emails and profiles from the user, except on an account that may
+ * use a site through the browser extension.
+ */
 export function JobSitesView({ site, onSite }: { site: Site; onSite: (site: Site) => void }) {
   const { label, rules } = SITES.find((s) => s.id === site)!;
+  const own = useSiteApply(site);
   const ids = tabIds('job-sites', site);
   return (
     <>
       <Tabs label="Job sites" idPrefix="job-sites" tabs={SITES} value={site} onChange={(id) => onSite(toJobSite(id))} className="mb-5" />
       <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} key={site} className="space-y-8">
-        <p className="max-w-prose text-sm">{rules} When a company also lists the job on its own site, “Apply for me” sends the application there. We look for those listings every hour.</p>
+        <p className="max-w-prose text-sm">{!own && `${rules} `}When a company also lists the job on its own site, “Apply for me” sends the application there. We look for those listings every hour.</p>
+        {own && <SiteApply status={own} label={label} />}
         <section aria-labelledby={`${site}-jobs`}>
           <h2 id={`${site}-jobs`} className="mb-1 text-lg font-semibold">Jobs {label} sent you</h2>
           <Jobs site={site} label={label} />
