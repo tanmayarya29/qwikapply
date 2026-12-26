@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiteFacts } from '../shared/sites';
-import { fits, readCards, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
+import { fits, readCards, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
 import { workInstahyre, type Deps } from './instahyre-flow';
 
 /** A made-up page that behaves like the real one: lists that change, a window with the job, and what Apply leads to. */
@@ -151,4 +151,16 @@ it('tells signed in from signed out', () => {
   expect(signedIn(document, '/')).toBe(null);
   site({});
   expect(signedIn(document, '/candidate/opportunities/')).toBe(true);
+});
+
+it('reads the user’s own profile without pay or diversity details', () => {
+  document.body.innerHTML = `<div id="job-preferences">Job Preferences\nEdit\nCurrent Salary Rs. 10 LPA\nCan start working 1 month after accepting offer</div>
+    <div id="skills"><h6>Skills</h6><p><span>Go</span></p><p><span>Kafka</span></p>Current role is Backend Development</div>
+    <div id="current_company_designation">Software Engineer at Acme, five years in software</div><div id="diversity-info">Private</div>`;
+  const mine = readOwnProfile(document)!;
+  expect(mine.skills).toEqual(['Go', 'Kafka']);
+  expect(mine.text).toContain('Can start working 1 month');
+  expect(mine.text).not.toMatch(/LPA|Private|Edit/);
+  document.body.innerHTML = '<div id="skills">Loading</div>';
+  expect(readOwnProfile(document)).toBe(null);
 });

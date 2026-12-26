@@ -17,6 +17,8 @@ interface SiteRun {
   site: SiteId;
   tabId: number;
   at: number;
+  /** Set when the tab is there to read the user's own profile. */
+  profile?: boolean;
 }
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
@@ -55,12 +57,18 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
       if ((await may(site)) && nextStep(undefined, rest, Date.now()) === 'start') sites.push(site);
     }
     if (!sites.length) return;
+    const { due } = (await api('/extension/site-profile').catch(() => ({ due: [] }))) as { due: string[] };
+    const toRead = sites.find((id) => due.includes(id));
+    if (toRead) return open(toRead, true);
     const facts = (await api('/extension/site-apply')) as SiteFacts;
     const site = sites.find((id) => facts.sites.some((s) => s.site === id && s.allowed));
-    if (!site) return;
+    if (site) await open(site, false);
+  }
+
+  async function open(site: SiteId, profile: boolean) {
     const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-    await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now() } satisfies SiteRun });
-    await chrome.tabs.update(tab.id, { url: SITES[site].start });
+    await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now(), ...(profile ? { profile } : {}) } satisfies SiteRun });
+    await chrome.tabs.update(tab.id, { url: profile ? SITES[site].profile : SITES[site].start });
   }
 
   async function closed(tabId: number) {
@@ -91,12 +99,15 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     const mine = run?.tabId === tabId && run.site === site;
     if (req.type === 'siteTask') {
       if (!mine) return null;
+      if (run.profile) return { profile: true };
       const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
       return { facts: await api('/extension/site-apply'), seen };
     }
     if (!mine) throw new Error('This tab has no such task.');
     const path = `/extension/site-apply/${site}`;
     switch (req.type) {
+      case 'siteProfile':
+        return api('/extension/site-profile', { method: 'PUT', body: { site, text: req.text, skills: req.skills } });
       case 'siteSeen': {
         const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
         await chrome.storage.local.set({ [SEEN]: [...seen.filter((k) => k !== req.key), req.key].slice(-MAX_SEEN) });

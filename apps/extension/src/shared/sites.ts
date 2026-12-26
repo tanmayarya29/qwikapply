@@ -3,9 +3,9 @@ import type { FieldDescriptor } from './types';
 /** Job sites besides LinkedIn that the extension can apply on in the user's own tab, for a user who turned that on. */
 export type SiteId = 'instahyre';
 
-export const SITES: Record<SiteId, { name: string; origins: string[]; start: string; script: string }> = {
+export const SITES: Record<SiteId, { name: string; origins: string[]; start: string; profile: string; script: string }> = {
   // Starts at what the user already applied to there, so no company gets a second application.
-  instahyre: { name: 'Instahyre', origins: ['https://www.instahyre.com/*'], start: 'https://www.instahyre.com/candidate/opportunities/?matching=true&status=1', script: 'instahyre.js' },
+  instahyre: { name: 'Instahyre', origins: ['https://www.instahyre.com/*'], start: 'https://www.instahyre.com/candidate/opportunities/?matching=true&status=1', profile: 'https://www.instahyre.com/candidate/profile/', script: 'instahyre.js' },
 };
 
 export function siteOf(href: string | undefined): SiteId | null {
@@ -48,6 +48,8 @@ export type SiteRequest =
   | { type: 'siteState'; signedIn: boolean }
   /** Is this the tab that works by itself? Answers with what it needs, or null. */
   | { type: 'siteTask' }
+  /** The user's own profile, read from the page they are signed in to. */
+  | { type: 'siteProfile'; text: string; skills: string[] }
   | { type: 'siteSeen'; key: string }
   | { type: 'siteJobUrl' }
   | { type: 'siteStart'; url: string; title: string; company: string; location?: string }

@@ -54,6 +54,7 @@ model User {
   linkedInConnections    LinkedInConnection[]
   connectionAsks         ConnectionAsk[]
   linkedInReach         LinkedInReach[]
+  siteProfiles          SiteProfile[]
   jobLeads               JobLead[]
   recruiterEmails        RecruiterEmail[]
   recruiterEmailBlocks   RecruiterEmailBlock[]
@@ -990,6 +991,23 @@ model LinkedInReach {
   @@index([userId, createdAt])
   @@index([applicationId])
   @@map("linkedin_reach")
+}
+
+/// The user's own profile on a job site, read by the extension in their browser. A row exists only while they have that on.
+model SiteProfile {
+  id      String    @id @default(uuid())
+  userId  String
+  /// linkedin | instahyre | naukri | foundit
+  site    String
+  text    String?
+  skills  String[]  @default([])
+  /// When the user last asked for it to be read
+  askedAt DateTime  @default(now())
+  readAt  DateTime?
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, site])
+  @@map("site_profiles")
 }
 
 /// One row per scheduled job: when it last ran and how it went.

@@ -40,3 +40,12 @@ export function noToolsOn(url: string): boolean {
     return false;
   }
 }
+
+/** A posting's address without what only says where the visitor came from, so that one job keeps one address. */
+export function withoutTracking(url: string): string {
+  const u = new URL(url);
+  u.hash = '';
+  for (const k of [...u.searchParams.keys()]) if (/^(utm_|gh_src$|lever-|source$|src$|ref$|refId$|trk$|trackingId$|fbclid$|gclid$)/i.test(k)) u.searchParams.delete(k);
+  if (maySubmitOn(url)) u.pathname = u.pathname.replace(/\/(apply|application)\/?$/i, '');
+  return u.toString();
+}

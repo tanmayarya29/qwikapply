@@ -142,6 +142,9 @@ page. The server refuses a second application to a company and jobs abroad witho
 own list of applications shows it. Questions without a saved answer go to the Inbox. A human check or a warning stops
 everything there for a day, with the tab left open. It hides nothing and solves no checks.
 
+When the user presses **Read my profile** on the Job sites page, the same tab opens their own profile there, now and once a week,
+and sends its text without pay and diversity details to the app for the profile check. It changes nothing on Instahyre.
+
 What Instahyre shows when a job asks questions of its own has not been seen on the live site; the script then answers only
 what is known, and otherwise sends nothing.
 

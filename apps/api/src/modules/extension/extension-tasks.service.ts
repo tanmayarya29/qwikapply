@@ -26,6 +26,17 @@ export interface TaskResultResponse {
 }
 
 export const REQUIRES_EXTENSION = 'requires_extension';
+
+export interface SavedJob {
+  url: string;
+  title?: string;
+  company?: string;
+  location?: string;
+  countries?: string[];
+  /** A score made in the browser, where the description stayed. */
+  fit?: { score: number; reason: string | null };
+  note?: string;
+}
 /** Statuses an extension "submitted" report may move to submitted. */
 export const SUBMITTABLE_STATUSES: string[] = [AppStatus.NEEDS_INPUT, AppStatus.MATCHED, AppStatus.QUEUED];
 
@@ -197,7 +208,7 @@ export class ExtensionTasksService {
   }
 
   /** Adds the job the user has open. */
-  async saveJob(userId: string, input: { url: string; title?: string; company?: string }) {
+  async saveJob(userId: string, input: SavedJob) {
     const parsed = await assertPublicHttpUrl(input.url);
     parsed.hash = '';
     const url = parsed.toString();
@@ -210,7 +221,7 @@ export class ExtensionTasksService {
       if (!company) company = await this.prisma.company.create({ data: { name: companyName } });
       job = await this.prisma.jobListing.upsert({
         where: { url },
-        create: { companyId: company.id, title: input.title?.trim() || 'Saved job', url, platform, description: '' },
+        create: { companyId: company.id, title: input.title?.trim() || 'Saved job', url, platform, description: '', location: input.location ?? null, countries: input.countries ?? [] },
         update: {},
         include: { company: true },
       });
@@ -219,10 +230,10 @@ export class ExtensionTasksService {
     const existing = await this.prisma.application.findUnique({ where: { userId_jobId: { userId, jobId: job.id } } });
     if (existing) return { applicationId: existing.id, created: false, status: existing.status, platform: job.platform };
 
-    const app = await this.prisma.application.create({ data: { userId, jobId: job.id, status: AppStatus.MATCHED } });
-    await this.timeline(app.id, 'MATCHED', 'Saved from your browser');
+    const app = await this.prisma.application.create({ data: { userId, jobId: job.id, status: AppStatus.MATCHED, ...(input.fit ? { matchScore: input.fit.score, matchReason: input.fit.reason, matchSource: 'rules' } : {}) } });
+    await this.timeline(app.id, 'MATCHED', input.note ?? 'Saved from your browser');
     // A saved job has no score yet, and autopilot ignores unscored applications: score it in the background.
-    if (this.matching) {
+    if (this.matching && !input.fit) {
       void this.matching.scoreUnscoredApplications(userId).catch((err) => this.logger.warn(`Scoring saved job failed: ${(err as Error).message}`));
     }
     return { applicationId: app.id, created: true, status: app.status, platform: job.platform };

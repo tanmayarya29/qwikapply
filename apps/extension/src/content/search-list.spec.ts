@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NextJobRules } from '../shared/types';
-import { jobUrl, nextCard, nextPage, readCards } from './search-list';
+import { jobUrl, nextCard, nextPage, pickLists, readCards } from './search-list';
 
 /** Same shape as LinkedIn's results list in December 2026, with made-up jobs. */
 const card = (id: number, title: string, company: string, state = '') =>
@@ -29,6 +29,16 @@ describe('the next job', () => {
     expect(next({ recentCompanies: ['Recent'], opened: [jobUrl('4000000004'), jobUrl('4000000005')] })).toBeUndefined();
     const rules = { excludeKeywords: ['senior'], includeKeywords: ['rust'], maxYearsRequired: null, graduationYears: [] };
     expect(next({ recentCompanies: ['Recent'], opened: [jobUrl('4000000004')], rules })).toBeUndefined();
+  });
+  it('takes jobs with a form elsewhere only for the tab that works by itself', () => {
+    document.querySelectorAll('[componentkey="job-card-component-ref-4000000004"] div > p').forEach((p) => p.textContent === 'Easy Apply' && p.remove());
+    const opened = [jobUrl('4000000003')];
+    expect(nextCard(readCards(document), by({ opened }), null)?.id).toBe('4000000005');
+    expect(nextCard(readCards(document), by({ opened, anySite: true }), null)).toMatchObject({ id: '4000000004', location: 'Pune (Hybrid)' });
+  });
+  it('finds the lists LinkedIn made for the user', () => {
+    document.body.innerHTML = '<main><a href="https://www.linkedin.com/jobs/search-results/?a=1">Show all</a><a href="https://www.linkedin.com/jobs/search-results/?a=2">Show all</a><a href="https://www.linkedin.com/feed/">Show all</a><a href="https://www.linkedin.com/jobs/search-results/?a=3">Engineer</a></main>';
+    expect(pickLists(document).map((u) => u.slice(-1))).toEqual(['1', '2']);
   });
   it('finds the list’s Next, not the form’s', () => expect(nextPage(document)?.closest('dialog')).toBeNull());
 });

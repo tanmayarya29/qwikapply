@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorState, Skeleton } from '@/components/ui/card';
 import { Tabs, tabIds } from '@/components/ui/tabs';
 import { LeadRow } from './lead-row';
+import { OwnProfile } from './own-profile';
 import { ProfileCheck } from './profile-check';
 import { SiteApply, useSiteApply } from './site-apply';
 
@@ -65,6 +66,7 @@ export function JobSitesView({ site, onSite }: { site: Site; onSite: (site: Site
         </section>
         <section aria-labelledby={`${site}-profile`} className="border-t border-border pt-8">
           <h2 id={`${site}-profile`} className="mb-3 text-lg font-semibold">Check your profile</h2>
+          {own && <div className="mb-6"><OwnProfile site={site} name={label} /></div>}
           <ProfileCheck site={site} />
         </section>
       </div>

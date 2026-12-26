@@ -62,7 +62,8 @@ def rows(path: pathlib.Path, needed: str):
 
 
 def write(name: str, page: str, period: str, employers: set[str]) -> None:
-    names = sorted({re.sub(r"\s+", " ", n).strip() for n in employers if n and n.strip()}, key=str.casefold)
+    # Some filings have a contact person's email address where the name belongs.
+    names = sorted({re.sub(r"\s+", " ", n).strip() for n in employers if n and n.strip() and not re.search(r"\S@\S", n)}, key=str.casefold)
     unique = list({n.casefold(): n for n in names}.values())
     (OUT / name).write_text(json.dumps({"page": page, "period": period, "employers": unique}, ensure_ascii=False, indent=0) + "\n")
     print(name, len(unique))

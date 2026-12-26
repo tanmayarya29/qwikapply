@@ -14,7 +14,7 @@ vi.mock('@/lib/api', async (orig) => {
       ...real.api,
       siteApply: { get: vi.fn(async () => []), set: vi.fn(async () => []) }, jobSites: { get: vi.fn(), companyPosting: vi.fn(async () => ({ applicationId: 'a1' })), applied: vi.fn(async () => ({ applicationId: 'a2' })) },
       jobs: { ...real.api.jobs, apply: vi.fn(async () => ({})) },
-      profile: { ...real.api.profile, check: vi.fn() },
+      profile: { ...real.api.profile, check: vi.fn(), site: vi.fn(async () => ({ on: false, waiting: false, readAt: null, check: null, missing: null })) },
     },
   };
 });
@@ -83,6 +83,7 @@ it('turns applying on only after the warning is accepted', async () => {
   show('instahyre');
   await userEvent.click(await screen.findByRole('switch', { name: /Apply on Instahyre by itself/ }));
   expect(screen.queryByText(/so we can’t apply there/)).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Read my profile' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Let it apply' })).toBeDisabled();
   await userEvent.click(screen.getByRole('checkbox', { name: /could lose my Instahyre account/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Let it apply' }));

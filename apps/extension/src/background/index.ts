@@ -1,13 +1,14 @@
 import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
+import { PROFILE_STEPS, profileUrl } from '../content/own-profile';
 import { LINKEDIN_ORIGINS, isLinkedIn, linkedInJobUrl } from '../shared/linkedin';
 import { GOING_KEY, Going, OPENED_KEY, arrival, withOpened } from '../shared/linkedin-queue';
 import { AccountRequest, CodeReply, VaultRequest, isAccountRequest, isVaultRequest } from '../vault/messages';
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
-import { MAX_PASSED, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
+import { LIST_KEY, MAX_PASSED, PICK_KEY, PROFILE_REST_KEY, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, listToOpen, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
 import { mayRepeat, reach } from './reach';
 import { SITES, SiteRequest, isSiteRequest } from '../shared/sites';
 import { createSiteRunner } from './site-run';
@@ -172,7 +173,7 @@ async function endRun(end: RunEnd) {
   if (!run) return;
   await chrome.storage.session.remove(RUN_KEY); // first: closing the tab below is not the user's doing
   const rest = restUntil(end, Date.now());
-  await chrome.storage.session.set(Object.fromEntries(restsAfter(end, !!run.reach).map((key) => [key, rest])));
+  await chrome.storage.session.set(Object.fromEntries(restsAfter(end, run).map((key) => [key, rest])));
   // Where LinkedIn stepped in, the user should see it.
   if (end === 'done' || end === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
 }
@@ -181,12 +182,16 @@ async function endRun(end: RunEnd) {
 async function autoStart() {
   if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
   const run = await autoRun();
-  const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY]);
+  const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY, PROFILE_REST_KEY]);
   const step = (key: string) => nextStep(run, rest[key] as number | undefined, Date.now());
   if (step(REST_KEY) === 'replace') return endRun('done');
+  if (step(PROFILE_REST_KEY) === 'start') {
+    const { due } = (await api('/extension/site-profile').catch(() => ({ due: [] }))) as { due: string[] };
+    if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } });
+  }
   if (step(REACH_REST_KEY) === 'start') {
     const { task } = (await api('/extension/linkedin/reach').catch(() => ({ task: null }))) as { task: ReachTask | null };
-    if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { task });
+    if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { reach: { task } });
   }
   if (step(REST_KEY) === 'wait') return;
   const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
@@ -195,14 +200,21 @@ async function autoStart() {
   const answered = status.retryUrl ? linkedInJobUrl(status.retryUrl) : null;
   const retry = answered && !retried.includes(answered) ? answered : null;
   if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
-  const url = retry ?? ((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl;
+  // LinkedIn's own picks fit the user best; the search has the newest. They take turns.
+  const url = retry ?? listToOpen(((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl, await nextTurn(LIST_KEY));
   if (!isLinkedIn(url)) return;
   await openRun(url, retry);
 }
-async function openRun(url: string, job: string | null, reach?: ReachRunState) {
+/** Counts up each time, across restarts of this script. */
+async function nextTurn(key: string): Promise<number> {
+  const turn = ((await chrome.storage.session.get(key))[key] as number | undefined) ?? 0;
+  await chrome.storage.session.set({ [key]: turn + 1 });
+  return turn;
+}
+async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'reach' | 'profile'> = {}) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, ...(reach ? { reach } : {}) } satisfies AutoRun });
-  if (!reach) await setGoing(tab.id, job);
+  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, ...task } satisfies AutoRun });
+  if (!task.reach && !task.profile) await setGoing(tab.id, job);
   await chrome.tabs.update(tab.id, { url });
 }
 chrome.alarms.create('linkedInAuto', { periodInMinutes: TRY_EVERY_MIN });
@@ -301,9 +313,22 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return api('/extension/linkedin/discover');
     case 'linkedInJob':
       await markOpened(req.url);
-      return api('/extension/linkedin/job', { method: 'POST', body: { url: req.url, company: req.company, applyUrl: req.applyUrl } });
+      return api('/extension/linkedin/job', { method: 'POST', body: { url: req.url, company: req.company, applyUrl: req.applyUrl, location: req.location } });
     case 'linkedInCompanyApply':
-      return api('/extension/linkedin/company-apply', { method: 'POST', body: { url: req.url, applyUrl: req.applyUrl, company: req.company } });
+      return api('/extension/linkedin/company-apply', { method: 'POST', body: { url: req.url, applyUrl: req.applyUrl, company: req.company, auto: req.auto } });
+    case 'linkedInKeep': {
+      const { type: _type, ...body } = req;
+      return api('/extension/linkedin/keep', { method: 'POST', body });
+    }
+    case 'linkedInPicks': {
+      if (tabId === undefined || (await autoRun())?.tabId !== tabId) throw new Error('This tab has no such task.');
+      const turn = await nextTurn(PICK_KEY);
+      const url = req.urls.filter(isLinkedIn)[turn % Math.max(1, req.urls.length)];
+      if (!url) throw new Error('That address is not on LinkedIn.');
+      await setGoing(tabId, null);
+      await chrome.tabs.update(tabId, { url });
+      return { ok: true };
+    }
     case 'linkedInNext': {
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
       const { searchUrl } = (await api('/extension/linkedin/discover')) as LinkedInQueue;
@@ -319,7 +344,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
         api('/extension/linkedin/job', { method: 'POST', body: { url: here } }),
         api('/extension/easy-apply'),
       ])) as [LinkedInJobFacts, EasyApplyStatus];
-      return { opened: await opened(), roles: facts.profile?.roles ?? [], recentCompanies: facts.recentCompanies ?? [], rules: status.rules } satisfies NextJobRules;
+      return { opened: await opened(), roles: facts.profile?.roles ?? [], recentCompanies: facts.recentCompanies ?? [], rules: status.rules, anySite: (await autoRun())?.tabId === tabId } satisfies NextJobRules;
     }
     case 'linkedInGoing':
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
@@ -336,6 +361,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     case 'autoPassed': {
       const run = await autoRun();
       if (!run || run.tabId !== tabId) return { more: false };
+      if (req.url) await markOpened(req.url);
       await chrome.storage.session.set({ [RUN_KEY]: { ...run, passed: run.passed + 1 } });
       return { more: run.passed + 1 < MAX_PASSED };
     }
@@ -362,6 +388,24 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     case 'reachNone': {
       const { task } = await reachRun(tabId);
       return api('/extension/linkedin/reach/none', { method: 'POST', body: { kind: task.kind, applicationId: task.applicationId } });
+    }
+    case 'profileStep': {
+      const run = await autoRun();
+      return { step: run?.profile && run.tabId === tabId ? PROFILE_STEPS[run.profile.step] : null };
+    }
+    case 'profilePart': {
+      const run = await autoRun();
+      if (!run?.profile || run.tabId !== tabId || PROFILE_STEPS[run.profile.step] !== req.step) return { ok: false };
+      const profile = { step: run.profile.step + 1, text: [...run.profile.text, req.text], skills: req.skills ?? run.profile.skills };
+      const next = PROFILE_STEPS[profile.step];
+      if (next) {
+        await chrome.storage.session.set({ [RUN_KEY]: { ...run, profile } satisfies AutoRun });
+        await chrome.tabs.update(tabId, { url: profileUrl(next) });
+        return { ok: true };
+      }
+      const saved = await api('/extension/site-profile', { method: 'PUT', body: { site: 'linkedin', text: profile.text.join('\n\n').slice(0, 60_000), skills: profile.skills.slice(0, 200) } }).then(() => true, () => false);
+      await endRun(saved ? 'done' : 'empty');
+      return { ok: true };
     }
     case 'linkedInHold':
       return api('/extension/linkedin/hold', { method: 'POST', body: { reason: req.reason } });

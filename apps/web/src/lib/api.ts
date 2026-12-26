@@ -163,6 +163,7 @@ export type JobLead = Schemas['JobLeadDto'];
 export type JobSite = Schemas['JobSiteDto'];
 export type JobSiteLead = Schemas['JobSiteLeadDto'];
 export type ProfileSite = Schemas['ProfileCheckDto']['site'];
+export type SiteProfile = Schemas['SiteProfileDto'];
 export type ProfileCheckResult = Schemas['ProfileCheckResultDto'];
 export type LinkedInDiscover = Schemas['LinkedInDiscoverDto'];
 export type JobFreshness = Schemas['JobFreshnessDto'];
@@ -299,6 +300,11 @@ export const api = {
       else if (mine) form.append('text', mine);
       return request<ProfileCheckResult>('profile/check', { method: 'POST', body: form });
     },
+    /** The profile the extension reads in the user's own browser. */
+    site: (site: ProfileSite) => request<SiteProfile>(`profile/site/${site}`),
+    readSite: (site: ProfileSite) => request<SiteProfile>(`profile/site/${site}`, { method: 'POST' }),
+    stopSite: (site: ProfileSite) => request<SiteProfile>(`profile/site/${site}`, { method: 'DELETE' }),
+    addSkills: (site: ProfileSite, skills: string[]) => request<SiteProfile>(`profile/site/${site}/skills`, { method: 'POST', json: { skills } }),
     /** Fills blank settings from the resume. The server does it once per account. */
     setup: () => request<SetupResult>('profile/setup', { method: 'POST', json: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   },

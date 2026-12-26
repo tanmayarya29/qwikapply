@@ -6,6 +6,7 @@ import { resolveControls } from '../autopilot/automation-controls';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { canonicalJobUrl } from '../job-leads/alert-email';
 import { JobLeadsService } from '../job-leads/job-leads.service';
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { leadVisa, sponsorsOf } from '../job-leads/lead-visa';
 import { JobSitesService } from '../job-sites/job-sites.service';
 import { homeOf } from '../jobs/only-sponsored';
@@ -23,7 +24,7 @@ import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 const DAY_MS = 86_400_000;
 const MAX_ROLES = 3;
 
-/** LinkedIn's own job search for the last day, Easy Apply only, newest first. The user opens it; we never read it. */
+/** LinkedIn's own job search for the last day, Easy Apply only, newest first. */
 export function linkedInSearchUrl(roles: string[], places: string[]): string {
   const wanted = roles.map((r) => r.trim().replace(/"/g, '')).filter(Boolean).slice(0, MAX_ROLES);
   const place = places.map((p) => p.trim()).find(Boolean);
@@ -135,10 +136,11 @@ export class LinkedInDiscoverService {
     return {
       profile: profile && { skills: [...profile.skills], roles: profile.roles, years: profile.years },
       home,
-      countries: lead ? reach(lead) : [],
+      countries: lead ? reach(lead) : dto.location ? reach({ title: '', location: dto.location }) : [],
       sponsorCountries: sponsors(dto.company),
       canApply: this.companyApply.canApply(dto.applyUrl),
       recentCompanies: [...new Set(recent.map((a) => a.job.company.name))],
+      excluded: isExcludedCompany(settings.excludeCompanies, dto.company),
     };
   }
 

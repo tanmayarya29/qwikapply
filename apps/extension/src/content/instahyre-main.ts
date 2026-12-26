@@ -6,7 +6,7 @@
 import type { SiteFacts, SiteRequest } from '../shared/sites';
 import type { AnswerResult } from '../shared/types';
 import { banner } from './banner';
-import { signedIn, siteWall } from './instahyre';
+import { readOwnProfile, signedIn, siteWall } from './instahyre';
 import { workInstahyre } from './instahyre-flow';
 import { send, sleep } from './next-job';
 
@@ -18,6 +18,23 @@ declare global {
 
 const ask = <T>(req: SiteRequest) => send<T>(req);
 
+async function readProfile() {
+  banner('Reading your profile for the check. Nothing is changed.');
+  for (let i = 0; i < 20; i++) {
+    await sleep(500);
+    const wall = siteWall(document);
+    if (wall) {
+      if (wall !== 'login_wall') await ask({ type: 'siteHold', reason: wall });
+      break;
+    }
+    const mine = readOwnProfile(document);
+    if (!mine) continue;
+    await ask({ type: 'siteProfile', ...mine });
+    return void (await ask({ type: 'siteEnd', end: 'done' }));
+  }
+  await ask({ type: 'siteEnd', end: 'stopped' });
+}
+
 async function main() {
   let state = signedIn(document, location.pathname);
   for (let i = 0; state === null && i < 20; i++) {
@@ -25,12 +42,13 @@ async function main() {
     state = signedIn(document, location.pathname);
   }
   if (state !== null) await ask({ type: 'siteState', signedIn: state });
-  const task = await ask<{ facts: SiteFacts; seen: string[] } | null>({ type: 'siteTask' });
+  const task = await ask<{ profile: true } | { profile?: undefined; facts: SiteFacts; seen: string[] } | null>({ type: 'siteTask' });
   if (!task) return;
   if (!state) {
     if (state === null && siteWall(document) === 'captcha') await ask({ type: 'siteHold', reason: 'captcha' });
     return void (await ask({ type: 'siteEnd', end: 'stopped' }));
   }
+  if (task.profile) return readProfile().catch(() => void ask({ type: 'siteEnd', end: 'empty' }));
   try {
     const end = await workInstahyre(document, {
       ...task,

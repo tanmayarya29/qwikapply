@@ -11,6 +11,8 @@ export interface JobCard {
   id: string;
   title: string;
   company: string;
+  /** Such as "Pune (Hybrid)". */
+  location: string;
   applied: boolean;
   easyApply: boolean;
   el: HTMLElement;
@@ -30,6 +32,7 @@ export function readCards(doc: Document): JobCard[] {
       id,
       title: norm(drawn.textContent),
       company: norm(lines[1]?.textContent),
+      location: norm(lines[2]?.textContent),
       applied: lines.some((p) => /^applied\b/i.test(norm(p.textContent))),
       easyApply: lines.some((p) => /^easy apply$/i.test(norm(p.textContent))),
       el,
@@ -44,7 +47,7 @@ export function nextCard(cards: JobCard[], by: NextJobRules, here: string | null
   const recent = new Set(by.recentCompanies.map((c) => norm(c).toLowerCase()));
   return (
     cards.find((c) => {
-      if (!c.easyApply || c.applied || jobUrl(c.id) === here || by.opened.includes(jobUrl(c.id))) return false;
+      if (!(c.easyApply || by.anySite) || c.applied || jobUrl(c.id) === here || by.opened.includes(jobUrl(c.id))) return false;
       if (recent.has(c.company.toLowerCase())) return false;
       if (by.roles.length && roleFit(c.title, by.roles) < 1) return false;
       if (!by.rules) return true;
@@ -56,4 +59,10 @@ export function nextCard(cards: JobCard[], by: NextJobRules, here: string | null
 /** The list's own button to its next page of results. */
 export function nextPage(doc: Document): HTMLElement | null {
   return Array.from(doc.querySelectorAll<HTMLButtonElement>('button')).find((b) => !b.disabled && !b.closest('dialog, [role="dialog"]') && /^next$/i.test(norm(b.textContent))) ?? null;
+}
+
+/** On LinkedIn's jobs page: where "Show all" leads for each list made for the user, such as "Jobs based on your preferences". */
+export function pickLists(doc: Document): string[] {
+  const urls = Array.from(doc.querySelectorAll<HTMLAnchorElement>('main a[href]')).flatMap((a) => (/^show all\b/i.test(norm(a.textContent)) && /\/jobs\/search-results\//.test(a.href) ? [a.href] : []));
+  return [...new Set(urls)];
 }

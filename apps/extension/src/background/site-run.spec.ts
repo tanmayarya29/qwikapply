@@ -17,8 +17,8 @@ beforeEach(() => {
   vi.stubGlobal('chrome', { storage: { session, local: area() }, tabs, permissions: { contains: async () => permitted }, scripting: { executeScript: vi.fn(async () => [{ result: '/job-12-dev-at-acme/' }]) } });
 });
 afterEach(() => vi.unstubAllGlobals());
-const runner = (allowed = true) => {
-  const api = vi.fn(async (_path: string, _init?: unknown) => ({ sites: [{ site: 'instahyre', allowed }] }) as any);
+const runner = (allowed = true, due: string[] = []) => {
+  const api = vi.fn(async (_path: string, _init?: unknown) => ({ due, sites: [{ site: 'instahyre', allowed }] }) as any);
   return { api, r: createSiteRunner(api, async () => true) };
 };
 
@@ -64,4 +64,13 @@ it('lets only its own tab start and submit', async () => {
 
 it('takes only a job’s address from the page', () => {
   for (const bad of ['https://evil.example/job-1-x/', '//evil.example/job-1-x', '/login/', null, 5]) expect(jobAddress('instahyre', bad)).toBe(null);
+});
+
+it('reads the profile first when that is due, even with applying off', async () => {
+  const { r, api } = runner(false, ['instahyre']);
+  await r.tick();
+  expect(tabs.update.mock.calls[0][1].url).toContain('/candidate/profile/');
+  expect(await r.handle({ type: 'siteTask' }, page)).toEqual({ profile: true });
+  await r.handle({ type: 'siteProfile', text: 'x', skills: [] }, page);
+  expect(api).toHaveBeenLastCalledWith('/extension/site-profile', { method: 'PUT', body: { site: 'instahyre', text: 'x', skills: [] } });
 });

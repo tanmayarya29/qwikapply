@@ -2,6 +2,7 @@
   "name": "qwikapply",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "AI-Powered Autonomous Job Application Agent",
   "workspaces": [
     "apps/*",

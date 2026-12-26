@@ -105,3 +105,13 @@ export function signedIn(doc: Document, path: string): boolean | null {
   if (doc.querySelector('a[href*="/candidate/inbox"], a[href*="/candidate/settings"]')) return true;
   return doc.querySelector('a[href*="/login"]') ? false : null;
 }
+
+/** The parts of the user's own profile page that recruiters judge. Pay, diversity details and contact data are left out. */
+const PROFILE_PARTS = ['job-preferences', 'skills', 'current_company_designation', 'education', 'candidate-social'];
+export function readOwnProfile(doc: Document): { text: string; skills: string[] } | null {
+  const parts = PROFILE_PARTS.flatMap((id) => shown(doc, `#${id}`).slice(0, 1));
+  const text = parts.map((p) => (p.innerText ?? p.textContent ?? '').split('\n').map(norm).filter((l) => l && !/^edit$|salary|\bctc\b|\blpa\b/i.test(l)).join('\n')).filter(Boolean).join('\n\n').slice(0, 60_000);
+  if (parts.length < 2 || text.length < 80) return null;
+  const skills = shown(doc, '#skills p > span').map((e) => norm(e.textContent)).filter((s, i, all) => s && s.length <= 60 && all.indexOf(s) === i);
+  return { text, skills: skills.slice(0, 200) };
+}

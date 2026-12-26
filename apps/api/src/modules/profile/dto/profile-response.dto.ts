@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { REMOTE_PREFERENCES, SALARY_PERIODS } from './profile.dto';
 
+import { PROFILE_SITES, type ProfileSite } from '../profile-check';
+
 export class ApplicationProfileDto {
   id: string;
   firstName: string | null;
@@ -59,4 +61,31 @@ export class ProfileCheckResultDto {
   /** Out of 100; null until a profile is given. */
   score: number | null;
   findings: ProfileFindingDto[];
+}
+
+export class ProfileJobDto {
+  title: string;
+  company: string;
+  dates: string;
+}
+
+/** On the profile and not on the resume. */
+export class MissingFactsDto {
+  skills: SkillDemandDto[];
+  jobs: ProfileJobDto[];
+}
+
+export class SiteProfileDto {
+  /** The extension reads this profile once a week. */
+  on: boolean;
+  /** It was asked for and has not been read yet. */
+  waiting: boolean;
+  readAt: Date | null;
+  check: ProfileCheckResultDto | null;
+  missing: MissingFactsDto | null;
+}
+
+export class DueSitesDto {
+  @ApiProperty({ enum: PROFILE_SITES, isArray: true })
+  due: ProfileSite[];
 }
