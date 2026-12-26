@@ -169,8 +169,28 @@ describe('what a page may ask for', () => {
     await expect(svc.manage({ type: 'vaultReveal', origin: SITE }, { ...page, url: 'https://chrome-extension.example/' })).rejects.toThrow('Not allowed');
     expect(await svc.manage({ type: 'vaultReveal', origin: SITE }, { url: 'chrome-extension://x/vault.html' })).toBe('made-up-pw-1');
   });
+  it('imports the picked logins together, or none of them', async () => {
+    await vault.save(SITE, 'old', 'p0');
+    await vault.saveAll([{ url: SITE, username: 'asha', password: 'p1' }, { url: 'http://localhost:1', username: 'asha', password: 'p2' }]);
+    expect((await vault.all()).map((l) => [l.username, l.password, l.state])).toEqual([['asha', 'p1', 'new'], ['asha', 'p2', 'new']]);
+    const bad = [{ url: 'http://localhost:2', username: 'x', password: 'x' }, { url: 'http://shop.example.com', username: 'x', password: 'x' }];
+    await expect(vault.saveAll(bad)).rejects.toThrow('can’t be saved');
+    await expect(vault.saveAll([bad[0]!, { ...bad[0]!, username: 'y' }])).rejects.toThrow('one login for each site');
+    expect(await vault.list()).toHaveLength(2);
+  });
   it('saves a login only where the server lets this user', async () => {
     rules.mayStore = false;
     await expect(svc.manage({ type: 'vaultSave', url: SITE, username: 'a', password: 'b' }, { url: 'chrome-extension://x/vault.html' })).rejects.toThrow('security test');
+  });
+  it('imports only from the logins page, and only where the server lets this user', async () => {
+    const own = { url: 'chrome-extension://x/vault.html' };
+    const send = (from: Sender) => svc.manage({ type: 'vaultImport', logins: [{ url: SITE, username: 'a', password: 'b' }] }, from);
+    await expect(send(page)).rejects.toThrow('Not allowed');
+    rules.mayStore = false;
+    await expect(send(own)).rejects.toThrow('security test');
+    expect(await vault.list()).toHaveLength(0);
+    rules.mayStore = true;
+    await send(own);
+    expect(await state()).toBe('new');
   });
 });

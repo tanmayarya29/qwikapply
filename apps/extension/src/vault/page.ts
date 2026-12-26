@@ -1,5 +1,6 @@
 import type { BgResponse } from '../shared/types';
 import { newPassword } from './crypto';
+import { preTicked, readLogins, type ImportedLogin } from './import';
 import type { VaultRequest } from './messages';
 import { REAL_LOGINS } from './sites';
 import type { Login, LoginInfo, LoginState } from './vault';
@@ -89,7 +90,7 @@ async function render() {
   for (const id of ['none', 'locked', 'open']) $(id).classList.toggle('hidden', id !== status);
   $('testOnly').classList.toggle('hidden', REAL_LOGINS);
   $('list').textContent = '';
-  if (status !== 'open') return;
+  if (status !== 'open') return dropPicks();
   const logins = await ask<LoginInfo[]>({ type: 'vaultList' });
   $('list').append(...logins.map(row));
   if (!logins.length) $('list').textContent = 'No logins yet.';
@@ -131,6 +132,78 @@ $('add').onsubmit = guard(async () => {
   $<HTMLFormElement>('add').reset();
   input('pw').type = 'password';
   msg('Saved.');
+  await render();
+});
+
+let picks: { login: ImportedLogin; box: HTMLInputElement }[] = [];
+
+/** Forgets the file's passwords. */
+function dropPicks() {
+  picks = [];
+  $('pickList').textContent = '';
+  input('file').value = input('find').value = '';
+  $('picks').classList.add('hidden');
+}
+const countPicks = () => {
+  const n = picks.filter((p) => p.box.checked).length;
+  $('take').textContent = `Save ${n} ${n === 1 ? 'login' : 'logins'}`;
+  $<HTMLButtonElement>('take').disabled = !n;
+};
+
+function pickRow(login: ImportedLogin, checked: boolean, note: string): HTMLLIElement {
+  const li = document.createElement('li');
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = checked;
+  // One login per site, so ticking one unticks the other.
+  box.onchange = () => {
+    if (box.checked) for (const p of picks) if (p.box !== box && p.login.origin === login.origin) p.box.checked = false;
+    countPicks();
+  };
+  const text = document.createElement('div');
+  const lines: [keyof HTMLElementTagNameMap, string][] = [['b', login.origin], ['span', login.username], ['span', note]];
+  for (const [tag, s] of lines) {
+    const x = document.createElement(tag);
+    x.textContent = s;
+    text.append(x);
+  }
+  text.lastElementChild!.className = 'mut';
+  label.append(box, text);
+  li.append(label);
+  picks.push({ login, box });
+  return li;
+}
+
+$('file').onchange = guard(async () => {
+  const file = input('file').files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  dropPicks();
+  const { logins, skipped } = readLogins(text);
+  if (!logins.length) throw new Error('There are no logins in this file that can be used here.');
+  const saved = (await ask<LoginInfo[]>({ type: 'vaultList' })).map((l) => l.origin);
+  const ticked = preTicked(logins, saved);
+  const several = (l: ImportedLogin) => logins.filter((x) => x.origin === l.origin).length > 1;
+  $('pickList').append(
+    ...logins.map((l, i) => pickRow(l, ticked[i]!, [several(l) && 'More than one login for this site: choose one.', saved.includes(l.origin) && 'Replaces the login saved here.'].filter(Boolean).join(' '))),
+  );
+  $('pickNote').textContent =
+    `${logins.length} found. Sites that look like careers sites are ticked; tick any others you want.` + (skipped ? ` ${skipped} can’t be used here (apps, unsafe addresses, or no username).` : '');
+  $('picks').classList.remove('hidden');
+  countPicks();
+  msg('');
+});
+input('find').oninput = () => {
+  const q = input('find').value.trim().toLowerCase();
+  for (const p of picks) p.box.closest('li')!.classList.toggle('hidden', !`${p.login.origin} ${p.login.username}`.toLowerCase().includes(q));
+};
+$('cancel').onclick = dropPicks;
+$('picks').onsubmit = guard(async () => {
+  const chosen = picks.filter((p) => p.box.checked).map(({ login: { origin, username, password } }) => ({ url: origin, username, password }));
+  await ask({ type: 'vaultImport', logins: chosen });
+  dropPicks();
+  msg(`Saved ${chosen.length}. Now delete the password file from your computer and empty the Trash: anyone can read it.`);
   await render();
 });
 

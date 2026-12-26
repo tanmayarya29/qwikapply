@@ -44,6 +44,14 @@ describe('what the extension may do', () => {
     expect(r).toMatchObject({ mayStore: false, signIn: { allowed: false }, create: { allowed: false } });
     expect((await setup().svc.check('u1', 'https://jobs.example.com')).signIn.allowed).toBe(true);
   });
+  it('signs in anywhere for a user who chose that, but makes no account where tools are ruled out', async () => {
+    const chose = (o: object = {}) => setup({ settings: { signInAt: ON, createAt: ON, realLoginsAt: ON, anySiteAt: ON, ...o } }).svc;
+    expect(await chose().check('u1', 'https://www.instahyre.com/login/')).toMatchObject({ signIn: { allowed: true }, create: { allowed: false } });
+    expect(await chose().check('u1', 'https://careers.example.com')).toMatchObject({ signIn: { allowed: true }, create: { allowed: true } });
+    expect(await chose({ signInAt: null, createAt: null }).check('u1', 'https://careers.example.com')).toMatchObject({ signIn: { allowed: false }, create: { allowed: false } });
+    expect(await chose({ realLoginsAt: null }).check('u1', 'https://careers.example.com')).toMatchObject({ mayStore: false, signIn: { allowed: false } });
+    expect((await chose().check('u1', 'http://careers.example.com')).signIn.allowed).toBe(false);
+  });
   it.each([['site_accounts'], ['site_accounts:jobs.example.com']])('stops at the switch %s', async (key) => {
     expect((await setup({ off: [key] }).svc.check('u1', 'https://jobs.example.com')).signIn.allowed).toBe(false);
   });
