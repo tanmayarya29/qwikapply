@@ -28,6 +28,9 @@ export function detectPlatform(rawUrl: string): string {
   if (is('linkedin.com')) return 'linkedin';
   if (is('myworkdayjobs.com') || is('workday.com') || is('myworkdaysite.com')) return 'workday';
   if (is('indeed.com') || host.startsWith('indeed.') || host.includes('.indeed.')) return 'indeed';
+  if (is('instahyre.com')) return 'instahyre';
+  if (is('naukri.com')) return 'naukri';
+  if (is('foundit.in')) return 'foundit';
   if (is('greenhouse.io')) return 'greenhouse';
   if (is('lever.co')) return 'lever';
   if (is('ashbyhq.com')) return 'ashby';
@@ -37,4 +40,4 @@ export function detectPlatform(rawUrl: string): string {
 }
 
 /** Platforms whose apply flow needs the user's own login (parked as requires_extension). */
-export const LOGIN_WALLED_PLATFORMS = ['linkedin', 'workday', 'indeed'];
+export const LOGIN_WALLED_PLATFORMS = ['linkedin', 'workday', 'indeed', 'instahyre', 'naukri', 'foundit'];

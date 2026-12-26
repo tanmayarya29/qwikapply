@@ -1,9 +1,9 @@
 import type { Page } from 'patchright';
 
 /** Platforms whose apply flow needs the user's own logged-in browser session (handled by the extension). */
-export const EXTENSION_PLATFORMS = ['linkedin', 'workday', 'indeed', 'smartrecruiters'];
+export const EXTENSION_PLATFORMS = ['linkedin', 'workday', 'indeed', 'smartrecruiters', 'instahyre', 'naukri', 'foundit'];
 
-const EXTENSION_HOST_RE = /(^|\.)(linkedin\.com|indeed\.com|myworkdayjobs\.com|myworkdaysite\.com|smartrecruiters\.com)$/i;
+const EXTENSION_HOST_RE = /(^|\.)(linkedin\.com|indeed\.com|myworkdayjobs\.com|myworkdaysite\.com|smartrecruiters\.com|instahyre\.com|naukri\.com|foundit\.in)$/i;
 
 /** True when this job can only be applied to from the user's own session (never from the server). */
 export function requiresUserSession(platform: string | null | undefined, url: string | null | undefined): boolean {

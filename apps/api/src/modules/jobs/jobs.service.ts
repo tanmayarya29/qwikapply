@@ -193,6 +193,11 @@ export class JobsService {
     return result;
   }
 
+  /** The rule this one application breaks, if any. */
+  async concern(userId: string, applicationId: string): Promise<Concern | null> {
+    return (await this.concerns(userId, [applicationId])).get(applicationId) ?? null;
+  }
+
   private async concerns(userId: string, ids: string[]) {
     return applyConcerns(this.prisma, userId, ids, await this.personal.sponsorshipCheck(userId));
   }
