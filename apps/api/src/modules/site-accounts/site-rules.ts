@@ -22,6 +22,8 @@ export interface SiteRule {
   test: boolean;
   signIn: boolean;
   create: boolean;
+  /** Its terms rule out tools like ours. */
+  banned: boolean;
 }
 
 /** null: not a web address a login can be used on. */
@@ -33,8 +35,8 @@ export function siteRule(url: string): SiteRule | null {
     return null;
   }
   const host = u.hostname.toLowerCase();
-  if (TEST_HOST.test(host)) return { host, test: true, signIn: true, create: true };
+  if (TEST_HOST.test(host)) return { host, test: true, signIn: true, create: true, banned: false };
   if (u.protocol !== 'https:') return null;
   const banned = noToolsOn(url) || NO_SIGN_IN.some((h) => host === h || host.endsWith(`.${h}`));
-  return { host, test: false, signIn: !banned, create: !banned && Object.hasOwn(CREATE_HOSTS, host) };
+  return { host, test: false, signIn: !banned, create: !banned && Object.hasOwn(CREATE_HOSTS, host), banned };
 }

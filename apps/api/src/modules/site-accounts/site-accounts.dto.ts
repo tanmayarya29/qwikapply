@@ -44,6 +44,8 @@ export class SiteAccountsStatusDto {
   create!: boolean;
   /** false: only test pages until the vault has passed an outside security test. */
   realSites!: boolean;
+  /** This user chose to use every job site without us checking its terms. */
+  anySite!: boolean;
   /** Sites where accounts may be created. */
   createHosts!: string[];
 }

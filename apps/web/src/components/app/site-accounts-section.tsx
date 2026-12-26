@@ -9,7 +9,7 @@ import { SwitchRow } from '@/components/ui/form';
 const STEPS = [
   'In Chrome, press the QwikApply icon, then “My logins”.',
   'Set a passphrase the first time. We can’t recover it, so keep it somewhere safe.',
-  'Add the address of the job site’s sign-in page, your email and your password.',
+  'Bring in your logins from Chrome, or add one by hand.',
   'Turn on “Sign in with my saved logins” below.',
 ];
 
@@ -35,7 +35,7 @@ export function SiteAccountsSettings() {
       <div className="space-y-2 text-sm">
         <h3 className="font-semibold">Add a login</h3>
         <ol className="list-decimal space-y-1 pl-5">{STEPS.map((x) => <li key={x}>{x}</li>)}</ol>
-        <p className="text-muted-foreground">Works for job sites, such as a company’s careers site. For LinkedIn, sign in on LinkedIn itself: we don’t take that password.</p>
+        <p className="text-muted-foreground">Works for job sites, such as a company’s careers site.</p>
       </div>
       <SwitchRow
         title="Sign in with my saved logins"
@@ -46,7 +46,7 @@ export function SiteAccountsSettings() {
       />
       <SwitchRow
         title="Create an account when I have none"
-        description="Uses your profile email and a new random password. You read the site’s terms and press its Create account button yourself. Only on sites whose terms allow it."
+        description="Uses your profile email and a new random password. You read the site’s terms and press its Create account button yourself."
         checked={s.create}
         disabled={off && !s.create}
         onCheckedChange={(create) => set.mutate({ create })}
@@ -54,7 +54,8 @@ export function SiteAccountsSettings() {
       <p className="text-sm text-muted-foreground">
         Passwords are encrypted in your browser and never reach our servers.{' '}
         {!s.realSites && 'For now this works on test pages only, until the login vault has passed a security test. '}
-        {s.create && !s.createHosts.length && 'No site’s terms are cleared for new accounts yet, so you create those yourself.'}
+        {s.anySite && 'You chose not to have us check each site’s terms first. LinkedIn, Instahyre, Indeed and Naukri rule out tools like this and could block your account there. '}
+        {s.create && !s.anySite && !s.createHosts.length && 'No site’s terms are cleared for new accounts yet, so you create those yourself.'}
       </p>
     </Card>
   );

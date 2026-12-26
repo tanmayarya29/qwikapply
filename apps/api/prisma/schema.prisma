@@ -732,6 +732,8 @@ model SiteAccountSettings {
   createAt     DateTime?
   /// Real sites before the outside security test of the vault. Set from the terminal only.
   realLoginsAt DateTime?
+  /// Chose to sign in and create accounts without us checking each site's terms. Set from the terminal only.
+  anySiteAt    DateTime?
   updatedAt    DateTime  @updatedAt
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -18,6 +18,8 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   ul { list-style: none; margin: 0; padding: 0; } li { border-top: 1px solid var(--bd); padding: 12px 0; }
   li b, li span { display: block; overflow-wrap: anywhere; } li code { font: 14px ui-monospace, monospace; overflow-wrap: anywhere; }
+  p .in { display: inline; } #pickList { max-height: 420px; overflow: auto; margin-top: 12px; }
+  #pickList label { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-weight: 400; } #pickList input { width: auto; margin-top: 4px; }
   #msg { min-height: 24px; margin-top: 14px; } #msg.err { color: var(--err); }
 </style>
 </head>
@@ -45,6 +47,15 @@
     <div class="row"><button id="lock" type="button">Lock now</button><button id="export" type="button">Export</button><button id="wipe" type="button" class="bad">Delete all</button></div>
     <h2>Saved</h2>
     <ul id="list"></ul>
+    <h2>Bring in logins from Chrome</h2>
+    <p>Open <code>chrome://password-manager/settings</code> in a new tab, choose <b class="in">Download file</b> next to “Export passwords”, then pick that file here. It is read in this browser and sent nowhere. You choose which logins to keep.</p>
+    <label for="file">Password file (.csv)</label><input id="file" type="file" accept=".csv,text/csv" />
+    <form id="picks" class="hidden">
+      <p id="pickNote" class="mut"></p>
+      <label for="find">Find a site</label><input id="find" autocomplete="off" />
+      <ul id="pickList"></ul>
+      <div class="row"><button class="pri" id="take">Save</button><button type="button" id="cancel">Cancel</button></div>
+    </form>
     <form id="add">
       <h2>Add or replace a login</h2>
       <label for="url">Address of the site’s sign-in page</label><input id="url" inputmode="url" placeholder="https://" autocomplete="off" />

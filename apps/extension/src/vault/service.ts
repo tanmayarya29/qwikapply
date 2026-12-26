@@ -166,6 +166,12 @@ export function createAccountService(d: Deps) {
         if (origin && !(await d.check(origin)).mayStore) throw new Error('Real sites open after an outside security test. For now, only test pages work.');
         return v.save(req.url, req.username, req.password);
       }
+      case 'vaultImport': {
+        for (const origin of new Set(req.logins.map((l) => loginOrigin(l.url)))) {
+          if (origin && !(await d.check(origin)).mayStore) throw new Error('Real sites open after an outside security test. For now, only test pages work.');
+        }
+        return v.saveAll(req.logins);
+      }
       case 'vaultDelete':
         return v.delete(req.origin);
       case 'vaultExport':

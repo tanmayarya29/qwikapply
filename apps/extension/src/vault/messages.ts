@@ -48,6 +48,8 @@ export type VaultRequest =
   | { type: 'vaultList' }
   | { type: 'vaultReveal'; origin: string }
   | { type: 'vaultSave'; url: string; username: string; password: string }
+  /** The logins the user ticked from a file, saved together or not at all. */
+  | { type: 'vaultImport'; logins: { url: string; username: string; password: string }[] }
   | { type: 'vaultDelete'; origin: string }
   | { type: 'vaultExport' }
   | { type: 'vaultDestroy' };
