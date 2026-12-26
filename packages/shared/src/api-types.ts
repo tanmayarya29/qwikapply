@@ -5129,7 +5129,7 @@ export interface components {
             /** @enum {string} */
             purpose: "interest" | "referral";
             /** @enum {string} */
-            addressSource: "posting" | "user";
+            addressSource: "posting" | "site" | "user";
             /** @enum {string} */
             status: "draft" | "approved" | "active" | "replied" | "stopped" | "failed";
             /** @enum {string|null} */

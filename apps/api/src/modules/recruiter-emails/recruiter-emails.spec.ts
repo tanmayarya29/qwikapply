@@ -293,6 +293,13 @@ describe('automatic emails', () => {
     expect(a.emails.release).toHaveBeenCalledWith('u1', '1', { auto: true, sendAt: new Date(NOW.getTime() + HOLD_MINUTES * 60_000) });
     expect(a.notify).toHaveBeenCalledTimes(1);
   });
+  it('uses the address on the company’s own site when the posting gives none', async () => {
+    const site = { company: { name: 'Nine', hiringEmail: 'careers@nine.example' } };
+    const a = auto([job('9', 'No address here.', site), job('10', 'Send your CV to jobs@ten.example.', { company: { name: 'Ten', hiringEmail: 'careers@ten.example' } }), job('11', 'None.', { ...site, location: 'Berlin, Germany' })]);
+    expect(await a.run()).toBe(2);
+    expect(a.written).toEqual(['careers@nine.example', 'jobs@ten.example']);
+    expect(a.emails.create.mock.calls.map((c: any) => c[3])).toEqual(['interest', 'referral']);
+  });
   it('keeps to the daily limit, counting what was sent and what is waiting', async () => {
     const apps = ['1', '2', '3'].map((n) => job(n, `CV to jobs@n${n}.example`));
     expect(await auto(apps, { cap: 5, sent: 3, waiting: 1 }).run()).toBe(1);

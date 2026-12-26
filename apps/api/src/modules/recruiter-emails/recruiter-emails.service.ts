@@ -88,13 +88,14 @@ export class RecruiterEmailsService {
     const toEmail = address.trim().toLowerCase();
     const facts = await this.outreach.factsFor(userId, applicationId);
     const published = (await this.addresses(userId, applicationId)).some((a) => a.email === toEmail);
+    const onSite = !published && !!(await this.prisma.application.findFirst({ where: { id: applicationId, userId, job: { company: { hiringEmail: toEmail } } }, select: { id: true } }));
     if (!published && isPersonalAddress(toEmail) && !isTestAddress(this.config, toEmail)) {
       throw new BadRequestException('Use a work address. This looks like a personal one');
     }
     if (/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster)@/.test(toEmail)) throw new BadRequestException('Nobody reads that address');
     const row = await this.prisma.recruiterEmail.upsert({
       where: { applicationId_toEmail: { applicationId, toEmail } },
-      create: { userId, applicationId, toEmail, purpose, addressSource: published ? 'posting' : 'user', ...draftEmail(purpose, facts) },
+      create: { userId, applicationId, toEmail, purpose, addressSource: published ? 'posting' : onSite ? 'site' : 'user', ...draftEmail(purpose, facts) },
       update: {},
       include: WITH_JOB,
     });

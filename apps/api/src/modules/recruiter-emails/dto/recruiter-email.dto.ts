@@ -89,7 +89,7 @@ export class RecruiterEmailDto {
   @ApiProperty({ enum: PURPOSES })
   purpose: string;
   toEmail: string;
-  @ApiProperty({ enum: ['posting', 'user'] })
+  @ApiProperty({ enum: ['posting', 'site', 'user'] })
   addressSource: string;
   subject: string;
   body: string;

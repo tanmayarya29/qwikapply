@@ -292,6 +292,10 @@ model Company {
   /// Board token / site name on that ATS (e.g. boards.greenhouse.io/<token>)
   atsBoardToken   String?
   lastScrapedAt   DateTime?
+  /// An address the company's own site offers for jobs, and the page it is on. Null after a check: none found.
+  hiringEmail          String?
+  hiringEmailUrl       String?
+  hiringEmailCheckedAt DateTime?
   /// Countries whose official sponsor list names this employer, and the entries: [{ country, employer, source }]
   sponsorCountries String[]              @default([])
   sponsorRecords   Json                  @default("[]")
@@ -992,7 +996,7 @@ model RecruiterEmail {
   /// interest | referral
   purpose       String
   toEmail       String
-  /// posting (published in the job posting) | user (added by the user)
+  /// posting (published in the job posting) | site (on the company's own site) | user (added by the user)
   addressSource String
   subject       String
   body          String

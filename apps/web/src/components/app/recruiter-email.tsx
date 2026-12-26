@@ -118,7 +118,7 @@ export function RecruiterEmailCard({ email }: { email: RecruiterEmail }) {
     <div className="space-y-4">
       <div>
         <h4 className="break-all text-sm font-semibold">To {email.toEmail}</h4>
-        <p className="text-xs text-muted-foreground">{email.addressSource === 'posting' ? 'This address is in the job posting.' : 'You added this address.'}</p>
+        <p className="text-xs text-muted-foreground">{email.addressSource === 'posting' ? 'This address is in the job posting.' : email.addressSource === 'site' ? 'This address is on the company’s own site.' : 'You added this address.'}</p>
       </div>
       <Field label="Subject" htmlFor={`${id}-subject`}><Input id={`${id}-subject`} maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label="Email" htmlFor={`${id}-body`}><Textarea id={`${id}-body`} rows={11} maxLength={3000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
