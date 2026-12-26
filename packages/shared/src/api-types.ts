@@ -1468,6 +1468,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile/site/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The profile the extension read in the user's own browser, checked, and what it says that the resume does not. */
+        get: operations["ProfileController_site"];
+        put?: never;
+        /** Turns that reading on, or asks for it again. */
+        post: operations["ProfileController_readSite"];
+        /** Turns it off and deletes what was read. */
+        delete: operations["ProfileController_stopSite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/site/{site}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts the skills the user ticked on their resume. */
+        post: operations["ProfileController_addSkills"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scraper/career-page/{monitorId}": {
         parameters: {
             query?: never;
@@ -1932,6 +1968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/site-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job sites whose profile page the extension should read for the user now. */
+        get: operations["ExtensionController_dueProfiles"];
+        put: operations["ExtensionController_saveProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/linkedin/discover": {
         parameters: {
             query?: never;
@@ -1976,6 +2029,23 @@ export interface paths {
         put?: never;
         /** The user pressed "Apply for me" on a LinkedIn job that takes applications on the company's own job board. */
         post: operations["ExtensionController_linkedInCompanyApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The extension came to a job that fits by itself, and its form is on a site where the user presses Submit. */
+        post: operations["ExtensionController_linkedInKeep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4240,6 +4310,28 @@ export interface components {
             score: number | null;
             findings: components["schemas"]["ProfileFindingDto"][];
         };
+        ProfileJobDto: {
+            title: string;
+            company: string;
+            dates: string;
+        };
+        MissingFactsDto: {
+            skills: components["schemas"]["SkillDemandDto"][];
+            jobs: components["schemas"]["ProfileJobDto"][];
+        };
+        SiteProfileDto: {
+            /** @description The extension reads this profile once a week. */
+            on: boolean;
+            /** @description It was asked for and has not been read yet. */
+            waiting: boolean;
+            /** Format: date-time */
+            readAt: string | null;
+            check: components["schemas"]["ProfileCheckResultDto"] | null;
+            missing: components["schemas"]["MissingFactsDto"] | null;
+        };
+        AddSkillsDto: {
+            skills: string[];
+        };
         CreateMonitorDto: {
             companyId: string;
             /** Format: uri */
@@ -4568,6 +4660,15 @@ export interface components {
             /** @enum {string} */
             state: "connected" | "signed_in" | "signed_out" | "off";
         };
+        DueSitesDto: {
+            due: ("linkedin" | "instahyre" | "naukri" | "foundit")[];
+        };
+        ReadSiteProfileDto: {
+            /** @enum {string} */
+            site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            text: string;
+            skills?: string[];
+        };
         EasyApplyStateDto: {
             /** @description false when an admin has stopped Easy Apply for everyone. */
             available: boolean;
@@ -4632,6 +4733,8 @@ export interface components {
              * @description Where the page's Apply button leads, when that is the company's own site.
              */
             applyUrl?: string;
+            /** @description As the search results show it, such as "Pune (Hybrid)". */
+            location?: string;
         };
         LinkedInProfileDto: {
             skills: string[];
@@ -4642,13 +4745,15 @@ export interface components {
             /** @description The user's own skills and roles, for their own extension. Null without a resume or wanted roles. */
             profile: components["schemas"]["LinkedInProfileDto"] | null;
             home: string[];
-            /** @description From the alert email, when the job came with one. */
+            /** @description From the alert email, when the job came with one, else from the place the search results show. */
             countries: string[];
             sponsorCountries: string[];
             /** @description The job is on a company job board where the app can apply by itself. */
             canApply: boolean;
             /** @description Companies the user applied to too recently for another application, so "Fill next job" passes them by. */
             recentCompanies: string[];
+            /** @description The user keeps this company out, such as their employer. */
+            excluded: boolean;
         };
         LinkedInCompanyApplyDto: {
             /** Format: uri */
@@ -4656,9 +4761,27 @@ export interface components {
             /** Format: uri */
             applyUrl: string;
             company?: string;
+            /** @description Nobody pressed anything: the extension came to this job by itself. */
+            auto?: boolean;
         };
         EasyApplyStartedDto: {
             applicationId: string;
+        };
+        LinkedInKeepDto: {
+            /** Format: uri */
+            url: string;
+            /** Format: uri */
+            applyUrl: string;
+            title: string;
+            company: string;
+            location?: string;
+            /** @description Worked out in the browser, against the user's own skills. */
+            score: number;
+            reason?: string;
+        };
+        LinkedInKeptDto: {
+            /** @description null: the user already has this job. */
+            applicationId: string | null;
         };
         EasyApplyRulesDto: {
             excludeKeywords: string[];
@@ -7792,6 +7915,94 @@ export interface operations {
             };
         };
     };
+    ProfileController_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteProfileDto"];
+                };
+            };
+        };
+    };
+    ProfileController_readSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteProfileDto"];
+                };
+            };
+        };
+    };
+    ProfileController_stopSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteProfileDto"];
+                };
+            };
+        };
+    };
+    ProfileController_addSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: "linkedin" | "instahyre" | "naukri" | "foundit";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSkillsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteProfileDto"];
+                };
+            };
+        };
+    };
     ScraperController_scrapeCareerPage: {
         parameters: {
             query?: never;
@@ -8477,6 +8688,48 @@ export interface operations {
             };
         };
     };
+    ExtensionController_dueProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueSitesDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_saveProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadSiteProfileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
     ExtensionController_linkedInDiscover: {
         parameters: {
             query?: never;
@@ -8538,6 +8791,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyApplyStartedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_linkedInKeep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInKeepDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedInKeptDto"];
                 };
             };
         };

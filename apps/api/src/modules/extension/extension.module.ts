@@ -8,6 +8,7 @@ import { DiscoveryModule } from '../discovery/discovery.module';
 import { InboxModule } from '../inbox/inbox.module';
 import { JobSitesModule } from '../job-sites/job-sites.module';
 import { JobsModule } from '../jobs/jobs.module';
+import { ProfileModule } from '../profile/profile.module';
 import { OutreachModule } from '../outreach/outreach.module';
 import { EasyApplyController } from './easy-apply.controller';
 import { EasyApplyService } from './easy-apply.service';
@@ -24,7 +25,7 @@ import { PageApplyService } from './page-apply.service';
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
-  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule],
+  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule, ProfileModule],
   controllers: [ExtensionController, EasyApplyController],
   providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, LinkedInReachService, PageApplyService, ExtensionDeviceGuard],
 })

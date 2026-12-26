@@ -1,7 +1,7 @@
 import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { AppStatus } from '../applications/statuses';
+import { AppStatus, KEPT_FROM_LINKEDIN } from '../applications/statuses';
 import { AuditAction, AuditService } from '../audit/audit.service';
 import { startOfLocalDay } from '../automation/autopilot-counters';
 import { isWithinActiveWindow } from '../autopilot/autopilot-policy';
@@ -109,7 +109,7 @@ export class LinkedInReachService {
           userId,
           archivedAt: null,
           job: { isActive: true },
-          OR: [{ status: { in: APPLIED } }, { status: { in: [AppStatus.MATCHED, AppStatus.NEEDS_INPUT] }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }],
+          OR: [{ status: { in: APPLIED } }, { status: { in: [AppStatus.MATCHED, AppStatus.NEEDS_INPUT] }, matchSource: 'ai', matchScore: { gte: MIN_SCORE } }, KEPT_FROM_LINKEDIN],
         },
         orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { matchScore: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
         take: 300,

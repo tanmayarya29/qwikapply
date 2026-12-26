@@ -1,3 +1,4 @@
+import { KEPT_FROM_LINKEDIN } from '../applications/statuses';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -27,7 +28,7 @@ export class CompanyAddressFinder {
   async runOnce(now: Date, find = findHiringAddress): Promise<number> {
     const users = await this.prisma.recruiterEmailSettings.findMany({ where: { enabled: true, autoSend: true }, select: { userId: true } });
     if (!users.length) return 0;
-    const wanted = { isActive: true, applications: { some: { userId: { in: users.map((u) => u.userId) }, archivedAt: null, recruiterEmails: { none: {} }, recruiterEmailSkippedAt: null, OR: [{ matchScore: { gte: 70 } }, { appliedAt: { not: null } }] } } };
+    const wanted = { isActive: true, applications: { some: { userId: { in: users.map((u) => u.userId) }, archivedAt: null, recruiterEmails: { none: {} }, recruiterEmailSkippedAt: null, OR: [{ matchScore: { gte: 70 } }, { appliedAt: { not: null } }, KEPT_FROM_LINKEDIN] } } };
     const companies = await this.prisma.company.findMany({
       where: { OR: [{ hiringEmailCheckedAt: null }, { hiringEmailCheckedAt: { lt: new Date(now.getTime() - AGAIN_DAYS * DAY) } }], jobListings: { some: wanted } },
       orderBy: { hiringEmailCheckedAt: { sort: 'asc', nulls: 'first' } },

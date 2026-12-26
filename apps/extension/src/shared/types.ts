@@ -63,6 +63,13 @@ export interface ReachRunState {
   plain?: boolean;
 }
 
+/** Reading the user's own profile, one page after another. */
+export interface ProfileRunState {
+  step: number;
+  text: string[];
+  skills: string[];
+}
+
 export interface LinkedInQueueJob {
   title: string;
   company: string | null;
@@ -91,6 +98,8 @@ export interface LinkedInJobFacts {
   canApply?: boolean;
   /** Companies applied to too recently for another application. */
   recentCompanies?: string[];
+  /** The user keeps this company out. */
+  excluded?: boolean;
 }
 
 /** What "Fill next job" goes by when it looks through the search results the user has open. */
@@ -99,6 +108,8 @@ export interface NextJobRules {
   roles: string[];
   recentCompanies: string[];
   rules: EasyApplyStatus['rules'];
+  /** Jobs with a form on the company's own site count too. */
+  anySite?: boolean;
 }
 
 export type StopReason =
@@ -181,9 +192,13 @@ export type BgRequest =
   /** url: the open job, so carrying on with it is not held up by its own start. */
   | { type: 'easyStatus'; url?: string }
   | { type: 'linkedInDiscover' }
-  | { type: 'linkedInJob'; url: string; company?: string; applyUrl?: string }
+  | { type: 'linkedInJob'; url: string; company?: string; applyUrl?: string; location?: string }
   /** The user pressed "Apply for me" on a LinkedIn job that takes applications on the company's own job board. */
-  | { type: 'linkedInCompanyApply'; url: string; applyUrl: string; company?: string }
+  | { type: 'linkedInCompanyApply'; url: string; applyUrl: string; company?: string; auto?: boolean }
+  /** From the tab that works by itself: this job fits, and only the user may send its form. */
+  | { type: 'linkedInKeep'; url: string; applyUrl: string; title: string; company: string; location?: string; score: number; reason: string }
+  /** From that tab on LinkedIn's jobs page: the lists LinkedIn made for the user. */
+  | { type: 'linkedInPicks'; urls: string[] }
   /** The user pressed "Fill next job" away from the search results: that tab opens the search, which carries on from there. */
   | { type: 'linkedInNext' }
   /** They pressed it on the search results. */
@@ -201,7 +216,7 @@ export type BgRequest =
   /** From a LinkedIn page: is this the tab that works by itself? */
   | { type: 'autoRun?' }
   /** From that tab: this job was not suitable. Answers whether to look at another. */
-  | { type: 'autoPassed' }
+  | { type: 'autoPassed'; url?: string }
   | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }
   | { type: 'linkedInHold'; reason: 'captcha' | 'warning' }
   /** From that tab: is its task to write to someone? */
@@ -212,6 +227,9 @@ export type BgRequest =
   | { type: 'reachPlain' }
   | { type: 'reachResult'; outcome: 'sent' | 'unconfirmed' | 'skipped' }
   | { type: 'reachNone' }
+  /** From that tab: is its task to read the user's own profile, and which page of it? */
+  | { type: 'profileStep' }
+  | { type: 'profilePart'; step: string; text: string; skills?: string[] }
   /** From the government form script. The page's address comes from Chrome, not from the page. */
   | { type: 'govForm'; fields: { key: string; label: string }[] }
   | { type: 'govFile'; id: string }

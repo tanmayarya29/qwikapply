@@ -208,9 +208,14 @@ export class ApplicationProfileService {
   async checkProfile(userId: string, dto: ProfileCheckDto, pdf?: Buffer) {
     const text = pdf ? await this.profilePdf(pdf) : (dto.text ?? '');
     if (text.trim() && text.trim().length < MIN_PROFILE_TEXT) throw new BadRequestException('That’s too little to check. Copy the whole profile page and paste it.');
-    const [resume, profile, apps] = await Promise.all([
+    const [{ contentJson, jobTexts }, profile] = await Promise.all([this.comparedWith(userId), this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } })]);
+    return checkProfile(dto.site, contentJson, jobTexts, text, profile?.yearsExperience ?? null);
+  }
+
+  /** What a profile is held against: the user's resume and the jobs they matched. */
+  async comparedWith(userId: string): Promise<{ contentJson: unknown; jobTexts: string[] }> {
+    const [resume, apps] = await Promise.all([
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { contentJson: true } }),
-      this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } }),
       this.prisma.application.findMany({
         where: { userId, status: { not: 'skipped' } },
         orderBy: { createdAt: 'desc' },
@@ -218,7 +223,7 @@ export class ApplicationProfileService {
         select: { job: { select: { title: true, description: true } } },
       }),
     ]);
-    return checkProfile(dto.site, resume?.contentJson ?? null, apps.map((a) => `${a.job.title}\n${a.job.description}`), text, profile?.yearsExperience ?? null);
+    return { contentJson: resume?.contentJson ?? null, jobTexts: apps.map((a) => `${a.job.title}\n${a.job.description}`) };
   }
 
   private async profilePdf(pdf: Buffer): Promise<string> {

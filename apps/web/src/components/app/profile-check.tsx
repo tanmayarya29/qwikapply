@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, FileText, TriangleAlert, Upload } from 'lucide-react';
-import { api, type ProfileSite } from '@/lib/api';
+import { api, type ProfileCheckResult, type ProfileSite } from '@/lib/api';
 import { errorMessage } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, Skeleton } from '@/components/ui/card';
@@ -41,7 +41,24 @@ function Draft({ id, label, site, initial, limit, rows }: { id: string; label: s
   );
 }
 
-/** The user's profile on one site: a score, what to fix, and text to paste. We never open the site for this. */
+export function CheckResult({ id, name, result }: { id: string; name: string; result: ProfileCheckResult }) {
+  return (
+    <section aria-labelledby={id}>
+      <h3 id={id} className="text-lg font-semibold">{result.score == null ? 'Your resume has too little to compare with' : `${result.score} out of 100`}</h3>
+      {result.score != null && <p className="text-sm text-muted-foreground">Our own score, from your resume{result.jobsCompared > 0 && ` and ${result.jobsCompared} jobs you matched`}. {name} doesn’t use it.</p>}
+      <ul className="mt-3 space-y-3 text-sm">
+        {result.findings.map((f) => (
+          <li key={f.title} className="flex gap-2">
+            {f.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />}
+            <span className="min-w-0 break-words"><strong>{f.title}{f.ok ? '' : ', to fix'}.</strong> {f.detail}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The user's profile on one site: a score, what to fix, and text to paste. Here they paste it or upload its PDF. */
 export function ProfileCheck({ site }: { site: ProfileSite }) {
   const { name, headline, about } = SITE[site];
   const input = useRef<HTMLInputElement>(null);
@@ -85,22 +102,7 @@ export function ProfileCheck({ site }: { site: ProfileSite }) {
             </div>
           </form>
         </Card>
-        <div aria-live="polite">
-          {result && (
-            <section aria-labelledby={`${site}-result`}>
-              <h3 id={`${site}-result`} className="text-lg font-semibold">{result.score == null ? 'Your resume has too little to compare with' : `${result.score} out of 100`}</h3>
-              {result.score != null && <p className="text-sm text-muted-foreground">Our own score, from your resume{result.jobsCompared > 0 && ` and ${result.jobsCompared} jobs you matched`}. {name} doesn’t use it.</p>}
-              <ul className="mt-3 space-y-3 text-sm">
-                {result.findings.map((f) => (
-                  <li key={f.title} className="flex gap-2">
-                    {f.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />}
-                    <span className="min-w-0 break-words"><strong>{f.title}{f.ok ? '' : ', to fix'}.</strong> {f.detail}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
+        <div aria-live="polite">{result && <CheckResult id={`${site}-result`} name={name} result={result} />}</div>
       </div>
 
       <Card className="space-y-6 p-4">

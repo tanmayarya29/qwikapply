@@ -103,7 +103,7 @@ export function LinkedInDiscoverPanel({ onTurnOn }: { onTurnOn: () => void }) {
           </ol>
         )}
         <p className="max-w-prose text-sm text-muted-foreground">
-          We never press Submit on LinkedIn, because it bans that and could close your account. Autopilot applies by itself on company job boards instead.
+          You press Submit on LinkedIn, unless you let the extension do it under Easy Apply. Autopilot applies by itself on company job boards.
         </p>
         {!off && (
           <p role="status" className="text-sm text-muted-foreground">

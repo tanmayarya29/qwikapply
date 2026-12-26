@@ -1,9 +1,12 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, OkDto, PageStartedDto, ReachClaimedDto, ReachNextDto, SavedAnswersDto } from './dto/extension-response.dto';
+import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, LinkedInKeptDto, OkDto, PageStartedDto, ReachClaimedDto, ReachNextDto, SavedAnswersDto } from './dto/extension-response.dto';
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInKeepDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { DueSitesDto } from '../profile/dto/profile-response.dto';
+import { ReadSiteProfileDto } from '../profile/dto/profile.dto';
+import { SiteProfileService } from '../profile/site-profile.service';
 import { EasyApplyService } from './easy-apply.service';
 import { ExtensionDeviceGuard } from './extension-device.guard';
 import { ExtensionDevicesService } from './extension-devices.service';
@@ -23,6 +26,7 @@ export class ExtensionController {
     private readonly linkedin: LinkedInDiscoverService,
     private readonly companyApply: LinkedInCompanyApplyService,
     private readonly reach: LinkedInReachService,
+    private readonly siteProfiles: SiteProfileService,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -133,6 +137,23 @@ export class ExtensionController {
     return this.devices.setLinkedIn(userId, req.extensionDevice.id, dto.state);
   }
 
+  /** Job sites whose profile page the extension should read for the user now. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Get('site-profile')
+  @ApiOkResponse({ type: DueSitesDto })
+  dueProfiles(@CurrentUser('sub') userId: string) {
+    return this.siteProfiles.due(userId);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Put('site-profile')
+  @ApiOkResponse({ type: OkDto })
+  saveProfile(@CurrentUser('sub') userId: string, @Body() dto: ReadSiteProfileDto) {
+    return this.siteProfiles.save(userId, dto);
+  }
+
   @Public()
   @UseGuards(ExtensionDeviceGuard)
   @Get('linkedin/discover')
@@ -157,6 +178,15 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: EasyApplyStartedDto })
   linkedInCompanyApply(@CurrentUser('sub') userId: string, @Body() dto: LinkedInCompanyApplyDto) {
     return this.companyApply.apply(userId, dto);
+  }
+
+  /** The extension came to a job that fits by itself, and its form is on a site where the user presses Submit. */
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/keep')
+  @ApiCreatedResponse({ type: LinkedInKeptDto })
+  linkedInKeep(@CurrentUser('sub') userId: string, @Body() dto: LinkedInKeepDto) {
+    return this.companyApply.keep(userId, dto);
   }
 
   /** Whether Easy Apply can start now, and the user's own rules for which jobs qualify. */
