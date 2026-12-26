@@ -2,9 +2,10 @@ import type { ApplyField, FilledValue } from '../ats/ats.types';
 import { choiceLimit, splitChoices } from '../../common/form-rules/multi-choice';
 import { notAQuestion } from '../../common/form-rules/question-text';
 import { isUserOnly } from '../../common/form-rules/user-only';
-import { LONGEST_READ } from '../personal-answers/agreements';
+import { LONGEST_READ, refusing } from '../personal-answers/agreements';
+import { TERMS_OPTIONS, termsId } from '../personal-answers/terms';
 import { standingAnswer, standingKey } from '../personal-answers/standing';
-import { answerPersonal, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
+import { answerPersonal, asksTerms, standingOf, mayUse, personalIdentity, personalKind } from '../personal-answers/personal-answers';
 import type { PersonalContext, PersonalField } from '../personal-answers/personal-answers';
 import { HEARD_RE, RE_WORK_FROM, asksWorkedThere, livesAtJob } from '../profile/derived-answers';
 import { normalizeQuestion, resolveAnswer, saysTooLittle, wantsMoreThanYesNo } from '../profile/answer-resolver';
@@ -70,13 +71,18 @@ export function toResolverField(f: ApplyField): ResolverField {
 }
 
 export function toPersonalField(f: ApplyField): PersonalField {
-  const { description } = describeQuestion(f.meta?.descriptionHtml);
-  return { ...toResolverField(f), ...(description ? { description } : {}), signature: f.meta?.signature === true };
+  const { description, links } = describeQuestion(f.meta?.descriptionHtml);
+  return { ...toResolverField(f), ...(description ? { description } : {}), ...(links ? { linked: true } : {}), signature: f.meta?.signature === true };
 }
 
 /** A work permit, legal or personal question the user agreed to answer here: kept apart from ordinary answers. */
 export function toPersonalQuestion(f: ApplyField, ctx: PersonalContext): InboxQuestion {
-  return { ...toInboxQuestion(f), personal: true, country: personalIdentity(toPersonalField(f), ctx).country };
+  const pf = toPersonalField(f);
+  if (ctx.company && asksTerms(pf, ctx.use)) {
+    const { multiple: _several, max: _most, ...q } = toInboxQuestion(f);
+    return { ...q, fieldType: 'radio', options: [...TERMS_OPTIONS], personal: true, terms: { id: termsId(ctx.company, pf), company: ctx.company, refusable: refusing(pf) !== null } };
+  }
+  return { ...toInboxQuestion(f), personal: true, country: personalIdentity(pf, ctx).country };
 }
 
 /** Turn a resolved/accepted answer into the adapter's value shape. */
@@ -188,7 +194,7 @@ export function resolveFields(
       if (own) {
         out.values.push(toFilledValue(f, own));
         out.personalKeys.push(f.key);
-      } else (personal && mayUse(pf, personal.use) ? out.personal : out.userOnly).push(f);
+      } else (personal && (mayUse(pf, personal.use) || (personal.company && asksTerms(pf, personal.use))) ? out.personal : out.userOnly).push(f);
       continue;
     }
     if (isHistoryField(f.key)) {

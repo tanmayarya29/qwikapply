@@ -5,6 +5,7 @@
  * Every rule returns null when the question is not plainly the one the user answered. A wrong answer here is worse than
  * asking, so doubt always means asking.
  */
+import { canAskTerms, mayBeTerms, termsAnswer, type TermsAnswer } from './terms';
 import { asksToText, declineTexts } from '../../common/form-rules/text-messages';
 import { matchChoices } from '../../common/form-rules/multi-choice';
 import { matchOption } from '../../common/form-rules/option-match';
@@ -48,6 +49,8 @@ export interface SavedPersonal {
   exact?: ExactAnswer[];
   /** Said once for every employer; the recording one is kept with the facts. */
   standing?: Partial<Record<Exclude<StandingKey, 'recording'>, boolean>>;
+  /** What the user said to single employers' terms, each for that exact text. */
+  terms?: TermsAnswer[];
 }
 
 /** What the user allowed. Everything is off until they turn it on. */
@@ -58,9 +61,11 @@ export interface PersonalUse extends Record<AgreementKey, boolean> {
   privacyNotices: boolean;
   /** Tick the box that lets an employer keep the answers to its gender and race survey. */
   surveyConsent: boolean;
+  /** Ask the user about an employer's terms in the Inbox, and pass on exactly what they said. */
+  askTerms: boolean;
 }
 
-export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false };
+export const NO_USE: PersonalUse = { eligibility: false, legal: false, traits: false, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false };
 
 export interface PersonalContext {
   saved: SavedPersonal;
@@ -69,12 +74,16 @@ export interface PersonalContext {
   /** Where the job sync placed the job, for locations such as "Chicago" that name no country. */
   jobCountries?: string[];
   homeCountry?: string | null;
+  /** The employer whose form it is. */
+  company?: string | null;
 }
 
 export interface PersonalField extends ResolverField {
   /** Help text shown with the question. */
   description?: string;
   signature?: boolean;
+  /** Its help text links to a document. */
+  linked?: boolean;
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[’']/g, '').replace(/\bspon(?:s?or|ser|sour)(?=\w*\b)/g, 'sponsor').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -505,6 +514,12 @@ export function mayUse(f: PersonalField, use: PersonalUse): boolean {
   return kind === 'terms' && use.legal && (standingKey(f) === 'recording' || (factFor(textOf(f)) === 'recording' && !onlyPromises(f.options, f.label)));
 }
 
+/** Terms the user reads and answers in the Inbox instead of on the employer's page. */
+export function asksTerms(f: PersonalField, use: PersonalUse): boolean {
+  const kind = personalKind(f);
+  return use.askTerms && (kind === 'terms' || kind === 'signature') && !mayUse(f, use) && canAskTerms(f);
+}
+
 /** The user's saved answer to this question, or null when they have to answer it themselves. */
 export function answerPersonal(f: PersonalField, ctx: PersonalContext): string | null {
   const kind = personalKind(f);
@@ -512,6 +527,8 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   if (kind === 'terms' || kind === 'signature') {
     const promised = agreementAnswer(f, ctx.use);
     if (promised) return promised;
+    const said = ctx.use.askTerms && canAskTerms(f) ? termsAnswer(f, ctx.company, ctx.saved.terms) : null;
+    if (said) return said;
   }
   if (kind === 'signature') return null;
   const noTexts = kind === 'terms' ? declineTexts(f) : null;
@@ -542,7 +559,7 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
  */
 export function canSettle(label: string, use: PersonalUse): boolean {
   const f: PersonalField = { key: '', label, fieldType: 'select', required: true };
-  if (mayUse(f, use) || mayAgree(label, use) || asksToText(label)) return true;
+  if (mayUse(f, use) || mayAgree(label, use) || asksToText(label) || (use.askTerms && mayBeTerms(label))) return true;
   if (personalKind(f) !== 'terms') return false;
   return isSurveyConsent(textOf(f)) ? use.surveyConsent : use.privacyNotices && isPrivacyNotice(f, textOf(f));
 }

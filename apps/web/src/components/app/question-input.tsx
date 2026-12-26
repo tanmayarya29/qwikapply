@@ -67,6 +67,11 @@ export function QuestionInput({
       <fieldset className="space-y-1.5" disabled={disabled}>
         <legend className="text-sm font-medium">{label}</legend>
         {context}
+        {q.terms && (
+          <p className="text-xs text-muted-foreground">
+            Read all of it first. Your answer counts only for {q.terms.company} and this exact text.{q.terms.refusable ? ' The form also takes a no.' : ' If you don’t agree, the application is not sent.'}
+          </p>
+        )}
         {q.multiple && <p className="text-xs text-muted-foreground">{q.max ? `Choose up to ${q.max}.` : 'Choose all that apply.'}</p>}
         <div className="flex max-h-72 flex-wrap gap-2 overflow-y-auto">
           {choices.map((o) => {

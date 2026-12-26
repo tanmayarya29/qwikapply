@@ -432,4 +432,63 @@ describe('questions asked once for every waiting application', () => {
     const [g] = await svc.questions('u1');
     await expect(svc.answerQuestions('u1', { [g.id]: 'Go\nJava' })).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  describe('an employer’s terms', () => {
+    const terms = (id: string, refusable = false) => Q('t', 'I agree to the NDA', { fieldType: 'radio', options: ['I agree', 'I don’t agree'], personal: true, terms: { id, company: 'Acme', refusable } });
+    const start = async (refusable = false) => {
+      const db = makeDb();
+      db.apps.forEach((a) => (a.status = 'needs_input'));
+      db.prisma.application.updateMany = vi.fn(async ({ where, data }: any) => {
+        const rows = db.apps.filter((a) => a.id === where.id && a.userId === where.userId && where.status.in.includes(a.status));
+        rows.forEach((r) => Object.assign(r, data));
+        return { count: rows.length };
+      });
+      const personal: any = { known: vi.fn(async () => null), saveTerms: vi.fn(async () => {}), saveExact: vi.fn(async () => {}), clashes: vi.fn(async () => []) };
+      const svc = new InboxService(db.prisma, personal);
+      await svc.createQuestionItem('u1', 'a1', [terms('nda', refusable)]);
+      await svc.createQuestionItem('u1', 'a2', [terms('nda', refusable)]);
+      await svc.createQuestionItem('u1', 'a3', [terms('other', refusable)]);
+      db.items.forEach((i) => (i.application = db.apps.find((a) => a.id === i.applicationId)));
+      return { db, svc, personal };
+    };
+
+    it('are asked once for the same text, and apart for another', async () => {
+      const { svc } = await start();
+      expect((await svc.questions('u1')).map((g) => g.jobs.length).sort()).toEqual([1, 2]);
+    });
+
+    it('agreed to: kept apart from other answers, and only those applications go on', async () => {
+      const { db, svc, personal } = await start();
+      const g = (await svc.questions('u1')).find((x) => x.jobs.length === 2)!;
+      const r = await svc.answerQuestions('u1', { [g.id]: 'I agree' });
+      expect(personal.saveTerms).toHaveBeenCalledWith('u1', [expect.objectContaining({ id: 'nda', company: 'Acme', agreed: true })]);
+      expect(personal.saveExact).not.toHaveBeenCalled();
+      expect(db.qa).toEqual([]);
+      expect([...r.resolvedApplicationIds].sort()).toEqual(['a1', 'a2']);
+    });
+
+    it('turned down where the form takes only a yes: those applications end, the other still waits', async () => {
+      const { db, svc } = await start();
+      const g = (await svc.questions('u1')).find((x) => x.jobs.length === 2)!;
+      const r = await svc.answerQuestions('u1', { [g.id]: 'I don’t agree' });
+      expect(r.resolvedApplicationIds).toEqual([]);
+      expect(db.apps.slice(0, 3).map((a) => a.status)).toEqual(['skipped', 'skipped', 'needs_input']);
+      expect(db.items.map((i) => i.status)).toEqual(['answered', 'answered', 'open']);
+    });
+
+    it('turned down from one card: its application does not go on, nor do the others with the same text', async () => {
+      const { db, svc } = await start();
+      const r = await svc.answer('u1', db.items[0].id, { answers: { t: 'I don’t agree' } } as any);
+      expect(r.resolvedApplicationIds ?? []).toEqual([]);
+      expect(db.apps.slice(0, 3).map((a) => a.status)).toEqual(['skipped', 'skipped', 'needs_input']);
+    });
+
+    it('turned down where the form takes a no: the applications go on with that no', async () => {
+      const { db, svc } = await start(true);
+      const g = (await svc.questions('u1')).find((x) => x.jobs.length === 2)!;
+      const r = await svc.answerQuestions('u1', { [g.id]: 'I don’t agree' });
+      expect([...r.resolvedApplicationIds].sort()).toEqual(['a1', 'a2']);
+      expect(db.apps[0].status).toBe('needs_input');
+    });
+  });
 });

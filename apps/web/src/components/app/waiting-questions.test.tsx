@@ -35,6 +35,13 @@ describe('WaitingQuestions', () => {
     expect(screen.getByText('Saved')).toBeInTheDocument();
   });
 
+  it('says before the choice what turning down an employer’s terms does', async () => {
+    const terms = (id: string, refusable: boolean) => group(id, { fieldType: 'radio', options: ['I agree', 'I don’t agree'], personal: true, terms: { id, company: 'Acme', refusable } });
+    await show(terms('nda', false), terms('recording', true));
+    expect(screen.getAllByText(/counts only for Acme and this exact text/)).toHaveLength(2);
+    expect(screen.getAllByText(/the application is not sent/)).toHaveLength(1);
+  });
+
   it('takes a choice back with Undo', async () => {
     await show(group('oncall', { fieldType: 'radio', options: ['Yes', 'No'] }));
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));

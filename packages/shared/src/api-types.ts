@@ -3608,6 +3608,8 @@ export interface components {
             noAiInterviews: boolean;
             /** @description Confirm that the details in the application are true. */
             truthful: boolean;
+            /** @description Ask about an employer's terms in the Inbox, and pass on exactly what the user said. Never covers a typed signature. */
+            askTerms: boolean;
         };
         CountryWorkRightDto: {
             authorized: boolean;
@@ -3891,6 +3893,12 @@ export interface components {
             text: string;
             url: string;
         };
+        InboxTermsDto: {
+            id: string;
+            company: string;
+            /** @description The form also takes a no. Otherwise a no ends the application. */
+            refusable: boolean;
+        };
         InboxQuestionDto: {
             /** @description For a work permit question: the country it is about. */
             country?: string | null;
@@ -3908,6 +3916,8 @@ export interface components {
             links?: components["schemas"]["InboxQuestionLinkDto"][];
             /** @description Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers. */
             personal?: boolean;
+            /** @description An employer's own terms, answered for this text at this employer only. */
+            terms?: components["schemas"]["InboxTermsDto"];
             /** @description An answer AI wrote from the resume, for the user to check. */
             draft?: string;
             /** @description What the user said before, when it was too short to use. */

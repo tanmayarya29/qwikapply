@@ -8338,6 +8338,10 @@
           "truthful": {
             "type": "boolean",
             "description": "Confirm that the details in the application are true."
+          },
+          "askTerms": {
+            "type": "boolean",
+            "description": "Ask about an employer's terms in the Inbox, and pass on exactly what the user said. Never covers a typed signature."
           }
         },
         "required": [
@@ -8348,7 +8352,8 @@
           "surveyConsent",
           "jobContact",
           "noAiInterviews",
-          "truthful"
+          "truthful",
+          "askTerms"
         ]
       },
       "CountryWorkRightDto": {
@@ -9403,6 +9408,26 @@
           "url"
         ]
       },
+      "InboxTermsDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "refusable": {
+            "type": "boolean",
+            "description": "The form also takes a no. Otherwise a no ends the application."
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "refusable"
+        ]
+      },
       "InboxQuestionDto": {
         "type": "object",
         "properties": {
@@ -9450,6 +9475,14 @@
           "personal": {
             "type": "boolean",
             "description": "Work permit, legal or personal: the answer is kept encrypted, apart from other saved answers."
+          },
+          "terms": {
+            "description": "An employer's own terms, answered for this text at this employer only.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxTermsDto"
+              }
+            ]
           },
           "draft": {
             "type": "string",

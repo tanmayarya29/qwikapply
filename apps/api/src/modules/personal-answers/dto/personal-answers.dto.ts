@@ -17,6 +17,8 @@ export class PersonalUseDto {
   @IsBoolean() noAiInterviews: boolean;
   /** Confirm that the details in the application are true. */
   @IsBoolean() truthful: boolean;
+  /** Ask about an employer's terms in the Inbox, and pass on exactly what the user said. Never covers a typed signature. */
+  @IsBoolean() askTerms: boolean;
 }
 
 export class WorkRightDto {

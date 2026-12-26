@@ -57,9 +57,9 @@ export class TelegramQuestionsService implements OnModuleInit {
     return sent;
   }
 
-  /** Files can't be sent here. */
+  /** Files can't be sent here, and an employer's terms are read in full, with their links, in the Inbox. */
   private async open(userId: string): Promise<InboxQuestionGroupDto[]> {
-    return (await this.inbox.questions(userId)).filter((g) => g.question.required && g.question.fieldType !== 'file');
+    return (await this.inbox.questions(userId)).filter((g) => g.question.required && g.question.fieldType !== 'file' && !g.question.terms);
   }
 
   /** Sends the next question when none is waiting. */

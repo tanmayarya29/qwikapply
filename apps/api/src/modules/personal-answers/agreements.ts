@@ -56,12 +56,18 @@ const AGREES = /^(?:yes|(?:i )?(?:have (?:read|reviewed)|agree|accept|acknowledg
 const REFUSES = /^(?:no|i (?:do not|dont|disagree))\b/;
 
 /** The agreeing choice, when the form has exactly one and every other choice is a plain refusal. */
-function agreeing(f: AgreementField): string | null {
+export function agreeing(f: AgreementField): string | null {
   const options = f.options ?? [];
   if (f.fieldType === 'checkbox') return 'true';
   if (!['select', 'radio', 'multiselect'].includes(f.fieldType)) return null;
   const yes = options.filter((o) => AGREES.test(plain(o)));
   return yes.length === 1 && options.every((o) => yes.includes(o) || REFUSES.test(plain(o)) || /^(?:please )?select\b/.test(plain(o))) ? yes[0] : null;
+}
+
+/** The refusing choice, when the form has exactly one. A box is refused by leaving it, which a required one does not take. */
+export function refusing(f: AgreementField): string | null {
+  const no = f.fieldType === 'checkbox' ? [] : (f.options ?? []).filter((o) => REFUSES.test(plain(o)));
+  return no.length === 1 ? no[0] : null;
 }
 
 /** Which one of the three promises a question asks for, and nothing else; null when in doubt. */
