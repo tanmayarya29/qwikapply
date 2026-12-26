@@ -89,6 +89,7 @@ export type AutopilotMode = AutopilotSettings['mode'];
 export type AutopilotUpdate = Partial<Omit<AutopilotSettings, 'id' | 'limits' | 'linkedinApplyEnabled'>>;
 
 export type EasyApplyStatus = Schemas['EasyApplyStatusDto'];
+export type ReachStatus = Schemas['ReachStatusDto'];
 export type SiteAccountsStatus = Schemas['SiteAccountsStatusDto'];
 
 // profile
@@ -345,6 +346,12 @@ export const api = {
     set: (enabled: boolean) => request<EasyApplyStatus>('easy-apply', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
     /** The extension opens jobs and presses Submit by itself. Offered only after its own warning. */
     setAuto: (enabled: boolean) => request<EasyApplyStatus>('easy-apply/auto', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
+  },
+
+  reach: {
+    get: () => request<ReachStatus>('linkedin/reach'),
+    /** The extension sends connection requests and referral messages by itself. Offered only after its own warning. */
+    set: (enabled: boolean) => request<ReachStatus>('linkedin/reach', { method: 'PUT', json: { enabled, acceptRisk: enabled } }),
   },
 
   discovery: {

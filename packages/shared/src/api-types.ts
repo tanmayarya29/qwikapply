@@ -2033,6 +2033,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/linkedin/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The next person to look for on LinkedIn, for a user who allowed sending there. null: nothing now. */
+        get: operations["ExtensionController_reachNext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/reach/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asked right before writing to someone. Given once per person. */
+        post: operations["ExtensionController_reachClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/reach/none": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_reachNone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/linkedin/reach/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_reachResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/linkedin/hold": {
         parameters: {
             query?: never;
@@ -2109,6 +2175,23 @@ export interface paths {
         get?: never;
         /** The extension opens jobs and presses Submit by itself. Turning it on needs acceptRisk: true. */
         put: operations["EasyApplyController_setAuto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linkedin/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EasyApplyController_reachStatus"];
+        /** The extension sends connection requests and referral messages by itself. Turning it on needs acceptRisk: true. */
+        put: operations["EasyApplyController_setReach"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2215,6 +2298,55 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Referral and connection requests to send, newest first. */
+        get: operations["OutreachController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OutreachController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/outreach/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OutreachController_update"];
         trace?: never;
     };
     "/api/v1/site-accounts": {
@@ -2540,55 +2672,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/outreach": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Referral and connection requests to send, newest first. */
-        get: operations["OutreachController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/applications/{id}/outreach": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["OutreachController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/outreach/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["OutreachController_update"];
         trace?: never;
     };
     "/api/v1/linkedin/connections": {
@@ -4562,6 +4645,41 @@ export interface components {
             title?: string;
             company?: string;
         };
+        ReachTaskDto: {
+            /** @enum {string} */
+            kind: "request" | "message";
+            applicationId: string;
+            company: string;
+            searchUrl: string;
+            /** @description People written to before. */
+            skip: string[];
+        };
+        ReachNextDto: {
+            task: components["schemas"]["ReachTaskDto"] | null;
+        };
+        ReachClaimDto: {
+            /** @enum {string} */
+            kind: "request" | "message";
+            applicationId: string;
+            profileUrl: string;
+            name: string;
+        };
+        ReachClaimedDto: {
+            id: string;
+            text: string;
+        };
+        ReachNoneDto: {
+            /** @enum {string} */
+            kind: "request" | "message";
+            applicationId: string;
+        };
+        ReachResultDto: {
+            /**
+             * @description skipped: nothing was sent. unconfirmed: Send was pressed, but LinkedIn did not show that it went.
+             * @enum {string}
+             */
+            outcome: "sent" | "unconfirmed" | "skipped";
+        };
         LinkedInHoldDto: {
             /** @enum {string} */
             reason: "captcha" | "warning";
@@ -4581,6 +4699,27 @@ export interface components {
             enabled: boolean;
             /** @description Must be true when switching on: the user has read that LinkedIn bans this and may restrict or close the account. */
             acceptRisk?: boolean;
+        };
+        ReachedPersonDto: {
+            id: string;
+            kind: string;
+            /** @description sent | unconfirmed */
+            state: string;
+            name: string;
+            profileUrl: string;
+            /** Format: date-time */
+            createdAt: string;
+            jobTitle: string;
+            company: string;
+        };
+        ReachStatusDto: {
+            /** @description The extension may send connection requests and referral messages by itself. */
+            enabled: boolean;
+            requestsToday: number;
+            messagesToday: number;
+            requestLimit: number;
+            messageLimit: number;
+            recent: components["schemas"]["ReachedPersonDto"][];
         };
         EasyApplySwitchDto: {
             enabled: boolean;
@@ -4638,6 +4777,42 @@ export interface components {
         };
         LeadApplicationDto: {
             applicationId: string;
+        };
+        OutreachJobDto: {
+            title: string;
+            url: string;
+            company: string;
+            matchScore: number | null;
+            matchReason: string | null;
+            /** @description The user saved this job from a LinkedIn post. */
+            fromPost: boolean;
+            /** @description A hiring address the posting itself gives out. */
+            hiringEmail: string | null;
+        };
+        OutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral" | "fit";
+            /** @enum {string} */
+            status: "draft" | "sent" | "replied" | "dismissed";
+            id: string;
+            applicationId: string;
+            text: string;
+            /** @description Longest text the place it is sent from accepts. */
+            maxLength: number;
+            /** Format: date-time */
+            sentAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            job: components["schemas"]["OutreachJobDto"];
+        };
+        CreateOutreachDto: {
+            /** @enum {string} */
+            kind: "connection" | "referral" | "fit";
+        };
+        UpdateOutreachDto: {
+            text?: string;
+            /** @enum {string} */
+            status?: "draft" | "sent" | "replied" | "dismissed";
         };
         SiteAccountsStatusDto: {
             /** @description false when an admin has stopped it for everyone. */
@@ -4824,42 +4999,6 @@ export interface components {
             body: string;
             /** @description ISO timestamp: a week after applying. */
             sendAfter: string;
-        };
-        OutreachJobDto: {
-            title: string;
-            url: string;
-            company: string;
-            matchScore: number | null;
-            matchReason: string | null;
-            /** @description The user saved this job from a LinkedIn post. */
-            fromPost: boolean;
-            /** @description A hiring address the posting itself gives out. */
-            hiringEmail: string | null;
-        };
-        OutreachDto: {
-            /** @enum {string} */
-            kind: "connection" | "referral" | "fit";
-            /** @enum {string} */
-            status: "draft" | "sent" | "replied" | "dismissed";
-            id: string;
-            applicationId: string;
-            text: string;
-            /** @description Longest text the place it is sent from accepts. */
-            maxLength: number;
-            /** Format: date-time */
-            sentAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            job: components["schemas"]["OutreachJobDto"];
-        };
-        CreateOutreachDto: {
-            /** @enum {string} */
-            kind: "connection" | "referral" | "fit";
-        };
-        UpdateOutreachDto: {
-            text?: string;
-            /** @enum {string} */
-            status?: "draft" | "sent" | "replied" | "dismissed";
         };
         ConnectionsSummaryDto: {
             /** @description People in the user's last upload. */
@@ -8345,6 +8484,96 @@ export interface operations {
             };
         };
     };
+    ExtensionController_reachNext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReachNextDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_reachClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReachClaimDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReachClaimedDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_reachNone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReachNoneDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_reachResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReachResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
     ExtensionController_linkedInHold: {
         parameters: {
             query?: never;
@@ -8473,6 +8702,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyApplyStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_reachStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReachStatusDto"];
+                };
+            };
+        };
+    };
+    EasyApplyController_setReach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyApplySettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReachStatusDto"];
                 };
             };
         };
@@ -8614,6 +8885,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadApplicationDto"];
+                };
+            };
+        };
+    };
+    OutreachController_list: {
+        parameters: {
+            query?: {
+                applicationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"][];
+                };
+            };
+        };
+    };
+    OutreachController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
+                };
+            };
+        };
+    };
+    OutreachController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOutreachDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDto"];
                 };
             };
         };
@@ -9140,77 +9482,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowUpDraftDto"];
-                };
-            };
-        };
-    };
-    OutreachController_list: {
-        parameters: {
-            query?: {
-                applicationId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OutreachDto"][];
-                };
-            };
-        };
-    };
-    OutreachController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateOutreachDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OutreachDto"];
-                };
-            };
-        };
-    };
-    OutreachController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateOutreachDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OutreachDto"];
                 };
             };
         };

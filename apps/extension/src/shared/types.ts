@@ -48,6 +48,21 @@ export interface EasyApplyStatus {
   rules: { excludeKeywords: string[]; includeKeywords: string[]; maxYearsRequired: number | null; graduationYears: number[] } | null;
 }
 
+/** From GET /extension/linkedin/reach: whom to look for on LinkedIn. */
+export interface ReachTask {
+  kind: 'request' | 'message';
+  applicationId: string;
+  company: string;
+  searchUrl: string;
+  skip: string[];
+}
+export interface ReachRunState {
+  task: ReachTask | null;
+  /** The person the attempt was taken for. */
+  claim?: { id: string; name: string; text: string };
+  plain?: boolean;
+}
+
 export interface LinkedInQueueJob {
   title: string;
   company: string | null;
@@ -189,6 +204,14 @@ export type BgRequest =
   | { type: 'autoPassed' }
   | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }
   | { type: 'linkedInHold'; reason: 'captcha' | 'warning' }
+  /** From that tab: is its task to write to someone? */
+  | { type: 'reachTask' }
+  /** Takes the one attempt to write to this person, and answers with the text. */
+  | { type: 'reachClaim'; profileUrl: string; name: string }
+  /** No notes left this month: the request goes without one. */
+  | { type: 'reachPlain' }
+  | { type: 'reachResult'; outcome: 'sent' | 'unconfirmed' | 'skipped' }
+  | { type: 'reachNone' }
   /** From the government form script. The page's address comes from Chrome, not from the page. */
   | { type: 'govForm'; fields: { key: string; label: string }[] }
   | { type: 'govFile'; id: string }

@@ -44,6 +44,7 @@ function setup(userRole = 'user') {
     recruiterEmailBlock: { findMany: findMany([]) },
     linkedInConnection: { findMany: findMany([]) },
     connectionAsk: { findMany: findMany([]) },
+    linkedInReach: { findMany: findMany([]) },
     govJobSave: { findMany: findMany([]) },
     govDocument: { findMany: findMany([{ kind: 'photo', objectKey: 'gov-documents/u1/d1' }]) },
     govDetails: { findUnique: vi.fn(async () => null) },

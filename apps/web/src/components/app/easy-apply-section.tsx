@@ -52,43 +52,107 @@ function Limits({ enabled }: { enabled: boolean }) {
   );
 }
 
-/** The second step: no press for each job. It has a warning of its own, because LinkedIn is likelier to notice. */
-function ByItself({ on }: { on: boolean }) {
-  const qc = useQueryClient();
+/** A switch that asks before it turns on, with a warning of its own: LinkedIn is likelier to notice than when the user presses. */
+function RiskSwitch({ id, title, description, on, pending, onChange, warning, accept, yes, no }: {
+  id: string; title: string; description: string; on: boolean; pending: boolean; onChange: (on: boolean) => void; warning: string; accept: string; yes: string; no: string;
+}) {
   const [asking, setAsking] = useState(false);
   const [read, setRead] = useState(false);
+  const close = () => {
+    setAsking(false);
+    setRead(false);
+  };
+  return (
+    <>
+      <SwitchRow title={title} description={description} checked={on} disabled={pending} onCheckedChange={(v) => (v ? setAsking(true) : (close(), onChange(false)))} />
+      {asking && !on && (
+        <div role="group" aria-labelledby={id} className="space-y-3 rounded-xl border border-warning-solid bg-warning-bg p-4 text-sm text-warning">
+          <h3 id={id} className="text-base font-semibold">This makes a ban more likely</h3>
+          <p>{warning}</p>
+          <label className="flex items-start gap-2 font-medium">
+            <input type="checkbox" className="mt-1 size-4" checked={read} onChange={(e) => setRead(e.target.checked)} />
+            {accept}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={!read} loading={pending} onClick={() => onChange(true)}>{yes}</Button>
+            <Button type="button" variant="ghost" onClick={close}>{no}</Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The second step: no press for each job. */
+function ByItself({ on }: { on: boolean }) {
+  const qc = useQueryClient();
   const set = useMutation({
     mutationFn: (enabled: boolean) => api.easyApply.setAuto(enabled),
     onSuccess: (d) => {
       qc.setQueryData(keys.easyApply, d);
-      setAsking(false);
-      setRead(false);
       toast.success(d.auto ? 'Applying by itself is on. Keep Chrome open.' : 'Applying by itself is off.');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <div className="space-y-4 border-t border-border pt-4">
-      <SwitchRow
+      <RiskSwitch
+        id="auto-apply-warning"
         title="Apply by itself, and press Submit"
         description="While Chrome is open, the extension opens jobs that fit in a tab of its own, fills the form and sends it if every answer is known. Questions it can’t answer go to your Inbox."
-        checked={on}
-        disabled={set.isPending}
-        onCheckedChange={(v) => (v ? setAsking(true) : set.mutate(false))}
+        on={on}
+        pending={set.isPending}
+        onChange={(v) => set.mutate(v)}
+        warning="LinkedIn is likelier to notice an account that applies without anyone pressing. It may restrict or close your account. You won’t see an application before it is sent. We don’t hide that it is automated, and everything stops for a day if LinkedIn shows a check or a warning."
+        accept="I understand that I could lose my LinkedIn account, and I want it to apply for me anyway."
+        yes="Let it apply"
+        no="Keep pressing Submit myself"
       />
-      {asking && !on && (
-        <div role="group" aria-labelledby="auto-apply-warning" className="space-y-3 rounded-xl border border-warning-solid bg-warning-bg p-4 text-sm text-warning">
-          <h3 id="auto-apply-warning" className="text-base font-semibold">This makes a ban more likely</h3>
-          <p>LinkedIn is likelier to notice an account that applies without anyone pressing. It may restrict or close your account. You won’t see an application before it is sent. We don’t hide that it is automated, and everything stops for a day if LinkedIn shows a check or a warning.</p>
-          <label className="flex items-start gap-2 font-medium">
-            <input type="checkbox" className="mt-1 size-4" checked={read} onChange={(e) => setRead(e.target.checked)} />
-            I understand that I could lose my LinkedIn account, and I want it to apply for me anyway.
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={!read} loading={set.isPending} onClick={() => set.mutate(true)}>Let it apply</Button>
-            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>Keep pressing Submit myself</Button>
-          </div>
-        </div>
+    </div>
+  );
+}
+
+/** Connection requests, and referral messages to people the user knows. */
+function WriteToPeople() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: keys.reach, queryFn: api.reach.get });
+  const set = useMutation({
+    mutationFn: (enabled: boolean) => api.reach.set(enabled),
+    onSuccess: (d) => {
+      qc.setQueryData(keys.reach, d);
+      toast.success(d.enabled ? 'It writes to people by itself now. Keep Chrome open.' : 'It no longer writes to people by itself.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (q.isLoading) return <Skeleton className="h-16" />;
+  if (q.isError || !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
+  const r = q.data;
+  return (
+    <div className="space-y-4 border-t border-border pt-4">
+      <RiskSwitch
+        id="reach-warning"
+        title="Send connection requests and referral messages by itself"
+        description={`For jobs that fit or that you applied to: up to ${r.requestLimit} requests a day to people who work there, and up to ${r.messageLimit} messages a day, with the job link, to people you are already connected to. Nobody gets a second one.`}
+        on={r.enabled}
+        pending={set.isPending}
+        onChange={(v) => set.mutate(v)}
+        warning="LinkedIn is likelier to notice an account that writes to people without anyone pressing. It may restrict or close your account. The messages go to real people in your name, and you won’t see them before they are sent. We don’t hide that it is automated, and everything stops for a day if LinkedIn shows a check or a warning."
+        accept="I understand that I could lose my LinkedIn account, and I want it to write to people for me anyway."
+        yes="Let it write to people"
+        no="Keep pressing Send myself"
+      />
+      {(r.enabled || r.recent.length > 0) && <p className="text-sm text-muted-foreground">Today: {r.requestsToday} of {r.requestLimit} requests, {r.messagesToday} of {r.messageLimit} messages.</p>}
+      {r.recent.length > 0 && (
+        <ul aria-label="Sent by itself" className="space-y-2 text-sm">
+          {r.recent.map((p) => (
+            <li key={p.id}>
+              {p.kind === 'request' ? 'Request to ' : 'Message to '}
+              <a href={p.profileUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{p.name}</a>
+              {` about ${p.jobTitle} at ${p.company}`}
+              {p.state === 'unconfirmed' && '. LinkedIn did not confirm it, so check it there.'}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -132,6 +196,7 @@ export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; 
         </p>
       )}
       {s.enabled && s.available && <ByItself on={s.auto} />}
+      {s.enabled && s.available && <WriteToPeople />}
       <Limits enabled={s.enabled} />
     </Card>
   );

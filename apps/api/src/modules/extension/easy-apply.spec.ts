@@ -55,7 +55,7 @@ describe('turning Easy Apply on', () => {
   it('turning it off needs nothing and withdraws the consent', async () => {
     const { svc, prisma } = setup();
     await svc.setEnabled('u1', false);
-    expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null });
+    expect(prisma.autopilotSettings.update.mock.calls[0][0].data).toEqual({ linkedinApplyEnabled: false, linkedinConsentAt: null, linkedinAutoAt: null, linkedinReachAt: null });
   });
 });
 
