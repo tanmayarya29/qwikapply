@@ -43,7 +43,7 @@ const show = (t: FieldTarget) => () => {
   el.focus({ preventScroll: true });
 };
 /** Answers written for one company would be wrong on the next form. */
-const FOR_THIS_JOB = /\bwhy\b|cover letter|interested in|interests? you|about (us|our)\b/i;
+export const FOR_THIS_JOB = /\bwhy\b|cover letter|interested in|interests? you|about (us|our)\b/i;
 const labelOf = (t: FieldTarget) => t.descriptor.label || 'Unnamed field';
 
 export function createFlow(o: FlowOptions) {
