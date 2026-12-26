@@ -321,4 +321,28 @@ describe('detectBlocker', () => {
     document.body.innerHTML = '<iframe src="https://x.test/recaptcha/bframe"></iframe>';
     expect(detectBlocker(document)).toBe('captcha');
   });
+  const form = (inside: string) => {
+    document.body.innerHTML = `<div role="dialog"><h2>Apply to Acme</h2>${inside}<button>Back</button><button>Next</button></div>`;
+  };
+  it('reads on when the form says how many entries it takes', () => {
+    form('<h3>Education</h3><p>You have reached the limit of 3 responses</p>');
+    expect(detectBlocker(document)).toBeNull();
+    form('<div role="status">You have reached the limit of 3 responses</div>');
+    expect(detectBlocker(document)).toBeNull();
+  });
+  it('reads on when the user\'s own work or a question mentions suspicious activity or automated tools', () => {
+    form('<p>Built alerts for suspicious activity.</p><label>Have you used automated tools for security verification?</label>');
+    expect(detectBlocker(document)).toBeNull();
+  });
+  it('still stops at a warning, inside the form or over it', () => {
+    form('<p>You have reached the Easy Apply application limit for today.</p>');
+    expect(detectBlocker(document)).toBe('warning');
+    form('<div role="alert">We noticed unusual activity on your account.</div>');
+    expect(detectBlocker(document)).toBe('warning');
+    form('');
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><h2>Notice</h2><p>We detected automated activity.</p><button>Continue</button></div>');
+    expect(detectBlocker(document)).toBe('warning');
+    document.body.innerHTML = '<div role="dialog"><p>You have reached the limit of 100 invitations this week.</p><button>Got it</button></div>';
+    expect(detectBlocker(document)).toBe('warning');
+  });
 });

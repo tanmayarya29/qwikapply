@@ -63,7 +63,10 @@ const REVIEW_RE = /^review( your application)?$/i;
 const SUBMIT_RE = /^submit( application)?$/i;
 const CONFIRMED_RE = /your application was sent|application sent|application submitted|your application has been (sent|submitted)/i;
 const CAPTCHA_TEXT_RE = /quick security check|security verification|verify you.?re (a )?human|are you a robot|solve (this|the) puzzle/i;
-const WARNING_TEXT_RE = /unusual activity|suspicious activity|automated (activity|tools?|behaviou?r)|account (is|has been) (temporarily )?(restricted|limited|locked|suspended)|reached (the|your) .{0,40}limit|user agreement violation/i;
+const ACTIVITY_TEXT_RE = /unusual activity|suspicious activity|automated (activity|tools?|behaviou?r)/i;
+/** "You have reached the limit of 3 responses" is a form saying how many schools or jobs it takes, not a warning. */
+const ACCOUNT_TEXT_RE = /account (is|has been) (temporarily )?(restricted|limited|locked|suspended)|reached (the|your) (?!limit of \d+ (responses?|entries|answers|files|characters)).{0,40}limit|user agreement violation/i;
+const FORM_HEADING_RE = /^apply to\b/i;
 const LOGIN_URL_RE = /\/(login|authwall|uas\/login)(\/|\?|$)/i;
 
 function modalText(doc: Document): string {
@@ -72,14 +75,18 @@ function modalText(doc: Document): string {
   return norm(parts.join(' '));
 }
 
-/** Headings, dialogs and alerts only: a job description may mention a "security verification" of its own. */
-function noticeText(doc: Document): string {
-  return norm(
-    Array.from(doc.querySelectorAll('h1, h2, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [role="alert"], [role="status"]'))
-      .filter(isVisible)
-      .map((e) => e.textContent)
-      .join(' '),
-  );
+/** The application form itself: it holds the user's own words and the employer's questions, which can mention anything. */
+const isApplicationForm = (e: Element) =>
+  Array.from(e.querySelectorAll('h1, h2, h3')).some((h) => FORM_HEADING_RE.test(norm(h.textContent))) && hasWayOn(e as HTMLElement);
+
+/**
+ * Headings, dialogs and alerts only: a job description may mention a "security verification" of its own.
+ * `form` is the rest of the application form's text, where only a word about the account or a limit counts.
+ */
+function noticeText(doc: Document): { notice: string; form: string } {
+  const all = Array.from(doc.querySelectorAll('h1, h2, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [role="alert"], [role="status"]')).filter(isVisible);
+  const text = (list: Element[]) => norm(list.map((e) => e.textContent).join(' '));
+  return { notice: text(all.filter((e) => !isApplicationForm(e))), form: text(all.filter(isApplicationForm)) };
 }
 
 export function detectConfirmation(doc: Document): boolean {
@@ -97,9 +104,9 @@ export function detectBlocker(doc: Document): 'login_wall' | 'captcha' | 'warnin
     (f) => /captcha|arkoselabs|funcaptcha|challenge/i.test(f.getAttribute('src') ?? '') && isVisible(f),
   );
   if (frames) return 'captcha';
-  const notice = noticeText(doc);
+  const { notice, form } = noticeText(doc);
   if (CAPTCHA_TEXT_RE.test(notice)) return 'captcha';
-  if (WARNING_TEXT_RE.test(notice)) return 'warning';
+  if (ACTIVITY_TEXT_RE.test(notice) || ACCOUNT_TEXT_RE.test(notice) || ACCOUNT_TEXT_RE.test(form)) return 'warning';
   return null;
 }
 
