@@ -1,22 +1,9 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { chromium, Browser, BrowserContext, Page } from 'patchright';
+import { chromium, Browser, BrowserContext, Page } from 'playwright';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma } from '@prisma/client';
-import * as crypto from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { armFileChooser as armChooser, installDeepQuery as installDeep, setChooserResume } from './browser-guards';
-
-/**
- * Fingerprint profile for human-like browser behavior.
- */
-interface BrowserFingerprint {
-  viewport: { width: number; height: number };
-  userAgent: string;
-  locale: string;
-  timezone: string;
-  colorScheme: 'light' | 'dark';
-}
 
 /**
  * Managed browser context tied to a platform account.
@@ -35,35 +22,14 @@ interface ManagedContext {
 const IDLE_CONTEXT_TTL_MS = 30 * 60 * 1000;
 const IDLE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
-// Common viewport sizes (real device distributions)
-const VIEWPORTS = [
-  { width: 1920, height: 1080 },
-  { width: 1440, height: 900 },
-  { width: 1536, height: 864 },
-  { width: 1366, height: 768 },
-  { width: 1680, height: 1050 },
-  { width: 2560, height: 1440 },
-];
-
-// Common user agents (updated Chrome versions)
-const USER_AGENTS = [
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-];
-
-const TIMEZONES = ['America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Denver'];
+const VIEWPORT = { width: 1440, height: 900 };
 
 /**
- * BrowserService — manages a pool of stealth browser contexts.
+ * BrowserService: a pool of ordinary Playwright browser contexts, one per user.
  *
- * Uses Patchright (undetectable Playwright fork) with:
- * - Fingerprint rotation per account
- * - Cookie/session persistence (encrypted)
- * - Human-like delays and mouse movements
- * - Automatic cleanup of idle contexts
+ * The browser says what it is. It keeps its own user agent, time zone and automation flag (navigator.webdriver), so a
+ * site can tell that a program is filling the form. Nothing here may hide that: a site that refuses gets the
+ * application handed to the user instead.
  */
 @Injectable()
 export class BrowserService implements OnModuleInit, OnModuleDestroy {
@@ -121,17 +87,13 @@ export class BrowserService implements OnModuleInit, OnModuleDestroy {
    */
   private async ensureBrowser(): Promise<Browser> {
     if (!this.browser || !this.browser.isConnected()) {
-      this.logger.log('Launching stealth browser...');
+      this.logger.log('Launching browser...');
       // Headless by default (servers). Set BROWSER_HEADLESS=false locally to watch runs.
       const headless = this.config.get<string>('BROWSER_HEADLESS') !== 'false';
       this.browser = await chromium.launch({
         headless,
         slowMo: headless ? 0 : 100, // slow down only when someone is watching
-        args: [
-          '--disable-blink-features=AutomationControlled',
-          '--disable-features=IsolateOrigins,site-per-process',
-          '--no-sandbox',
-        ],
+        args: ['--no-sandbox'],
       });
       this.logger.log('Browser launched');
     }
@@ -155,23 +117,6 @@ export class BrowserService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Generate a consistent fingerprint for a platform account.
-   * Uses the account ID as seed so the same account always gets the same fingerprint.
-   */
-  private generateFingerprint(accountId: string): BrowserFingerprint {
-    const hash = crypto.createHash('md5').update(accountId).digest();
-    const idx = (byte: number, arr: any[]) => arr[byte % arr.length];
-
-    return {
-      viewport: idx(hash[0], VIEWPORTS),
-      userAgent: idx(hash[1], USER_AGENTS),
-      locale: 'en-US',
-      timezone: idx(hash[2], TIMEZONES),
-      colorScheme: hash[3] % 2 === 0 ? 'light' : 'dark',
-    };
-  }
-
-  /**
    * Get or create a browser context for a platform account.
    * Restores cookies if available.
    */
@@ -190,16 +135,9 @@ export class BrowserService implements OnModuleInit, OnModuleDestroy {
     }
 
     const browser = await this.ensureBrowser();
-    const fingerprint = this.generateFingerprint(contextKey);
-
-    // Create new context with fingerprint
     const context = await browser.newContext({
-      viewport: fingerprint.viewport,
-      userAgent: fingerprint.userAgent,
-      locale: fingerprint.locale,
-      timezoneId: fingerprint.timezone,
-      colorScheme: fingerprint.colorScheme,
-      // Stealth options
+      viewport: VIEWPORT,
+      locale: 'en-US',
       bypassCSP: true,
       ignoreHTTPSErrors: true,
     });
@@ -286,14 +224,13 @@ export class BrowserService implements OnModuleInit, OnModuleDestroy {
         const accountExists = await this.prisma.platformAccount.findUnique({ where: { id: accountId } });
         if (!accountExists) continue;
 
-        const fingerprint = this.generateFingerprint(contextKey) as unknown as Prisma.InputJsonValue;
         await this.prisma.browserSession.upsert({
           where: { platformAccountId: accountId },
-          update: { cookiesEncrypted: encrypted, fingerprintJson: fingerprint, lastUsed: new Date() },
+          update: { cookiesEncrypted: encrypted, fingerprintJson: {}, lastUsed: new Date() },
           create: {
             platformAccountId: accountId,
             cookiesEncrypted: encrypted,
-            fingerprintJson: fingerprint,
+            fingerprintJson: {},
             lastUsed: new Date(),
           },
         });
@@ -325,42 +262,26 @@ export class BrowserService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Human-like delay between actions.
-   */
-  async humanDelay(minMs = 800, maxMs = 2500): Promise<void> {
-    const delay = minMs + Math.random() * (maxMs - minMs);
-    await new Promise(resolve => setTimeout(resolve, delay));
+  /** Waits for a page to catch up between two steps. */
+  async pause(ms = 1500): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  /**
-   * Human-like typing into a field.
-   */
-  async humanType(page: Page, selector: string, text: string): Promise<void> {
-    await this.humanClick(page, selector);
-    await this.humanDelay(200, 500);
-
-    // Clear existing content
+  /** Types into a field key by key, because some forms only react to key presses. */
+  async typeInto(page: Page, selector: string, text: string): Promise<void> {
+    await this.clickOn(page, selector);
     await page.fill(selector, '');
-    await this.humanDelay(100, 300);
-
-    // Type character by character with variable speed
-    for (const char of text) {
-      await page.keyboard.type(char, { delay: 50 + Math.random() * 120 });
-    }
+    await page.locator(selector).first().pressSequentially(text, { delay: 25 });
   }
 
-  /**
-   * Human-like click on an element.
-   */
-  async humanClick(page: Page, selector: string): Promise<void> {
+  /** Scrolls to an element and clicks it. */
+  async clickOn(page: Page, selector: string): Promise<void> {
     try {
       const element = page.locator(selector).first();
       await element.scrollIntoViewIfNeeded();
-      await this.humanDelay(300, 800);
       await element.click();
-    } catch (e) {
-      this.logger.warn(`Human click failed for selector: ${selector}. Falling back to direct click.`);
+    } catch {
+      this.logger.warn(`Click failed for selector: ${selector}. Falling back to direct click.`);
       await page.click(selector, { force: true });
     }
   }

@@ -297,7 +297,7 @@ export class OrchestratorService {
           timeout: 5000,
           force: true,
         });
-        await this.browser.humanDelay(1500, 3000);
+        await this.browser.pause(2250);
 
         // Record the decision outcome
         this.modalDecision.recordOutcome(
@@ -825,7 +825,7 @@ export class OrchestratorService {
             waitUntil: "domcontentloaded",
             timeout: 30000,
           });
-          await this.browser.humanDelay(1500, 3000);
+          await this.browser.pause(2250);
 
           this.emitStatus(
             userId,
@@ -858,7 +858,7 @@ export class OrchestratorService {
             if (apiErrorCount > 0) {
               const backoffMs = Math.min(1000 * Math.pow(2, apiErrorCount - 1), 30000); // Cap at 30s
               this.logger.log(`API error detected. Backing off for ${backoffMs}ms (attempt ${apiErrorCount})...`);
-              await this.browser.humanDelay(backoffMs, backoffMs + 1000);
+              await this.browser.pause(backoffMs + 500);
             }
 
             try {
@@ -902,7 +902,7 @@ export class OrchestratorService {
 
                 if (modalHandled) {
                   this.logger.log(`Modal successfully handled. Re-analyzing page...`);
-                  await this.browser.humanDelay(1000, 2000);
+                  await this.browser.pause(1500);
                   continue; // Re-analyze the page after handling modal
                 } else {
                   this.logger.warn(`Modal handling failed. Continuing with page analysis...`);
@@ -956,14 +956,14 @@ export class OrchestratorService {
                     await page
                       .waitForLoadState("domcontentloaded", { timeout: 10000 })
                       .catch(() => {});
-                    await this.browser.humanDelay(1500, 3000);
+                    await this.browser.pause(2250);
                     continue; // Re-analyze the page after clicking apply
                   }
                 } else {
                   this.logger.warn(
                     `Recommended action 'click_apply' failed on this cycle. Re-analyzing page.`,
                   );
-                  await this.browser.humanDelay(1000, 2000);
+                  await this.browser.pause(1500);
                   continue;
                 }
               }
@@ -992,7 +992,7 @@ export class OrchestratorService {
                   );
                 }
 
-                await this.browser.humanDelay(1000, 2000);
+                await this.browser.pause(1500);
                 continue; // Re-analyze the page after closing modal
               }
 
@@ -1012,7 +1012,7 @@ export class OrchestratorService {
                 );
 
                 if (clicked) {
-                  await this.browser.humanDelay(1500, 3000);
+                  await this.browser.pause(2250);
                   continue; // Re-analyze the page after clicking
                 } else {
                   this.logger.warn(
@@ -1061,7 +1061,7 @@ export class OrchestratorService {
                 this.logger.warn(
                   "Stuck on informational page without recommended action. Retrying analysis...",
                 );
-                await this.browser.humanDelay(2000, 4000);
+                await this.browser.pause(3000);
                 continue;
               }
 
@@ -1182,7 +1182,7 @@ export class OrchestratorService {
                 await page
                   .waitForLoadState("domcontentloaded", { timeout: 15000 })
                   .catch(() => {});
-                await this.browser.humanDelay(2000, 4000);
+                await this.browser.pause(3000);
 
                 // Check if we landed on confirmation
                 const postSubmit = await this.pageAnalyzer.analyzePage(page);
@@ -1210,7 +1210,7 @@ export class OrchestratorService {
                 await page
                   .waitForLoadState("domcontentloaded", { timeout: 10000 })
                   .catch(() => {});
-                await this.browser.humanDelay(1000, 2500);
+                await this.browser.pause(1750);
               } else if (analysis.fields.length === 0) {
                 // No button found and nothing to fill
                 await this.addTimelineEvent(

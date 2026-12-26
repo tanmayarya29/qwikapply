@@ -41,7 +41,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
     content: vi.fn(async () => ''), waitForLoadState: vi.fn(async () => {}),
     screenshot: vi.fn(async () => Buffer.from('')), context: () => ({ waitForEvent: vi.fn(async () => null) }),
   };
-  const browser: any = { getPage: vi.fn(async () => page), humanDelay: vi.fn(), saveSession: vi.fn(async () => {}) };
+  const browser: any = { getPage: vi.fn(async () => page), pause: vi.fn(), saveSession: vi.fn(async () => {}) };
   const rateLimiter: any = {
     checkRate: vi.fn(async () => opts.rate ?? ({ allowed: true, suggestedDelayMs: 0 })),
     recordAction: vi.fn(async () => { throw new Error('rl down'); }),

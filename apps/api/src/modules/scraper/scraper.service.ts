@@ -147,7 +147,7 @@ export class ScraperService {
     const careerUrl = this.ensureProtocol(monitor.careerUrl);
     this.logger.log(`Scraping: ${monitor.company.name} — ${careerUrl}`);
     
-    // Always use browser for reliability — stealth mode handles anti-bot
+    // Always use browser because many career pages need JavaScript
     const rawJobs = (await this.scrapeUrlWithBrowser(careerUrl, 5)).filter((j) => isJobLink(j, careerUrl));
 
     // Listings are shared across users, so ALL scraped jobs are stored; the monitor's keywords only
@@ -351,7 +351,7 @@ export class ScraperService {
   // =========================================================================
 
   /**
-   * Scrape any URL using stealth browser + AI-powered extraction + pagination.
+   * Scrape any URL using the browser + AI-powered extraction + pagination.
    * This is the universal entry point for scraping jobs from ANY career site.
    */
   async scrapeUrlWithBrowser(careerUrl: string, maxPages = 5): Promise<ScrapedJob[]> {

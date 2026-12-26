@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import type { Page } from 'patchright';
+import type { Page } from 'playwright';
 import { PrismaService } from '../prisma/prisma.service';
 import { asJsonObject, parseJsonArray } from '../matching/matching.logic';
 import { StorageService } from '../storage/storage.service';

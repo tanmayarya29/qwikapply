@@ -67,7 +67,7 @@ export QWIKAPPLY_REAL_LOGINS="$(sed -n 's/^QWIKAPPLY_REAL_LOGINS=//p' .env | tai
 
 echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
 echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
-(cd apps/api && npx patchright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
+(cd apps/api && npx playwright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
 echo "3/4 Building"
 { npm run db:generate && npm run db:migrate:deploy --workspace=apps/api && npm run build --workspace=apps/api && npm run build --workspace=apps/web && npm run build:extension; } > "$RUN/build.log" 2>&1 || fail "Build failed, see $RUN/build.log"
 echo "4/4 Starting"

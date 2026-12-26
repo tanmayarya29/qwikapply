@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chromium, type Browser, type Page } from 'patchright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { FormFillerAgent } from './form-filler.agent';
 import { PageAnalyzerAgent } from './page-analyzer.agent';
 
@@ -69,8 +69,8 @@ function setup(qa: { question: string; answer: string }[] = [], modelAnswers: ob
     resume: { findFirst: async () => ({ rawText: 'Built a payments platform in Rust', contentJson: {} }) },
   };
   const browserService = {
-    humanDelay: async () => undefined,
-    humanType: (p: Page, sel: string, text: string) => p.fill(sel, text),
+    pause: async () => undefined,
+    typeInto: (p: Page, sel: string, text: string) => p.fill(sel, text),
   };
   const agent = new FormFillerAgent(llm as any, new PageAnalyzerAgent(llm as any), browserService as any, prisma as any, {} as any);
   const modelCalls = () => llm.generateJSON.mock.calls.filter((c: any[]) => c[0] === 'field_decision');
@@ -85,7 +85,7 @@ const values = () =>
       hours: [...document.querySelectorAll('[role=radio]')].map((e) => e.getAttribute('aria-checked')),
       sent: !!(window as any).sent,
     };
-  }, undefined, false);
+  });
 const OFFICE = [{ question: 'Preferred office', answer: 'Pune' }];
 
 describe('filling a form', () => {
@@ -155,7 +155,7 @@ describe('starting an application', () => {
     const { agent } = setup([], [], { scenario: 'informational', recommendedAction: 'click_apply', actionText: 'Save job' });
     const beforeSubmit = vi.fn();
     await agent.fillPage(page, 'u1', 'Acme', { depth: 99, beforeSubmit } as any);
-    expect(await page.evaluate(() => (window as any).hit, undefined, false)).toBe('apply');
+    expect(await page.evaluate(() => (window as any).hit)).toBe('apply');
     expect(beforeSubmit).not.toHaveBeenCalled();
   }, 30_000);
 });

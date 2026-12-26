@@ -85,7 +85,7 @@ describe('ats-http', () => {
 });
 
 describe('GreenhouseAdapter API mapping', () => {
-  const gh = new GreenhouseAdapter({ humanDelay: false });
+  const gh = new GreenhouseAdapter({ pause: false });
 
   it('listJobs maps jobs and decodes escaped HTML', async () => {
     const { calls } = mockFetch({ 'https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs': { body: json('greenhouse-jobs.json') } });
@@ -147,14 +147,14 @@ describe('GreenhouseAdapter survey questions', () => {
       ],
     };
     mockFetch({ 'https://boards-api.greenhouse.io/v1/boards/examplecorp/jobs/': { body: q } });
-    const plan = await new GreenhouseAdapter({ humanDelay: false }).plan({ ats: 'greenhouse', boardToken: 'examplecorp', jobId: String(q.id) });
+    const plan = await new GreenhouseAdapter({ pause: false }).plan({ ats: 'greenhouse', boardToken: 'examplecorp', jobId: String(q.id) });
     expect(plan.fields.find((f) => f.key === '11')).toMatchObject({ fieldType: 'select', required: true, options: [{ label: 'Woman' }, { label: 'Man' }, { label: "I don't wish to answer" }] });
     expect(plan.fields.some((f) => f.key === '12')).toBe(false);
   });
 });
 
 describe('LeverAdapter API mapping', () => {
-  const lever = new LeverAdapter({ humanDelay: false });
+  const lever = new LeverAdapter({ pause: false });
 
   it('listJobs maps postings', async () => {
     const { calls } = mockFetch({ 'https://api.lever.co/v0/postings/examplecorp': { body: json('lever-postings.json') } });
@@ -212,7 +212,7 @@ describe('LeverAdapter API mapping', () => {
 });
 
 describe('AshbyAdapter API mapping', () => {
-  const ashby = new AshbyAdapter({ humanDelay: false });
+  const ashby = new AshbyAdapter({ pause: false });
 
   it('listJobs maps jobs and skips unlisted', async () => {
     const data = json('ashby-board.json');
@@ -252,7 +252,7 @@ describe('AshbyAdapter API mapping', () => {
 });
 
 describe('SmartRecruitersAdapter API mapping', () => {
-  const sr = new SmartRecruitersAdapter({ humanDelay: false });
+  const sr = new SmartRecruitersAdapter({ pause: false });
 
   it('listJobs pages the Posting API, maps postings and enriches descriptions from the detail endpoint', async () => {
     const { calls } = mockFetch({
@@ -312,7 +312,7 @@ describe('SmartRecruitersAdapter API mapping', () => {
 });
 
 describe('WorkableAdapter API mapping', () => {
-  const wk = new WorkableAdapter({ humanDelay: false });
+  const wk = new WorkableAdapter({ pause: false });
 
   it('listJobs maps the widget API (account-less urls rebuilt on the canonical account URL)', async () => {
     const { calls } = mockFetch({ 'https://apply.workable.com/api/v1/widget/accounts/examplecorp': { body: json('workable-widget.json') } });

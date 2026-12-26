@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { Locator, Page } from "patchright";
+import { Locator, Page } from "playwright";
 import { LlmService } from "../../llm/llm.service";
 import { LlmError } from "../../llm/llm.types";
 import {
@@ -116,7 +116,6 @@ export function toApplyField(f: FormField): ApplyField | null {
  * - Handle multi-page forms (click Next)
  * - Detect CAPTCHAs / login walls and hand them back (never solved, never logged in)
  * - Leave visa, legal, demographic, signature and terms questions to the user
- * - Maintain human-like typing and interaction patterns
  */
 @Injectable()
 export class FormFillerAgent {
@@ -290,7 +289,7 @@ export class FormFillerAgent {
             targetPage = newPage;
           } else {
             await page.waitForLoadState("networkidle").catch(() => {});
-            await this.browserService.humanDelay(2000, 4000);
+            await this.browserService.pause(3000);
           }
 
           // Loop back to analyze the page (either the original one if it navigated, or the newly opened tab)
@@ -401,7 +400,7 @@ export class FormFillerAgent {
           }
           continue;
         }
-        await this.browserService.humanDelay(300, 800); // natural pause between fields
+        await this.browserService.pause(550); // lets the form react between fields
         filled++;
         filledData.push({
           question: field.questionText,
@@ -685,7 +684,7 @@ export class FormFillerAgent {
       case "email":
       case "tel":
       case "url":
-        await this.browserService.humanType(page, field.selector, labels[0]);
+        await this.browserService.typeInto(page, field.selector, labels[0]);
         return "filled";
       default:
         return "needs_human";
@@ -768,7 +767,7 @@ export class FormFillerAgent {
         // A bare button wired to a detached/hidden input elsewhere: fall back to any file input on the page.
         if (!candidates.length) candidates.push(...find(document, 'input[type="file"]'));
         return candidates.some((c) => c.type === "file" && c.files && c.files.length > 0);
-      }, undefined, {}, false) // main world, where window.__qaDeep lives
+      }) // runs in the page, where window.__qaDeep lives
       .catch(() => false);
   }
 
@@ -781,7 +780,7 @@ export class FormFillerAgent {
     hooks: { beforeSubmit?: () => Promise<void> } = {},
   ): Promise<"submitted" | "next_page" | "no_button"> {
     if (analysis.submitButton) {
-      await this.browserService.humanDelay(500, 1500);
+      await this.browserService.pause(1000);
       // Record the attempt atomically before the irreversible click.
       await hooks.beforeSubmit?.();
       await this.resilientClick(page, analysis.submitButton);
@@ -789,7 +788,7 @@ export class FormFillerAgent {
     }
 
     if (analysis.nextButton) {
-      await this.browserService.humanDelay(500, 1200);
+      await this.browserService.pause(850);
       await this.resilientClick(page, analysis.nextButton);
       return "next_page";
     }

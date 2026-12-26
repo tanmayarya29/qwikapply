@@ -1,13 +1,13 @@
 /**
  * Fixture tests for the generic page-loop path: file-chooser guard, shadow-DOM queries, and
- * stamped (non-positional) selectors. Drives a local page with headless patchright chromium.
+ * stamped (non-positional) selectors. Drives a local page with headless playwright chromium.
  */
 import { createServer, Server } from 'http';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { chromium, Browser, BrowserContext, Page } from 'patchright';
+import { chromium, Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { armFileChooser, installDeepQuery, setChooserResume } from './browser-guards';
 import { PageAnalyzerAgent } from '../agents/specialized/page-analyzer.agent';
@@ -84,7 +84,7 @@ describe('file chooser guard + upload path', () => {
     new FormFillerAgent(llm, {} as any, {
       armFileChooser,
       setChooserResume,
-      humanDelay: async () => undefined,
+      pause: async () => undefined,
     } as any, {} as any, {} as any);
 
   it('a styled label Browse button gets the resume via the guard (no hang)', async () => {
@@ -151,7 +151,7 @@ describe('stamped selectors', () => {
     const want = ['first', 'second', 'third'];
     for (let i = 0; i < sels.length; i++) {
       await page.click(sels[i]);
-      expect(await page.evaluate(() => (window as any).clicked, undefined, false)).toBe(want[i]);
+      expect(await page.evaluate(() => (window as any).clicked)).toBe(want[i]);
     }
   });
 
@@ -162,7 +162,7 @@ describe('stamped selectors', () => {
     const b = await agent.analyzePage(page);
     expect(await page.locator('[data-qwikapply-target]').count()).toBe(3);
     await page.click(b.buttons[1].selector);
-    expect(await page.evaluate(() => (window as any).clicked, undefined, false)).toBe('second');
+    expect(await page.evaluate(() => (window as any).clicked)).toBe('second');
   });
 
   it('does not treat an "Apply" button as the submit button', async () => {

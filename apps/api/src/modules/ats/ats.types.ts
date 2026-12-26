@@ -1,4 +1,4 @@
-import type { Page } from 'patchright';
+import type { Page } from 'playwright';
 
 export type AtsId = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'workable';
 
@@ -85,7 +85,7 @@ export interface AtsAdapter {
    * Needed for Ashby, whose public API exposes no question schema.
    */
   discoverFields?(page: Page, plan: ApplyPlan): Promise<ApplyPlan>;
-  /** Fill a Playwright/patchright Page already at plan.applyUrl. Never clicks submit. */
+  /** Fill a Playwright Page already at plan.applyUrl. Never clicks submit. */
   fill(page: Page, plan: ApplyPlan, values: FilledValue[]): Promise<FillReport>;
   /** Click the final submit control. */
   submit(page: Page): Promise<void>;
@@ -99,8 +99,8 @@ export interface AtsAdapter {
 }
 
 export interface AdapterOptions {
-  /** Human-like pauses between interactions. `false` disables (tests). Default: small random delays. */
-  humanDelay?: false | { minMs: number; maxMs: number };
+  /** Wait between interactions (ms), so the form can keep up. `false` disables (tests). */
+  pause?: false | number;
   /** Max time to wait for form elements (ms). Default 8000. */
   stepTimeoutMs?: number;
   /** Max time confirm() polls for a success signal / validation errors after the submit click (ms). Default 15000. */

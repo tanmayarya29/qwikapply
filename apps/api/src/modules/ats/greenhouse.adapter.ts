@@ -26,7 +26,7 @@
 import { MONTHS } from '../profile/resume-facts';
 import * as path from 'path';
 import * as cheerio from 'cheerio';
-import type { Locator, Page } from 'patchright';
+import type { Locator, Page } from 'playwright';
 import type {
   AdapterOptions,
   ApplyField,
@@ -451,7 +451,7 @@ export class GreenhouseAdapter implements AtsAdapter {
 
   async submit(page: Page): Promise<void> {
     const scope = (await findScope(page, FORM_SELECTOR, this.pacer.stepTimeout)) ?? page;
-    // NB: avoid Locator.last(): patchright reports it as not visible.
+    // NB: avoid Locator.last(): it was reported as not visible here.
     const inForm = scope.locator('form#application-form button[type="submit"]');
     const btn = (await inForm.count()) > 0 ? inForm.first() : scope.locator('button[type="submit"]').first();
     await btn.waitFor({ state: 'visible', timeout: this.pacer.stepTimeout });
