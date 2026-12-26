@@ -461,6 +461,27 @@ describe('LeverAdapter DOM', () => {
     expect(res.messages?.join(' ')).toMatch(/invalid or missing field/i);
   }, 30_000);
 
+  it('types the place, because Lever looks it up on key presses only', async () => {
+    await page.goto(`${base}/lever/apply`);
+    await page.evaluate(() => {
+      const old = document.getElementById('location-input')!;
+      const box = old.cloneNode(true) as HTMLInputElement; // without the page's own listeners
+      old.replaceWith(box);
+      const results = document.getElementById('loc-results')!;
+      let timer = 0;
+      box.addEventListener('keydown', () => {
+        clearTimeout(timer);
+        timer = window.setTimeout(() => { results.innerHTML = box.value ? `<div class="dropdown-location">${box.value.split(',')[0]}, IND</div>` : ''; }, 300);
+      });
+      results.addEventListener('click', (e) => {
+        (document.getElementById('selected-location') as HTMLInputElement).value = (e.target as HTMLElement).textContent ?? '';
+      });
+    });
+    const report = await lever.fill(page, plan(), [{ key: 'location', value: 'Pune, India' }]);
+    expect(report.failed).toEqual([]);
+    expect(await page.inputValue('#selected-location')).toBe('Pune, IND');
+  }, 30_000);
+
   it('location typeahead: required field fails (no guess) when no suggestion contains the city', async () => {
     await page.goto(`${base}/lever/apply`);
     await page.evaluate(() => {

@@ -187,8 +187,11 @@ export class LeverAdapter implements AtsAdapter {
             ]);
             if (sel && norm(cur) === norm(asString(value))) return;
           }
-          await fillText(loc, asString(value), this.pacer);
-          if (field.key === 'location') await this.pickLocationSuggestion(scope, loc, asString(value), field.required);
+          if (field.key !== 'location') return fillText(loc, asString(value), this.pacer);
+          // Lever looks a place up on key presses only: text put in the box in one go never brings up a suggestion.
+          await loc.first().fill('', { timeout: this.pacer.stepTimeout });
+          await loc.first().pressSequentially(asString(value), { delay: 30 });
+          await this.pickLocationSuggestion(scope, loc, asString(value), field.required);
         }
       }
     });
