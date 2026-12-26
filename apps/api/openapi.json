@@ -13781,6 +13781,7 @@
             "type": "string",
             "enum": [
               "posting",
+              "site",
               "user"
             ]
           },
