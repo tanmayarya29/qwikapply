@@ -1,6 +1,12 @@
 # QwikApply
 
-Applies to jobs for you from your resume, in the background, within limits you set.
+Applies to jobs for you from your resume, in the background, within limits you set. You run it on your own computer or
+server, with your own AI keys.
+
+> **Read this first.** Some of what QwikApply can do is against the rules of the sites it works on. LinkedIn, Naukri,
+> Instahyre and Indeed ban automation and may restrict or close your account. The automatic browser also comes from a
+> package made to look less like a robot (Patchright). LinkedIn features are off until you turn them on. Check each
+> site's terms, use only your own accounts, and read what is sent in your name: you are responsible for it.
 
 | Part | Where | Runs on |
 |---|---|---|
@@ -92,3 +98,26 @@ npm run user:set-password --workspace=apps/api -- someone@example.com
 ## Optional services
 
 All off unless configured in `.env`: Stripe billing (`STRIPE_*`), browser push (`VAPID_*`), Google sign-in for Gmail (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`), Sentry (`SENTRY_DSN`), OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`), Bedrock (`AWS_*`). Gmail also connects with an app password, and the Telegram bot token can be entered, both in Settings. `scripts/run-local.sh` ignores AI and AWS keys exported in your shell; put them in `.env` to use them. Recruiter emails go only to `OUTREACH_EMAIL_TEST_TO` until `OUTREACH_EMAIL_LIVE=true`.
+
+## Security and privacy
+
+- Never commit `.env` files, database copies, resumes or screenshots. `.gitignore` covers the usual places.
+- The passwords in `docker-compose.yml` and `.env.example` are for local use only. Change them before you put it online.
+- Found a security problem? Please report it privately, not in an issue: see [SECURITY.md](SECURITY.md).
+
+## Data from others
+
+`apps/api/src/modules/sponsors/data` and the sponsor registers the app reads hold public sector information:
+
+- UK register of licensed sponsors: contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- Canada, positive labour market impact assessments: contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada).
+- USA, H-1B labor condition applications: published by the [US Department of Labor](https://www.dol.gov/agencies/eta/foreign-labor/performance).
+- Netherlands, recognised sponsors: source is the [IND](https://ind.nl/en/public-register-recognised-sponsors/public-register-work).
+
+Job posts belong to the employers and sites that publish them. QwikApply is not connected to, or approved by, any company it names.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). You may use, change and share it. If you give others a changed version,
+or let them use one over a network, you must offer them its source under the same license. It comes with no warranty.
+Packages it installs keep their own licenses.
