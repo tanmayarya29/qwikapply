@@ -5272,7 +5272,7 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "approved" | "active" | "replied" | "stopped" | "failed";
             /** @enum {string|null} */
-            stopReason: "by_you" | "opted_out" | "bounced" | "auto_reply" | "no_reply" | "job_closed" | "application_over" | "blocked" | null;
+            stopReason: "by_you" | "opted_out" | "bounced" | "auto_reply" | "no_reply" | "job_closed" | "application_over" | "blocked" | "excluded" | null;
             /**
              * @description refused: certainly not sent. unsure: it may have gone out.
              * @enum {string|null}

@@ -157,6 +157,17 @@ describe('sending', () => {
     await v.sender.runOnce(NOW);
     expect(v.row).toMatchObject({ status: 'stopped', stopReason: 'application_over' });
   });
+  it('nothing goes to a company the user keeps out, not even a follow-up', async () => {
+    for (const [name, toEmail] of [['Visa Inc.', 'hr@agency.example'], ['Agency', 'hr@visa.com']]) {
+      const w = world(waiting());
+      w.prisma.autopilotSettings.findUnique.mockResolvedValue({ timezone: 'UTC', excludeCompanies: ['visa'] });
+      w.row.application.job.company = { name };
+      w.row.toEmail = toEmail;
+      await w.sender.runOnce(NOW);
+      expect(w.row).toMatchObject({ status: 'stopped', stopReason: 'excluded' });
+      expect(w.gmail.sendAsUser).not.toHaveBeenCalled();
+    }
+  });
   it('a refused email can be tried again; an uncertain one never is', async () => {
     const w = world();
     w.gmail.sendAsUser.mockRejectedValueOnce(new MailNotSentError('no'));

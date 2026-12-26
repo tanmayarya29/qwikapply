@@ -1,3 +1,4 @@
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AppStatus } from '../applications/statuses';
@@ -119,7 +120,6 @@ export class LinkedInReachService {
         select: { kind: true, state: true, application: { select: { job: { select: { company: { select: { name: true } } } } } } },
       }),
     ]);
-    const excluded = strings(settings.excludeCompanies).map((c) => c.trim().toLowerCase());
     const done = new Map<string, number>();
     for (const r of past) {
       const k = `${r.kind}:${keyOf(r.application.job.company.name)}`;
@@ -129,7 +129,7 @@ export class LinkedInReachService {
     for (const kind of kinds) {
       const app = apps.find(({ job }) => {
         const name = job.company.name;
-        return !excluded.includes(name.trim().toLowerCase()) && !isStrictPlace(job.location ?? '', '') && (done.get(`${kind}:${keyOf(name)}`) ?? 0) < PER_COMPANY;
+        return !isExcludedCompany(settings.excludeCompanies, name) && !isStrictPlace(job.location ?? '', '') && (done.get(`${kind}:${keyOf(name)}`) ?? 0) < PER_COMPANY;
       });
       if (!app) continue;
       const known = await this.prisma.linkedInReach.findMany({ where: { userId, kind, profileUrl: { not: null } }, orderBy: { createdAt: 'desc' }, take: 500, select: { profileUrl: true } });

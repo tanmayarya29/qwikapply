@@ -1,3 +1,5 @@
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
+
 /**
  * Pure autopilot policy. No I/O, no clock reads: `now` is always injected.
  */
@@ -215,7 +217,7 @@ export function evaluateCandidate(
     };
   }
 
-  if (sameCompany(strList(settings.excludeCompanies), candidate.companyName)) {
+  if (isExcludedCompany(settings.excludeCompanies, candidate.companyName)) {
     return { decision: 'skip', reason: `${candidate.companyName} is on your excluded companies list` };
   }
 

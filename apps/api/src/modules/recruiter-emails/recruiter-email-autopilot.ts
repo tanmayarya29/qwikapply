@@ -1,3 +1,4 @@
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
@@ -66,7 +67,6 @@ export class RecruiterEmailAutopilot {
     let left = dailyCap - sentToday - waiting;
     if (left <= 0) return 0;
 
-    const excluded = ((autopilot?.excludeCompanies as string[] | null) ?? []).map((c) => c.trim().toLowerCase()).filter(Boolean);
     const apps = await this.prisma.application.findMany({
       where: {
         userId,
@@ -84,12 +84,12 @@ export class RecruiterEmailAutopilot {
     for (const app of apps) {
       if (left <= 0) break;
       const company = app.job.company.name;
-      if (excluded.includes(company.trim().toLowerCase())) continue;
+      if (isExcludedCompany(autopilot?.excludeCompanies, company)) continue;
       const mayUse = (email: string) => !isPersonalAddress(email) && !isStrictPlace(app.job.location ?? app.job.description, email);
       const inPosting = publishedAddresses(app.job.description).find((a) => mayUse(a.email))?.email;
       const onSite = app.job.company.hiringEmail;
       const to = inPosting ?? (onSite && mayUse(onSite) ? onSite : undefined);
-      if (!to || !(await this.mayWriteTo(userId, to))) continue;
+      if (!to || isExcludedCompany(autopilot?.excludeCompanies, company, to) || !(await this.mayWriteTo(userId, to))) continue;
       try {
         const draft = await this.emails.create(userId, app.id, to, app.job.platform === POST_PLATFORM || !inPosting ? 'interest' : 'referral');
         await this.emails.release(userId, draft.id, { auto: true, sendAt });
