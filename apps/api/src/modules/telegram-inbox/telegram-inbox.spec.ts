@@ -66,12 +66,13 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     questions: vi.fn(async () => open),
     answerQuestions: vi.fn(async (_u: string, given: any) => { open = open.filter((g) => given[g.id] === undefined); return { saved: 1, resolvedApplicationIds: ['a1', 'a2'] }; }),
   };
+  const limits: any = { checkRate: vi.fn(async () => ({ allowed: true, nextAllowedAt: null })) };
   const codes = new TelegramCodesService(prisma, telegram, ephemeral);
   const pictures = new TelegramPicturesService(prisma, telegram, ephemeral);
-  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications), pictures, ephemeral);
+  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications, limits), pictures, ephemeral);
   svc.onModuleInit();
   const say = (r: any) => handler({ userId: 'u1', chatId: '7', messageId: 900, ...r });
-  return { items, applications, pictures, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
+  return { items, applications, limits, pictures, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
 }
 
 const NOON = new Date('2026-12-25T06:30:00Z'); // 12:00 in India
@@ -251,6 +252,19 @@ describe('CAPTCHAs on Telegram', () => {
     await t.say({ pressed: 'ca:a', messageId: 100 });
     expect(t.applications.enqueueApply).toHaveBeenCalledWith('app-a', 'u1', { userInitiated: true });
     expect(t.items[0].status).toBe('dismissed');
+  });
+
+  it('says when to press again instead of opening a form the daily limit would stop', async () => {
+    const t = build([]);
+    t.items.push(item('a'));
+    await t.svc.run(NOON);
+    t.limits.checkRate.mockResolvedValueOnce({ allowed: false, nextAllowedAt: new Date(Date.now() + 5 * 3_600_000 - 1_000) });
+    await t.say({ pressed: 'ca:a', messageId: 100 });
+    expect(t.applications.enqueueApply).not.toHaveBeenCalled();
+    expect(t.telegram.sendWithButtons.mock.calls.at(-1)[1]).toContain('Press Try again in 5 hours');
+    expect(t.items[0].status).toBe('open');
+    await t.say({ pressed: 'ca:a', messageId: 100 });
+    expect(t.applications.enqueueApply).toHaveBeenCalled();
   });
 
   it('sends the older link messages again with the new buttons', async () => {

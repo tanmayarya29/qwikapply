@@ -41,13 +41,16 @@ const TIMEOUT = { timeout: 5_000 };
 /** A check opens empty and draws itself over the next seconds. */
 const LOAD_WAIT_MS = 15_000;
 
-async function find(page: Page): Promise<Found | null> {
+/** Some forms, Lever's among them, show the check in a frame inside another, screen-sized one of the same service. */
+async function find(parent: Page | Frame): Promise<Found | null> {
   const challenge = new RegExp(CHALLENGE_SRC, 'i');
-  for (const element of await page.$$('iframe')) {
+  for (const element of await parent.$$('iframe')) {
     const [src, box, visible] = await Promise.all([element.getAttribute('src'), element.boundingBox(), element.isVisible()]);
     if (!src || !challenge.test(src) || !visible || !box || box.width < 100 || box.height < 100 || box.y + box.height < 0) continue;
     const frame = await element.contentFrame();
     if (!frame) continue;
+    const inside = await find(frame);
+    if (inside) return inside;
     // Boxes are read inside the frame, so they hold wherever the page is scrolled to.
     const read = await frame.evaluate(
       ({ tiles, textBox }) => {
