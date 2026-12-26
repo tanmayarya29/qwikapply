@@ -33,6 +33,15 @@ describe('updateWaiting', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it('reloads the page also when the restart cuts the answer off', async () => {
+    const reload = vi.fn();
+    sendMessage.mockImplementation((m: { type: string }) => (m.type === 'state' ? Promise.resolve({ ok: true, data: { build: 'old' } }) : new Promise(() => undefined)));
+    await updateWaiting('new', reload);
+    box()!.querySelector<HTMLButtonElement>('.a')!.click();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it('points to the icon when the old background script does not know the message', async () => {
     const reload = vi.fn();
     sendMessage.mockImplementation(async (m: { type: string }) => (m.type === 'state' ? { ok: true, data: { build: 'old' } } : { ok: true }));

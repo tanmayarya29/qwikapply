@@ -6,7 +6,7 @@
  */
 import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
 import type { EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
-import { banner } from './banner';
+import { banner, closeBanner } from './banner';
 import { detectBlocker, findModal, readJobPage } from './easy-apply';
 import { updateWaiting } from './finish-update';
 import { pageProblem } from './job-fit';
@@ -29,8 +29,29 @@ const fill = () => {
   send({ type: 'easyRun' }).catch((e: Error) => banner(e.message, { label: 'Fill this form', run: fill }, nextJob));
 };
 
+const READING = 'Reading this job…';
+
 /** wanted: the user already asked for this job's form, by pressing "Fill next job". */
-async function offer(url: string, wanted = false) {
+async function offer(url: string, wanted = false): Promise<void> {
+  // The app can take a while to answer: say that something is happening.
+  const slow = setTimeout(() => {
+    if (linkedInJobUrl(location.href) === url && !findModal(document) && !window.__qwikapplyBanner) banner(READING);
+  }, 2500);
+  try {
+    await look(url, wanted);
+  } catch (e) {
+    const again = () => {
+      window.__qwikapplyOffered = undefined;
+      void offer(url, wanted);
+    };
+    if (window.__qwikapplyBanner && linkedInJobUrl(location.href) === url) banner((e as Error).message, { label: 'Try again', run: again });
+  } finally {
+    clearTimeout(slow);
+    if (window.__qwikapplyBanner?.host.shadowRoot?.querySelector('.t')?.textContent === READING && linkedInJobUrl(location.href) === url) closeBanner();
+  }
+}
+
+async function look(url: string, wanted: boolean) {
   if (window.__qwikapplyOffered === url) return;
   window.__qwikapplyOffered = url;
   if (!wanted) {
@@ -41,7 +62,7 @@ async function offer(url: string, wanted = false) {
     }
     wanted = !!ask;
   }
-  if (window.__qwikapplyBanner) banner('Reading this job…');
+  if (window.__qwikapplyBanner) banner(READING);
   // The job's own part of the page shows up after the address changes.
   for (let i = 0; i < 20; i++) {
     await sleep(500);
@@ -76,21 +97,22 @@ async function offer(url: string, wanted = false) {
       };
       return banner(say('QwikApply can send this application on the company’s own site.'), { label: 'Apply for me', run: apply }, next);
     }
+    const fit = jobFit(facts, names.title ?? '', description);
+    const starts = wanted && (!fit || fit.score >= GOOD_FIT);
     const problem = pageProblem(status, names.title ?? '') ?? (status.allowed ? null : status.reason);
     if (problem) {
       const at = status.code === 'too_soon' && status.nextAllowedAt ? new Date(status.nextAllowedAt) : null;
-      banner(say(at ? `${problem} ${wanted ? 'This form starts by itself' : 'You can fill this one'} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : problem), next);
+      banner(say(at ? `${problem} ${starts ? 'This form starts by itself' : 'You can fill this one'} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : problem), next);
       // Offer it again when the pause is over, if the user is still on this job.
       if (at) {
         setTimeout(() => {
           window.__qwikapplyOffered = undefined;
-          void offer(url, wanted).catch(() => undefined);
+          void offer(url, wanted);
         }, Math.max(0, at.getTime() - Date.now()) + 1000);
       }
       return;
     }
-    const fit = jobFit(facts, names.title ?? '', description);
-    if (wanted && (!fit || fit.score >= GOOD_FIT)) return fill();
+    if (starts) return fill();
     banner(
       say(`You check the form and press Submit. ${status.startedToday} of ${status.dailyLimit} used today.`),
       { label: 'Fill this form', run: fill },
@@ -108,7 +130,7 @@ void (async () => {
     await sleep(500);
     state = signInState(document, location.href, i >= 9);
   }
-  if (state) await send({ type: 'linkedInState', state });
+  if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
   const url = linkedInJobUrl(location.href);
   if (url && state !== 'signed_out') await offer(url);
 })().catch(() => undefined); // not linked, or the app is not running: the page stays as it is

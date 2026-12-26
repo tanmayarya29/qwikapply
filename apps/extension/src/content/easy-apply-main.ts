@@ -8,7 +8,7 @@ import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, Resume
 import { FOR_THIS_JOB } from './apply-flow';
 import type { FieldItem } from './autofill';
 import { banner } from './banner';
-import { detectBlocker, fillEasyApply, findSubmit, readJobPage, waitForUser } from './easy-apply';
+import { detectBlocker, fillEasyApply, findModal, findSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
 import { nextJob, send } from './next-job';
 import { currentValue } from './page';
@@ -110,7 +110,8 @@ async function run() {
     await report('ready');
     void follow(mine, report).catch((e: Error) => banner(e.message, nextJob));
   } catch (err) {
-    banner((err as Error).message, nextJob);
+    // With the form open, going on from here is better than starting over.
+    banner((err as Error).message, findModal(document) ? { label: 'Carry on filling', run: () => void run() } : nextJob);
     await report('stopped', 'error').catch(() => undefined);
   } finally {
     busy = false;

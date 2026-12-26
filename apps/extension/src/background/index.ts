@@ -7,6 +7,7 @@ import { AccountRequest, VaultRequest, isAccountRequest, isVaultRequest } from '
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
+import { mayRepeat, reach } from './reach';
 
 const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
@@ -23,11 +24,9 @@ async function apiRaw(path: string, init: { method?: string; body?: unknown; aut
     if (!token) throw new Error('Not linked');
     headers.Authorization = `Device ${token}`;
   }
-  const res = await fetch(`${apiBase}${path}`, {
-    method: init.method ?? 'GET',
-    headers,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  const method = init.method ?? 'GET';
+  const body = init.body === undefined ? undefined : JSON.stringify(init.body);
+  const res = await reach(() => fetch(`${apiBase}${path}`, { method, headers, body }), mayRepeat(method, path));
   if (res.status === 401 && init.auth !== false) {
     await chrome.storage.local.remove(TOKEN_KEY); // revoked from the web app
     throw new Error('This browser was unlinked. Link it again from QwikApply.');
