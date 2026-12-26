@@ -8,6 +8,13 @@ export class InboxQuestionLinkDto {
   url: string;
 }
 
+export class InboxTermsDto {
+  id: string;
+  company: string;
+  /** The form also takes a no. Otherwise a no ends the application. */
+  refusable: boolean;
+}
+
 export class InboxQuestionDto {
   key: string;
   label: string;
@@ -26,6 +33,8 @@ export class InboxQuestionDto {
   /** For a work permit question: the country it is about. */
   @ApiPropertyOptional({ type: String, nullable: true })
   country?: string | null;
+  /** An employer's own terms, answered for this text at this employer only. */
+  terms?: InboxTermsDto;
   /** An answer AI wrote from the resume, for the user to check. */
   draft?: string;
   /** What the user said before, when it was too short to use. */

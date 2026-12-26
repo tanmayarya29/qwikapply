@@ -18,6 +18,8 @@ export interface InboxQuestion {
   personal?: boolean;
   /** For a work permit question: the country it is about. */
   country?: string | null;
+  /** An employer's own terms: the answer holds for this text at this employer. Not refusable: a no ends the application. */
+  terms?: { id: string; company: string; refusable: boolean };
   /** An answer AI wrote from the resume, for the user to check. Never sent unless they use it. */
   draft?: string;
   /** How often a draft was tried without one worth keeping, and when last. */
