@@ -68,7 +68,8 @@ const RESULT = /\d[\d,.]*\s?(?:%|x\b|k\b|m\b|\+|ms\b|(?:percent|million|billion|
 const NOTICE = /notice period|serving notice|immediate(?:ly)? (?:join|available)|available (?:to join|immediately)|days or less|join(?:ing)? in \d+/i;
 const YEARS = /(\d{1,2}(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b/giu;
 
-export function checkProfile(site: ProfileSite, contentJson: unknown, jobTexts: string[], profileText = '', years: number | null = null): ProfileCheckResult {
+/** someSkills: the text has only some of the profile's skills, so nothing is said about which are missing. */
+export function checkProfile(site: ProfileSite, contentJson: unknown, jobTexts: string[], profileText = '', years: number | null = null, someSkills = false): ProfileCheckResult {
   const { headline: headlineLimit, about: aboutLimit } = LIMITS[site];
   const c = asJsonObject(contentJson);
   if (!c) return { hasResume: false, jobsCompared: 0, headline: '', headlineLimit, about: '', aboutLimit, skills: [], score: null, findings: [] };
@@ -106,7 +107,7 @@ export function checkProfile(site: ProfileSite, contentJson: unknown, jobTexts: 
   const wanted = ranked.some((s) => s.jobs) ? ranked.filter((s) => s.jobs) : ranked;
   const main = wanted.slice(0, 15);
   const missing = main.filter((s) => !mentions(text, s.skill)).map((s) => s.skill);
-  if (main.length) check(30, (main.length - missing.length) / main.length, 'Skills employers ask for', 'Every main skill on your resume is there.', `Add ${some(missing, 15)}. ${missing.length === 1 ? 'It is' : 'They are'} on your resume.`);
+  if (main.length && !someSkills) check(30, (main.length - missing.length) / main.length, 'Skills employers ask for', 'Every main skill on your resume is there.', `Add ${some(missing, 15)}. ${missing.length === 1 ? 'It is' : 'They are'} on your resume.`);
 
   const employers = [...new Set(jobs.map((j) => str(j?.company)).filter(Boolean))];
   const absent = employers.filter((e) => !mentions(text, e) && !mentions(text, companyKeys(e)?.core ?? e));
@@ -129,7 +130,7 @@ export function checkProfile(site: ProfileSite, contentJson: unknown, jobTexts: 
   const lost = (k: { weight: number; part: number }) => k.weight * (1 - k.part);
   return {
     ...base,
-    skills: ranked.filter((s) => !mentions(text, s.skill)).slice(0, 20),
+    skills: someSkills ? [] : ranked.filter((s) => !mentions(text, s.skill)).slice(0, 20),
     score: total ? Math.floor((100 * checks.reduce((n, k) => n + k.weight * k.part, 0)) / total) : null,
     findings: checks.sort((a, b) => lost(b) - lost(a)).map(({ ok, title, detail }) => ({ ok, title, detail })),
   };

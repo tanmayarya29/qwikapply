@@ -45,11 +45,15 @@ const row = (o: object = {}) => ({ site: 'linkedin', text: null, skills: [], ask
 
 describe('reading a profile', () => {
   it('is due when asked for, and a week after the last time', async () => {
-    const due = async (r: object, easy?: object | null) => (await setup({ rows: [row(r)], easy }).svc.due('u1', NOW)).due;
+    const due = async (r: object, away = false) => (await setup({ rows: [row(r)] }).svc.due('u1', NOW, away)).due;
     expect(await due({})).toEqual(['linkedin']);
     expect(await due({ readAt: ago(3) })).toEqual([]);
     expect(await due({ readAt: ago(8) })).toEqual(['linkedin']);
     expect(await due({ readAt: ago(3), askedAt: ago(1) })).toEqual(['linkedin']);
+    expect(await due({ readAt: ago(3), partial: true })).toEqual([]);
+    expect(await due({ readAt: ago(3), partial: true }, true)).toEqual(['linkedin']);
+    expect(await due({ readAt: ago(3) }, true)).toEqual([]);
+    expect(await due({ readAt: ago(0.1), partial: true }, true)).toEqual([]);
   });
   it('stops with Easy Apply, and while LinkedIn’s check or warning is fresh', async () => {
     const due = async (easy: object | null) => (await setup({ rows: [row(), row({ site: 'naukri' })], easy }).svc.due('u1', NOW)).due;

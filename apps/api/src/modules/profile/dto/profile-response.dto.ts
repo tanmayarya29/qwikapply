@@ -81,6 +81,8 @@ export class SiteProfileDto {
   /** It was asked for and has not been read yet. */
   waiting: boolean;
   readAt: Date | null;
+  /** Only the start of the skills could be read, so the check leaves them out. */
+  partial: boolean;
   check: ProfileCheckResultDto | null;
   missing: MissingFactsDto | null;
 }

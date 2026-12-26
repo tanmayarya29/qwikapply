@@ -14,6 +14,11 @@ const jobs = ['We use Go and PostgreSQL', 'Go services', 'Work at Google, go fas
 const GOOD = 'Asha Rao. Backend Engineer at Acme since 2022. Before that Initech. Skills: Go, PostgreSQL, PHP. Cut query time by 40%. Total experience 5 Years 2 Months. Notice period 30 days. Example College.';
 
 describe('checkProfile', () => {
+  it('says nothing about missing skills when only some were read', () => {
+    const r = checkProfile('linkedin', resume, jobs, 'Asha Rao. Developer at Initech.', 5, true);
+    expect(r.skills).toEqual([]);
+    expect(r.findings.map((f) => f.title)).not.toContain('Skills employers ask for');
+  });
   it('drafts from the resume only, with the most asked-for skills first', () => {
     const r = checkProfile('linkedin', resume, jobs, '', 5);
     expect(r.skills).toEqual([{ skill: 'Go', jobs: 2 }, { skill: 'PostgreSQL', jobs: 1 }, { skill: 'PHP', jobs: 0 }]);

@@ -9,9 +9,9 @@ vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>();
   return { ...real, api: { ...real.api, profile: { ...real.api.profile, site: vi.fn(), readSite: vi.fn(), stopSite: vi.fn(), addSkills: vi.fn() } } };
 });
-const off = { on: false, waiting: false, readAt: null, check: null, missing: null };
+const off = { on: false, waiting: false, readAt: null, partial: false, check: null, missing: null };
 const read = {
-  on: true, waiting: false, readAt: new Date().toISOString(),
+  on: true, waiting: false, readAt: new Date().toISOString(), partial: false,
   check: { hasResume: true, score: 72, jobsCompared: 3, findings: [{ ok: false, title: 'Work history', detail: 'Add Acme.' }] },
   missing: { skills: [{ skill: 'Temporal', jobs: 2 }, { skill: 'Cucumber', jobs: 0 }], jobs: [{ title: 'Intern', company: 'Beta', dates: '2023' }] },
 };

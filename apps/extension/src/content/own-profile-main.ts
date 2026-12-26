@@ -31,7 +31,7 @@ export async function readOwnProfile(steppedIn: (wall: 'login_wall' | 'captcha' 
     if (i >= 3 && now.length > 20 && now === text) break;
     text = now;
   }
-  const skills = step === 'skills' ? await allSkills(document, sleep) : undefined;
-  await send({ type: 'profilePart', step, text, skills });
+  const list = step === 'skills' ? await allSkills(document, sleep) : undefined;
+  await send({ type: 'profilePart', step, text, ...list });
   return true;
 }

@@ -28,13 +28,20 @@ export function profileText(shown: string, step: ProfileStep): string {
   return [...top, ...(next < 0 ? rest.slice(0, 60) : rest.slice(0, next))].join('\n');
 }
 
+/** Each skill's own block. A note such as "maximum number of skills" sits in one that is called a callout. */
 export function skillNames(doc: Document): string[] {
-  const names = Array.from(doc.querySelectorAll('main [componentkey]')).flatMap((el) => (el.getAttribute('componentkey')!.includes('profile.skill(') ? [norm(el.querySelector('p')?.textContent)] : []));
+  const names = Array.from(doc.querySelectorAll('main [componentkey]')).flatMap((el) => (/profile\.skill\((?!.*callout)/i.test(el.getAttribute('componentkey')!) ? [norm(el.querySelector('p')?.textContent)] : []));
   return [...new Set(names.filter((n) => n && n.length <= 100))];
 }
 
-/** The list grows as it is scrolled. Stops when it no longer does. */
-export async function allSkills(doc: Document, sleep: (ms: number) => Promise<void>): Promise<string[]> {
+/** LinkedIn's first part of the list. A shorter one is whole. */
+const FIRST_PART = 10;
+
+/**
+ * The list grows as it is scrolled. Stops when it no longer does. partial: the tab was in the background, where LinkedIn
+ * draws no more than the first part.
+ */
+export async function allSkills(doc: Document, sleep: (ms: number) => Promise<void>): Promise<{ skills: string[]; partial: boolean }> {
   let still = 0;
   for (let i = 0; i < 30 && still < 3; i++) {
     const before = skillNames(doc).length;
@@ -44,5 +51,6 @@ export async function allSkills(doc: Document, sleep: (ms: number) => Promise<vo
     await sleep(1200);
     still = skillNames(doc).length > before ? 0 : still + 1;
   }
-  return skillNames(doc);
+  const skills = skillNames(doc);
+  return { skills, partial: doc.hidden && skills.length >= FIRST_PART };
 }

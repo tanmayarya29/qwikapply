@@ -205,11 +205,11 @@ export class ApplicationProfileService {
   }
 
   /** Compares the user's profile on a job site with their resume. What they give is not kept. */
-  async checkProfile(userId: string, dto: ProfileCheckDto, pdf?: Buffer) {
+  async checkProfile(userId: string, dto: ProfileCheckDto, pdf?: Buffer, someSkills = false) {
     const text = pdf ? await this.profilePdf(pdf) : (dto.text ?? '');
     if (text.trim() && text.trim().length < MIN_PROFILE_TEXT) throw new BadRequestException('That’s too little to check. Copy the whole profile page and paste it.');
     const [{ contentJson, jobTexts }, profile] = await Promise.all([this.comparedWith(userId), this.prisma.applicationProfile.findUnique({ where: { userId }, select: { yearsExperience: true } })]);
-    return checkProfile(dto.site, contentJson, jobTexts, text, profile?.yearsExperience ?? null);
+    return checkProfile(dto.site, contentJson, jobTexts, text, profile?.yearsExperience ?? null, someSkills);
   }
 
   /** What a profile is held against: the user's resume and the jobs they matched. */

@@ -4031,7 +4031,16 @@
     "/api/v1/extension/site-profile": {
       "get": {
         "operationId": "ExtensionController_dueProfiles",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "away",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -11067,6 +11076,10 @@
             "type": "string",
             "nullable": true
           },
+          "partial": {
+            "type": "boolean",
+            "description": "Only the start of the skills could be read, so the check leaves them out."
+          },
           "check": {
             "nullable": true,
             "type": "object",
@@ -11090,6 +11103,7 @@
           "on",
           "waiting",
           "readAt",
+          "partial",
           "check",
           "missing"
         ]
@@ -12357,6 +12371,10 @@
               "type": "string",
               "maxLength": 100
             }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The site showed only the start of the skills."
           }
         },
         "required": [

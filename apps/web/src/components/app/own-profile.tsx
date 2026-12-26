@@ -27,7 +27,7 @@ export function OwnProfile({ site, name }: { site: ProfileSite; name: string }) 
   });
   if (q.isLoading) return <Skeleton className="h-32" />;
   if (q.isError || !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
-  const { on, waiting, readAt, check, missing } = q.data;
+  const { on, waiting, readAt, partial, check, missing } = q.data;
 
   return (
     <Card className="space-y-4 p-4">
@@ -40,6 +40,7 @@ export function OwnProfile({ site, name }: { site: ProfileSite; name: string }) 
               ? 'Waiting for the extension to read it. This takes a few minutes, with Chrome open and signed in.'
               : `Read ${timeAgo(readAt!)}, and again every week.`}
         </p>
+        {partial && !waiting && <p className="mt-1 max-w-prose text-sm">{name} showed only some of your skills, because its tab was in the background. We’ll read them all when you step away and leave this Chrome window in front. Until then the check leaves skills out.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {!waiting && <Button variant={on ? 'outline' : 'primary'} loading={change.isPending && change.variables === 'read'} disabled={change.isPending} onClick={() => change.mutate('read')}>{on ? 'Read it again now' : 'Read my profile'}</Button>}

@@ -96,6 +96,11 @@ export class ReadSiteProfileDto extends SiteParamDto {
   @IsString({ each: true })
   @MaxLength(100, { each: true })
   skills?: string[];
+
+  /** The site showed only the start of the skills. */
+  @IsOptional()
+  @IsBoolean()
+  partial?: boolean;
 }
 
 export class AddSkillsDto {

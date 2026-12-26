@@ -69,6 +69,9 @@ export interface ProfileRunState {
   step: number;
   text: string[];
   skills: string[];
+  partial?: boolean;
+  /** The tab the user had in front, to go back to when they were away and the skills were read in front. */
+  from?: number;
 }
 
 export interface LinkedInQueueJob {
@@ -231,7 +234,7 @@ export type BgRequest =
   | { type: 'reachNone' }
   /** From that tab: is its task to read the user's own profile, and which page of it? */
   | { type: 'profileStep' }
-  | { type: 'profilePart'; step: string; text: string; skills?: string[] }
+  | { type: 'profilePart'; step: string; text: string; skills?: string[]; partial?: boolean }
   /** From the government form script. The page's address comes from Chrome, not from the page. */
   | { type: 'govForm'; fields: { key: string; label: string }[] }
   | { type: 'govFile'; id: string }

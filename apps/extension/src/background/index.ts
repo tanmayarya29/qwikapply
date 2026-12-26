@@ -1,4 +1,4 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { PROFILE_STEPS, profileUrl } from '../content/own-profile';
@@ -168,6 +168,9 @@ const markOpened = async (url: string) => chrome.storage.session.set({ [OPENED_K
 
 const setGoing = (tabId: number, url: string | null) => chrome.storage.session.set({ [GOING_KEY]: { tabId, url, at: Date.now() } satisfies Going });
 
+/** Without mouse or keyboard for this long, the user is away. */
+const AWAY_S = 120;
+const isAway = async () => (await chrome.idle.queryState(AWAY_S)) === 'idle';
 const autoRun = async () => (await chrome.storage.session.get(RUN_KEY))[RUN_KEY] as AutoRun | undefined;
 async function endRun(end: RunEnd) {
   const run = await autoRun();
@@ -187,7 +190,7 @@ async function autoStart() {
   const step = (key: string) => nextStep(run, rest[key] as number | undefined, Date.now());
   if (step(REST_KEY) === 'replace') return endRun('done');
   if (step(PROFILE_REST_KEY) === 'start') {
-    const { due } = (await api('/extension/site-profile').catch(() => ({ due: [] }))) as { due: string[] };
+    const { due } = (await api(`/extension/site-profile?away=${await isAway()}`).catch(() => ({ due: [] }))) as { due: string[] };
     if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } });
   }
   if (step(REACH_REST_KEY) === 'start') {
@@ -211,6 +214,14 @@ async function nextTurn(key: string): Promise<number> {
   const turn = ((await chrome.storage.session.get(key))[key] as number | undefined) ?? 0;
   await chrome.storage.session.set({ [key]: turn + 1 });
   return turn;
+}
+/** LinkedIn draws the whole list of skills only in a tab that is in front. Never while the user is at the computer. */
+async function toFront(tabId: number): Promise<number | undefined> {
+  if (!(await isAway())) return undefined;
+  const { windowId } = await chrome.tabs.get(tabId);
+  const [before] = await chrome.tabs.query({ windowId, active: true });
+  await chrome.tabs.update(tabId, { active: true });
+  return before?.id;
 }
 async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'reach' | 'profile'> = {}) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
@@ -397,14 +408,19 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     case 'profilePart': {
       const run = await autoRun();
       if (!run?.profile || run.tabId !== tabId || PROFILE_STEPS[run.profile.step] !== req.step) return { ok: false };
-      const profile = { step: run.profile.step + 1, text: [...run.profile.text, req.text], skills: req.skills ?? run.profile.skills };
+      const profile: ProfileRunState = { ...run.profile, step: run.profile.step + 1, text: [...run.profile.text, req.text], ...(req.skills ? { skills: req.skills, partial: req.partial } : {}) };
       const next = PROFILE_STEPS[profile.step];
+      if (next === 'skills') profile.from = await toFront(tabId);
+      else if (profile.from) {
+        await chrome.tabs.update(profile.from, { active: true }).catch(() => undefined);
+        profile.from = undefined;
+      }
       if (next) {
         await chrome.storage.session.set({ [RUN_KEY]: { ...run, profile } satisfies AutoRun });
         await chrome.tabs.update(tabId, { url: profileUrl(next) });
         return { ok: true };
       }
-      const saved = await api('/extension/site-profile', { method: 'PUT', body: { site: 'linkedin', text: profile.text.join('\n\n').slice(0, 60_000), skills: profile.skills.slice(0, 200) } }).then(() => true, () => false);
+      const saved = await api('/extension/site-profile', { method: 'PUT', body: { site: 'linkedin', text: profile.text.join('\n\n').slice(0, 60_000), skills: profile.skills.slice(0, 200), partial: !!profile.partial } }).then(() => true, () => false);
       await endRun(saved ? 'done' : 'empty');
       return { ok: true };
     }
