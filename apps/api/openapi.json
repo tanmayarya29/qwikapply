@@ -11977,6 +11977,10 @@
             "type": "boolean",
             "description": "false: only test pages until the vault has passed an outside security test."
           },
+          "anySite": {
+            "type": "boolean",
+            "description": "This user chose to use every job site without us checking its terms."
+          },
           "createHosts": {
             "description": "Sites where accounts may be created.",
             "type": "array",
@@ -11990,6 +11994,7 @@
           "signIn",
           "create",
           "realSites",
+          "anySite",
           "createHosts"
         ]
       },

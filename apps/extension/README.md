@@ -69,9 +69,14 @@ hands a login only to the top frame of its own origin, as reported by the browse
 a password or username. Known limits: a script running on the site itself can read what is typed there, as with any password
 manager, and a forgotten passphrase cannot be recovered.
 
+**Import from Chrome**: the user exports a CSV from Chrome's Password Manager and picks it on the logins page. It is parsed there
+(`src/vault/import.ts`), careers sites are ticked, and only the ticked logins go into the vault. The server is asked about the
+ticked sites only. Extensions cannot read Chrome's saved passwords, and nothing here tries to.
+
 **Real sites are closed** until an outside security test has passed. Both locks have to be open:
 `QWIKAPPLY_REAL_LOGINS=true` when building the extension (`run-local.sh` reads it from `.env`), and
-`npm run user:allow-real-logins --workspace=apps/api -- you@example.com` for the account. Otherwise only `localhost`, `127.0.0.1`,
+`npm run user:allow-real-logins --workspace=apps/api -- you@example.com` for the account (`--any-site` when that user chose to sign in
+and create accounts without us checking each site's terms; new accounts stay off where the terms rule tools out). Otherwise only `localhost`, `127.0.0.1`,
 `*.localhost` and `*.test` work.
 
 ## LinkedIn Easy Apply

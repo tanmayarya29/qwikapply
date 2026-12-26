@@ -213,6 +213,15 @@ describe('AutopilotSchedulerService', () => {
       expect(t.prisma.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'p', status: 'needs_input' }), data: expect.objectContaining({ status: 'matched' }) }));
     });
 
+    it('takes "needs you" off a form it holds back, also when the user approved it once', async () => {
+      const yes = { ...answered('2026-11-18T07:00:00Z', 'approval', { approved: true }) };
+      const t = build([], baseSettings, [row('p', 90, { inboxItems: [yes, answered('2026-11-18T09:00:00Z')] })]);
+      const list = t.prisma.application.findMany.getMockImplementation();
+      t.prisma.application.findMany.mockImplementation(async (a: any) => (a.where.OR?.[0]?.appliedAt?.gt ? [{ job: { companyId: 'c-p' } }] : list(a)));
+      await t.svc.runOnce(WED);
+      expect(t.prisma.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'p', status: 'needs_input' }), data: expect.objectContaining({ status: 'matched' }) }));
+    });
+
     it('does not resume while an item is still open, when the answer predates the park, or for a captcha ack', async () => {
       const t = build([], baseSettings, [
         row('open', 90, { inboxItems: [answered('2026-11-18T09:00:00Z'), { kind: 'question', status: 'open', response: null, resolvedAt: null }] }),

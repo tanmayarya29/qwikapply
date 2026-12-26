@@ -110,12 +110,23 @@ export class Vault {
     return (await this.read()).logins.find((l) => l.origin === origin) ?? null;
   }
 
-  async save(url: string, username: string, password: string, state: LoginState = 'new'): Promise<void> {
+  save(url: string, username: string, password: string, state: LoginState = 'new'): Promise<void> {
+    return this.saveAll([{ url, username, password }], state);
+  }
+
+  /** All or nothing. One login per site: a site named here loses the login it had. */
+  async saveAll(items: { url: string; username: string; password: string }[], state: LoginState = 'new'): Promise<void> {
+    const logins = items.map((i) => this.login(i.url, i.username, i.password, state));
+    const origins = new Set(logins.map((l) => l.origin));
+    if (origins.size !== logins.length) throw new Error('Choose one login for each site.');
+    await this.change((all) => ({ logins: [...all.filter((l) => !origins.has(l.origin)), ...logins], result: undefined }));
+  }
+
+  private login(url: string, username: string, password: string, state: LoginState): Login {
     const origin = loginOrigin(url);
     if (!origin) throw new Error('Logins can’t be saved for this address.');
     if (!username.trim() || !password) throw new Error('Enter the username and the password.');
-    const login: Login = { origin, username: username.trim(), password, state, createdAt: this.now() };
-    await this.change((all) => ({ logins: [...all.filter((l) => l.origin !== origin), login], result: undefined }));
+    return { origin, username: username.trim(), password, state, createdAt: this.now() };
   }
 
   mark(origin: string, state: LoginState): Promise<void> {

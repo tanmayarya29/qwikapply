@@ -4602,6 +4602,8 @@ export interface components {
             create: boolean;
             /** @description false: only test pages until the vault has passed an outside security test. */
             realSites: boolean;
+            /** @description This user chose to use every job site without us checking its terms. */
+            anySite: boolean;
             /** @description Sites where accounts may be created. */
             createHosts: string[];
         };

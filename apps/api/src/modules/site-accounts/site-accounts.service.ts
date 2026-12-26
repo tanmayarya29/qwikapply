@@ -25,7 +25,7 @@ export class SiteAccountsService {
 
   async status(userId: string): Promise<SiteAccountsStatusDto> {
     const [s, stopped] = await Promise.all([this.prisma.siteAccountSettings.findUnique({ where: { userId } }), this.stopped()]);
-    return { available: !stopped, signIn: !!s?.signInAt, create: !!s?.createAt, realSites: !!s?.realLoginsAt, createHosts: Object.keys(CREATE_HOSTS) };
+    return { available: !stopped, signIn: !!s?.signInAt, create: !!s?.createAt, realSites: !!s?.realLoginsAt, anySite: !!s?.anySiteAt, createHosts: Object.keys(CREATE_HOSTS) };
   }
 
   async set(userId: string, dto: SiteAccountsSettingDto): Promise<SiteAccountsStatusDto> {
@@ -46,6 +46,8 @@ export class SiteAccountsService {
       this.prisma.applicationProfile.findUnique({ where: { userId }, select: { email: true } }),
     ]);
     const mayStore = !!rule && (rule.test || !!s?.realLoginsAt);
+    // The user's own choice for their own accounts: sign in anywhere, and new accounts wherever the terms do not rule us out.
+    const any = !!rule && !!s?.anySiteAt;
     const why = (consent: Date | null | undefined, off: string, site: boolean, banned: string) => {
       const reason = !mayStore
         ? 'Signing in to real sites opens once QwikApply’s login vault has passed a security test.'
@@ -61,8 +63,8 @@ export class SiteAccountsService {
     return {
       mayStore,
       email: profile?.email?.trim() || user.email,
-      signIn: why(s?.signInAt, 'Signing in for you is off. Turn it on in QwikApply.', !!rule?.signIn, 'This site does not allow tools like QwikApply to sign in.'),
-      create: why(s?.createAt, 'Creating accounts for you is off. Turn it on in QwikApply.', !!rule?.create, 'QwikApply has not cleared this site’s terms for creating accounts.'),
+      signIn: why(s?.signInAt, 'Signing in for you is off. Turn it on in QwikApply.', any || !!rule?.signIn, 'This site does not allow tools like QwikApply to sign in.'),
+      create: why(s?.createAt, 'Creating accounts for you is off. Turn it on in QwikApply.', (any && !rule.banned) || !!rule?.create, rule?.banned ? 'This site does not allow tools like QwikApply to create accounts.' : 'QwikApply has not cleared this site’s terms for creating accounts.'),
     };
   }
 
