@@ -193,21 +193,24 @@ async function autoStart() {
     const { due } = (await api(`/extension/site-profile?away=${await isAway()}`).catch(() => ({ due: [] }))) as { due: string[] };
     if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } });
   }
+  if (step(REST_KEY) === 'start') {
+    const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
+    if (status.autoNow) {
+      const retried = ((await chrome.storage.session.get(RETRIED_KEY))[RETRIED_KEY] as string[] | undefined) ?? [];
+      const answered = status.retryUrl ? linkedInJobUrl(status.retryUrl) : null;
+      const retry = answered && !retried.includes(answered) ? answered : null;
+      if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
+      // LinkedIn's own picks fit the user best; the search has the newest. They take turns.
+      const url = retry ?? listToOpen(((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl, await nextTurn(LIST_KEY));
+      if (!isLinkedIn(url)) return;
+      return openRun(url, retry);
+    }
+  }
+  // Only run outreach/connection reach when Easy Apply isn't ready to start, so reach never starves applying.
   if (step(REACH_REST_KEY) === 'start') {
     const { task } = (await api('/extension/linkedin/reach').catch(() => ({ task: null }))) as { task: ReachTask | null };
     if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { reach: { task } });
   }
-  if (step(REST_KEY) === 'wait') return;
-  const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
-  if (!status.autoNow) return;
-  const retried = ((await chrome.storage.session.get(RETRIED_KEY))[RETRIED_KEY] as string[] | undefined) ?? [];
-  const answered = status.retryUrl ? linkedInJobUrl(status.retryUrl) : null;
-  const retry = answered && !retried.includes(answered) ? answered : null;
-  if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
-  // LinkedIn's own picks fit the user best; the search has the newest. They take turns.
-  const url = retry ?? listToOpen(((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl, await nextTurn(LIST_KEY));
-  if (!isLinkedIn(url)) return;
-  await openRun(url, retry);
 }
 /** Counts up each time, across restarts of this script. */
 async function nextTurn(key: string): Promise<number> {
