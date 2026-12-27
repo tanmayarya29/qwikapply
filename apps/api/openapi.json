@@ -11531,7 +11531,7 @@
           "linkedinDailyCap": {
             "type": "number",
             "minimum": 1,
-            "maximum": 25
+            "maximum": 1000
           },
           "linkedinMinGapSeconds": {
             "type": "number",

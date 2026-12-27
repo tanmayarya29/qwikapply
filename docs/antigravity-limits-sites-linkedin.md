@@ -4,7 +4,7 @@
 - **Base:** `main` (`26b4310`, includes merged PR #88 `profile-skill-notice`)
 - **Worktree:** `/Users/tannmaymishra/Developer/code/qwikapply-antigravity-limits-sites-linkedin`
 - **Implementation commit:** `c7387c7`
-- **Migrations / OpenAPI:** None required (reused existing Prisma fields `AutopilotSettings.perPlatformDailyCap` and `SiteApplying`; no DTO schemas changed).
+- **Migrations / OpenAPI:** No Prisma migrations required (reused existing `AutopilotSettings.perPlatformDailyCap` and `SiteApplying`). `apps/api/openapi.json` updated via `npm run gen:types` (`linkedinDailyCap.maximum`: `25` → `1000`).
 
 ---
 
