@@ -25,20 +25,39 @@ export interface Card {
 }
 
 export function readCards(doc: Document): Card[] {
-  return shown(doc, '#employer-profile-opportunity').flatMap((el) => {
+  const fromBlocks = shown(doc, '#employer-profile-opportunity').flatMap((el) => {
     const key = norm(el.querySelector('.company-name')?.textContent);
     const cut = key.indexOf(' - ');
     if (cut < 1) return [];
-    const open = Array.from(el.querySelectorAll<HTMLElement>('button')).find((b) => /^view job/i.test(norm(b.textContent))) ?? null;
+    const open =
+      shown(el, '.btn-interested').find((b) => /view job/i.test(norm(b.textContent))) ??
+      shown(el, 'button, a').find((b) => /^view job/i.test(norm(b.textContent))) ??
+      null;
     return [{ key, company: key.slice(0, cut), title: key.slice(cut + 3), open, applied: !open && /\bapplied\b/i.test(norm(el.querySelector('.action-links')?.textContent)) }];
   });
+  if (fromBlocks.length) return fromBlocks;
+  // Fallback when Instahyre renders cards without #employer-profile-opportunity wrapper.
+  return shown(doc, '.btn-interested')
+    .filter((b) => /view job/i.test(norm(b.textContent)))
+    .flatMap((open) => {
+      const box = open.closest('.opportunity-block, .job-card, .row, li, article') ?? open.parentElement?.parentElement;
+      const key = norm(box?.querySelector('.company-name, h2, h3')?.textContent);
+      const cut = key.indexOf(' - ');
+      const company = cut >= 1 ? key.slice(0, cut) : norm(box?.querySelector('.company-name')?.textContent);
+      const title = cut >= 1 ? key.slice(cut + 3) : norm(box?.querySelector('.job-title, h1, h2, h3')?.textContent);
+      return company && title ? [{ key: key || `${company} - ${title}`, company, title, open, applied: false }] : [];
+    });
 }
 
 export const findTab = (doc: Document, name: RegExp) => shown(doc, '.tab').find((t) => name.test(norm(t.textContent))) ?? null;
 /** The searches the user saved there. */
 export const savedSearches = (doc: Document) =>
   shown(doc, '.search-info .search-btn a').filter((a) => /^search$/i.test(norm(a.textContent))).map((el) => ({ name: norm(el.closest('.search-info')?.textContent), el }));
-export const nextPage = (doc: Document) => shown(doc, '.pagination *').find((e) => !e.children.length && /^next\b/i.test(norm(e.textContent)) && !e.closest('.disabled')) ?? null;
+export function nextPage(doc: Document): HTMLElement | null {
+  const item = shown(doc, '.pagination li').find((li) => /\bnext\b/i.test(norm(li.textContent)) && !li.classList.contains('disabled'));
+  if (item) return (item.querySelector<HTMLElement>('a') ?? item);
+  return shown(doc, '.pagination *').find((e) => !e.children.length && /^next\b/i.test(norm(e.textContent)) && !e.closest('.disabled')) ?? null;
+}
 
 export interface OpenJob {
   title: string;
@@ -49,19 +68,59 @@ export interface OpenJob {
   apply: HTMLElement | null;
 }
 
-export function readOpenJob(doc: Document): OpenJob | null {
-  const modal = shown(doc, '.application-modal-wrap').find((m) => m.querySelector('#job-description'));
-  const title = norm(modal?.querySelector('.profile-info h1')?.textContent);
-  const company = norm(modal?.querySelector('.profile-info .company-name')?.textContent);
-  const body = modal?.querySelector<HTMLElement>('#job-description');
+function findApplyButton(root: ParentNode): HTMLElement | null {
+  const isOk = (b: HTMLElement) =>
+    !(b as HTMLButtonElement).disabled &&
+    /\bapply\b/i.test(norm(b.textContent)) &&
+    !/company site|external|another site/i.test(norm(b.textContent));
+  return (
+    shown(root, '.btn-primary.new-btn').find(isOk) ??
+    shown(root, '.bar-actions .apply button').find((b) => /^apply$/i.test(norm(b.textContent)) && !(b as HTMLButtonElement).disabled) ??
+    shown(root, 'button, a').find((b) => /^apply( now)?(\s*»)?$/i.test(norm(b.textContent)) && isOk(b)) ??
+    null
+  );
+}
+
+export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
+  const modal =
+    shown(doc, '.application-modal-wrap').find((m) => m.querySelector('#job-description') || findApplyButton(m)) ??
+    shown(doc, '.modal.in, .modal.show, [role="dialog"]').find((m) => findApplyButton(m)) ??
+    null;
+  if (!modal) return null;
+  const title = norm(modal.querySelector('.profile-info h1, h1')?.textContent) || fallback?.title || '';
+  const company = norm(modal.querySelector('.profile-info .company-name, .company-name')?.textContent) || fallback?.company || '';
+  const body = modal.querySelector<HTMLElement>('#job-description');
   const text = norm(body?.innerText ?? body?.textContent);
-  if (!modal || !title || !company || text.length < 40) return null;
+  const apply = findApplyButton(modal);
+  if (!title || !company) return null;
+  if (text.length < 40 && !apply) return null;
   const years = norm(modal.querySelector('.job-locations .experience')?.textContent);
-  const apply = shown(modal, '.bar-actions .apply button').find((b) => /^apply$/i.test(norm(b.textContent)) && !(b as HTMLButtonElement).disabled) ?? null;
   return { title, company, location: norm(modal.querySelector('.job-locations .location-span')?.textContent), text: `${years ? `Experience: ${years} of experience. ` : ''}${text}`, apply };
 }
 
-export const closeJob = (doc: Document) => shown(doc, '.application-modal-close').at(-1)?.click();
+const CLOSE_POPUP_RE = /^(close|×|cancel|dismiss|got it|ok|no thanks)$/i;
+
+/** Closes active job modals and any extra Instahyre popups/dialogs without clicking Apply/Submit/Next. */
+export function closePopups(doc: Document): boolean {
+  const modalClose = shown(doc, '.application-modal-close').at(-1);
+  if (modalClose) {
+    modalClose.click();
+    return true;
+  }
+  const extra = shown(doc, 'button, a').find((el) => {
+    const t = norm(el.textContent);
+    if (!t || t.length > 24) return false;
+    if (/apply|submit|view job|next|search/i.test(t)) return false;
+    return CLOSE_POPUP_RE.test(t) || t.includes('×');
+  });
+  if (extra) {
+    extra.click();
+    return true;
+  }
+  return false;
+}
+
+export const closeJob = (doc: Document) => void closePopups(doc);
 
 /** The site's own questions, asked after Apply is pressed. */
 export const questionsWindow = (doc: Document) => shown(doc, '.instascreen-apply-modal .application-modal-wrap, .instascreen-apply-modal .app-modal, .instascreen-apply-modal').find((m) => queryControls(m).some(isShown)) ?? null;

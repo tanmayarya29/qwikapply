@@ -4,7 +4,7 @@ import type { AnswerResult, FieldDescriptor } from '../shared/types';
 import type { SiteFacts, SiteResult } from '../shared/sites';
 import { runAutofill } from './autofill';
 import { collectFields, hasValue } from './dom';
-import { appliedCompanies, closeJob, findTab, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
+import { appliedCompanies, closeJob, closePopups, findTab, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'all', 'any', 'new', 'job', 'jobs']);
 const titleTokens = (roles: string[]) =>
@@ -91,14 +91,18 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       const candidates = cards.filter((c) => c.open && !skip.seen.has(c.key) && !skip.companies.has(c.company.trim().toLowerCase()) && looseTitleMatches(c.title, d.facts));
       for (const key of candidates.map((c) => c.key)) {
         if (opened >= MAX_OPENED) return 'empty';
+        // Clear any leftover popup/dialog before opening the next job card.
+        for (let k = 0; k < 3 && !questionsWindow(doc) && closePopups(doc); k++) await d.sleep(400);
         // Read again: the page may have drawn its list anew since.
         const card = readCards(doc).find((c) => c.key === key);
         if (!card?.open) continue;
         opened++;
         d.say(`Opening ${card.title} at ${card.company}…`);
+        card.open.scrollIntoView?.({ block: 'center' });
         card.open.click();
+        await d.sleep(600);
         const job = await until(() => {
-          const j = readOpenJob(doc);
+          const j = readOpenJob(doc, { title: card.title, company: card.company });
           return j && card.key.includes(j.title) && card.key.startsWith(j.company) && j;
         });
         if (wall) return { wall, reported: false };
@@ -106,8 +110,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         if (end) return end;
         skip.seen.add(key);
         await d.saw(key);
-        closeJob(doc);
-        await until(() => !readOpenJob(doc), 6);
+        for (let k = 0; k < 3 && closePopups(doc); k++) await d.sleep(300);
+        await until(() => !readOpenJob(doc, { title: card.title, company: card.company }), 6);
         if (wall) return { wall, reported: false };
       }
       const next = page + 1 < MAX_PAGES ? nextPage(doc) : null;
@@ -129,7 +133,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       return (await d.allowed()) ? null : 'done';
     }
     d.say(`Applying to ${job.title} at ${job.company}…`);
-    const button = readOpenJob(doc)?.apply;
+    const button = readOpenJob(doc, { title: card.title, company: card.company })?.apply ?? job.apply;
     if (!button) {
       await d.saw(card.key);
       await d.report(id, { outcome: 'stopped', reason: 'form_changed' });
@@ -138,6 +142,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     await d.submit(id); // recorded before the press, so it is never pressed twice
     await d.saw(card.key);
     button.click();
+    await d.sleep(800);
     const asked = await until(() => questionsWindow(doc), 6);
     if (wall) {
       await d.report(id, { outcome: 'stopped', reason: wall });
@@ -156,7 +161,11 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       send.click();
       await until(() => !questionsWindow(doc), 10);
     }
-    if (!wall) await confirm(card.key).then((sent) => d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' }));
+    if (!wall) {
+      // Close any post-apply confirmation/upsell popup that is not a questions modal.
+      if (!questionsWindow(doc)) for (let k = 0; k < 3 && closePopups(doc); k++) await d.sleep(300);
+      await confirm(card.key).then((sent) => d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' }));
+    }
     else await d.report(id, { outcome: 'stopped', reason: wall });
     return wall ? { wall, reported: true } : 'done';
   };
