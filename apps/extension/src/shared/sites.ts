@@ -64,6 +64,7 @@ export type SiteRequest =
   | { type: 'siteHold'; reason: 'captcha' | 'warning' }
   | { type: 'siteEnd'; end: 'done' | 'empty' | 'stopped' }
   /** From the popup. */
-  | { type: 'siteFacts' };
+  | { type: 'siteFacts' }
+  | { type: 'siteRunNow'; site: SiteId };
 
 export const isSiteRequest = (m: { type: string }): m is SiteRequest => /^site[A-Z]/.test(m.type);

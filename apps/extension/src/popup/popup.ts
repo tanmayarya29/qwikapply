@@ -135,6 +135,17 @@ async function renderSites() {
       });
       box.append(btn);
     } else {
+      if (status.enabled) {
+        const start = document.createElement('button');
+        start.className = 'primary';
+        start.textContent = `Start ${info.name} now`;
+        start.style.marginBottom = '6px';
+        start.onclick = guard(async () => {
+          const r = await bg<{ started: boolean; reason?: string }>({ type: 'siteRunNow', site: id });
+          msg(r.started ? `Started ${info.name} tab.` : r.reason || 'Could not start.', !r.started);
+        });
+        box.append(start);
+      }
       const off = document.createElement('p');
       off.style.margin = '0';
       const a = document.createElement('a');
@@ -279,6 +290,11 @@ $('liConnect').onclick = guard(async () => {
   const ok = await chrome.permissions.request({ origins: LINKEDIN_ORIGINS });
   if (!ok) throw new Error('Chrome needs your permission for LinkedIn. Nothing was connected.');
   window.close();
+});
+
+$('liStartNow').onclick = guard(async () => {
+  const r = await bg<{ started: boolean; reason?: string }>({ type: 'autoStartNow' });
+  msg(r.started ? 'Started LinkedIn auto-apply tab.' : r.reason || 'Could not start.', !r.started);
 });
 
 $('liDisconnect').onclick = guard(async () => {

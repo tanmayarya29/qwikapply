@@ -230,6 +230,7 @@ export type BgRequest =
   | { type: 'easySubmit'; applicationId: string }
   /** From a LinkedIn page: is this the tab that works by itself? */
   | { type: 'autoRun?' }
+  | { type: 'autoStartNow' }
   /** From that tab: this job was not suitable. Answers whether to look at another. */
   | { type: 'autoPassed'; url?: string }
   | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }

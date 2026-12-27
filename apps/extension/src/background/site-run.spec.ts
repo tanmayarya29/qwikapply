@@ -78,3 +78,15 @@ it('reads the profile first when that is due, even with applying off', async () 
   await r.handle({ type: 'siteProfile', text: 'x', skills: [] }, page);
   expect(api).toHaveBeenLastCalledWith('/extension/site-profile', { method: 'PUT', body: { site: 'instahyre', text: 'x', skills: [] } });
 });
+
+it('starts immediately on siteRunNow, clearing any rest timer, and returns reason when refused', async () => {
+  session.data['siteRest:instahyre'] = Date.now() + 60 * 60_000;
+  const blocked = runner(false);
+  expect(await blocked.r.handle({ type: 'siteRunNow', site: 'instahyre' }, page)).toMatchObject({ started: false });
+  expect(tabs.create).not.toHaveBeenCalled();
+
+  const { r } = runner(true);
+  expect(await r.handle({ type: 'siteRunNow', site: 'instahyre' }, page)).toEqual({ started: true });
+  expect(tabs.create).toHaveBeenCalledTimes(1);
+  expect(session.data['siteRest:instahyre']).toBeUndefined();
+});

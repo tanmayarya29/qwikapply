@@ -183,15 +183,16 @@ async function endRun(end: RunEnd) {
 }
 
 /** The user allowed it in Settings: opens the next job in a tab of its own, when the server says one may start. */
-async function autoStart() {
-  if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
+async function autoStart(force = false): Promise<{ started: boolean; reason?: string }> {
+  if (!(await store()).token) return { started: false, reason: 'Link this browser first.' };
+  if (!(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return { started: false, reason: 'Connect LinkedIn first.' };
   const run = await autoRun();
   const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY, PROFILE_REST_KEY]);
-  const step = (key: string) => nextStep(run, rest[key] as number | undefined, Date.now());
-  if (step(REST_KEY) === 'replace') return endRun('done');
-  if (step(PROFILE_REST_KEY) === 'start') {
+  const step = (key: string) => nextStep(run, force ? undefined : (rest[key] as number | undefined), Date.now());
+  if (step(REST_KEY) === 'replace') return endRun('done').then(() => ({ started: false, reason: 'Cleared a stale run. Press Start again.' }));
+  if (!force && step(PROFILE_REST_KEY) === 'start') {
     const { due } = (await api(`/extension/site-profile?away=${await isAway()}`).catch(() => ({ due: [] }))) as { due: string[] };
-    if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } });
+    if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } }).then(() => ({ started: true }));
   }
   if (step(REST_KEY) === 'start') {
     const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
@@ -202,15 +203,20 @@ async function autoStart() {
       if (retry) await chrome.storage.session.set({ [RETRIED_KEY]: withOpened(retried, retry) });
       // LinkedIn's own picks fit the user best; the search has the newest. They take turns.
       const url = retry ?? listToOpen(((await api('/extension/linkedin/discover')) as LinkedInQueue).searchUrl, await nextTurn(LIST_KEY));
-      if (!isLinkedIn(url)) return;
-      return openRun(url, retry);
+      if (!isLinkedIn(url)) return { started: false, reason: 'No LinkedIn search URL available.' };
+      if (force) await chrome.storage.session.remove(REST_KEY);
+      await openRun(url, retry);
+      return { started: true };
     }
+    if (force) return { started: false, reason: status.reason || (status.auto ? 'LinkedIn auto-apply cannot start right now.' : 'Turn on "Apply by itself" in Settings first.') };
   }
+  if (force && run) return { started: false, reason: 'LinkedIn auto-apply is already running.' };
   // Only run outreach/connection reach when Easy Apply isn't ready to start, so reach never starves applying.
   if (step(REACH_REST_KEY) === 'start') {
     const { task } = (await api('/extension/linkedin/reach').catch(() => ({ task: null }))) as { task: ReachTask | null };
-    if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { reach: { task } });
+    if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { reach: { task } }).then(() => ({ started: true }));
   }
+  return { started: false, reason: 'Waiting between runs.' };
 }
 /** Counts up each time, across restarts of this script. */
 async function nextTurn(key: string): Promise<number> {
@@ -373,6 +379,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     }
     case 'autoRun?':
       return { auto: tabId !== undefined && (await autoRun())?.tabId === tabId };
+    case 'autoStartNow':
+      return autoStart(true);
     case 'autoPassed': {
       const run = await autoRun();
       if (!run || run.tabId !== tabId) return { more: false };
