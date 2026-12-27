@@ -110,6 +110,7 @@ export function signInProblem(err: any): { refused: boolean; reason: string; mes
 @Injectable()
 export class GmailService implements OnModuleInit {
   private readonly logger = new Logger(GmailService.name);
+  private readonly claimedCodes = new Map<string, number>();
   /** Non-null when OAuth2 is configured. Never carries user credentials; use newUserClient(). */
   private oauth2Client: OAuth2Client | null = null;
 
@@ -442,6 +443,15 @@ export class GmailService implements OnModuleInit {
     return null;
   }
 
+  private claimCode(userId: string, code: string): boolean {
+    const now = Date.now();
+    for (const [k, exp] of this.claimedCodes) if (exp <= now) this.claimedCodes.delete(k);
+    const key = `${userId}:${code}`;
+    if (this.claimedCodes.has(key)) return false;
+    this.claimedCodes.set(key, now + 10 * 60_000);
+    return true;
+  }
+
   /**
    * Polls the user's connected inbox (OAuth first, IMAP app-password otherwise) for an emailed security code
    * newer than `sinceDate` from a sender matching `from`. Returns the code, or null on timeout, when Gmail is not
@@ -449,7 +459,7 @@ export class GmailService implements OnModuleInit {
    */
   async waitForSecurityCode(
     userId: string,
-    opts: { sinceDate: Date; from?: RegExp; timeoutMs: number; pollMs?: number; company?: string; stop?: () => boolean },
+    opts: { sinceDate: Date; from?: RegExp; timeoutMs: number; pollMs?: number; company?: string; stop?: () => boolean; excludeCodes?: Set<string> },
   ): Promise<string | null> {
     const config = await this.loadConfig(userId);
     if (!config || config.status !== 'active') return null;
@@ -460,14 +470,15 @@ export class GmailService implements OnModuleInit {
     const pollMs = opts.pollMs ?? 5000;
     const deadline = Date.now() + opts.timeoutMs;
     const seen = new Set<string>();
+    const skip = (code: string) => !!opts.excludeCodes?.has(code) || this.claimedCodes.has(`${userId}:${code}`);
     let failures = 0;
     for (;;) {
       try {
         const code = useApi
-          ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen, opts.company)
-          : await this.scanImapForSecurityCode(config, opts.sinceDate, from, opts.company);
+          ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen, opts.company, skip)
+          : await this.scanImapForSecurityCode(config, opts.sinceDate, from, opts.company, skip);
         failures = 0;
-        if (code) return code;
+        if (code && this.claimCode(userId, code)) return code;
       } catch (err: any) {
         failures++;
         this.logger.warn(`Security code mailbox read failed (${failures}): ${String(err?.message ?? err).slice(0, 120)}`);
@@ -490,6 +501,7 @@ export class GmailService implements OnModuleInit {
     from: RegExp,
     seen: Set<string>,
     company?: string,
+    skip?: (code: string) => boolean,
   ): Promise<string | null> {
     const gmail = gmailApi({ version: 'v1', auth: this.newUserClient(config) });
     const res = await gmail.users.messages.list({ userId: 'me', q: this.securityCodeQuery(sinceDate), maxResults: 10 });
@@ -508,8 +520,8 @@ export class GmailService implements OnModuleInit {
         continue;
       }
       const code = extractSecurityCode(h('subject'), this.collectBodies(full.data.payload));
-      if (code) return code;
-      seen.add(msg.id); // an unrelated greenhouse mail: do not re-fetch it every poll
+      if (code && !skip?.(code)) return code;
+      seen.add(msg.id); // an unrelated or already-claimed greenhouse mail: do not re-fetch it every poll
     }
     return null;
   }
@@ -529,6 +541,7 @@ export class GmailService implements OnModuleInit {
     sinceDate: Date,
     from: RegExp,
     company?: string,
+    skip?: (code: string) => boolean,
   ): Promise<string | null> {
     let newest: { at: number; code: string } | null = null;
     const conn = await this.connectImap(config.email, config.imapPassword!);
@@ -543,9 +556,10 @@ export class GmailService implements OnModuleInit {
         if (parsed.date && parsed.date.getTime() < sinceDate.getTime() - 60_000) continue;
         if (!from.test(parsed.from?.text ?? '') || !codeIsFor(parsed.subject ?? '', company)) continue;
         const code = extractSecurityCode(parsed.subject ?? '', (parsed.text || parsed.html || '').toString());
+        if (!code || skip?.(code)) continue;
         // A second code replaces the first, and the mailbox lists the oldest first.
         const at = parsed.date?.getTime() ?? 0;
-        if (code && (!newest || at >= newest.at)) newest = { at, code };
+        if (!newest || at >= newest.at) newest = { at, code };
       }
     } finally {
       await conn.end();

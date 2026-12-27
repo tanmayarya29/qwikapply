@@ -113,3 +113,21 @@ describe('the test email', () => {
     expect((await refused.sendTest('u1', [0])).message).toMatch(/didn’t send/);
   });
 });
+
+describe('security code claiming', () => {
+  it('never hands the same emailed security code to two concurrent runs', async () => {
+    const svc = Object.create(GmailService.prototype) as any;
+    svc.logger = { warn: vi.fn(), log: vi.fn() };
+    svc.claimedCodes = new Map<string, number>();
+    svc.oauth2Client = null;
+    svc.loadConfig = vi.fn(async () => ({ status: 'active', email: 'me@example.com', imapPassword: 'pw' }));
+    const codes = ['Ab12Cd34', 'Ab12Cd34', 'Ef56Gh78'];
+    svc.scanImapForSecurityCode = vi.fn(async (_c: any, _s: any, _f: any, _co: any, skip: (c: string) => boolean) => {
+      return codes.find((c) => !skip(c)) ?? null;
+    });
+    const first = await svc.waitForSecurityCode('u1', { sinceDate: new Date(), timeoutMs: 200, pollMs: 10, company: 'Roku' });
+    const second = await svc.waitForSecurityCode('u1', { sinceDate: new Date(), timeoutMs: 200, pollMs: 10, company: 'Roku' });
+    expect(first).toBe('Ab12Cd34');
+    expect(second).toBe('Ef56Gh78');
+  });
+});

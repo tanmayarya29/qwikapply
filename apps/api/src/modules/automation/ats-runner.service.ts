@@ -370,6 +370,7 @@ export class AtsRunnerService {
     } catch {
       connected = false;
     }
+    let rejected = false;
     if (adapter.enterSecurityCode) {
       const remaining = input.budgetMs !== undefined && input.startedAt !== undefined
         ? input.budgetMs - (Date.now() - input.startedAt)
@@ -381,13 +382,14 @@ export class AtsRunnerService {
           res = await adapter.enterSecurityCode(page, code);
         } catch (err: any) {
           this.logger.warn(`Entering the security code failed for ${app.id}: ${shortReason(err, 120)}`);
-          throw await this.parkSecurityCode(userId, app, label, connected);
+          throw await this.parkSecurityCode(userId, app, label, connected, false);
         }
         await input.timeline('SUBMITTING', 'Security code entered');
         if (res.status !== 'security_code') return res;
+        rejected = true;
       }
     }
-    throw await this.parkSecurityCode(userId, app, label, connected);
+    throw await this.parkSecurityCode(userId, app, label, connected, rejected);
   }
 
   /** The code from the connected mailbox, or from the user on Telegram when none turns up there. */
@@ -432,13 +434,15 @@ export class AtsRunnerService {
    * Parks the run for a security code. The outcome reason stays submit_unconfirmed (marker set, finalizeOutcome
    * keeps it and the Inbox item we create here, so no duplicate item); the item's payload.reason is 'security_code'.
    */
-  private parkSecurityCode(userId: string, app: AtsApplication, label: string, gmailConnected: boolean) {
+  private parkSecurityCode(userId: string, app: AtsApplication, label: string, gmailConnected: boolean, rejected = false) {
     const body =
       `${label}: the site emailed you a security code and the application is not complete until it is entered. ` +
       'Open the job link, enter the code from your email and submit again. ' +
-      (gmailConnected
-        ? "We couldn't read the code from your connected Gmail in time."
-        : 'Connect Gmail in Settings so we can read these codes and finish automatically next time.');
+      (rejected
+        ? 'The code read from Gmail was rejected by the site (it may have expired or belonged to another concurrent application).'
+        : gmailConnected
+          ? "We couldn't read the code from your connected Gmail in time."
+          : 'Connect Gmail in Settings so we can read these codes and finish automatically next time.');
     return this.parking.parkInfo(
       userId,
       app,

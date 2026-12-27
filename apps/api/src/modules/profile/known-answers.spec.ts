@@ -150,6 +150,11 @@ describe('one question in other words', () => {
     })).toBeNull();
     // Serving notice never receives "30 days" from noticePeriodDays.
     expect(ask('Are you currently serving your notice period?', undefined, { qa: [] })).toBeNull();
+    // Conditional serving-notice follow-up answers Not applicable when serving notice is No.
+    expect(ask('If you are currently serving your notice period, when would be your last working day?', undefined, {
+      qa: [{ question: 'Are you currently serving your notice period?', answer: 'No' }],
+    })).toBe('Not applicable');
+    expect(same('Where have you learned about Samsara?', 'How did you hear about this job?')).toBe(true);
   });
 
   it.each([
