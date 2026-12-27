@@ -4,9 +4,9 @@ import { GovApplyPlanService } from '../../gov-jobs/gov-apply-plan.service';
 import { GovApplyAgent, buildDeterministicGovPlan, classifyGovHitlKind, type GovPlanSnapshot } from './gov-apply.agent';
 
 const snapshot = (o: Partial<GovPlanSnapshot> = {}): GovPlanSnapshot => ({
-  portalHost: 'upsconline.gov.in',
-  siteFamily: 'upsc',
-  jobTitle: 'Civil Services Exam',
+  portalHost: 'portal.gov.example',
+  siteFamily: 'portala',
+  jobTitle: 'Public Recruitment Form',
   fields: [
     { key: 'full_name', label: 'Full Name', fieldType: 'text', required: true },
     { key: 'father_name', label: "Father's Name", fieldType: 'text', required: true },
@@ -25,8 +25,8 @@ const snapshot = (o: Partial<GovPlanSnapshot> = {}): GovPlanSnapshot => ({
   availableDetailKeys: ['fullName', 'fatherName'],
   personalAllowed: true,
   documents: [
-    { kind: 'photo', preset: 'upsc-photo', mimeType: 'image/jpeg' },
-    { kind: 'signature', preset: 'ibps-signature', mimeType: 'image/jpeg' },
+    { kind: 'photo', preset: 'portala-photo', mimeType: 'image/jpeg' },
+    { kind: 'signature', preset: 'portalb-signature', mimeType: 'image/jpeg' },
   ],
   ...o,
 });
@@ -60,7 +60,7 @@ describe('buildDeterministicGovPlan', () => {
     expect(gates.get('otp')?.kind).toBe('otp');
     expect(gates.get('captcha')?.kind).toBe('captcha');
     expect(gates.get('fee')?.kind).toBe('payment');
-    expect(gates.get('sig')).toMatchObject({ kind: 'missing_document', reason: expect.stringContaining('UPSC') });
+    expect(gates.get('sig')).toMatchObject({ kind: 'missing_document', reason: expect.stringContaining('PORTALA') });
     expect(gates.get('__final_submit__')?.kind).toBe('final_submit');
     expect(plan.trace).toHaveLength(3);
   });
@@ -89,10 +89,10 @@ describe('GovApplyAgent (ReAct + privacy)', () => {
             id: 'c3',
             name: 'emit_step_plan',
             args: {
-              summary: 'Fill 2 saved fields and 1 UPSC photo; leave verification, payment, signature preset, and Submit to you.',
+              summary: 'Fill 2 saved fields and 1 matching photo; leave verification, payment, signature preset, and Submit to you.',
               trace: [
                 { step: 1, thought: 'Check fields', action: 'inspect_form_fields', observation: '2 ready, 6 HITL', status: 'needs_human' },
-                { step: 2, thought: 'Check docs', action: 'check_document_readiness', observation: '1 UPSC photo ready', status: 'needs_human' },
+                { step: 2, thought: 'Check docs', action: 'check_document_readiness', observation: '1 matching photo ready', status: 'needs_human' },
               ],
             },
           },
@@ -142,7 +142,7 @@ describe('GovApplyAgent (ReAct + privacy)', () => {
     const captured: GovPlanSnapshot[] = [];
     const docs: any = {
       details: vi.fn(async () => ({ fullName: 'SECRET_REAL_NAME', fatherName: 'SECRET_FATHER_NAME' })),
-      list: vi.fn(async () => [{ kind: 'photo', preset: 'upsc-photo', mimeType: 'image/jpeg', name: 'my-secret.jpg' }]),
+      list: vi.fn(async () => [{ kind: 'photo', preset: 'portala-photo', mimeType: 'image/jpeg', name: 'my-secret.jpg' }]),
       personalSettings: vi.fn(async () => ({ allowed: true, birthDate: '1999-01-01', category: 'OBC', benchmarkDisability: false })),
     };
     const agent: any = {
@@ -153,7 +153,7 @@ describe('GovApplyAgent (ReAct + privacy)', () => {
     };
     const svc = new GovApplyPlanService(docs, agent);
     await svc.plan('u1', {
-      url: 'https://upsconline.gov.in/form',
+      url: 'https://recruitment.gov.in/form',
       fields: [{ key: 'full_name', label: 'Full Name', required: true }],
       uploads: [{ key: 'photo', label: 'Upload Photograph', required: true }],
     });

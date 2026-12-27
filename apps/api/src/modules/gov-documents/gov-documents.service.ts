@@ -191,7 +191,7 @@ export function officialHost(url: string): string {
 }
 
 /** Whose photo and signature rules a site follows, where we have read them. */
-function siteFamily(host: string): 'upsc' | 'ibps' | null {
+export function siteFamily(host: string): string | null {
   if (/(^|\.)(upsc|upsconline)\.(gov|nic)\.in$/.test(host)) return 'upsc';
   return /(^|\.)ibps\.in$/.test(host) ? 'ibps' : null;
 }

@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { GovApplyAgent, type GovPlanSnapshot } from '../agents/specialized/gov-apply.agent';
-import { GovDocumentsService, officialHost } from '../gov-documents/gov-documents.service';
+import { GovDocumentsService, officialHost, siteFamily } from '../gov-documents/gov-documents.service';
 import type { GovApplyPlanDto, GovPlanRequestDto } from './dto/gov-job.dto';
-
-function siteFamily(host: string): 'upsc' | 'ibps' | null {
-  if (/(^|\.)(upsc|upsconline)\.(gov|nic)\.in$/.test(host)) return 'upsc';
-  return /(^|\.)ibps\.in$/.test(host) ? 'ibps' : null;
-}
 
 /**
  * Builds an anonymized snapshot (detail KEYS and document METADATA only — NEVER values or file bytes)

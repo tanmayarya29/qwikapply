@@ -36,7 +36,8 @@ export interface GovPlanDocMeta {
 /** Anonymized snapshot passed into the ReAct agent: NEVER contains actual detail values, file bytes, or personal fields. */
 export interface GovPlanSnapshot {
   portalHost: string;
-  siteFamily: 'upsc' | 'ibps' | null;
+  /** Optional preset family key (e.g. from portal image-size rules), kept portal-agnostic inside the agent. */
+  siteFamily: string | null;
   jobTitle?: string;
   fields: GovPlanFieldInput[];
   uploads: GovPlanFieldInput[];
