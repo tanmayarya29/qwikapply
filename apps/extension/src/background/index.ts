@@ -1,4 +1,5 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, GovQueue, GovQueueJob, GovRunState, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
+import { isOfficialPage } from '../shared/official';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { PROFILE_STEPS, profileUrl } from '../content/own-profile';
@@ -16,6 +17,20 @@ import { createSiteRunner } from './site-run';
 
 const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
+const GOV_RUN_KEY = 'govRun';
+type StoredGovRun = { tabId: number; job: GovQueueJob; skippedIds: string[] };
+const getGovRun = async (): Promise<StoredGovRun | null> =>
+  ((await chrome.storage.session.get(GOV_RUN_KEY))[GOV_RUN_KEY] as StoredGovRun | undefined) ?? null;
+const setGovRun = (run: StoredGovRun) => chrome.storage.session.set({ [GOV_RUN_KEY]: run });
+const clearGovRun = () => chrome.storage.session.remove(GOV_RUN_KEY);
+
+async function govInject(tabId: number, job: GovQueueJob, url: string) {
+  if (!isOfficialPage(url)) return;
+  const origin = `${new URL(url).origin}/*`;
+  if (!(await chrome.permissions.contains({ origins: [origin] }))) return;
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['govform.js'] });
+  await chrome.tabs.sendMessage(tabId, { type: 'qwik:gov', auto: true, job });
+}
 
 async function store() {
   const s = await chrome.storage.local.get([TOKEN_KEY, BASE_KEY]);
@@ -454,6 +469,47 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return api('/extension/gov/plan', { method: 'POST', body: { url: bare(senderUrl), fields: req.fields, uploads: req.uploads } });
     case 'govFile':
       return fetchGovFile(req.id, bare(senderUrl));
+    case 'govQueue':
+      return api('/extension/gov/queue');
+    case 'govStatus':
+      return api(`/extension/gov/jobs/${encodeURIComponent(req.id)}/status`, { method: 'PUT', body: { status: req.status } });
+    case 'govRunState': {
+      const run = await getGovRun();
+      return (run ? { active: true, tabId: run.tabId, job: run.job, skippedIds: run.skippedIds } : { active: false }) satisfies GovRunState;
+    }
+    case 'govRunStop':
+      await clearGovRun();
+      return { stopped: true };
+    case 'govRunStart': {
+      const q = (await api('/extension/gov/queue')) as GovQueue;
+      const job = (req.id ? q.jobs.find((j) => j.id === req.id) : q.jobs[0]) ?? null;
+      if (!job) return { started: false, reason: 'No open official government jobs in queue.' };
+      if (!isOfficialPage(job.applyUrl)) return { started: false, reason: 'Next job link is not an official portal.' };
+      await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
+      const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
+      if (tab.id) await setGovRun({ tabId: tab.id, job, skippedIds: [] });
+      return { started: true, job };
+    }
+    case 'govRunNext': {
+      const run = await getGovRun();
+      if (!run) return { done: true, message: 'No active government job queue.' };
+      const skippedIds = req.outcome === 'skipped' ? [...new Set([...run.skippedIds, run.job.id])] : run.skippedIds;
+      if (req.outcome === 'applied') {
+        await api(`/extension/gov/jobs/${encodeURIComponent(run.job.id)}/status`, { method: 'PUT', body: { status: 'applied' } });
+      }
+      const q = (await api('/extension/gov/queue')) as GovQueue;
+      const next = q.jobs.find((j) => j.id !== run.job.id && !skippedIds.includes(j.id) && isOfficialPage(j.applyUrl)) ?? null;
+      if (!next) {
+        await clearGovRun();
+        return { done: true, message: 'All queued government jobs processed.' };
+      }
+      await api(`/extension/gov/jobs/${encodeURIComponent(next.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
+      await setGovRun({ tabId: run.tabId, job: next, skippedIds });
+      const origin = `${new URL(next.applyUrl).origin}/*`;
+      const hasPerm = await chrome.permissions.contains({ origins: [origin] });
+      await chrome.tabs.update(run.tabId, { url: next.applyUrl, active: true });
+      return { done: false, job: next, needsPermission: !hasPerm };
+    }
     case 'answers':
       return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields } });
     case 'saveAnswers':
@@ -516,5 +572,15 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, t
     await chrome.tabs.sendMessage(tabId, { type: 'qwik:fill' });
   })().catch(() => undefined);
 });
+chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, tab: { url?: string }) => {
+  if (change.status !== 'complete' || !tab.url) return;
+  const url = tab.url;
+  void (async () => {
+    const run = await getGovRun();
+    if (!run || run.tabId !== tabId) return;
+    await govInject(tabId, run.job, url);
+  })().catch(() => undefined);
+});
 chrome.tabs.onRemoved.addListener((tabId: number) => void chrome.storage.session.remove(startedKey(tabId)));
 chrome.tabs.onRemoved.addListener((tabId: number) => void clearPending(tabId));
+chrome.tabs.onRemoved.addListener((tabId: number) => void getGovRun().then((r) => (r?.tabId === tabId ? clearGovRun() : undefined)));

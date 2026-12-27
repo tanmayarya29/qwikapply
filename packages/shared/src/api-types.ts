@@ -3106,6 +3106,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/gov/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GovPlanExtensionController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/jobs/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["GovPlanExtensionController_setStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/gov/plan": {
         parameters: {
             query?: never;
@@ -5661,6 +5693,24 @@ export interface components {
             fillActions: components["schemas"]["GovPlanFillActionDto"][];
             hitlGates: components["schemas"]["GovPlanHitlGateDto"][];
             trace: components["schemas"]["GovPlanTraceStepDto"][];
+        };
+        GovQueueJobDto: {
+            /** @enum {string|null} */
+            status: "saved" | "applying" | "applied" | null;
+            id: string;
+            title: string;
+            recruiter: string;
+            applyUrl: string;
+            /** Format: date-time */
+            closesAt: string | null;
+            feeRupees: number | null;
+        };
+        GovQueueDto: {
+            /** @description True when showing jobs the user explicitly saved/started; false when showing top open official jobs. */
+            savedOnly: boolean;
+            savedCount: number;
+            openCount: number;
+            jobs: components["schemas"]["GovQueueJobDto"][];
         };
         GovDocumentDto: {
             /** @enum {string} */
@@ -10720,6 +10770,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GovApplyPlanDto"];
                 };
+            };
+        };
+    };
+    GovPlanExtensionController_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovQueueDto"];
+                };
+            };
+        };
+    };
+    GovPlanExtensionController_setStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovStatusDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
