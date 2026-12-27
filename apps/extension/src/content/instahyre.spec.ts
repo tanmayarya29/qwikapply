@@ -139,6 +139,52 @@ describe('questions and walls', () => {
     document.body.innerHTML = '<h1>Sorry, you have been blocked</h1>';
     expect(siteWall(document)).toBe('warning');
   });
+
+  it('clicks .btn-primary.new-btn Apply, opens .btn-interested View job, closes extra popups, and uses .pagination li Next', async () => {
+    let appliedNow = false;
+    let popupClosed = false;
+    let appliedTab = false;
+    document.title = 'Opportunities';
+    document.body.innerHTML = `
+      <a href="/candidate/inbox/">Inbox</a>
+      <div class="tab">Recommended jobs 1</div>
+      <div class="tab">Applied jobs 1</div>
+      <div id="list"></div>
+      <div id="popup"><button id="popClose">Close</button></div>
+      <div id="win"></div>
+      <ul class="pagination"><li class="next"><a href="#">Next</a></li></ul>`;
+    const list = document.getElementById('list')!;
+    const win = document.getElementById('win')!;
+    const pop = document.getElementById('popup')!;
+    document.getElementById('popClose')!.onclick = () => { popupClosed = true; pop.remove(); };
+    const render = () => {
+      if (appliedTab) {
+        list.innerHTML = appliedNow
+          ? `<a id="employer-profile-opportunity"><h2 class="company-name">Nova - Backend Engineer</h2><div class="action-links">Applied today</div></a>`
+          : '';
+        return;
+      }
+      list.innerHTML = `<a id="employer-profile-opportunity"><h2 class="company-name">Nova - Backend Engineer</h2><div class="action-links"><button class="btn-interested">View job »</button></div></a>`;
+      list.querySelector<HTMLElement>('.btn-interested')!.onclick = () => {
+        win.innerHTML = `<div class="application-modal-wrap"><div class="profile-info"><h1>Backend Engineer</h1><h2 class="company-name">Nova</h2></div><div id="job-description">${GOOD}</div><button class="btn-primary new-btn">Apply now</button></div>`;
+        win.querySelector<HTMLElement>('.btn-primary.new-btn')!.onclick = () => {
+          appliedNow = true;
+          win.innerHTML = `<div class="modal show"><button>Close</button></div>`;
+          win.querySelector<HTMLElement>('button')!.onclick = () => (win.innerHTML = '');
+        };
+      };
+    };
+    const [recTab, appTab] = Array.from(document.querySelectorAll<HTMLElement>('.tab'));
+    recTab.onclick = () => { appliedTab = false; render(); };
+    appTab.onclick = () => { appliedTab = true; render(); };
+    appliedTab = true;
+    render();
+    const d = deps();
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(popupClosed).toBe(true);
+    expect(appliedNow).toBe(true);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
 });
 
 it('judges a job by the user’s own rules', () => {
