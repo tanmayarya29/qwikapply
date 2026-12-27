@@ -137,12 +137,17 @@ describe('ExtensionTasksService', () => {
     svc = new ExtensionTasksService(prisma, notifications);
   });
 
-  it('tasks are scoped to the user and requires_extension', async () => {
+  it('tasks are scoped to the user and safe pending needs_input reasons without submit attempts', async () => {
     prisma.application.findMany.mockResolvedValue([
       { id: 'a1', matchScore: 90, inboxItems: [], job: { title: 'SWE', url: 'https://linkedin.com/jobs/1', platform: 'linkedin', description: '', companyId: 'c1', company: { name: 'Acme' } } },
     ]);
     const r = await svc.listTasks('u1');
-    expect(prisma.application.findMany.mock.calls[0][0].where).toEqual({ userId: 'u1', status: 'needs_input', lastError: 'requires_extension', submitAttemptedAt: null });
+    expect(prisma.application.findMany.mock.calls[0][0].where).toEqual({
+      userId: 'u1',
+      status: 'needs_input',
+      lastError: { in: ['requires_extension', 'captcha', 'fill_failed', 'question_unanswered', 'user_only_questions'] },
+      submitAttemptedAt: null,
+    });
     expect(r.tasks[0]).toEqual({ applicationId: 'a1', jobTitle: 'SWE', company: 'Acme', url: 'https://linkedin.com/jobs/1', platform: 'linkedin' });
   });
 

@@ -26,6 +26,8 @@ export interface TaskResultResponse {
 }
 
 export const REQUIRES_EXTENSION = 'requires_extension';
+/** Pending `needs_input` reasons that are safe to auto-fill when the user opens the job URL directly in Chrome. */
+export const AUTOFILLABLE_NEEDS_INPUT: string[] = [REQUIRES_EXTENSION, 'captcha', 'fill_failed', 'question_unanswered', 'user_only_questions'];
 
 export interface SavedJob {
   url: string;
@@ -56,7 +58,7 @@ export class ExtensionTasksService {
   async listTasks(userId: string) {
     const rows = await this.prisma.application.findMany({
       // A recorded submit attempt is never offered again: it may already have gone through.
-      where: { userId, status: AppStatus.NEEDS_INPUT, lastError: REQUIRES_EXTENSION, submitAttemptedAt: null },
+      where: { userId, status: AppStatus.NEEDS_INPUT, lastError: { in: AUTOFILLABLE_NEEDS_INPUT }, submitAttemptedAt: null },
       orderBy: { updatedAt: 'desc' },
       take: 100,
       select: { id: true, job: { select: { title: true, url: true, platform: true, company: { select: { name: true } } } } },
