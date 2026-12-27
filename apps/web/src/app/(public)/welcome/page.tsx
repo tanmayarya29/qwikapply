@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { CreateAccount, FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
-import { shareCard, siteUrl } from '@/lib/site';
+import { REPO_URL, shareCard, siteUrl } from '@/lib/site';
 
-const description = 'QwikApply finds software jobs on company career pages, fills in each application from your resume and saved answers, and sends it within limits you set.';
+const description = 'Open source auto apply tool for software jobs. It finds openings on company career pages, fills each application from your resume and sends it within your limits.';
 
 export const metadata: Metadata = {
-  title: { absolute: 'QwikApply: job applications filled in and sent for you' },
+  title: { absolute: 'QwikApply: auto apply to software jobs, filled from your resume' },
   description,
   alternates: { canonical: '/' },
   openGraph: shareCard('Job applications, filled in and sent for you', description, '/'),
@@ -25,7 +25,7 @@ export default function WelcomePage() {
   const url = siteUrl();
   return (
     <>
-      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any' }} />}
+      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL] }} />}
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
         <div>
           <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Stop typing the same answers into every job application</h1>
@@ -68,6 +68,7 @@ export default function WelcomePage() {
           </p>
         </div>
         <ul className="space-y-5">
+          <li><h3 className="font-semibold">Open source</h3><p className="text-muted-foreground">The code is public, and you can run it on your own computer or server with your own AI. <Link href="/open-source-auto-apply" className="text-primary underline">Run it yourself</Link></p></li>
           <li><h3 className="font-semibold">A referral before you apply</h3><p className="text-muted-foreground">Add your LinkedIn connections file and each job shows who you know there, with a message ready to send.</p></li>
           <li><h3 className="font-semibold">Jobs abroad that can sponsor you</h3><p className="text-muted-foreground">Keep only jobs whose post offers a visa, or whose employer is on an official sponsor list. <Link href="/jobs-with-visa-sponsorship" className="text-primary underline">How we check</Link></p></li>
           <li><h3 className="font-semibold">Government jobs in India</h3><p className="text-muted-foreground">Keep your details and photo ready in the sizes the forms ask for, and open the official site to apply. <Link href="/photo-signature-resizer" className="text-primary underline">Resize a photo now</Link></p></li>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { GovPhoto } from '@/components/app/gov-photo';
 import { JsonLd, Questions } from '@/components/app/public-parts';
 import { PRESETS } from '@/lib/gov-image';
@@ -28,6 +29,7 @@ export default function ResizerPage() {
         <h1 className="max-w-3xl text-balance text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{title}</h1>
         <p className="mb-8 mt-5 max-w-2xl text-lg text-muted-foreground">Pick the form, add your picture and download a file inside the limits. No account needed, and nothing is uploaded.</p>
         <GovPhoto saves={false} />
+        <p className="mt-6">Ready-made pages: <Link href="/photo-signature-resizer/upsc" className="text-primary underline">UPSC photo and signature</Link> and <Link href="/photo-signature-resizer/ibps" className="text-primary underline">IBPS photo, signature, thumb print and declaration</Link>.</p>
 
         <h2 className="mt-14 text-2xl font-bold tracking-tight">Sizes the forms ask for</h2>
         <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Sizes the forms ask for">

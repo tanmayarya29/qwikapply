@@ -38,6 +38,7 @@ export default function FormAnswersPage() {
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground">Software job forms repeat the same few questions. Work out a true answer to each one once, keep them in one place, and use the same answer everywhere.</p>
 
         <h2 className="mt-14 text-2xl font-bold tracking-tight">The questions that come up most</h2>
+        <p className="mt-3">For salary and joining dates, see <Link href="/expected-ctc-and-notice-period" className="text-primary underline">what to write for expected CTC and notice period</Link>.</p>
         <div className="mt-6 overflow-x-auto" tabIndex={0} role="region" aria-label="The questions that come up most">
           <table className="w-full min-w-2xl text-left">
             <thead><tr className="border-b border-input"><th scope="col" className="py-3 pr-4 font-semibold">Question</th><th scope="col" className="py-3 pr-4 font-semibold">What to write</th><th scope="col" className="py-3 font-semibold">What to avoid</th></tr></thead>

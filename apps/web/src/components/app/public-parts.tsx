@@ -62,6 +62,7 @@ export function StartNow({ title, text }: { title: string; text: string }) {
 export function Questions({ items, title = 'Questions people ask first' }: { items: { q: string; a: string }[]; title?: string }) {
   return (
     <section className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_2fr]">
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) }} />
       <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
       <div className="divide-y divide-border border-y border-border">
         {items.map((x) => (
