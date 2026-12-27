@@ -155,6 +155,27 @@ describe('one question in other words', () => {
       qa: [{ question: 'Are you currently serving your notice period?', answer: 'No' }],
     })).toBe('Not applicable');
     expect(same('Where have you learned about Samsara?', 'How did you hear about this job?')).toBe(true);
+    // Review regression tests: skill/learning questions must NOT collide with referral source.
+    expect(same('Where did you learn Python?', 'How did you hear about this job?')).toBe(false);
+    expect(same('How did you learn Java?', 'How did you hear about this job?')).toBe(false);
+    // Unmarked 6-digit salary (e.g. USD) must NOT convert to INR LPA.
+    expect(ask('What is your current annual salary? (in LPA)', undefined, {
+      qa: [{ question: 'What is your current annual salary?', answer: '150000' }],
+    })).toBeNull();
+    // Explicit USD salary must NOT convert to INR LPA.
+    expect(ask('What is your current annual salary? (in LPA)', undefined, {
+      qa: [{ question: 'What is your current annual salary? (in USD)', answer: '150000' }],
+    })).toBeNull();
+    // Expected salary modifiers stay unified and distinct.
+    expect(same('Expected CTC', 'Expected salary')).toBe(true);
+    expect(same('Expected base salary', 'Expected total salary')).toBe(false);
+    // Exact saved answer to conditional serving-notice question wins over derived "Not applicable".
+    expect(ask('If you are currently serving your notice period, when would be your last working day?', undefined, {
+      qa: [
+        { question: 'Are you currently serving your notice period?', answer: 'No' },
+        { question: 'If you are currently serving your notice period, when would be your last working day?', answer: '2026-12-31' },
+      ],
+    })).toBe('2026-12-31');
   });
 
   it.each([

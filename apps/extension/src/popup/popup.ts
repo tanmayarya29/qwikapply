@@ -186,12 +186,16 @@ async function renderGovQueue() {
       window.close();
       return;
     }
-    // Request host permissions for the queued official origins inside the click handler.
-    const origins = [...new Set(q.jobs.slice(0, 10).map((j) => {
+    // Request host permissions for all queued official origins inside the click handler.
+    const origins = [...new Set(q.jobs.map((j) => {
       try { return `${new URL(j.applyUrl).origin}/*`; } catch { return ''; }
     }).filter(Boolean))];
     if (origins.length) {
-      await chrome.permissions.request({ origins }).catch(() => false);
+      const granted = await chrome.permissions.request({ origins }).catch(() => false);
+      if (!granted) {
+        msg('Grant permission for the official portals so QwikApply can auto-fill them.', true);
+        return;
+      }
     }
     const r = await bg<{ started: boolean; reason?: string; job?: { title: string } }>({ type: 'govRunStart' });
     msg(r.started ? `Opened ${r.job?.title ?? 'government job'}.` : r.reason || 'Could not start.', !r.started);

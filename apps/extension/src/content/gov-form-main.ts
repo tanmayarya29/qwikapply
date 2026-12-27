@@ -21,6 +21,8 @@ if (!window.__qwikapplyGov) {
   let busy = false;
   let activeJob: GovQueueJob | null = null;
   const next = async (outcome: 'applied' | 'skipped') => {
+    if (busy) return;
+    busy = true;
     panel?.render({ status: outcome === 'applied' ? 'Recording applied and loading next job…' : 'Skipping to next government job…', groups: [], actions: [] });
     try {
       const r = await send<{ done: boolean; message?: string; job?: GovQueueJob; needsPermission?: boolean }>({ type: 'govRunNext', outcome });
@@ -36,7 +38,9 @@ if (!window.__qwikapplyGov) {
         });
       }
     } catch (e) {
-      panel?.render({ status: (e as Error).message, groups: [], actions: [{ label: 'Try again', run: () => void run() }] });
+      panel?.render({ status: (e as Error).message, groups: [], actions: [{ label: 'Try again', run: () => void next(outcome) }] });
+    } finally {
+      busy = false;
     }
   };
   const stop = async () => {

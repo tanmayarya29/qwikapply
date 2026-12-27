@@ -89,12 +89,17 @@ export function questionIdentity(label: string | null | undefined, key: string |
 const FILLER = '(?:what|whats|s|is|are|the|your|you|please|provide|enter|state|share|tell|us|for|this|role|position|current|home|primary|residence|of|and|or)';
 const POSTAL_CODE = new RegExp(`^(?:${FILLER} )*(?:zip|postal|zip postal|postal zip|zip or postal)(?: code)?(?: ${FILLER})*$`);
 const EXPECTED_PAY = new RegExp(`^(?:${FILLER} )*(?:expected (?:salary|pay)|desired (?:salary|pay)|(?:salary|pay) expectations?)(?: ${FILLER})*$`);
-const HEARD_CANON = /^(?:how (?:did|d)|where (?:did|have)) you (?:first |initially )?(?:hear|heard|find|find out|learn|learned|come across)(?: about)?(?: (?:us|this|the|our))?(?: [a-z0-9]+){0,3}$/;
+const HEARD_CANON = /^(?:how (?:did|d)|where (?:did|have)) you (?:first |initially )?(?:hear|heard|find|find out|learn|learned|come across) (?:about(?: (?:us|this|the|our))?(?: [a-z0-9]+){0,3}|(?:this|the|our) (?:job|role|position|opening|opportunity|company))$/;
 const SERVING_NOTICE_CANON = /^(?:if (?:you (?:are|re) )?(?:currently |presently )?employed )?(?:are you )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?$/;
 const NOTICE_CANON = new RegExp(`^(?:${FILLER} )*(?:official |standard |total |applicable )?notice period(?: ${FILLER})*$`);
 const ENGLISH_FLUENCY_CANON = /^(?:are you )?(?:fluent|proficient)(?: and able to conduct business)? in(?: the)? english(?: language)?(?: both)?(?: spoken and written| written and spoken)?$/;
 const PAY_MODIFIERS: [string, RegExp][] = [
   ['fixed', /\bfixed\b/],
+  ['base', /\bbase\b/],
+  ['gross', /\bgross\b/],
+  ['net', /\bnet\b/],
+  ['bonus', /\bbonus\b/],
+  ['equity', /\b(?:equity|esops?|rsu)\b/],
   ['total', /\b(?:total|overall|variable|tc)\b/],
   ['monthly', /\bmonth(?:ly)?\b/],
   ['hourly', /\bhour(?:ly)?\b/],
@@ -129,7 +134,7 @@ function sameMeaning(n: string): string {
   }
   if (asked && /\b(?:expect\w*|desired)\b/.test(asked) && !/\b(?:current|present|and|or)\b/.test(asked) && /\b(?:ctc|salary|compensation|pay)\b/.test(asked) && EXPECTED_PAY_SYN_CANON.test(`${asked} `)) {
     const mods = payModifiers(asked);
-    return `expected salary${mods ? ` ${mods}` : ''}${place ?? ''}`;
+    return `salary expectations${mods ? ` ${mods}` : ''}${place ?? ''}`;
   }
   return n;
 }
@@ -185,6 +190,11 @@ const QUALIFIER_GROUPS: RegExp[] = [
   /\b(?:current|present|previous|prior|last|drawn)\b/,
   /\b(?:expected|expectations?|desired|future)\b/,
   /\bfixed\b/,
+  /\bbase\b/,
+  /\bgross\b/,
+  /\bnet\b/,
+  /\bbonus\b/,
+  /\b(?:equity|esops?|rsu)\b/,
   /\b(?:total|overall|variable|tc)\b/,
   /\bmonth(?:ly)?\b/,
   /\bhour(?:ly)?\b/,
@@ -525,19 +535,24 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
 const PAY_PLACE = /\bjob in .+ (?:amount in [a-z]{3}|say the currency)$/;
 const PLAIN_AMOUNT = /^(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:inr|lpa|lakhs?)?$/i;
 
+const FOREIGN_CURRENCY_RE = /\b(?:usd|eur|euros?|gbp|sgd|aed|cad|aud|chf|jpy|pln|brl|sek|sar)\b|\$|€|£|¥/i;
+
 /** Convert a saved INR or LPA pay number when the target question explicitly asks for the opposite unit. */
 function convertPayUnit(entryQuestion: string, answer: string, target: ResolverField): string | null {
   const targetText = `${target.label} ${(isChoice(target) ? target.options! : []).join(' ')}`;
+  const srcText = `${entryQuestion} ${answer}`;
+  if (FOREIGN_CURRENCY_RE.test(targetText) || FOREIGN_CURRENCY_RE.test(srcText)) return null;
   const targetLpa = /\b(?:lpa|lakhs?)\b/i.test(targetText);
-  const srcLpa = /\b(?:lpa|lakhs?)\b/i.test(entryQuestion) || /\b(?:lpa|lakhs?)\b/i.test(answer);
+  const srcLpa = /\b(?:lpa|lakhs?)\b/i.test(srcText);
   const targetInr = /\b(?:inr|rupees?)\b|₹/i.test(targetText);
+  const srcInr = /\b(?:inr|rupees?)\b|₹/i.test(srcText);
   if (targetLpa === srcLpa) return null;
   const m = PLAIN_AMOUNT.exec(answer.trim());
   if (!m) return null;
   const raw = Number(m[1].replace(/,/g, ''));
   if (!Number.isFinite(raw) || raw <= 0) return null;
-  // INR raw -> LPA (only unambiguous 6+ digit rupee figures).
-  if (targetLpa && !srcLpa && raw >= 100_000) {
+  // INR raw -> LPA (require explicit INR signal on the source so USD/unmarked salaries never convert to LPA).
+  if (targetLpa && !srcLpa && srcInr && raw >= 100_000) {
     const lpa = Math.round((raw / 100_000) * 100) / 100;
     return target.fieldType === 'number' ? String(lpa) : `${lpa} LPA`;
   }
@@ -551,7 +566,8 @@ function convertPayUnit(entryQuestion: string, answer: string, target: ResolverF
 const CONDITIONAL_SERVING_NOTICE = /^if (?:you (?:are|re) )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?\b/;
 
 function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
-  if (CONDITIONAL_SERVING_NOTICE.test(n)) {
+  const exact = qa.find((e) => questionIdentity(e.question, null) === n && e.answer?.trim());
+  if (!exact && CONDITIONAL_SERVING_NOTICE.test(n)) {
     const serving = qa.find((e) => questionIdentity(e.question, null) === 'serving notice period');
     if (serving && NO_RE.test(serving.answer.trim())) {
       if (f.fieldType === 'text' || f.fieldType === 'textarea') return { answer: 'Not applicable', source: 'derived', confidence: 0.9, basis: 'You are not currently serving your notice period' };

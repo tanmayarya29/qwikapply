@@ -130,4 +130,18 @@ describe('security code claiming', () => {
     expect(first).toBe('Ab12Cd34');
     expect(second).toBe('Ef56Gh78');
   });
+
+  it('does not claim a code when stop() is already true, and expires old claims', async () => {
+    const svc = Object.create(GmailService.prototype) as any;
+    svc.logger = { warn: vi.fn(), log: vi.fn() };
+    svc.claimedCodes = new Map<string, number>();
+    svc.oauth2Client = null;
+    svc.loadConfig = vi.fn(async () => ({ status: 'active', email: 'me@example.com', imapPassword: 'pw' }));
+    svc.scanImapForSecurityCode = vi.fn(async (_c: any, _s: any, _f: any, _co: any, skip: (c: string) => boolean) => (skip('Zz99Yy88') ? null : 'Zz99Yy88'));
+    expect(await svc.waitForSecurityCode('u1', { sinceDate: new Date(), timeoutMs: 100, pollMs: 10, stop: () => true })).toBeNull();
+    expect(svc.claimedCodes.size).toBe(0);
+    // Simulate an expired claim; next caller should be allowed to reuse it.
+    svc.claimedCodes.set(svc.codeKey('u1', 'Zz99Yy88'), Date.now() - 1000);
+    expect(await svc.waitForSecurityCode('u1', { sinceDate: new Date(), timeoutMs: 100, pollMs: 10 })).toBe('Zz99Yy88');
+  });
 });
