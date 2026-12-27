@@ -1,5 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsOptional, IsString, Length, MaxLength, ValidateNested } from 'class-validator';
+import { GOV_HITL_KINDS, type GovHitlKind } from '../../agents/specialized/gov-apply.agent';
 import { SECTORS } from '../sources';
 
 export const GOV_STATUSES = ['saved', 'applying', 'applied'] as const;
@@ -102,4 +104,83 @@ export class GovStatusDto {
   @ApiProperty({ enum: [...GOV_STATUSES, 'none'] })
   @IsIn([...GOV_STATUSES, 'none'])
   status: GovStatus | 'none';
+}
+
+export class GovPlanFieldDto {
+  @IsString()
+  @Length(1, 300)
+  key: string;
+
+  @IsString()
+  @MaxLength(1000)
+  label: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fieldType?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  required?: boolean;
+}
+
+export class GovPlanRequestDto {
+  @IsString()
+  @Length(8, 2000)
+  url: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  jobTitle?: string;
+
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => GovPlanFieldDto)
+  fields: GovPlanFieldDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => GovPlanFieldDto)
+  uploads?: GovPlanFieldDto[];
+}
+
+export class GovPlanFillActionDto {
+  key: string;
+  label: string;
+  @ApiProperty({ enum: ['gov_detail', 'gov_document'] })
+  source: 'gov_detail' | 'gov_document';
+  targetKey: string;
+}
+
+export class GovPlanHitlGateDto {
+  key: string;
+  label: string;
+  @ApiProperty({ enum: GOV_HITL_KINDS })
+  kind: GovHitlKind;
+  reason: string;
+  blocking: boolean;
+}
+
+export class GovPlanTraceStepDto {
+  step: number;
+  thought: string;
+  action: string;
+  observation: string;
+  @ApiProperty({ enum: ['ready', 'needs_human', 'blocked'] })
+  status: 'ready' | 'needs_human' | 'blocked';
+}
+
+export class GovApplyPlanDto {
+  @ApiProperty({ enum: ['react_llm', 'deterministic'] })
+  mode: 'react_llm' | 'deterministic';
+  summary: string;
+  canAutoFill: boolean;
+  fillActions: GovPlanFillActionDto[];
+  hitlGates: GovPlanHitlGateDto[];
+  trace: GovPlanTraceStepDto[];
 }

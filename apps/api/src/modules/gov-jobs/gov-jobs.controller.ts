@@ -1,13 +1,19 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { AddGovJobDto, CheckLinkDto, GovJobDto, GovJobsDto, GovStatusDto, LinkCheckDto } from './dto/gov-job.dto';
+import { Public } from '../../common/decorators/public.decorator';
+import { ExtensionDeviceGuard } from '../extension/extension-device.guard';
+import { AddGovJobDto, CheckLinkDto, GovApplyPlanDto, GovJobDto, GovJobsDto, GovPlanRequestDto, GovStatusDto, LinkCheckDto } from './dto/gov-job.dto';
+import { GovApplyPlanService } from './gov-apply-plan.service';
 import { GovJobsService } from './gov-jobs.service';
 
 @Controller('gov-jobs')
 export class GovJobsController {
-  constructor(private readonly jobs: GovJobsService) {}
+  constructor(
+    private readonly jobs: GovJobsService,
+    private readonly planner: GovApplyPlanService,
+  ) {}
 
   /** Open government jobs, the user's saved ones, and the official recruiters' sites. */
   @Get()
@@ -43,5 +49,30 @@ export class GovJobsController {
   @ApiNoContentResponse()
   setStatus(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: GovStatusDto) {
     return this.jobs.setStatus(userId, id, dto.status);
+  }
+
+  /** Dynamic ReAct + HITL plan over anonymized field metadata (never sends saved values or files to AI). */
+  @Post('plan')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: GovApplyPlanDto })
+  plan(@CurrentUser('sub') userId: string, @Body() dto: GovPlanRequestDto) {
+    return this.planner.plan(userId, dto);
+  }
+}
+
+/** Extension endpoint for dynamic ReAct + HITL planning on the official form the user has open. */
+@Public()
+@UseGuards(ExtensionDeviceGuard)
+@Controller('extension/gov')
+export class GovPlanExtensionController {
+  constructor(private readonly planner: GovApplyPlanService) {}
+
+  @Post('plan')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: GovApplyPlanDto })
+  plan(@CurrentUser('sub') userId: string, @Body() dto: GovPlanRequestDto) {
+    return this.planner.plan(userId, dto);
   }
 }

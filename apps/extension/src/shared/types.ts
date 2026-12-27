@@ -166,6 +166,16 @@ export interface GovHelp {
   files: GovFile[];
 }
 
+/** From POST /extension/gov/plan (anonymized ReAct + HITL plan). */
+export interface GovPlan {
+  mode: 'react_llm' | 'deterministic';
+  summary: string;
+  canAutoFill: boolean;
+  fillActions: { key: string; label: string; source: 'gov_detail' | 'gov_document'; targetKey: string }[];
+  hitlGates: { key: string; label: string; kind: string; reason: string; blocking: boolean }[];
+  trace: { step: number; thought: string; action: string; observation: string; status: 'ready' | 'needs_human' | 'blocked' }[];
+}
+
 export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
 /** Messages: popup/content -> background. */
@@ -237,6 +247,7 @@ export type BgRequest =
   | { type: 'profilePart'; step: string; text: string; skills?: string[]; partial?: boolean }
   /** From the government form script. The page's address comes from Chrome, not from the page. */
   | { type: 'govForm'; fields: { key: string; label: string }[] }
+  | { type: 'govPlan'; fields: { key: string; label: string; fieldType?: string; required?: boolean }[]; uploads: { key: string; label: string; required?: boolean }[] }
   | { type: 'govFile'; id: string }
   | { type: 'setApiBase'; apiBase: string };
 

@@ -32,7 +32,9 @@ beforeEach(() => {
   document.querySelectorAll('input[type=file]').forEach((el) => { let v: any = []; Object.defineProperty(el, 'files', { get: () => v, set: (x) => { v = x; }, configurable: true }); });
   send = vi.fn(async (m: any) => m.type === 'govForm'
     ? { answers: m.fields.map((f: any) => ({ key: f.key, value: VALUES[f.key] ?? null, userOnly: false })), files }
-    : { name: 'file', type: 'image/jpeg', base64: btoa('x') });
+    : m.type === 'govPlan'
+      ? { mode: 'deterministic', summary: 'Planned 1 fill; HITL items stay with you.', canAutoFill: true, fillActions: [], hitlGates: [{ key: 'cap', label: 'Enter Captcha', kind: 'captcha', reason: 'Complete directly on the portal.', blocking: true }], trace: [{ step: 1, thought: 'Inspect fields', action: 'inspect_form_fields', observation: 'Checked metadata', status: 'needs_human' }] }
+      : { name: 'file', type: 'image/jpeg', base64: btoa('x') });
 });
 
 describe('fillGovForm', () => {
@@ -46,8 +48,9 @@ describe('fillGovForm', () => {
     expect($<HTMLSelectElement>('c').value).toBe('3');
     expect($<HTMLSelectElement>('g').value).toBe('');
     expect($<HTMLInputElement>('cap').value).toBe('');
-    const left = view.groups.find((g) => g.title === 'Left for you')!.items.map((i) => i.label);
+    const left = view.groups.find((g) => g.title === 'Left for you (HITL)')!.items.map((i) => i.label);
     expect(left).toEqual(expect.arrayContaining(['Gender', 'Enter Captcha', 'PIN Code', 'Handwritten declaration', 'Upload Signature']));
+    expect(view.groups.some((g) => g.title === 'Agent plan (Rules)')).toBe(true);
     expect(pressed).not.toHaveBeenCalled();
   });
   it('never shortens a value to fit, and never ticks a declaration', async () => {

@@ -2,7 +2,7 @@
  * Fills a government application form the user has open, from the details and files they saved for this. It never
  * presses a button on the page: Next, declarations, human checks, codes, payment and Submit are always the user's.
  */
-import type { BgRequest, GovFile, GovHelp, ResumeFile } from '../shared/types';
+import type { BgRequest, GovFile, GovHelp, GovPlan, ResumeFile } from '../shared/types';
 import { applyValue, collectFields, fileContextText, highlight, type FieldTarget } from './dom';
 import { findObstacle } from './page';
 import type { PanelItem, PanelView } from './panel';
@@ -73,7 +73,15 @@ export async function fillGovForm(doc: Document, send: Send, again: () => void):
   const targets = collectFields(doc);
   if (!targets.length) return { status: 'There are no empty fields on this page.', groups: [], actions: action('Look again') };
   const texts = targets.filter((t) => t.descriptor.fieldType !== 'file');
-  const help = await send<GovHelp>({ type: 'govForm', fields: texts.slice(0, 300).map((t) => ({ key: t.descriptor.key.slice(0, 300), label: t.descriptor.label.slice(0, 1000) })) });
+  const uploads = targets.filter((x) => x.descriptor.fieldType === 'file');
+  const [help, plan] = await Promise.all([
+    send<GovHelp>({ type: 'govForm', fields: texts.slice(0, 300).map((t) => ({ key: t.descriptor.key.slice(0, 300), label: t.descriptor.label.slice(0, 1000) })) }),
+    send<GovPlan>({
+      type: 'govPlan',
+      fields: texts.slice(0, 300).map((t) => ({ key: t.descriptor.key.slice(0, 300), label: t.descriptor.label.slice(0, 1000), fieldType: t.descriptor.fieldType, required: !!t.descriptor.required })),
+      uploads: uploads.slice(0, 40).map((t) => ({ key: t.descriptor.key.slice(0, 300), label: t.descriptor.label.slice(0, 1000), required: !!t.descriptor.required })),
+    }).catch(() => null),
+  ]);
 
   const answers = new Map(help.answers.map((a) => [a.key, a.value]));
   const filled: PanelItem[] = [];
@@ -109,11 +117,21 @@ export async function fillGovForm(doc: Document, send: Send, again: () => void):
     } else left(t, 'Add this file yourself.');
   }
 
+  const traceItems: PanelItem[] = (plan?.trace ?? []).map((s) => ({
+    label: `Step ${s.step} (${s.action})`,
+    value: `${s.thought} → ${s.observation}`,
+  }));
+  const gateNotes = (plan?.hitlGates ?? []).filter((g) => !yours.some((y) => y.label === g.label) && g.key !== '__final_submit__').map((g) => ({
+    label: g.label,
+    value: `${g.kind}: ${g.reason}`,
+  }));
+
   return {
-    status: filled.length ? 'Check every answer against your certificates. Many forms cannot be changed after you send them.' : 'Nothing here matched your saved details.',
+    status: plan?.summary ?? (filled.length ? 'Check every answer against your certificates. Many forms cannot be changed after you send them.' : 'Nothing here matched your saved details.'),
     groups: [
-      { title: 'Left for you', items: yours, tone: 'ask' },
+      { title: 'Left for you (HITL)', items: [...yours, ...gateNotes], tone: 'ask' },
       { title: 'Filled', items: filled },
+      ...(traceItems.length ? [{ title: `Agent plan (${plan?.mode === 'react_llm' ? 'ReAct AI' : 'Rules'})`, items: traceItems }] : []),
     ],
     note: `${obstacle ? 'The human check is yours to do. ' : ''}QwikApply does not press anything here. Declarations, codes, payment and the final submit are yours.`,
     actions: action('Fill the next page'),
