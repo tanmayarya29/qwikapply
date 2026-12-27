@@ -11,6 +11,7 @@ import { FieldTarget, Root, collectFields, fileContextText, highlight, queryCont
 import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
 import type { PanelItem, PanelView } from './panel';
 import { AccountApi, createAccountFlow } from './account-flow';
+import { createWorkdayAccountFlow, isWorkdayHost } from './workday-account';
 import { base64ToFile, setFileOnInput } from './resume-file';
 
 export interface FlowApi {
@@ -72,18 +73,26 @@ export function createFlow(o: FlowOptions) {
 
   const accounts =
     o.accounts &&
-    createAccountFlow({
-      doc,
-      api: o.accounts,
-      render: o.render,
-      sleep,
-      done: () => void fill(),
-      fillRest: async (form) => {
-        // Boxes on a sign-up form are terms and mailing lists: the user's to tick.
-        const fetchAnswers: RunOptions['fetchAnswers'] = (u, fields) => api.answers(u, fields.filter((f) => f.fieldType !== 'checkbox'));
-        await runAutofill(form.root, { ...opts, fetchAnswers, onItem: undefined });
-      },
-    });
+    (isWorkdayHost(url())
+      ? createWorkdayAccountFlow({
+          doc,
+          api: o.accounts,
+          render: o.render,
+          sleep,
+          done: () => void fill(),
+        })
+      : createAccountFlow({
+          doc,
+          api: o.accounts,
+          render: o.render,
+          sleep,
+          done: () => void fill(),
+          fillRest: async (form) => {
+            // Boxes on a sign-up form are terms and mailing lists: the user's to tick.
+            const fetchAnswers: RunOptions['fetchAnswers'] = (u, fields) => api.answers(u, fields.filter((f) => f.fieldType !== 'checkbox'));
+            await runAutofill(form.root, { ...opts, fetchAnswers, onItem: undefined });
+          },
+        }));
 
   async function attachResume(form: Root) {
     for (const el of queryControls(form)) {
