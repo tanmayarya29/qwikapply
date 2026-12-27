@@ -1,3 +1,4 @@
+import { EventEmitter } from 'events';
 import { describe, it, expect, vi } from 'vitest';
 import * as imaps from 'imap-simple';
 import { GmailService, signInProblem } from './gmail.service';
@@ -46,6 +47,20 @@ describe('a code from a job site', () => {
   });
   it('says when there is no mailbox', async () => {
     expect(await make(null).findSiteCode('u1', 'careers.acme.com', new Date())).toEqual({ mailbox: false, code: null });
+  });
+  it('swallows and logs IMAP connection errors (e.g. ECONNRESET) instead of crashing the process', async () => {
+    const conn = Object.assign(new EventEmitter(), {
+      openBox: vi.fn(),
+      search: vi.fn(async () => []),
+      end: vi.fn(),
+    });
+    vi.mocked(imaps.connect).mockResolvedValueOnce(conn as any);
+    const svc = make({ status: 'active', email: 'me@example.com', imapPassword: 'x' });
+    const warn = vi.spyOn((svc as any).logger, 'warn').mockImplementation(() => undefined);
+    await svc.findSiteCode('u1', 'careers.acme.com', new Date(now - 60_000));
+    expect(() => conn.emit('error', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }))).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ECONNRESET'));
+    vi.mocked(imaps.connect).mockReset();
   });
 });
 
