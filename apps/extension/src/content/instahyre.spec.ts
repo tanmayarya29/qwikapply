@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiteFacts } from '../shared/sites';
 import { fits, readCards, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
-import { workInstahyre, type Deps } from './instahyre-flow';
+import { looseExperienceMatches, looseTitleMatches, workInstahyre, type Deps } from './instahyre-flow';
 
 /** A made-up page that behaves like the real one: lists that change, a window with the job, and what Apply leads to. */
 interface Job { company: string; title: string; years?: string; text?: string; elsewhere?: boolean }
@@ -66,12 +66,18 @@ const beta: Job = { company: 'Beta', title: 'Backend Engineer' };
 beforeEach(() => (document.body.innerHTML = ''));
 
 describe('applying', () => {
-  it('applies to the first eligible job without client-side fit filtering, and believes only the site’s own list of applications', async () => {
-    const { sent } = site({ applied: [beta], recommended: [{ company: 'AnyCo', title: 'Frontend Developer', years: '9-12 Years' }, acme] });
+  it('uses loose title and max-years experience matching, skipping unrelated roles and over-senior posts', async () => {
+    expect(looseTitleMatches('Platform Engineer', facts)).toBe(true);
+    expect(looseTitleMatches('Backend Developer', facts)).toBe(true);
+    expect(looseTitleMatches('Store Manager', facts)).toBe(false);
+    expect(looseExperienceMatches('Backend Engineer', 'Experience: 3-5 Years of experience.', facts)).toBe(true);
+    expect(looseExperienceMatches('Backend Engineer', 'Experience: 9-12 Years of experience.', facts)).toBe(false);
+
+    const { sent } = site({ applied: [beta], recommended: [{ company: 'Shop', title: 'Store Manager' }, { company: 'Old', title: 'Backend Engineer', years: '9-12 Years' }, { company: 'AnyCo', title: 'Platform Engineer', years: '2-4 Years' }] });
     const d = deps();
     expect(await workInstahyre(document, d)).toBe('done');
-    expect(sent).toEqual(['AnyCo - Frontend Developer']);
-    expect(d.start).toHaveBeenCalledWith({ url: 'https://www.instahyre.com/job-1-x/', title: 'Frontend Developer', company: 'AnyCo', location: 'Pune' });
+    expect(sent).toEqual(['AnyCo - Platform Engineer']);
+    expect(d.start).toHaveBeenCalledWith({ url: 'https://www.instahyre.com/job-1-x/', title: 'Platform Engineer', company: 'AnyCo', location: 'Pune' });
     expect(d.submit.mock.invocationCallOrder[0]).toBeLessThan(d.report.mock.invocationCallOrder[0]);
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
   });

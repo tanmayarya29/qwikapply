@@ -133,8 +133,14 @@ export class SiteApplyService {
     const settings = await this.autopilot.get(userId);
     await this.assertAllowed(this.prisma, userId, site, settings, now);
     const verdict = evaluateCandidate(
-      // The words that must be there are in the description, which the browser reads.
-      { ...settings, paused: false, minMatchScore: 0, includeKeywords: [] },
+      // Instahyre uses loose browser-side title + experience matching; on the server keep excluded companies blocked only.
+      {
+        ...settings,
+        paused: false,
+        minMatchScore: 0,
+        includeKeywords: [],
+        ...(site === 'instahyre' ? { excludeKeywords: [], includeCompanies: [] } : {}),
+      },
       { matchScore: 100, matchSource: 'user', companyName: dto.company, title: dto.title, description: '', platform: site },
       { appliedToday: 0, appliedTodayByPlatform: {} },
       now,
@@ -151,7 +157,7 @@ export class SiteApplyService {
         data: { location, ...whoCanApply({ title: dto.title, location: place, description: '' }) },
       });
     }
-    const concern = await this.jobs.concern(userId, applicationId);
+    const concern = site === 'instahyre' ? null : await this.jobs.concern(userId, applicationId);
     if (concern) {
       if (created) await this.prisma.application.deleteMany({ where: { id: applicationId, userId, status: AppStatus.MATCHED, submitAttemptedAt: null } });
       throw new ConflictException(concern.message);
