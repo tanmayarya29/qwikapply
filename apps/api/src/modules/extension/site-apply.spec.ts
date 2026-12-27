@@ -85,18 +85,19 @@ describe('start', () => {
     expect(prisma.jobListing.updateMany.mock.calls[0][0].data).toMatchObject({ location: 'Work From Home', countries: ['india'] });
     expect(prisma.application.update.mock.calls[0][0].data).toMatchObject({ siteApplyStartedAt: NOW });
   });
-  it('takes that site’s pages only, and follows the user’s lists', async () => {
+  it('takes that site’s pages only, keeps excluded companies blocked on Instahyre, and skips keyword/concern blocks on Instahyre', async () => {
     const { svc } = setup();
     await expect(svc.start('u1', 'instahyre', { ...JOB, url: 'https://example.com/job-12/' }, NOW)).rejects.toBeInstanceOf(BadRequestException);
     await expect(svc.start('u1', 'instahyre', { ...JOB, company: 'BadCo' }, NOW)).rejects.toThrow(/excluded companies/);
-    await expect(svc.start('u1', 'instahyre', { ...JOB, title: 'Sales Engineer' }, NOW)).rejects.toThrow(/sales/);
+    expect(await svc.start('u1', 'instahyre', { ...JOB, title: 'Sales Engineer' }, NOW)).toEqual({ applicationId: 'a1' });
   });
-  it('leaves nothing behind when a rule stops it, but keeps a job the user already had', async () => {
+  it('still enforces one-per-company concern on Naukri and Foundit', async () => {
+    const naukriJob = { url: 'https://www.naukri.com/job-listings-backend-12', title: 'Backend Engineer', company: 'Acme', location: 'Pune' };
     const fresh = setup({ concern: 'one per company' });
-    await expect(fresh.svc.start('u1', 'instahyre', JOB, NOW)).rejects.toThrow('one per company');
+    await expect(fresh.svc.start('u1', 'naukri', naukriJob, NOW)).rejects.toThrow('one per company');
     expect(fresh.prisma.application.deleteMany).toHaveBeenCalled();
     const had = setup({ concern: 'one per company', created: false });
-    await expect(had.svc.start('u1', 'instahyre', JOB, NOW)).rejects.toThrow('one per company');
+    await expect(had.svc.start('u1', 'naukri', naukriJob, NOW)).rejects.toThrow('one per company');
     expect(had.prisma.application.deleteMany).not.toHaveBeenCalled();
   });
   it.each([[{ status: 'submitted' }], [{ status: 'applying' }], [{ submitAttemptedAt: NOW }]])('refuses %o', async (app) => {

@@ -1,8 +1,32 @@
+import { checkEligibility } from '../shared/eligibility';
+import { roleFit } from '../shared/rules';
 import type { AnswerResult, FieldDescriptor } from '../shared/types';
 import type { SiteFacts, SiteResult } from '../shared/sites';
 import { runAutofill } from './autofill';
 import { collectFields, hasValue } from './dom';
 import { appliedCompanies, closeJob, findTab, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
+
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'all', 'any', 'new', 'job', 'jobs']);
+const titleTokens = (roles: string[]) =>
+  [...new Set(roles.flatMap((r) => r.toLowerCase().split(/[^a-z0-9]+/)).filter((t) => t.length >= 2 && !STOP_WORDS.has(t)))];
+
+/**
+ * Loose title match: passes if exact roleFit matches OR any meaningful word from the user's target roles appears in the title.
+ * If the user has no roles configured, passes all titles.
+ */
+export function looseTitleMatches(title: string, facts: SiteFacts): boolean {
+  const roles = facts.profile?.roles ?? [];
+  if (!roles.length) return true;
+  if (roleFit(title, roles) >= 1) return true;
+  const words = new Set(title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  return titleTokens(roles).some((t) => words.has(t));
+}
+
+/** Loose experience check: only checks maxYearsRequired when the user set one. */
+export function looseExperienceMatches(title: string, description: string, facts: SiteFacts): boolean {
+  if (facts.rules.maxYearsRequired == null) return true;
+  return checkEligibility({ title, description }, { ...facts.rules, graduationYears: [] }).eligible;
+}
 
 /** Jobs opened in one run, and pages looked at in one list, before it rests. */
 export const MAX_OPENED = 25;
@@ -64,7 +88,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
   /** null: nothing here, go on with the next list. */
   const look = async (cards: Card[], recommended: boolean): Promise<FlowEnd | null> => {
     for (let page = 0; ; page++) {
-      const candidates = cards.filter((c) => c.open && !skip.seen.has(c.key) && !skip.companies.has(c.company.trim().toLowerCase()));
+      const candidates = cards.filter((c) => c.open && !skip.seen.has(c.key) && !skip.companies.has(c.company.trim().toLowerCase()) && looseTitleMatches(c.title, d.facts));
       for (const key of candidates.map((c) => c.key)) {
         if (opened >= MAX_OPENED) return 'empty';
         // Read again: the page may have drawn its list anew since.
@@ -78,7 +102,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
           return j && card.key.includes(j.title) && card.key.startsWith(j.company) && j;
         });
         if (wall) return { wall, reported: false };
-        const end = job && job.apply ? await apply(card, job) : null;
+        const end = job && job.apply && looseTitleMatches(job.title, d.facts) && looseExperienceMatches(job.title, job.text, d.facts) ? await apply(card, job) : null;
         if (end) return end;
         skip.seen.add(key);
         await d.saw(key);
