@@ -155,6 +155,15 @@ export class GmailService implements OnModuleInit {
     };
   }
 
+  /** Connects over IMAP and attaches an error listener so transient socket resets (e.g. ECONNRESET) don't crash the API. */
+  private async connectImap(email: string, password: string): Promise<imaps.ImapSimple> {
+    const conn = await imaps.connect({ imap: this.imapFor(email, password) });
+    conn.on?.('error', (err: Error & { code?: string }) => {
+      this.logger.warn(`IMAP connection error (${err?.code ?? 'unknown'}): ${err?.message ?? err}`);
+    });
+    return conn;
+  }
+
   private smtpFor(email: string, password: string) {
     return nodemailer.createTransport({
       host: this.config.get<string>('GMAIL_SMTP_HOST') || 'smtp.gmail.com',
@@ -281,7 +290,7 @@ export class GmailService implements OnModuleInit {
       throw new BadRequestException('An app password has 16 letters. Your normal Google password doesn’t work here.');
     }
     try {
-      const conn = await imaps.connect({ imap: this.imapFor(email, password) });
+      const conn = await this.connectImap(email, password);
       await conn.end();
     } catch (err: any) {
       const { refused, reason, message } = signInProblem(err);
@@ -312,7 +321,7 @@ export class GmailService implements OnModuleInit {
     }
     if (!config.imapPassword) return { working: false, message: 'Gmail isn’t connected.' };
     try {
-      await (await imaps.connect({ imap: this.imapFor(config.email, config.imapPassword) })).end();
+      await (await this.connectImap(config.email, config.imapPassword)).end();
     } catch (err) {
       return failed(err, 'read your mail');
     }
@@ -388,9 +397,7 @@ export class GmailService implements OnModuleInit {
     if (!config.imapPassword) return null;
 
     try {
-      const conn = await imaps.connect({
-        imap: this.imapFor(config.email, config.imapPassword),
-      });
+      const conn = await this.connectImap(config.email, config.imapPassword);
 
       await conn.openBox('INBOX');
 
@@ -524,9 +531,7 @@ export class GmailService implements OnModuleInit {
     company?: string,
   ): Promise<string | null> {
     let newest: { at: number; code: string } | null = null;
-    const conn = await imaps.connect({
-      imap: this.imapFor(config.email, config.imapPassword!),
-    });
+    const conn = await this.connectImap(config.email, config.imapPassword!);
     try {
       await conn.openBox('INBOX');
       const day = new Date(sinceDate.getTime() - 24 * 3600_000);
@@ -574,7 +579,7 @@ export class GmailService implements OnModuleInit {
         return { mailbox: true, code: null };
       }
       let newest: { at: number; code: string } | null = null;
-      const conn = await imaps.connect({ imap: this.imapFor(config.email, config.imapPassword!) });
+      const conn = await this.connectImap(config.email, config.imapPassword!);
       try {
         await conn.openBox('INBOX');
         const day = new Date(since.getTime() - 24 * 3600_000);
@@ -730,9 +735,7 @@ export class GmailService implements OnModuleInit {
     config: { email: string; imapPassword: string | null },
     q: { address: string; messageIds: string[]; since: Date },
   ): Promise<string[]> {
-    const conn = await imaps.connect({
-      imap: this.imapFor(config.email, config.imapPassword!),
-    });
+    const conn = await this.connectImap(config.email, config.imapPassword!);
     try {
       const out: string[] = [];
       for (const box of await answerBoxes(conn)) {
@@ -795,9 +798,7 @@ export class GmailService implements OnModuleInit {
     senders: Set<string>,
     since: Date,
   ): Promise<AlertEmail[]> {
-    const conn = await imaps.connect({
-      imap: this.imapFor(config.email, config.imapPassword!),
-    });
+    const conn = await this.connectImap(config.email, config.imapPassword!);
     try {
       await conn.openBox('INBOX');
       const out: AlertEmail[] = [];
@@ -1022,9 +1023,7 @@ export class GmailService implements OnModuleInit {
           snippet: body.substring(0, 200) || msg.data.snippet || '',
         };
       } else if (mode === 'imap') {
-        const conn = await imaps.connect({
-          imap: this.imapFor(config.email, config.imapPassword!),
-        });
+        const conn = await this.connectImap(config.email, config.imapPassword!);
 
         await conn.openBox('INBOX');
 
