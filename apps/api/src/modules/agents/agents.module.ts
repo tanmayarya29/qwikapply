@@ -6,6 +6,7 @@ import { ResumeTailorAgent } from './specialized/resume-tailor.agent';
 import { QALearnerAgent } from './specialized/qa-learner.agent';
 import { PageAnalyzerAgent } from './specialized/page-analyzer.agent';
 import { FormFillerAgent } from './specialized/form-filler.agent';
+import { GovApplyAgent } from './specialized/gov-apply.agent';
 import { AgentsController } from './agents.controller';
 
 import { PrismaModule } from '../prisma/prisma.module';
@@ -21,6 +22,7 @@ import { ResumesModule } from '../resumes/resumes.module';
     QALearnerAgent,
     PageAnalyzerAgent,
     FormFillerAgent,
+    GovApplyAgent,
   ],
   controllers: [AgentsController],
   exports: [
@@ -30,6 +32,7 @@ import { ResumesModule } from '../resumes/resumes.module';
     QALearnerAgent,
     PageAnalyzerAgent,
     FormFillerAgent,
+    GovApplyAgent,
   ],
 })
 export class AgentsModule {}

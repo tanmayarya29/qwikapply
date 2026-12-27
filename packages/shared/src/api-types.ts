@@ -3089,23 +3089,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/team": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["TeamController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/team/{key}": {
+    "/api/v1/gov-jobs/plan": {
         parameters: {
             query?: never;
             header?: never;
@@ -3113,8 +3097,25 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["TeamController_setPaused"];
-        post?: never;
+        put?: never;
+        /** Dynamic ReAct + HITL plan over anonymized field metadata (never sends saved values or files to AI). */
+        post: operations["GovJobsController_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/extension/gov/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GovPlanExtensionController_plan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3226,6 +3227,38 @@ export interface paths {
         };
         get: operations["GovFormController_file"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TeamController_setPaused"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5585,29 +5618,49 @@ export interface components {
             /** @enum {string} */
             status: "saved" | "applying" | "applied" | "none";
         };
-        AgentNeedDto: {
-            text: string;
-            /** @description Page of the app where the user can do it. */
-            link: string;
-        };
-        AgentStatusDto: {
-            /** @description finder | applier | referrals | linkedin | mail */
+        GovPlanFieldDto: {
             key: string;
-            paused: boolean;
-            /** @description True while its work runs right now. */
-            working: boolean;
-            /** @description What it is doing, or what it waits for. One sentence. */
-            doing: string;
-            /** @description What it did in the last 24 hours, newest work first. */
-            did: string[];
-            needs: components["schemas"]["AgentNeedDto"][];
-            /** Format: date-time */
-            lastRunAt: string | null;
-            /** @description The last run failed. */
-            failed: boolean;
+            label: string;
+            fieldType?: string;
+            required?: boolean;
         };
-        SetAgentPausedDto: {
-            paused: boolean;
+        GovPlanRequestDto: {
+            url: string;
+            jobTitle?: string;
+            fields: components["schemas"]["GovPlanFieldDto"][];
+            uploads?: components["schemas"]["GovPlanFieldDto"][];
+        };
+        GovPlanFillActionDto: {
+            /** @enum {string} */
+            source: "gov_detail" | "gov_document";
+            key: string;
+            label: string;
+            targetKey: string;
+        };
+        GovPlanHitlGateDto: {
+            /** @enum {string} */
+            kind: "declaration" | "consent" | "signature" | "captcha" | "otp" | "payment" | "identity_number" | "missing_detail" | "missing_document" | "ambiguous_field" | "final_submit";
+            key: string;
+            label: string;
+            reason: string;
+            blocking: boolean;
+        };
+        GovPlanTraceStepDto: {
+            /** @enum {string} */
+            status: "ready" | "needs_human" | "blocked";
+            step: number;
+            thought: string;
+            action: string;
+            observation: string;
+        };
+        GovApplyPlanDto: {
+            /** @enum {string} */
+            mode: "react_llm" | "deterministic";
+            summary: string;
+            canAutoFill: boolean;
+            fillActions: components["schemas"]["GovPlanFillActionDto"][];
+            hitlGates: components["schemas"]["GovPlanHitlGateDto"][];
+            trace: components["schemas"]["GovPlanTraceStepDto"][];
         };
         GovDocumentDto: {
             /** @enum {string} */
@@ -5675,6 +5728,30 @@ export interface components {
         GovFormHelpDto: {
             answers: components["schemas"]["GovFormAnswerDto"][];
             files: components["schemas"]["GovFormFileDto"][];
+        };
+        AgentNeedDto: {
+            text: string;
+            /** @description Page of the app where the user can do it. */
+            link: string;
+        };
+        AgentStatusDto: {
+            /** @description finder | applier | referrals | linkedin | mail */
+            key: string;
+            paused: boolean;
+            /** @description True while its work runs right now. */
+            working: boolean;
+            /** @description What it is doing, or what it waits for. One sentence. */
+            doing: string;
+            /** @description What it did in the last 24 hours, newest work first. */
+            did: string[];
+            needs: components["schemas"]["AgentNeedDto"][];
+            /** Format: date-time */
+            lastRunAt: string | null;
+            /** @description The last run failed. */
+            failed: boolean;
+        };
+        SetAgentPausedDto: {
+            paused: boolean;
         };
         RecruiterEmailSettingsDto: {
             enabled: boolean;
@@ -10623,37 +10700,39 @@ export interface operations {
             };
         };
     };
-    TeamController_list: {
+    GovJobsController_plan: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GovPlanRequestDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentStatusDto"][];
+                    "application/json": components["schemas"]["GovApplyPlanDto"];
                 };
             };
         };
     };
-    TeamController_setPaused: {
+    GovPlanExtensionController_plan: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                key: "finder" | "applier" | "referrals" | "linkedin" | "mail";
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetAgentPausedDto"];
+                "application/json": components["schemas"]["GovPlanRequestDto"];
             };
         };
         responses: {
@@ -10662,7 +10741,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentStatusDto"];
+                    "application/json": components["schemas"]["GovApplyPlanDto"];
                 };
             };
         };
@@ -10889,6 +10968,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    TeamController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusDto"][];
+                };
+            };
+        };
+    };
+    TeamController_setPaused: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: "finder" | "applier" | "referrals" | "linkedin" | "mail";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentPausedDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatusDto"];
+                };
             };
         };
     };

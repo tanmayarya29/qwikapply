@@ -439,6 +439,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return fetchResume(req.applicationId);
     case 'govForm':
       return api('/extension/gov/form', { method: 'POST', body: { url: bare(senderUrl), fields: req.fields } });
+    case 'govPlan':
+      return api('/extension/gov/plan', { method: 'POST', body: { url: bare(senderUrl), fields: req.fields, uploads: req.uploads } });
     case 'govFile':
       return fetchGovFile(req.id, bare(senderUrl));
     case 'answers':

@@ -6433,56 +6433,16 @@
         ]
       }
     },
-    "/api/v1/team": {
-      "get": {
-        "operationId": "TeamController_list",
+    "/api/v1/gov-jobs/plan": {
+      "post": {
+        "operationId": "GovJobsController_plan",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AgentStatusDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Team"
-        ]
-      }
-    },
-    "/api/v1/team/{key}": {
-      "put": {
-        "operationId": "TeamController_setPaused",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "finder",
-                "applier",
-                "referrals",
-                "linkedin",
-                "mail"
-              ]
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetAgentPausedDto"
+                "$ref": "#/components/schemas/GovPlanRequestDto"
               }
             }
           }
@@ -6493,14 +6453,46 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentStatusDto"
+                  "$ref": "#/components/schemas/GovApplyPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Dynamic ReAct + HITL plan over anonymized field metadata (never sends saved values or files to AI).",
+        "tags": [
+          "GovJobs"
+        ]
+      }
+    },
+    "/api/v1/extension/gov/plan": {
+      "post": {
+        "operationId": "GovPlanExtensionController_plan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovPlanRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovApplyPlanDto"
                 }
               }
             }
           }
         },
         "tags": [
-          "Team"
+          "GovPlanExtension"
         ]
       }
     },
@@ -6774,6 +6766,77 @@
         },
         "tags": [
           "GovForm"
+        ]
+      }
+    },
+    "/api/v1/team": {
+      "get": {
+        "operationId": "TeamController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/team/{key}": {
+      "put": {
+        "operationId": "TeamController_setPaused",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "finder",
+                "applier",
+                "referrals",
+                "linkedin",
+                "mail"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentPausedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Team"
         ]
       }
     },
@@ -15172,83 +15235,204 @@
           "status"
         ]
       },
-      "AgentNeedDto": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string",
-            "description": "Page of the app where the user can do it."
-          }
-        },
-        "required": [
-          "text",
-          "link"
-        ]
-      },
-      "AgentStatusDto": {
+      "GovPlanFieldDto": {
         "type": "object",
         "properties": {
           "key": {
             "type": "string",
-            "description": "finder | applier | referrals | linkedin | mail"
+            "minLength": 1,
+            "maxLength": 300
           },
-          "paused": {
+          "label": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "fieldType": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "required": {
             "type": "boolean"
-          },
-          "working": {
-            "type": "boolean",
-            "description": "True while its work runs right now."
-          },
-          "doing": {
-            "type": "string",
-            "description": "What it is doing, or what it waits for. One sentence."
-          },
-          "did": {
-            "description": "What it did in the last 24 hours, newest work first.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "needs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AgentNeedDto"
-            }
-          },
-          "lastRunAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "failed": {
-            "type": "boolean",
-            "description": "The last run failed."
           }
         },
         "required": [
           "key",
-          "paused",
-          "working",
-          "doing",
-          "did",
-          "needs",
-          "lastRunAt",
-          "failed"
+          "label"
         ]
       },
-      "SetAgentPausedDto": {
+      "GovPlanRequestDto": {
         "type": "object",
         "properties": {
-          "paused": {
+          "url": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2000
+          },
+          "jobTitle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "fields": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovPlanFieldDto"
+            }
+          },
+          "uploads": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovPlanFieldDto"
+            }
+          }
+        },
+        "required": [
+          "url",
+          "fields"
+        ]
+      },
+      "GovPlanFillActionDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "gov_detail",
+              "gov_document"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "targetKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "key",
+          "label",
+          "targetKey"
+        ]
+      },
+      "GovPlanHitlGateDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "declaration",
+              "consent",
+              "signature",
+              "captcha",
+              "otp",
+              "payment",
+              "identity_number",
+              "missing_detail",
+              "missing_document",
+              "ambiguous_field",
+              "final_submit"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "blocking": {
             "type": "boolean"
           }
         },
         "required": [
-          "paused"
+          "kind",
+          "key",
+          "label",
+          "reason",
+          "blocking"
+        ]
+      },
+      "GovPlanTraceStepDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ready",
+              "needs_human",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "type": "number"
+          },
+          "thought": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "observation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "step",
+          "thought",
+          "action",
+          "observation"
+        ]
+      },
+      "GovApplyPlanDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "react_llm",
+              "deterministic"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "canAutoFill": {
+            "type": "boolean"
+          },
+          "fillActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovPlanFillActionDto"
+            }
+          },
+          "hitlGates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovPlanHitlGateDto"
+            }
+          },
+          "trace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovPlanTraceStepDto"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "summary",
+          "canAutoFill",
+          "fillActions",
+          "hitlGates",
+          "trace"
         ]
       },
       "GovDocumentDto": {
@@ -15532,6 +15716,85 @@
         "required": [
           "answers",
           "files"
+        ]
+      },
+      "AgentNeedDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "Page of the app where the user can do it."
+          }
+        },
+        "required": [
+          "text",
+          "link"
+        ]
+      },
+      "AgentStatusDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "finder | applier | referrals | linkedin | mail"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "working": {
+            "type": "boolean",
+            "description": "True while its work runs right now."
+          },
+          "doing": {
+            "type": "string",
+            "description": "What it is doing, or what it waits for. One sentence."
+          },
+          "did": {
+            "description": "What it did in the last 24 hours, newest work first.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentNeedDto"
+            }
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "The last run failed."
+          }
+        },
+        "required": [
+          "key",
+          "paused",
+          "working",
+          "doing",
+          "did",
+          "needs",
+          "lastRunAt",
+          "failed"
+        ]
+      },
+      "SetAgentPausedDto": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused"
         ]
       },
       "RecruiterEmailSettingsDto": {
