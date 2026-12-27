@@ -66,10 +66,35 @@ export QWIKAPPLY_LOCAL_AI=true
 export QWIKAPPLY_REAL_LOGINS="$(sed -n 's/^QWIKAPPLY_REAL_LOGINS=//p' .env | tail -1)"
 
 echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
-echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
-(cd apps/api && npx playwright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
+# Only reinstall packages when node_modules is missing or a package manifest/lockfile changed (override with FORCE_INSTALL=1).
+DEPS_HASH=$(node -e '
+const fs = require("fs"), c = require("crypto");
+const h = c.createHash("sha256");
+for (const f of ["package.json", "package-lock.json", "apps/api/package.json", "apps/web/package.json", "packages/shared/package.json"]) {
+  if (fs.existsSync(f)) h.update(f + "\0").update(fs.readFileSync(f));
+}
+console.log(h.digest("hex"));
+')
+if [ "${FORCE_INSTALL:-}" = 1 ] || [ ! -d node_modules ] || [ "$(cat "$RUN/deps.sha256" 2>/dev/null || true)" != "$DEPS_HASH" ]; then
+  echo "2/4 Installing"; npm ci --no-audit --no-fund > "$RUN/install.log" 2>&1 || fail "Install failed, see $RUN/install.log"
+  printf '%s\n' "$DEPS_HASH" > "$RUN/deps.sha256"
+else
+  echo "2/4 Installing (skipped — packages unchanged)"
+fi
+if ! node -e 'const fs = require("fs"), p = require("playwright"); process.exit(fs.existsSync(p.chromium.executablePath()) ? 0 : 1)' 2>/dev/null; then
+  (cd apps/api && npx playwright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
+fi
 echo "3/4 Building"
-{ npm run db:generate && npm run db:migrate:deploy --workspace=apps/api && npm run build --workspace=apps/api && npm run build --workspace=apps/web && npm run build:extension; } > "$RUN/build.log" 2>&1 || fail "Build failed, see $RUN/build.log"
+{ npm run db:generate && npm run db:migrate:deploy --workspace=apps/api; } > "$RUN/build.log" 2>&1 || fail "Database setup failed, see $RUN/build.log"
+npm run build --workspace=apps/api > "$RUN/build-api.log" 2>&1 & PID_API=$!
+npm run build --workspace=apps/web > "$RUN/build-web.log" 2>&1 & PID_WEB=$!
+npm run build:extension > "$RUN/build-ext.log" 2>&1 & PID_EXT=$!
+BUILD_OK=1
+wait "$PID_API" || { echo "  API build failed, see $RUN/build-api.log" >&2; BUILD_OK=0; }
+wait "$PID_WEB" || { echo "  Web build failed, see $RUN/build-web.log" >&2; BUILD_OK=0; }
+wait "$PID_EXT" || { echo "  Extension build failed, see $RUN/build-ext.log" >&2; BUILD_OK=0; }
+cat "$RUN/build-api.log" "$RUN/build-web.log" "$RUN/build-ext.log" >> "$RUN/build.log"
+[ "$BUILD_OK" = 1 ] || fail "Build failed, see $RUN/build.log"
 echo "4/4 Starting"
 (cd apps/api && exec nohup node dist/main) > "$RUN/api.log" 2>&1 & echo $! > "$RUN/api.pid"
 (cd apps/web && exec nohup node ../../node_modules/next/dist/bin/next start -p "$WEB_PORT" -H 127.0.0.1) > "$RUN/web.log" 2>&1 & echo $! > "$RUN/web.pid"
