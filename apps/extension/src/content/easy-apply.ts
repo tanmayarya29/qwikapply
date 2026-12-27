@@ -53,8 +53,14 @@ function findButton(root: ParentNode, re: RegExp, evenDisabled = false): HTMLEle
 }
 
 export function findModal(doc: Document): HTMLElement | null {
-  const dialogs = Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"], dialog[open], .artdeco-modal'));
-  return dialogs.find((d) => isVisible(d) && (d.querySelector('input, select, textarea, button') !== null)) ?? null;
+  const dialogs = Array.from(doc.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"], dialog[open], .artdeco-modal.jobs-easy-apply-modal, .artdeco-modal'));
+  return dialogs.find((d) => {
+    if (!isVisible(d) || d.querySelector('input, select, textarea, button') === null) return false;
+    if (d.classList.contains('artdeco-modal') && !d.hasAttribute('role') && !d.hasAttribute('aria-modal') && !d.classList.contains('jobs-easy-apply-modal')) {
+      return /\b(apply|application)\b/i.test(norm(d.querySelector('h1, h2, h3')?.textContent));
+    }
+    return true;
+  }) ?? null;
 }
 
 const EASY_APPLY_RE = /^easy apply\b/i;
@@ -182,7 +188,7 @@ export function readJobPage(doc: Document): JobPage {
   if (easy) return { kind: 'ready', label: accessibleName(easy) };
   const modal = findModal(doc);
   if (modal && (findButton(modal, NEXT_RE) || findButton(modal, REVIEW_RE) || findButton(modal, SUBMIT_RE))) return { kind: 'ready', label: '' };
-  const apply = clickables(doc).find((b) => /^apply( now)?$|apply (?:to .+ )?on (?:the )?company (?:web)?site/i.test(accessibleName(b)));
+  const apply = clickables(doc).find((b) => /^apply( now)?$|^apply (?:to .+ )?on (?:the )?company (?:web)?site$/i.test(accessibleName(b)));
   if (apply) return { kind: 'external', href: (apply as HTMLAnchorElement).href || null };
   if (/you applied|application submitted|applied (\d+|a|an) (second|minute|hour|day|week)/i.test(norm(doc.body?.textContent).slice(0, 6000))) return { kind: 'applied' };
   return { kind: 'none' };

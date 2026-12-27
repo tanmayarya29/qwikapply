@@ -185,6 +185,16 @@ describe('questions and walls', () => {
     expect(appliedNow).toBe(true);
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
   });
+
+  it('does not click page-level filter chips containing × or unrelated Apply buttons', async () => {
+    const { closePopups, readOpenJob } = await import('./instahyre');
+    const chipClicked = vi.fn();
+    document.body.innerHTML = `<button id="chip">Backend ×</button><div class="application-modal-wrap"><div class="profile-info"><h1>Backend Engineer</h1><h2 class="company-name">Nova</h2></div><div id="job-description">${GOOD}</div><button class="btn-primary new-btn">Apply filter</button></div>`;
+    document.getElementById('chip')!.onclick = chipClicked;
+    expect(readOpenJob(document)?.apply).toBeNull();
+    expect(closePopups(document)).toBe(false);
+    expect(chipClicked).not.toHaveBeenCalled();
+  });
 });
 
 it('judges a job by the user’s own rules', () => {

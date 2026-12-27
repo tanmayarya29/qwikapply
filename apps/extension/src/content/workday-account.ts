@@ -100,7 +100,7 @@ const LOCKED_RE = /\b(?:account (?:is |has been )?(?:temporarily )?locked|too ma
 const POLICY_RE = /\b(?:password must|does not meet (?:the )?(?:password )?requirements|password requirements|weak password|at least \d+ characters|special character|uppercase|lowercase)\b/i;
 const UNVERIFIED_RE = /\b(?:verify your email|email (?:is |not )?unverified|confirm your email|account (?:is )?not (?:yet )?(?:verified|activated)|sent (?:you )?a verification)\b/i;
 const NO_ACCOUNT_RE = /\b(?:no (?:matching )?account|account (?:does not|doesn['’]t) exist|user not found|not registered|could not find an account)\b/i;
-const INVALID_RE = /\b(?:invalid (?:user ?name|email|password|credentials)|incorrect|wrong (?:email|password)|do(?:es)? ?n['’]t match|try again|login failed|unable to sign in)\b/i;
+const INVALID_RE = /\b(?:invalid (?:user ?name|email|password|credentials)|incorrect (?:user ?name|email|password|credentials)|wrong (?:email|password)|credentials? do(?:es)? ?n['’]t match|unrecogni[sz]ed (?:user ?name|email)|login failed|unable to sign in)\b/i;
 
 export function classifyWorkdayReply(messages: string[]): WorkdayReply | null {
   const text = messages.join(' | ');
@@ -240,10 +240,7 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
       actions,
       'Your password stays only on Workday (never sent to QwikApply or AI). QwikApply carries on once signed in.',
     );
-    waitFor(() => {
-      const k = readWorkdayState(doc).kind;
-      return k === 'application' || k === 'none';
-    });
+    waitFor(() => readWorkdayState(doc).kind === 'application');
   }
 
   async function startForgotPassword(host: string, knownEmail?: string) {
@@ -316,8 +313,8 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     }
     if (reply === 'password_policy') {
       return say(
-        `${host} rejected the password format during account creation.`,
-        [logins, act('Try creating again', () => startCreate(host), true)],
+        `${host} rejected the password format during account creation. Update your draft password in My logins before trying again.`,
+        [logins, cont],
         detail ? `Workday said: “${detail}”.` : 'Workday usually requires uppercase, lowercase, a number, and a special character.',
       );
     }
@@ -407,7 +404,14 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
       pressed = true;
       void api.pressed().catch(() => undefined);
     };
-    screen.submit?.addEventListener('click', onPress);
+    const submitBtn = screen.submit;
+    const formEl = screen.email.form;
+    submitBtn?.addEventListener('click', onPress);
+    formEl?.addEventListener('submit', onPress);
+    const cleanup = () => {
+      submitBtn?.removeEventListener('click', onPress);
+      formEl?.removeEventListener('submit', onPress);
+    };
 
     const mine = ++round;
     say(
@@ -417,22 +421,32 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     );
 
     void (async () => {
-      for (let i = 0; i < 600 && mine === round; i++) {
-        await o.sleep(1000);
-        if (mine !== round) return;
-        const fresh = workdayErrors(doc).filter((m) => !before.includes(m));
-        const reply = classifyWorkdayReply(fresh);
-        if (reply === 'exists') return handleExistingOrRefused(host, username, 'exists', fresh[0]);
-        if (reply === 'password_policy') return handleExistingOrRefused(host, username, 'password_policy', fresh[0]);
-        if (reply === 'unverified') return handleExistingOrRefused(host, username, 'unverified', fresh[0]);
-        const now = readWorkdayState(doc);
-        if (now.kind === 'verify_email') return handleExistingOrRefused(host, username, 'unverified', now.errors[0]);
-        if (now.kind === 'application' || (pressed && now.kind === 'none')) {
-          await api.outcome('created').catch(() => undefined);
-          say('Workday account created.');
-          o.done();
-          return;
+      try {
+        for (let i = 0; i < 600 && mine === round; i++) {
+          await o.sleep(1000);
+          if (mine !== round || busy) return;
+          const fresh = workdayErrors(doc).filter((m) => !before.includes(m));
+          const reply = classifyWorkdayReply(fresh);
+          if (reply === 'exists' || reply === 'password_policy' || reply === 'unverified') {
+            busy = true;
+            try { await handleExistingOrRefused(host, username, reply, fresh[0]); } finally { busy = false; }
+            return;
+          }
+          const now = readWorkdayState(doc);
+          if (now.kind === 'verify_email') {
+            busy = true;
+            try { await handleExistingOrRefused(host, username, 'unverified', now.errors[0]); } finally { busy = false; }
+            return;
+          }
+          if (now.kind === 'application' && pressed) {
+            await api.outcome('created').catch(() => undefined);
+            say('Workday account created.');
+            o.done();
+            return;
+          }
         }
+      } finally {
+        cleanup();
       }
     })();
   }

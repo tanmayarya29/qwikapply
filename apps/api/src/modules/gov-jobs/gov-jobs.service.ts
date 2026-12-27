@@ -94,7 +94,7 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
   /** Open government jobs queued for extension auto-apply: saved/applying first, else top open official jobs. */
   async queue(userId: string, now = new Date()): Promise<GovQueueDto> {
     const { jobs } = await this.list(userId, now);
-    const eligible = jobs.filter((j) => j.status !== 'applied' && checkLink(j.applyUrl).official && (!j.closesAt || j.closesAt > now));
+    const eligible = jobs.filter((j) => j.status !== 'applied' && /^https:\/\//i.test(j.applyUrl) && checkLink(j.applyUrl).official && (!j.closesAt || j.closesAt > now));
     const saved = eligible.filter((j) => j.status === 'saved' || j.status === 'applying');
     const chosen = (saved.length ? saved : eligible).slice(0, 25);
     return {

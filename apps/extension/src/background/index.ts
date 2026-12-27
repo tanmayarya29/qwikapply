@@ -18,7 +18,7 @@ import { createSiteRunner } from './site-run';
 const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
 const GOV_RUN_KEY = 'govRun';
-type StoredGovRun = { tabId: number; job: GovQueueJob; skippedIds: string[] };
+type StoredGovRun = { tabId: number; job: GovQueueJob; queue: GovQueueJob[]; skippedIds: string[] };
 const getGovRun = async (): Promise<StoredGovRun | null> =>
   ((await chrome.storage.session.get(GOV_RUN_KEY))[GOV_RUN_KEY] as StoredGovRun | undefined) ?? null;
 const setGovRun = (run: StoredGovRun) => chrome.storage.session.set({ [GOV_RUN_KEY]: run });
@@ -481,30 +481,32 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       await clearGovRun();
       return { stopped: true };
     case 'govRunStart': {
+      if (tabId !== undefined) throw new Error('Start government auto-apply from the extension popup.');
       const q = (await api('/extension/gov/queue')) as GovQueue;
-      const job = (req.id ? q.jobs.find((j) => j.id === req.id) : q.jobs[0]) ?? null;
-      if (!job) return { started: false, reason: 'No open official government jobs in queue.' };
-      if (!isOfficialPage(job.applyUrl)) return { started: false, reason: 'Next job link is not an official portal.' };
+      const eligible = q.jobs.filter((j) => isOfficialPage(j.applyUrl));
+      const job = (req.id ? eligible.find((j) => j.id === req.id) : eligible[0]) ?? null;
+      if (!job) return { started: false, reason: 'No open HTTPS official government jobs in queue.' };
       await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
       const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
-      if (tab.id) await setGovRun({ tabId: tab.id, job, skippedIds: [] });
+      if (tab.id) await setGovRun({ tabId: tab.id, job, queue: eligible, skippedIds: [] });
       return { started: true, job };
     }
     case 'govRunNext': {
       const run = await getGovRun();
       if (!run) return { done: true, message: 'No active government job queue.' };
+      if (tabId !== undefined && tabId !== run.tabId) throw new Error('This tab is not the active government job tab.');
       const skippedIds = req.outcome === 'skipped' ? [...new Set([...run.skippedIds, run.job.id])] : run.skippedIds;
       if (req.outcome === 'applied') {
         await api(`/extension/gov/jobs/${encodeURIComponent(run.job.id)}/status`, { method: 'PUT', body: { status: 'applied' } });
       }
-      const q = (await api('/extension/gov/queue')) as GovQueue;
-      const next = q.jobs.find((j) => j.id !== run.job.id && !skippedIds.includes(j.id) && isOfficialPage(j.applyUrl)) ?? null;
+      // Walk the snapshotted queue so flipping job 1 to 'applying' doesn't shrink an open-jobs run to [job1].
+      const next = run.queue.find((j) => j.id !== run.job.id && !skippedIds.includes(j.id) && isOfficialPage(j.applyUrl)) ?? null;
       if (!next) {
         await clearGovRun();
         return { done: true, message: 'All queued government jobs processed.' };
       }
       await api(`/extension/gov/jobs/${encodeURIComponent(next.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
-      await setGovRun({ tabId: run.tabId, job: next, skippedIds });
+      await setGovRun({ tabId: run.tabId, job: next, queue: run.queue, skippedIds });
       const origin = `${new URL(next.applyUrl).origin}/*`;
       const hasPerm = await chrome.permissions.contains({ origins: [origin] });
       await chrome.tabs.update(run.tabId, { url: next.applyUrl, active: true });

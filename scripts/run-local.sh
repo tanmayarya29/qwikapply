@@ -81,7 +81,7 @@ if [ "${FORCE_INSTALL:-}" = 1 ] || [ ! -d node_modules ] || [ "$(cat "$RUN/deps.
 else
   echo "2/4 Installing (skipped — packages unchanged)"
 fi
-if ! node -e 'const fs = require("fs"), p = require("playwright"); process.exit(fs.existsSync(p.chromium.executablePath()) ? 0 : 1)' 2>/dev/null; then
+if ! (cd apps/api && node -e 'const fs = require("fs"), p = require("playwright"); process.exit(fs.existsSync(p.chromium.executablePath()) ? 0 : 1)') 2>/dev/null; then
   (cd apps/api && npx playwright install chromium) >> "$RUN/install.log" 2>&1 || echo "  The apply browser didn't install; everything else works. See $RUN/install.log"
 fi
 echo "3/4 Building"

@@ -40,11 +40,13 @@ export function readCards(doc: Document): Card[] {
   return shown(doc, '.btn-interested')
     .filter((b) => /view job/i.test(norm(b.textContent)))
     .flatMap((open) => {
-      const box = open.closest('.opportunity-block, .job-card, .row, li, article') ?? open.parentElement?.parentElement;
-      const key = norm(box?.querySelector('.company-name, h2, h3')?.textContent);
+      let box: Element | null = open.closest('.opportunity-block, .job-card, .row, li, article') ?? open.parentElement?.parentElement ?? null;
+      if (box && box.querySelectorAll('.btn-interested').length > 1) box = open.parentElement?.parentElement ?? null;
+      if (!box || box.querySelectorAll('.btn-interested').length > 1) return [];
+      const key = norm(box.querySelector('.company-name, h2, h3')?.textContent);
       const cut = key.indexOf(' - ');
-      const company = cut >= 1 ? key.slice(0, cut) : norm(box?.querySelector('.company-name')?.textContent);
-      const title = cut >= 1 ? key.slice(cut + 3) : norm(box?.querySelector('.job-title, h1, h2, h3')?.textContent);
+      const company = cut >= 1 ? key.slice(0, cut) : norm(box.querySelector('.company-name')?.textContent);
+      const title = cut >= 1 ? key.slice(cut + 3) : norm(box.querySelector('.job-title, h1, h2, h3')?.textContent);
       return company && title ? [{ key: key || `${company} - ${title}`, company, title, open, applied: false }] : [];
     });
 }
@@ -68,23 +70,26 @@ export interface OpenJob {
   apply: HTMLElement | null;
 }
 
+const APPLY_TEXT_RE = /^apply( now)?(\s*»)?$/i;
+const BAD_APPLY_RE = /company site|external|another site|employer|website|filter|changes/i;
+
 function findApplyButton(root: ParentNode): HTMLElement | null {
-  const isOk = (b: HTMLElement) =>
-    !(b as HTMLButtonElement).disabled &&
-    /\bapply\b/i.test(norm(b.textContent)) &&
-    !/company site|external|another site/i.test(norm(b.textContent));
+  const isOk = (b: HTMLElement) => {
+    const t = norm(b.textContent);
+    return !(b as HTMLButtonElement).disabled && APPLY_TEXT_RE.test(t) && !BAD_APPLY_RE.test(t);
+  };
   return (
     shown(root, '.btn-primary.new-btn').find(isOk) ??
     shown(root, '.bar-actions .apply button').find((b) => /^apply$/i.test(norm(b.textContent)) && !(b as HTMLButtonElement).disabled) ??
-    shown(root, 'button, a').find((b) => /^apply( now)?(\s*»)?$/i.test(norm(b.textContent)) && isOk(b)) ??
+    shown(root, 'button, a').find(isOk) ??
     null
   );
 }
 
 export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
   const modal =
-    shown(doc, '.application-modal-wrap').find((m) => m.querySelector('#job-description') || findApplyButton(m)) ??
-    shown(doc, '.modal.in, .modal.show, [role="dialog"]').find((m) => findApplyButton(m)) ??
+    shown(doc, '.application-modal-wrap').find((m) => m.querySelector('#job-description')) ??
+    shown(doc, '.modal.in, .modal.show, [role="dialog"]').find((m) => m.querySelector('#job-description') && findApplyButton(m)) ??
     null;
   if (!modal) return null;
   const title = norm(modal.querySelector('.profile-info h1, h1')?.textContent) || fallback?.title || '';
@@ -92,26 +97,26 @@ export function readOpenJob(doc: Document, fallback?: { title: string; company: 
   const body = modal.querySelector<HTMLElement>('#job-description');
   const text = norm(body?.innerText ?? body?.textContent);
   const apply = findApplyButton(modal);
-  if (!title || !company) return null;
-  if (text.length < 40 && !apply) return null;
+  if (!title || !company || text.length < 40) return null;
   const years = norm(modal.querySelector('.job-locations .experience')?.textContent);
   return { title, company, location: norm(modal.querySelector('.job-locations .location-span')?.textContent), text: `${years ? `Experience: ${years} of experience. ` : ''}${text}`, apply };
 }
 
 const CLOSE_POPUP_RE = /^(close|×|cancel|dismiss|got it|ok|no thanks)$/i;
+const POPUP_CONTAINERS = '.modal.in, .modal.show, .application-modal-wrap, [role="dialog"], [aria-modal="true"], .bootbox, .sweet-alert, .popup, #popup';
 
-/** Closes active job modals and any extra Instahyre popups/dialogs without clicking Apply/Submit/Next. */
+/** Closes active job modals and any extra Instahyre popups/dialogs without clicking page filters or Apply/Submit/Next. */
 export function closePopups(doc: Document): boolean {
   const modalClose = shown(doc, '.application-modal-close').at(-1);
   if (modalClose) {
     modalClose.click();
     return true;
   }
-  const extra = shown(doc, 'button, a').find((el) => {
+  const extra = shown(doc, POPUP_CONTAINERS).flatMap((box) => shown(box, 'button, a')).find((el) => {
     const t = norm(el.textContent);
     if (!t || t.length > 24) return false;
     if (/apply|submit|view job|next|search/i.test(t)) return false;
-    return CLOSE_POPUP_RE.test(t) || t.includes('×');
+    return CLOSE_POPUP_RE.test(t);
   });
   if (extra) {
     extra.click();

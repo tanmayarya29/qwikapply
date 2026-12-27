@@ -6,7 +6,7 @@ import * as imaps from 'imap-simple';
 import { simpleParser, ParsedMail } from 'mailparser';
 import * as nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { codeIsFor, extractSecurityCode } from './security-code';
 import { extractSiteCode, mailDomainsFor, sentBySite } from './site-code';
@@ -443,10 +443,26 @@ export class GmailService implements OnModuleInit {
     return null;
   }
 
+  private codeKey(userId: string, code: string): string {
+    return createHash('sha256').update(`${userId}:${code}`).digest('hex');
+  }
+
+  private isCodeClaimed(userId: string, code: string): boolean {
+    const now = Date.now();
+    const key = this.codeKey(userId, code);
+    const exp = this.claimedCodes.get(key);
+    if (!exp) return false;
+    if (exp <= now) {
+      this.claimedCodes.delete(key);
+      return false;
+    }
+    return true;
+  }
+
   private claimCode(userId: string, code: string): boolean {
     const now = Date.now();
     for (const [k, exp] of this.claimedCodes) if (exp <= now) this.claimedCodes.delete(k);
-    const key = `${userId}:${code}`;
+    const key = this.codeKey(userId, code);
     if (this.claimedCodes.has(key)) return false;
     this.claimedCodes.set(key, now + 10 * 60_000);
     return true;
@@ -470,7 +486,7 @@ export class GmailService implements OnModuleInit {
     const pollMs = opts.pollMs ?? 5000;
     const deadline = Date.now() + opts.timeoutMs;
     const seen = new Set<string>();
-    const skip = (code: string) => !!opts.excludeCodes?.has(code) || this.claimedCodes.has(`${userId}:${code}`);
+    const skip = (code: string) => !!opts.excludeCodes?.has(code) || this.isCodeClaimed(userId, code);
     let failures = 0;
     for (;;) {
       try {
@@ -478,6 +494,7 @@ export class GmailService implements OnModuleInit {
           ? await this.scanApiForSecurityCode(config, opts.sinceDate, from, seen, opts.company, skip)
           : await this.scanImapForSecurityCode(config, opts.sinceDate, from, opts.company, skip);
         failures = 0;
+        if (opts.stop?.()) return null;
         if (code && this.claimCode(userId, code)) return code;
       } catch (err: any) {
         failures++;
