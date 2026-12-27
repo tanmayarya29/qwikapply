@@ -484,7 +484,7 @@ export class InboxService {
     const [items, known, saved] = await Promise.all([
       this.openQuestionItems(userId),
       this.personal?.known(userId),
-      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, orderBy: { updatedAt: 'desc' }, select: { question: true, answer: true } }),
     ]);
     const short = new Map(saved.filter((e) => saysTooLittle(e.question, e.answer)).map((e) => [questionIdentity(e.question, null), e.answer]));
     const topicOf = (q: InboxQuestion): { id: string; standing?: StandingKey } => {

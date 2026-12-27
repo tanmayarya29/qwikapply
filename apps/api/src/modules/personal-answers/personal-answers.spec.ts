@@ -168,6 +168,11 @@ describe('legal facts', () => {
     expect(ask(q('Have you ever been convicted of a felony?'))).toBeNull();
     expect(ask(q('I confirm I am not subject to a non-compete'))).toBeNull();
   });
+  it('ticks over18 checkboxes and Yes/No button pairs once confirmed', () => {
+    expect(ask(q('Are you at least 18 years old?', [], { fieldType: 'checkbox' }))).toBe('true');
+    expect(ask(q('Are you at least 18 years old?', ['Yes', 'No'], { fieldType: 'checkbox' }))).toBe('true');
+    expect(ask(q('Are you at least 18 years old?', [], { fieldType: 'checkbox' }), { saved: { facts: { over18: false } } })).toBeNull();
+  });
 });
 
 describe('personal questions', () => {

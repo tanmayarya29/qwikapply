@@ -14,7 +14,7 @@ import { cleanQuestionText } from '../../common/form-rules/question-text';
 import { onlyPromises, userOnlyKind, type UserOnlyKind } from '../../common/form-rules/user-only';
 import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
-import { NO_RE, YES_RE, questionIdentity, yesNo } from '../profile/answer-resolver';
+import { NO_RE, YES_RE, isChoiceOrButtons, questionIdentity, yesNo } from '../profile/answer-resolver';
 import type { ResolverField } from '../profile/answer-resolver';
 import { saidRecording, standingAnswer, standingKey, type StandingKey } from './standing';
 import { agreementAnswer, agreementKind, mayAgree, type AgreementKey } from './agreements';
@@ -322,8 +322,9 @@ function factAnswer(f: PersonalField, text: string, saved: SavedPersonal): strin
   const value = key ? saved.facts?.[key] : undefined;
   if (!key || value === undefined || (value && WIDE.includes(key))) return null;
   if (/\bnot\b|\bnone\b|^if\b|\bif (?:so|yes)\b|\bunder 18\b|\bplease (?:explain|describe|specify|list)\b/.test(text)) return null;
-  if (f.fieldType !== 'select' && f.fieldType !== 'radio') return null;
-  return yesNo(value, f);
+  if (isChoiceOrButtons(f)) return yesNo(value, f);
+  if (f.fieldType === 'checkbox' && key === 'over18' && value === true) return 'true';
+  return null;
 }
 
 // ------------------------------------------------------------------ personal traits

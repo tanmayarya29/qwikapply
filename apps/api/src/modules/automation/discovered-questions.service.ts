@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { questionIdentity } from '../profile/answer-resolver';
 
 export interface DiscoveredQuestionData {
   questionText: string;
@@ -189,13 +190,9 @@ export class DiscoveredQuestionsService {
   }
 
   /**
-   * Normalize question text for better matching
-   * Removes extra whitespace, converts to lowercase for comparison
+   * Normalize question text for better matching and deduplication using the shared question identity rules.
    */
   private normalizeQuestion(text: string): string {
-    return text
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, ' ');
+    return questionIdentity(text, null) || text.trim().toLowerCase().replace(/\s+/g, ' ');
   }
 }
