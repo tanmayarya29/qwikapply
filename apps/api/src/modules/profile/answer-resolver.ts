@@ -89,7 +89,7 @@ export function questionIdentity(label: string | null | undefined, key: string |
 const FILLER = '(?:what|whats|s|is|are|the|your|you|please|provide|enter|state|share|tell|us|for|this|role|position|current|home|primary|residence|of|and|or)';
 const POSTAL_CODE = new RegExp(`^(?:${FILLER} )*(?:zip|postal|zip postal|postal zip|zip or postal)(?: code)?(?: ${FILLER})*$`);
 const EXPECTED_PAY = new RegExp(`^(?:${FILLER} )*(?:expected (?:salary|pay)|desired (?:salary|pay)|(?:salary|pay) expectations?)(?: ${FILLER})*$`);
-const HEARD_CANON = /^(?:how (?:did|d)|where (?:did|have)) you (?:first |initially )?(?:hear|heard|find|find out|learn|come across)(?: about)?(?: (?:us|this|the|our))?(?: [a-z0-9]+){0,3}$/;
+const HEARD_CANON = /^(?:how (?:did|d)|where (?:did|have)) you (?:first |initially )?(?:hear|heard|find|find out|learn|learned|come across)(?: about)?(?: (?:us|this|the|our))?(?: [a-z0-9]+){0,3}$/;
 const SERVING_NOTICE_CANON = /^(?:if (?:you (?:are|re) )?(?:currently |presently )?employed )?(?:are you )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?$/;
 const NOTICE_CANON = new RegExp(`^(?:${FILLER} )*(?:official |standard |total |applicable )?notice period(?: ${FILLER})*$`);
 const ENGLISH_FLUENCY_CANON = /^(?:are you )?(?:fluent|proficient)(?: and able to conduct business)? in(?: the)? english(?: language)?(?: both)?(?: spoken and written| written and spoken)?$/;
@@ -548,7 +548,19 @@ function convertPayUnit(entryQuestion: string, answer: string, target: ResolverF
   return null;
 }
 
+const CONDITIONAL_SERVING_NOTICE = /^if (?:you (?:are|re) )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?\b/;
+
 function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
+  if (CONDITIONAL_SERVING_NOTICE.test(n)) {
+    const serving = qa.find((e) => questionIdentity(e.question, null) === 'serving notice period');
+    if (serving && NO_RE.test(serving.answer.trim())) {
+      if (f.fieldType === 'text' || f.fieldType === 'textarea') return { answer: 'Not applicable', source: 'derived', confidence: 0.9, basis: 'You are not currently serving your notice period' };
+      if (isChoice(f)) {
+        const na = conform('Not applicable', f) ?? conform('N/A', f);
+        if (na) return { answer: na, source: 'derived', confidence: 0.9, basis: 'You are not currently serving your notice period' };
+      }
+    }
+  }
   const nContent = contentTokens(n);
   const isPay = /\b(?:salary|compensation|pay|ctc)\b/.test(n);
   const scored = qa
