@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { allSkills, onStep, profileText, profileUrl, skillNames } from './own-profile';
 
 /** The text of a member's own page in December 2026, with a made-up member. */
@@ -30,6 +30,15 @@ describe('the user’s own profile page', () => {
       const next = more.shift();
       if (next) add(next);
     };
-    expect(await allSkills(document, sleep)).toEqual(['Java', 'Kafka', 'Go (Programming Language)']);
+    expect(await allSkills(document, sleep)).toEqual({ skills: ['Java', 'Kafka', 'Go (Programming Language)'], partial: false });
+    for (let i = 0; i < 8; i++) add(`Skill ${i}`);
+    expect((await allSkills(document, sleep)).partial).toBe(false);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    expect((await allSkills(document, sleep)).partial).toBe(true);
+    hidden.mockRestore();
+  });
+  it('leaves out LinkedIn’s own note about the number of skills', () => {
+    document.body.innerHTML = '<main><div componentkey="com.linkedin.sdui.profile.skill(A)-maxSkillsCallout"><p>You’ve added the maximum number of skills</p></div><div componentkey="com.linkedin.sdui.profile.skill(A, 1)"><p>Java</p></div></main>';
+    expect(skillNames(document)).toEqual(['Java']);
   });
 });

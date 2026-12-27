@@ -4455,6 +4455,8 @@ export interface components {
             waiting: boolean;
             /** Format: date-time */
             readAt: string | null;
+            /** @description Only the start of the skills could be read, so the check leaves them out. */
+            partial: boolean;
             check: components["schemas"]["ProfileCheckResultDto"] | null;
             missing: components["schemas"]["MissingFactsDto"] | null;
         };
@@ -4797,6 +4799,8 @@ export interface components {
             site: "linkedin" | "instahyre" | "naukri" | "foundit";
             text: string;
             skills?: string[];
+            /** @description The site showed only the start of the skills. */
+            partial?: boolean;
         };
         EasyApplyStateDto: {
             /** @description false when an admin has stopped Easy Apply for everyone. */
@@ -8873,7 +8877,9 @@ export interface operations {
     };
     ExtensionController_dueProfiles: {
         parameters: {
-            query?: never;
+            query?: {
+                away?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

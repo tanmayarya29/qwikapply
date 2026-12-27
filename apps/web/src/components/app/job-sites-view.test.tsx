@@ -14,7 +14,7 @@ vi.mock('@/lib/api', async (orig) => {
       ...real.api,
       siteApply: { get: vi.fn(async () => []), set: vi.fn(async () => []) }, jobSites: { get: vi.fn(), companyPosting: vi.fn(async () => ({ applicationId: 'a1' })), applied: vi.fn(async () => ({ applicationId: 'a2' })) },
       jobs: { ...real.api.jobs, apply: vi.fn(async () => ({})) },
-      profile: { ...real.api.profile, check: vi.fn(), site: vi.fn(async () => ({ on: false, waiting: false, readAt: null, check: null, missing: null })) },
+      profile: { ...real.api.profile, check: vi.fn(), site: vi.fn(async () => ({ on: false, waiting: false, readAt: null, partial: false, check: null, missing: null })) },
     },
   };
 });

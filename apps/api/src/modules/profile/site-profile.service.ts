@@ -9,6 +9,8 @@ import { MIN_PROFILE_TEXT, type ProfileSite } from './profile-check';
 import { missingFromResume } from './profile-missing';
 
 const REFRESH_MS = 7 * 86_400_000;
+/** Where only some of the skills could be read: again once the user is away, when the tab can be in front. */
+const RETRY_MS = 6 * 3_600_000;
 
 /**
  * The user's own profile on a job site, read by the extension in their signed-in browser: once when they turn it on, then
@@ -21,33 +23,33 @@ export class SiteProfileService {
     private readonly profile: ApplicationProfileService,
   ) {}
 
-  /** Sites whose profile the extension should read now. */
-  async due(userId: string, now = new Date()): Promise<{ due: ProfileSite[] }> {
+  /** Sites whose profile the extension should read now. away: nobody is using the computer. */
+  async due(userId: string, now = new Date(), away = false): Promise<{ due: ProfileSite[] }> {
     const [rows, linkedIn, held] = await Promise.all([
       this.prisma.siteProfile.findMany({ where: { userId } }),
       this.linkedInOn(userId, now),
       this.prisma.siteApplying.findMany({ where: { userId, holdUntil: { gt: now } }, select: { site: true } }),
     ]);
-    return { due: rows.filter((r) => (r.site === 'linkedin' ? linkedIn : !held.some((h) => h.site === r.site))).filter((r) => !r.readAt || r.readAt < r.askedAt || now.getTime() - r.readAt.getTime() > REFRESH_MS).map((r) => r.site as ProfileSite) };
+    return { due: rows.filter((r) => (r.site === 'linkedin' ? linkedIn : !held.some((h) => h.site === r.site))).filter((r) => !r.readAt || r.readAt < r.askedAt || now.getTime() - r.readAt.getTime() > (r.partial && away ? RETRY_MS : REFRESH_MS)).map((r) => r.site as ProfileSite) };
   }
 
   async save(userId: string, dto: ReadSiteProfileDto, now = new Date()): Promise<{ ok: true }> {
     if (dto.text.trim().length < MIN_PROFILE_TEXT) throw new BadRequestException('That is too little to be a profile.');
     const skills = [...new Set((dto.skills ?? []).map((s) => s.trim()).filter(Boolean))];
     // Only while it is on: the user may have turned it off a moment ago.
-    const { count } = await this.prisma.siteProfile.updateMany({ where: { userId, site: dto.site }, data: { text: dto.text, skills, readAt: now } });
+    const { count } = await this.prisma.siteProfile.updateMany({ where: { userId, site: dto.site }, data: { text: dto.text, skills, partial: dto.partial ?? false, readAt: now } });
     if (!count) throw new NotFoundException('Reading this profile is off.');
     return { ok: true };
   }
 
   async get(userId: string, site: ProfileSite): Promise<SiteProfileDto> {
     const row = await this.prisma.siteProfile.findUnique({ where: { userId_site: { userId, site } } });
-    if (!row) return { on: false, waiting: false, readAt: null, check: null, missing: null };
+    if (!row) return { on: false, waiting: false, readAt: null, partial: false, check: null, missing: null };
     const waiting = !row.readAt || row.readAt < row.askedAt;
-    if (!row.text) return { on: true, waiting, readAt: null, check: null, missing: null };
+    if (!row.text) return { on: true, waiting, readAt: null, partial: false, check: null, missing: null };
     const text = [row.text, row.skills.join('\n')].join('\n');
-    const [check, compared] = await Promise.all([this.profile.checkProfile(userId, { site, text }), this.profile.comparedWith(userId)]);
-    return { on: true, waiting, readAt: row.readAt, check, missing: missingFromResume(compared.contentJson, row.text, row.skills, compared.jobTexts) };
+    const [check, compared] = await Promise.all([this.profile.checkProfile(userId, { site, text }, undefined, row.partial), this.profile.comparedWith(userId)]);
+    return { on: true, waiting, readAt: row.readAt, partial: row.partial, check, missing: missingFromResume(compared.contentJson, row.text, row.skills, compared.jobTexts) };
   }
 
   /** Turns it on, or asks for a fresh look. */

@@ -1001,6 +1001,8 @@ model SiteProfile {
   site    String
   text    String?
   skills  String[]  @default([])
+  /// The tab was in the background, where the site draws only the start of a long list of skills
+  partial Boolean   @default(false)
   /// When the user last asked for it to be read
   askedAt DateTime  @default(now())
   readAt  DateTime?

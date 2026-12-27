@@ -142,8 +142,8 @@ export class ExtensionController {
   @UseGuards(ExtensionDeviceGuard)
   @Get('site-profile')
   @ApiOkResponse({ type: DueSitesDto })
-  dueProfiles(@CurrentUser('sub') userId: string) {
-    return this.siteProfiles.due(userId);
+  dueProfiles(@CurrentUser('sub') userId: string, @Query('away') away?: string) {
+    return this.siteProfiles.due(userId, new Date(), away === 'true');
   }
 
   @Public()
