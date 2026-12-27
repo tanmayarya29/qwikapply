@@ -356,7 +356,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
         api('/extension/linkedin/job', { method: 'POST', body: { url: here } }),
         api('/extension/easy-apply'),
       ])) as [LinkedInJobFacts, EasyApplyStatus];
-      return { opened: await opened(), roles: facts.profile?.roles ?? [], recentCompanies: facts.recentCompanies ?? [], rules: status.rules, anySite: (await autoRun())?.tabId === tabId } satisfies NextJobRules;
+      return { opened: await opened(), roles: facts.profile?.roles ?? [], recentCompanies: facts.recentCompanies ?? [], rules: status.rules, anySite: true } satisfies NextJobRules;
     }
     case 'linkedInGoing':
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');

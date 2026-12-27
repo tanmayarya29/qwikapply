@@ -1,11 +1,15 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, type SiteApplyStatus } from '@/lib/api';
-import { errorMessage, keys } from '@/lib/queries';
+import { rangeError } from '@/lib/automation-controls';
+import { errorMessage, keys, useAutopilot } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { NumberField, useSaveAutopilot } from './automation-controls';
 import { RiskSwitch } from './easy-apply-section';
 
 /** The sites this account may apply on in its own browser. Empty for everyone else. */
@@ -19,6 +23,40 @@ export function signInText(s: SiteApplyStatus, label: string): string {
   if (s.signedIn === null) return `Not connected yet. In Chrome, press the QwikApply icon, then “Connect ${label}”, then “Allow”, and open ${label} once.`;
   if (!s.signedIn) return `You’re signed out of ${label} in Chrome. Sign in there to go on.`;
   return `Connected. You’re signed in to ${label} in Chrome, last seen ${timeAgo(s.checkedAt!)}.`;
+}
+
+function SiteLimit({ site }: { site: string }) {
+  const q = useAutopilot();
+  const [draft, setDraft] = useState<number | null>(null);
+  const save = useSaveAutopilot(() => setDraft(null));
+  if (!q.data) return null;
+  const caps = (q.data.perPlatformDailyCap as Record<string, number> | null | undefined) ?? {};
+  const max = Math.min(1000, q.data.limits.dailyCap.max);
+  const saved = typeof caps[site] === 'number' ? caps[site] : Math.min(max, q.data.dailyCap);
+  const value = draft ?? saved;
+  const range = { min: 0, max };
+  const bad = !!rangeError(value, range);
+  const dirty = value !== saved;
+  return (
+    <form
+      noValidate
+      className="flex flex-wrap items-end gap-3 border-t border-border pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!bad) save.mutate({ perPlatformDailyCap: { ...caps, [site]: value } });
+      }}
+    >
+      <NumberField
+        id={`${site}-daily-cap`}
+        label="Daily limit"
+        hint={`Up to ${max} a day (your overall limit of ${q.data.dailyCap} also applies).`}
+        value={value}
+        onChange={(n) => setDraft(n)}
+        range={range}
+      />
+      <Button type="submit" loading={save.isPending} disabled={!dirty || bad}>Save</Button>
+    </form>
+  );
 }
 
 export function SiteApply({ status: s, label }: { status: SiteApplyStatus; label: string }) {
@@ -50,6 +88,7 @@ export function SiteApply({ status: s, label }: { status: SiteApplyStatus; label
         no="Keep it off"
       />
       {s.enabled && <p role="status" className="text-sm text-muted-foreground">{s.startedToday} of {s.dailyLimit} today. {s.reason}</p>}
+      <SiteLimit site={s.site} />
     </Card>
   );
 }

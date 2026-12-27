@@ -30,8 +30,14 @@ function openJobPath(): string | null {
 }
 
 export function jobAddress(site: SiteId, path: unknown): string | null {
-  if (typeof path !== 'string' || !/^\/job-\d+[\w-]*\/?$/.test(path)) return null;
-  return new URL(path, SITES[site].start).href;
+  if (typeof path !== 'string') return null;
+  if (site === 'instahyre') return /^\/job-\d+[\w-]*\/?$/.test(path) ? new URL(path, SITES[site].start).href : null;
+  try {
+    const u = new URL(path, SITES[site].start);
+    return u.protocol === 'https:' && SITES[site].hosts.includes(u.hostname.toLowerCase()) ? u.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
@@ -114,6 +120,7 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
         return { ok: true };
       }
       case 'siteJobUrl': {
+        if (site !== 'instahyre') return { url: jobAddress(site, sender.url) };
         const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: openJobPath });
         return { url: jobAddress(site, r?.result) };
       }

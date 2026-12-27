@@ -64,6 +64,10 @@ it('lets only its own tab start and submit', async () => {
 
 it('takes only a job’s address from the page', () => {
   for (const bad of ['https://evil.example/job-1-x/', '//evil.example/job-1-x', '/login/', null, 5]) expect(jobAddress('instahyre', bad)).toBe(null);
+  expect(jobAddress('naukri', 'https://www.naukri.com/job-listings-backend-123')).toBe('https://www.naukri.com/job-listings-backend-123');
+  expect(jobAddress('naukri', 'https://evil.example/job-listings-123')).toBe(null);
+  expect(jobAddress('foundit', 'https://www.foundit.in/job/backend-engineer-12345')).toBe('https://www.foundit.in/job/backend-engineer-12345');
+  expect(jobAddress('foundit', 'https://evil.example/job/backend-12345')).toBe(null);
 });
 
 it('reads the profile first when that is due, even with applying off', async () => {

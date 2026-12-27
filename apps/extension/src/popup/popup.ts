@@ -1,7 +1,7 @@
 import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, linkedInJobUrl } from '../shared/linkedin';
 import { isOfficialPage } from '../shared/official';
-import { SITES, type SiteFacts } from '../shared/sites';
+import { SITE_IDS, SITES, type SiteFacts } from '../shared/sites';
 import type { BgRequest, BgResponse, EasyApplyStatus, LinkedInQueue, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -100,21 +100,56 @@ async function renderDiscover() {
   show('discover', true);
 }
 
-/** Only for accounts that may use it. */
-async function renderSite() {
-  const status = (await bg<SiteFacts>({ type: 'siteFacts' })).sites.find((s) => s.site === 'instahyre');
-  show('siteBox', !!status?.available);
-  if (!status?.available) return;
-  const connected = await chrome.permissions.contains({ origins: SITES.instahyre.origins });
-  show('siteConnect', !connected);
-  show('siteOff', connected);
-  $('siteText').textContent = !connected
-    ? 'Sign in to Instahyre in this browser as usual. We never see your password.'
-    : status.signedIn === false
-      ? 'You are signed out of Instahyre. Sign in there to go on.'
-      : status.enabled
-        ? `Applies by itself while Chrome is open. ${status.startedToday} of ${status.dailyLimit} today.`
-        : 'Connected. Turn on applying in the app, under Job sites.';
+/** Only for accounts that may use each site. */
+async function renderSites() {
+  const { sites } = await bg<SiteFacts>({ type: 'siteFacts' });
+  const boxes: HTMLElement[] = [];
+  for (const id of SITE_IDS) {
+    const status = sites.find((s) => s.site === id);
+    if (!status?.available) continue;
+    const info = SITES[id];
+    const connected = await chrome.permissions.contains({ origins: info.origins });
+    const box = document.createElement('div');
+    box.className = 'auto';
+    const h = document.createElement('h2');
+    h.style.marginTop = '0';
+    h.textContent = info.name;
+    const p = document.createElement('p');
+    p.textContent = !connected
+      ? `Sign in to ${info.name} in this browser as usual. We never see your password.`
+      : status.signedIn === false
+        ? `You are signed out of ${info.name}. Sign in there to go on.`
+        : status.enabled
+          ? `Applies by itself while Chrome is open. ${status.startedToday} of ${status.dailyLimit} today.`
+          : 'Connected. Turn on applying in the app, under Job sites.';
+    box.append(h, p);
+    if (!connected) {
+      const btn = document.createElement('button');
+      btn.textContent = `Connect ${info.name}`;
+      btn.onclick = guard(async () => {
+        // Opened first: Chrome's question closes this popup.
+        const asked = chrome.permissions.request({ origins: info.origins });
+        if (!(await asked)) throw new Error(`Chrome needs your permission for ${info.name}. Nothing was connected.`);
+        msg('Connected.');
+        await render();
+      });
+      box.append(btn);
+    } else {
+      const off = document.createElement('p');
+      off.style.margin = '0';
+      const a = document.createElement('a');
+      a.textContent = 'Disconnect';
+      a.onclick = guard(async () => {
+        await chrome.permissions.remove({ origins: info.origins });
+        msg('Disconnected.');
+        await render();
+      });
+      off.append(a);
+      box.append(off);
+    }
+    boxes.push(box);
+  }
+  $('siteBoxes').replaceChildren(...boxes);
 }
 
 async function render() {
@@ -141,7 +176,7 @@ async function render() {
   if (connected) await renderDiscover().catch(() => show('discover', false)); // an app that is not updated yet has no such list
   else show('discover', false);
   if (connected) void bg({ type: 'linkedInSync' }).catch((e: Error) => msg(e.message, true));
-  await renderSite().catch(() => show('siteBox', false)); // the same
+  await renderSites().catch(() => $('siteBoxes').replaceChildren()); // the same
   const stored = (await chrome.storage.local.get('activeTask')).activeTask as Task | undefined;
   current = (tab && tasks.find((t) => samePage(t.url, tab.url))) || (stored && tasks.find((t) => t.applicationId === stored.applicationId)) || null;
 
@@ -249,20 +284,6 @@ $('liConnect').onclick = guard(async () => {
 $('liDisconnect').onclick = guard(async () => {
   await chrome.permissions.remove({ origins: LINKEDIN_ORIGINS });
   await bg({ type: 'linkedInState', state: 'off' });
-  msg('Disconnected.');
-  await render();
-});
-
-$('siteConnect').onclick = guard(async () => {
-  // Opened first: Chrome's question closes this popup.
-  const asked = chrome.permissions.request({ origins: SITES.instahyre.origins });
-  if (!(await asked)) throw new Error('Chrome needs your permission for Instahyre. Nothing was connected.');
-  msg('Connected.');
-  await render();
-});
-
-$('siteDisconnect').onclick = guard(async () => {
-  await chrome.permissions.remove({ origins: SITES.instahyre.origins });
   msg('Disconnected.');
   await render();
 });

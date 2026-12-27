@@ -29,6 +29,8 @@ await build({
     easyapply: join(root, 'src/content/easy-apply-main.ts'),
     linkedin: join(root, 'src/content/linkedin-main.ts'),
     instahyre: join(root, 'src/content/instahyre-main.ts'),
+    naukri: join(root, 'src/content/naukri-main.ts'),
+    foundit: join(root, 'src/content/foundit-main.ts'),
     govform: join(root, 'src/content/gov-form-main.ts'),
     popup: join(root, 'src/popup/popup.ts'),
     vault: join(root, 'src/vault/page.ts'),

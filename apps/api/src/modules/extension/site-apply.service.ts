@@ -18,13 +18,18 @@ import type { SiteApplyFactsDto, SiteApplyResultDto, SiteApplyStartDto, SiteAppl
 import { ExtensionTasksService, REQUIRES_EXTENSION, SUBMITTABLE_STATUSES } from './extension-tasks.service';
 
 export const SITE_NAMES: Record<AlertOnlySite, string> = { instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit' };
-/** Sites the extension has a script for. The others keep to what their emails and the user bring. */
-const BUILT: AlertOnlySite[] = ['instahyre'];
-export const SITE_DAILY_LIMIT = 10;
+/** Sites the extension has a script for. */
+const BUILT: AlertOnlySite[] = ['instahyre', 'naukri', 'foundit'];
+export const SITE_DAILY_LIMIT = 1000;
 const GAP_MS = 4 * 60_000;
 const HOLD_MS = 24 * 60 * 60_000;
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
+const siteCap = (settings: Settings, site: AlertOnlySite): number => {
+  const ceiling = Math.min(SITE_DAILY_LIMIT, settings.dailyCap);
+  const raw = (settings.perPlatformDailyCap as Record<string, unknown> | null | undefined)?.[site];
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.min(Math.floor(raw), ceiling) : ceiling;
+};
 export function toSite(v: string): AlertOnlySite {
   const site = ALERT_ONLY_SITES.find((s) => s === v);
   if (!site) throw new NotFoundException('Site not found');
@@ -102,7 +107,7 @@ export class SiteApplyService {
       db.application.count({ where: { ...mine, siteApplyStartedAt: { gte: startOfLocalDay(now, settings.timezone) } } }),
       db.application.findFirst({ where: { ...mine, siteApplyStartedAt: { not: null } }, orderBy: { siteApplyStartedAt: 'desc' }, select: { siteApplyStartedAt: true } }),
     ]);
-    const dailyLimit = Math.min(SITE_DAILY_LIMIT, settings.dailyCap);
+    const dailyLimit = siteCap(settings, site);
     const available = mayUse && BUILT.includes(site);
     const base = { site, available, enabled: available && !!row?.onAt, startedToday, dailyLimit, signedIn: row?.signedIn ?? null, checkedAt: row?.checkedAt ?? null };
     const no = (reason: string, nextAllowedAt: Date | null = null): SiteApplyStatusDto => ({ ...base, allowed: false, reason, nextAllowedAt });

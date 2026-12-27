@@ -18,7 +18,7 @@ import { ExtensionTasksService, REQUIRES_EXTENSION } from './extension-tasks.ser
 /** Below this the extension passes a job by (GOOD_FIT there). */
 export const MIN_KEEP_SCORE = 60;
 /** Jobs a day put on the user's list to finish, so it stays one they can get through. */
-export const KEEP_PER_DAY = 25;
+export const KEEP_PER_DAY = 1000;
 const KEPT = 'LinkedIn showed you this job. Its form is on the company’s own site.';
 
 /**

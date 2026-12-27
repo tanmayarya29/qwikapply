@@ -1,17 +1,23 @@
 import type { FieldDescriptor } from './types';
 
 /** Job sites besides LinkedIn that the extension can apply on in the user's own tab, for a user who turned that on. */
-export type SiteId = 'instahyre';
+export type SiteId = 'instahyre' | 'naukri' | 'foundit';
 
-export const SITES: Record<SiteId, { name: string; origins: string[]; start: string; profile: string; script: string }> = {
+export const SITE_IDS: readonly SiteId[] = ['instahyre', 'naukri', 'foundit'];
+
+export const SITES: Record<SiteId, { name: string; hosts: string[]; origins: string[]; start: string; profile: string; script: string }> = {
   // Starts at what the user already applied to there, so no company gets a second application.
-  instahyre: { name: 'Instahyre', origins: ['https://www.instahyre.com/*'], start: 'https://www.instahyre.com/candidate/opportunities/?matching=true&status=1', profile: 'https://www.instahyre.com/candidate/profile/', script: 'instahyre.js' },
+  instahyre: { name: 'Instahyre', hosts: ['www.instahyre.com'], origins: ['https://www.instahyre.com/*'], start: 'https://www.instahyre.com/candidate/opportunities/?matching=true&status=1', profile: 'https://www.instahyre.com/candidate/profile/', script: 'instahyre.js' },
+  naukri: { name: 'Naukri', hosts: ['www.naukri.com'], origins: ['https://www.naukri.com/*'], start: 'https://www.naukri.com/mnjuser/recommendedjobs', profile: 'https://www.naukri.com/mnjuser/profile', script: 'naukri.js' },
+  foundit: { name: 'Foundit', hosts: ['www.foundit.in'], origins: ['https://www.foundit.in/*'], start: 'https://www.foundit.in/seeker/dashboard', profile: 'https://www.foundit.in/seeker/profile', script: 'foundit.js' },
 };
 
 export function siteOf(href: string | undefined): SiteId | null {
   try {
     const u = new URL(href ?? '');
-    return u.protocol === 'https:' && u.hostname === 'www.instahyre.com' ? 'instahyre' : null;
+    if (u.protocol !== 'https:') return null;
+    const host = u.hostname.toLowerCase();
+    return SITE_IDS.find((id) => SITES[id].hosts.includes(host)) ?? null;
   } catch {
     return null;
   }

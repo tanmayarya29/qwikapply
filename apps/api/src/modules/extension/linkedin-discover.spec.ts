@@ -28,9 +28,9 @@ function setup(o: { leads?: any[]; postings?: Map<string, object>; sent?: any[];
 const titles = async (o: Parameters<typeof setup>[0]) => (await setup(o).svc.discover('u1', NOW)).jobs.map((j) => `${j.title}, ${j.company}`);
 
 describe('the LinkedIn search', () => {
-  it('asks for the roles and place, the last 24 hours and Easy Apply', () => {
+  it('asks for the roles and place, the last 24 hours, newest first (all Apply types)', () => {
     const p = new URL(linkedInSearchUrl(['Backend Engineer', 'SRE'], ['Pune', 'Delhi'])).searchParams;
-    expect(Object.fromEntries(p)).toEqual({ keywords: '"Backend Engineer" OR "SRE"', location: 'Pune', f_TPR: 'r86400', f_AL: 'true', sortBy: 'DD' });
+    expect(Object.fromEntries(p)).toEqual({ keywords: '"Backend Engineer" OR "SRE"', location: 'Pune', f_TPR: 'r86400', sortBy: 'DD' });
   });
   it('treats remote as a way of working, and works with nothing set', () => {
     expect(new URL(linkedInSearchUrl(['SRE'], ['Remote'])).searchParams.get('f_WT')).toBe('2');

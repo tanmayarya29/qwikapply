@@ -24,7 +24,7 @@ import { LinkedInCompanyApplyService } from './linkedin-company-apply.service';
 const DAY_MS = 86_400_000;
 const MAX_ROLES = 3;
 
-/** LinkedIn's own job search for the last day, Easy Apply only, newest first. */
+/** LinkedIn's own job search for the last day, newest first (Easy Apply and company-site Apply). */
 export function linkedInSearchUrl(roles: string[], places: string[]): string {
   const wanted = roles.map((r) => r.trim().replace(/"/g, '')).filter(Boolean).slice(0, MAX_ROLES);
   const place = places.map((p) => p.trim()).find(Boolean);
@@ -33,7 +33,6 @@ export function linkedInSearchUrl(roles: string[], places: string[]): string {
     ...(wanted.length ? { keywords: wanted.length === 1 ? wanted[0] : wanted.map((r) => `"${r}"`).join(' OR ') } : {}),
     ...(remote ? { f_WT: '2' } : place ? { location: place } : {}),
     f_TPR: 'r86400',
-    f_AL: 'true',
     sortBy: 'DD',
   });
   return `https://www.linkedin.com/jobs/search/?${params}`;

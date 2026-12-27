@@ -40,10 +40,12 @@ describe('the switch', () => {
     const { svc, prisma } = setup();
     await expect(svc.setEnabled('u1', 'instahyre', true)).rejects.toBeInstanceOf(BadRequestException);
     await expect(setup({ mayUse: false }).svc.setEnabled('u1', 'instahyre', true, true)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(svc.setEnabled('u1', 'naukri', true, true)).rejects.toBeInstanceOf(ForbiddenException); // no script for it yet
     expect(prisma.siteApplying.upsert).not.toHaveBeenCalled();
     await svc.setEnabled('u1', 'instahyre', true, true);
     expect(prisma.siteApplying.upsert.mock.calls[0][0].update).toEqual({ onAt: expect.any(Date) });
+    await svc.setEnabled('u1', 'naukri', true, true);
+    await svc.setEnabled('u1', 'foundit', true, true);
+    expect(prisma.siteApplying.upsert).toHaveBeenCalledTimes(3);
   });
   it('turns off without conditions', async () => {
     const { svc, prisma } = setup({ mayUse: false });
@@ -60,7 +62,8 @@ describe('when an application may start', () => {
     ['paused', { settings: { paused: true } }],
     ['held', { row: { onAt: NOW, holdUntil: new Date(NOW.getTime() + 1) } }],
     ['outside the hours', { settings: { activeHoursStart: 12, activeHoursEnd: 14 } }],
-    ['the site’s limit', { startedToday: 10 }],
+    ['the site’s custom limit', { startedToday: 10, settings: { dailyCap: 1000, perPlatformDailyCap: { instahyre: 10 } } }],
+    ['the site’s max limit of 1000', { startedToday: 1000, settings: { dailyCap: 1000 } }],
     ['the user’s own limit', { startedToday: 3, settings: { dailyCap: 3 } }],
     ['too soon', { lastStart: new Date(NOW.getTime() - 60_000) }],
   ])('not when %s', async (_why, o) => {
@@ -69,7 +72,10 @@ describe('when an application may start', () => {
     await expect(svc.start('u1', 'instahyre', JOB, NOW)).rejects.toBeInstanceOf(ForbiddenException);
     expect(tasks.saveJob).not.toHaveBeenCalled();
   });
-  it('otherwise yes', async () => expect(await instahyre({ startedToday: 9, lastStart: new Date(NOW.getTime() - 300_000) })).toMatchObject({ allowed: true, reason: '' }));
+  it('otherwise yes, up to 1000 a day', async () => {
+    expect(await instahyre({ startedToday: 9, lastStart: new Date(NOW.getTime() - 300_000) })).toMatchObject({ allowed: true, reason: '' });
+    expect(await instahyre({ startedToday: 250, settings: { dailyCap: 1000 }, lastStart: new Date(NOW.getTime() - 300_000) })).toMatchObject({ allowed: true, dailyLimit: 1000 });
+  });
 });
 
 describe('start', () => {
