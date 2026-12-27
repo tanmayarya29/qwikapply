@@ -113,7 +113,7 @@ export class ExtensionTasksService {
   async answers(userId: string, url: string, fields: AnswerFieldDto[]) {
     const [profile, qa, app, resume] = await Promise.all([
       this.prisma.applicationProfile.findUnique({ where: { userId } }),
-      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } }),
+      this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, orderBy: { updatedAt: 'desc' }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
         select: { job: { select: { location: true, countries: true, company: { select: { name: true } } } } },

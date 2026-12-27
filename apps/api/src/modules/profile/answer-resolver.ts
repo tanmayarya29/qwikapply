@@ -89,6 +89,27 @@ export function questionIdentity(label: string | null | undefined, key: string |
 const FILLER = '(?:what|whats|s|is|are|the|your|you|please|provide|enter|state|share|tell|us|for|this|role|position|current|home|primary|residence|of|and|or)';
 const POSTAL_CODE = new RegExp(`^(?:${FILLER} )*(?:zip|postal|zip postal|postal zip|zip or postal)(?: code)?(?: ${FILLER})*$`);
 const EXPECTED_PAY = new RegExp(`^(?:${FILLER} )*(?:expected (?:salary|pay)|desired (?:salary|pay)|(?:salary|pay) expectations?)(?: ${FILLER})*$`);
+const HEARD_CANON = /^(?:how (?:did|d)|where (?:did|have)) you (?:first |initially )?(?:hear|heard|find|find out|learn|come across)(?: about)?(?: (?:us|this|the|our))?(?: [a-z0-9]+){0,3}$/;
+const SERVING_NOTICE_CANON = /^(?:if (?:you (?:are|re) )?(?:currently |presently )?employed )?(?:are you )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?$/;
+const NOTICE_CANON = new RegExp(`^(?:${FILLER} )*(?:official |standard |total |applicable )?notice period(?: ${FILLER})*$`);
+const ENGLISH_FLUENCY_CANON = /^(?:are you )?(?:fluent|proficient)(?: and able to conduct business)? in(?: the)? english(?: language)?(?: both)?(?: spoken and written| written and spoken)?$/;
+const PAY_MODIFIERS: [string, RegExp][] = [
+  ['fixed', /\bfixed\b/],
+  ['total', /\b(?:total|overall|variable|tc)\b/],
+  ['monthly', /\bmonth(?:ly)?\b/],
+  ['hourly', /\bhour(?:ly)?\b/],
+  ['lpa', /\b(?:lpa|lakhs?)\b/],
+  ['inr', /\b(?:inr|rupees?|rs)\b/],
+  ['usd', /\busd\b/],
+  ['eur', /\b(?:eur|euros?)\b/],
+  ['gbp', /\bgbp\b/],
+];
+const CURRENT_PAY_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|e|g|annual|yearly|per|annum|fixed|total|overall|variable|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|drawn|present|current|\d+) )+$/;
+const EXPECTED_PAY_SYN_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|e|g|annual|yearly|per|annum|fixed|total|overall|variable|expected|desired|expectations?|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|\d+) )+$/;
+
+function payModifiers(s: string): string {
+  return PAY_MODIFIERS.filter(([, re]) => re.test(s)).map(([k]) => k).join(' ');
+}
 
 /**
  * One wording for questions that every company asks in its own words. Only when nothing else is in the question: pay per
@@ -96,21 +117,89 @@ const EXPECTED_PAY = new RegExp(`^(?:${FILLER} )*(?:expected (?:salary|pay)|desi
  */
 function sameMeaning(n: string): string {
   if (POSTAL_CODE.test(n)) return 'postal code';
+  if (HEARD_CANON.test(n) && !/\b(?:if|specify|referr\w*|name|explain|describe)\b/.test(n)) return 'how did you hear about this job';
+  if (SERVING_NOTICE_CANON.test(n)) return 'serving notice period';
+  if (NOTICE_CANON.test(n) && !/\b(?:days?|weeks?|months?|serving|date|buyout)\b/.test(n)) return 'notice period';
+  if (ENGLISH_FLUENCY_CANON.test(n)) return 'fluent in english';
   const [, asked, place] = /^(.*?)( job in .+)?$/.exec(n) ?? [];
-  return asked && !/\bcurrent\b/.test(asked) && EXPECTED_PAY.test(asked) ? `salary expectations${place ?? ''}` : n;
+  if (asked && !/\bcurrent\b/.test(asked) && EXPECTED_PAY.test(asked)) return `salary expectations${place ?? ''}`;
+  if (asked && /\b(?:current|present|drawn)\b/.test(asked) && !/\b(?:expect\w*|desired|and|or)\b/.test(asked) && /\b(?:ctc|salary|compensation|pay)\b/.test(asked) && CURRENT_PAY_CANON.test(`${asked} `)) {
+    const mods = payModifiers(asked);
+    return `current salary${mods ? ` ${mods}` : ''}${place ?? ''}`;
+  }
+  if (asked && /\b(?:expect\w*|desired)\b/.test(asked) && !/\b(?:current|present|and|or)\b/.test(asked) && /\b(?:ctc|salary|compensation|pay)\b/.test(asked) && EXPECTED_PAY_SYN_CANON.test(`${asked} `)) {
+    const mods = payModifiers(asked);
+    return `expected salary${mods ? ` ${mods}` : ''}${place ?? ''}`;
+  }
+  return n;
 }
+
+const STOP_WORDS = new Set(
+  ('what whats is are was were the your you a an please provide enter state share tell us of to for and or '
+    + 'do does did can could would will shall have has had if in on at this that these those be been being '
+    + 'about with by as currently presently employed also any our my me from per').split(' '),
+);
+
+const TOKEN_SYNONYMS: Record<string, string> = {
+  ctc: 'salary', compensation: 'salary', pay: 'salary',
+  annual: 'yearly', annum: 'yearly',
+  lakhs: 'lpa', lakh: 'lpa',
+  role: 'job', position: 'job', opening: 'job', opportunity: 'job',
+  organisation: 'company', organization: 'company', employer: 'company',
+  fluent: 'fluent', proficiency: 'fluent', proficient: 'fluent',
+};
 
 function tokens(s: string): Set<string> {
   return new Set(s.split(' ').filter(Boolean));
 }
 
-function jaccard(a: string, b: string): number {
-  const ta = tokens(a);
-  const tb = tokens(b);
+function contentTokens(s: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of s.split(' ')) {
+    if (!raw || STOP_WORDS.has(raw)) continue;
+    out.add(TOKEN_SYNONYMS[raw] ?? raw);
+  }
+  return out;
+}
+
+function setJaccard(ta: Set<string>, tb: Set<string>): number {
   if (!ta.size || !tb.size) return 0;
   let inter = 0;
   for (const t of ta) if (tb.has(t)) inter++;
   return inter / (ta.size + tb.size - inter);
+}
+
+function sharedCount(ta: Set<string>, tb: Set<string>): number {
+  let n = 0;
+  for (const t of ta) if (tb.has(t)) n++;
+  return n;
+}
+
+function jaccard(a: string, b: string): number {
+  return setJaccard(tokens(a), tokens(b));
+}
+
+const CURRENCY_TOKENS = /\b(?:inr|rupees?|rs|usd|eur|euros?|gbp|sgd|aed|cad|aud)\b/g;
+const QUALIFIER_GROUPS: RegExp[] = [
+  /\b(?:not|never)\b/,
+  /\b(?:current|present|previous|prior|last|drawn)\b/,
+  /\b(?:expected|expectations?|desired|future)\b/,
+  /\bfixed\b/,
+  /\b(?:total|overall|variable|tc)\b/,
+  /\bmonth(?:ly)?\b/,
+  /\bhour(?:ly)?\b/,
+  /\b(?:serving|serve)\b/,
+];
+
+function sameQualifiers(a: string, b: string): boolean {
+  for (const re of QUALIFIER_GROUPS) if (re.test(a) !== re.test(b)) return false;
+  const ca = new Set(a.match(CURRENCY_TOKENS) ?? []);
+  const cb = new Set(b.match(CURRENCY_TOKENS) ?? []);
+  if (ca.size && cb.size && ![...ca].some((c) => cb.has(c))) return false;
+  const la = /\b(?:lpa|lakhs?)\b/.test(a);
+  const lb = /\b(?:lpa|lakhs?)\b/.test(b);
+  if (la !== lb) return false;
+  return true;
 }
 
 export const YES_RE = /^(yes|true|y)\b/i;
@@ -171,6 +260,7 @@ const RE_MOVE_HELP = /\brelocation (?:assistance|support|package|allowance|bonus
 const RE_WOULD_MOVE = /\b(?:willing|open|able|ready|happy|comfortable|interested|planning|prepared|consider\w*)\b/;
 export const isRelocationQuestion = (n: string) =>
   /\brelocat/.test(n) && !RE_NEEDS_MOVE.test(n) && (!RE_MOVE_HELP.test(n) || RE_WOULD_MOVE.test(n));
+export const RE_SERVING_NOTICE = /\b(?:serving|serve)\b.*\bnotice\b|\bon (?:your )?notice period\b/;
 export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b/;
 export const RE_START_DATE = /\b(start date|earliest start|available to start|when can you start|availability date|date available)\b/;
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
@@ -369,6 +459,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   }
 
   if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p, isAbroad(ctx, p.country));
+  if (RE_SERVING_NOTICE.test(n)) return undefined;
   if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays);
   if (RE_START_DATE.test(n)) {
     // The saved date goes stale: nobody can start in the past, or before their notice period ends.
@@ -432,22 +523,68 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
 }
 
 const PAY_PLACE = /\bjob in .+ (?:amount in [a-z]{3}|say the currency)$/;
+const PLAIN_AMOUNT = /^(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:inr|lpa|lakhs?)?$/i;
+
+/** Convert a saved INR or LPA pay number when the target question explicitly asks for the opposite unit. */
+function convertPayUnit(entryQuestion: string, answer: string, target: ResolverField): string | null {
+  const targetText = `${target.label} ${(isChoice(target) ? target.options! : []).join(' ')}`;
+  const targetLpa = /\b(?:lpa|lakhs?)\b/i.test(targetText);
+  const srcLpa = /\b(?:lpa|lakhs?)\b/i.test(entryQuestion) || /\b(?:lpa|lakhs?)\b/i.test(answer);
+  const targetInr = /\b(?:inr|rupees?)\b|₹/i.test(targetText);
+  if (targetLpa === srcLpa) return null;
+  const m = PLAIN_AMOUNT.exec(answer.trim());
+  if (!m) return null;
+  const raw = Number(m[1].replace(/,/g, ''));
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  // INR raw -> LPA (only unambiguous 6+ digit rupee figures).
+  if (targetLpa && !srcLpa && raw >= 100_000) {
+    const lpa = Math.round((raw / 100_000) * 100) / 100;
+    return target.fieldType === 'number' ? String(lpa) : `${lpa} LPA`;
+  }
+  // LPA -> INR raw (only unambiguous < 500 lakh figures when target is INR).
+  if (!targetLpa && srcLpa && targetInr && raw < 500) {
+    return String(Math.round(raw * 100_000));
+  }
+  return null;
+}
 
 function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
+  const nContent = contentTokens(n);
+  const isPay = /\b(?:salary|compensation|pay|ctc)\b/.test(n);
   const scored = qa
     .map((e) => {
       const nq = questionIdentity(e.question, null);
       // An answer about one company must not go to another: the closest match has to name this one too.
-      if (nq !== n && (PAY_PLACE.test(nq) || PAY_PLACE.test(n))) return { e, score: 0 }; // pay in one country says nothing about another
+      if (nq !== n && (PAY_PLACE.test(nq) || PAY_PLACE.test(n))) return { e, score: 0, converted: null as string | null }; // pay in one country says nothing about another
       const otherCompany = !!company && ` ${n} `.includes(` ${company} `) && !` ${nq} `.includes(` ${company} `);
-      const score = nq === n ? 1 : otherCompany && (!isChoice(f) || asksWorkedThere(n)) ? 0 : jaccard(nq, n);
-      return { e, score };
+      if (nq === n) return { e, score: 1, converted: null as string | null };
+      if (otherCompany && (!isChoice(f) || asksWorkedThere(n))) return { e, score: 0, converted: null as string | null };
+      const rawScore = jaccard(nq, n);
+      let score = rawScore;
+      let converted: string | null = null;
+      if (sameQualifiers(nq, n)) {
+        const qContent = contentTokens(nq);
+        const shared = sharedCount(qContent, nContent);
+        if (shared >= 2) {
+          const cs = setJaccard(qContent, nContent);
+          if (cs > score) score = cs;
+        }
+      } else if (isPay && /\b(?:salary|compensation|pay|ctc)\b/.test(nq)) {
+        const qNoUnit = nq.replace(/\b(?:lpa|lakhs?|inr|rupees?|rs)\b/g, '').replace(/\s+/g, ' ').trim();
+        const nNoUnit = n.replace(/\b(?:lpa|lakhs?|inr|rupees?|rs)\b/g, '').replace(/\s+/g, ' ').trim();
+        if (sameQualifiers(qNoUnit, nNoUnit) && qNoUnit === nNoUnit) {
+          converted = convertPayUnit(e.question, e.answer, f);
+          if (converted) score = 0.85;
+        }
+      }
+      return { e, score, converted };
     })
-    .filter((x) => x.score >= 0.8 && x.e.answer?.trim())
+    .filter((x) => x.score >= 0.78 && (x.converted || x.e.answer?.trim()))
     .sort((a, b) => b.score - a.score);
-  for (const { e, score } of scored) {
-    const answer = conform(e.answer.trim(), f);
-    if ((f.fieldType === 'text' || f.fieldType === 'textarea') && saysTooLittle(f.label, e.answer)) continue;
+  for (const { e, score, converted } of scored) {
+    const raw = converted ?? e.answer.trim();
+    const answer = conform(raw, f);
+    if ((f.fieldType === 'text' || f.fieldType === 'textarea') && saysTooLittle(f.label, raw)) continue;
     if (answer && !isBareForOpen(answer, f)) return { answer, source: 'qa', confidence: score === 1 ? 0.9 : Math.round(score * 85) / 100 };
   }
   return null;

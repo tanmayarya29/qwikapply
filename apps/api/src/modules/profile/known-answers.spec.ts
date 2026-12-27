@@ -112,6 +112,46 @@ describe('one question in other words', () => {
     expect(same('Salary Expectations? (job in United States: amount in USD)', 'What are your salary expectations? (job in United States: amount in USD)')).toBe(true);
   });
 
+  it('how did you hear, notice, serving notice, English fluency and current/expected pay', () => {
+    expect(same('How did you hear about Temporal?', 'How did you first hear about SurveyMonkey?')).toBe(true);
+    expect(same('How’d you hear about this role?', 'How did you hear about this job?')).toBe(true);
+    expect(same('What is your Notice Period', 'What is your official notice period ?')).toBe(true);
+    expect(same('Are you currently serving your notice period?', 'If you are currently employed, are you serving your notice period?')).toBe(true);
+    expect(same('Are you fluent and able to conduct business in the English Language (both spoken and written)?', 'Are you fluent in English?')).toBe(true);
+    expect(same('Current CTC', 'Current Compensation')).toBe(true);
+    expect(same('What is your current annual salary? (in LPA)', 'Current Salary (LPA)')).toBe(true);
+    // Incompatible modifiers stay distinct.
+    expect(same('What is your current annual salary? (in LPA)', 'What is your current fixed annual CTC (in INR)?')).toBe(false);
+    expect(same('Current CTC', 'Expected CTC')).toBe(false);
+    expect(same('Notice period', 'Are you currently serving your notice period?')).toBe(false);
+    expect(same('How did you hear about us? If referral, please specify', 'How did you hear about this job?')).toBe(false);
+  });
+
+  it('correlates saved answers across paraphrases and converts INR/LPA safely', () => {
+    expect(ask('If you are currently employed, are you serving your notice period?', YN, {
+      qa: [{ question: 'Are you currently serving your notice period?', answer: 'No' }],
+    })).toBe('No');
+    expect(ask('Are you fluent in English (spoken and written)?', YN, {
+      qa: [{ question: 'Are you fluent and able to conduct business in the English Language (both spoken and written)?', answer: 'Yes' }],
+    })).toBe('Yes');
+    expect(ask('How did you hear about Acme?', ['LinkedIn', 'Website', 'Referral'], {
+      qa: [{ question: 'How did you hear about Temporal?', answer: 'linkedin' }],
+    })).toBe('LinkedIn');
+    expect(ask('What is your current annual salary? (in LPA)', undefined, {
+      qa: [{ question: 'What is your current annual salary? (in INR)', answer: '3500000' }],
+    })).toBe('35 LPA');
+    expect(ask('What is your current annual salary? (in INR)', undefined, {
+      qa: [{ question: 'What is your current annual salary? (in LPA)', answer: '25' }],
+    })).toBe('2500000');
+    // Does not leak current salary into expected salary or vice versa.
+    expect(ask('What is your current annual salary? (in INR)', undefined, {
+      profile: { ...profile, salaryExpectation: undefined },
+      qa: [{ question: 'What is your expected annual salary? (in INR)', answer: '4000000' }],
+    })).toBeNull();
+    // Serving notice never receives "30 days" from noticePeriodDays.
+    expect(ask('Are you currently serving your notice period?', undefined, { qa: [] })).toBeNull();
+  });
+
   it.each([
     ['Salary Expectations? (job in United States: amount in USD)', 'Salary Expectations? (job in Germany: amount in EUR)'],
     ['Salary Expectations?', 'Current salary and salary expectations'],

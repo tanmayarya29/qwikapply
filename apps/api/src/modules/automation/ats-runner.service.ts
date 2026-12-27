@@ -514,7 +514,7 @@ export class AtsRunnerService {
   }
 
   private savedAnswers(userId: string) {
-    return this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, select: { question: true, answer: true } });
+    return this.prisma.qAEntry.findMany({ where: { userId, answer: { not: '' }, source: { in: ['user', 'resume'] } }, orderBy: { updatedAt: 'desc' }, select: { question: true, answer: true } });
   }
 
   /** Resolve every field; ask the model once for grounded answers; park on whatever is still unknown. */
