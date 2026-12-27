@@ -69,6 +69,7 @@ All run inside `/Users/tannmaymishra/Developer/code/qwikapply-antigravity-limits
 - `apps/api/src/modules/autopilot/automation-controls.spec.ts` (1000 ceiling)
 - `apps/api/src/modules/billing/plan.service.spec.ts` (self-hosted 1000 cap)
 - `apps/api/src/modules/extension/site-apply.spec.ts` (Naukri/Foundit enabled, custom `perPlatformDailyCap`, 1000 max)
+- `apps/api/src/modules/extension/linkedin-company-apply.spec.ts` (`KEEP_PER_DAY` 1000 ceiling)
 - `apps/api/src/modules/extension/linkedin-discover.spec.ts` (no `f_AL=true`)
 - `apps/extension/src/background/site-run.spec.ts` (Naukri/Foundit `jobAddress` validation)
 - `apps/extension/src/content/board-site.spec.ts` (new: signed-in detection, card parsing, fit check, profile read stripping pay/edit text, claim-before-click submit, warning stop)
