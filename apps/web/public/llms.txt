@@ -1,0 +1,12 @@
+# QwikApply
+
+> Open source (AGPL-3.0) job application tool for software jobs. It fills applications from your resume and saved answers, and sends them on Greenhouse, Lever, Ashby and Workable within limits you set. The hosted site is in a private test; you can run the code yourself.
+
+- [How filling works](https://qwikapply.vercel.app/autofill-job-applications)
+- [Run it yourself](https://qwikapply.vercel.app/open-source-auto-apply)
+- [Is auto-apply safe?](https://qwikapply.vercel.app/is-auto-apply-safe)
+- [What to write in job forms](https://qwikapply.vercel.app/job-application-form-answers)
+- [Expected CTC and notice period](https://qwikapply.vercel.app/expected-ctc-and-notice-period)
+- [Jobs with visa sponsorship](https://qwikapply.vercel.app/jobs-with-visa-sponsorship)
+- [Photo and signature resizer](https://qwikapply.vercel.app/photo-signature-resizer)
+- [Source code](https://github.com/tanmayarya29/qwikapply)

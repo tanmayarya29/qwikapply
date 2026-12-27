@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { FilledForm, StartNow } from '@/components/app/public-parts';
 import { shareCard } from '@/lib/site';
 
-const title = 'Fill in job applications automatically';
-const description = 'How QwikApply fills in Greenhouse, Lever, Ashby and Workable applications from your resume and saved answers, and what it always leaves to you.';
+const title = 'Autofill job applications on Greenhouse, Lever and Ashby';
+const description = 'Job application autofill: how QwikApply fills in Greenhouse, Lever, Ashby and Workable forms from your resume and saved answers, and what it always leaves to you.';
 
 export const metadata: Metadata = { title, description, alternates: { canonical: '/autofill-job-applications' }, openGraph: shareCard(title, description, '/autofill-job-applications') };
 

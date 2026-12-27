@@ -14,10 +14,10 @@ const START: Crop = { zoom: 1, x: 0, y: 0 };
 const SIZES = [['width', 'Width (pixels)', 50, 2000], ['height', 'Height (pixels)', 50, 2000], ['minKb', 'Smallest size (KB)', 0, 2000], ['maxKb', 'Largest size (KB)', 5, 4000]] as const;
 
 /** Crops and sizes a photo, signature or thumb print to a form's exact rules. The picture is only cropped and resized. */
-export function GovPhoto({ saves = true }: { /** False on the public page, where there is no account to save to. */ saves?: boolean }) {
+export function GovPhoto({ saves = true, start }: { /** False on the public page, where there is no account to save to. */ saves?: boolean; /** The size chosen at first. */ start?: string }) {
   const qc = useQueryClient();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [preset, setPreset] = useState<Preset>(PRESETS[0]);
+  const [preset, setPreset] = useState<Preset>(PRESETS.find((p) => p.id === start) ?? PRESETS[0]);
   const [img, setImg] = useState<ImageBitmap | null>(null);
   const [crop, setCrop] = useState<Crop>(START);
   const [made, setMade] = useState<{ file: File; url: string } | null>(null);
