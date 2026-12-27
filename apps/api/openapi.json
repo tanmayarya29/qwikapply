@@ -6465,6 +6465,60 @@
         ]
       }
     },
+    "/api/v1/extension/gov/queue": {
+      "get": {
+        "operationId": "GovPlanExtensionController_queue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovQueueDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "GovPlanExtension"
+        ]
+      }
+    },
+    "/api/v1/extension/gov/jobs/{id}/status": {
+      "put": {
+        "operationId": "GovPlanExtensionController_setStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GovStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "GovPlanExtension"
+        ]
+      }
+    },
     "/api/v1/extension/gov/plan": {
       "post": {
         "operationId": "GovPlanExtensionController_plan",
@@ -15433,6 +15487,77 @@
           "fillActions",
           "hitlGates",
           "trace"
+        ]
+      },
+      "GovQueueJobDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "saved",
+              "applying",
+              "applied"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "recruiter": {
+            "type": "string"
+          },
+          "applyUrl": {
+            "type": "string"
+          },
+          "closesAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "feeRupees": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "title",
+          "recruiter",
+          "applyUrl",
+          "closesAt",
+          "feeRupees"
+        ]
+      },
+      "GovQueueDto": {
+        "type": "object",
+        "properties": {
+          "savedOnly": {
+            "type": "boolean",
+            "description": "True when showing jobs the user explicitly saved/started; false when showing top open official jobs."
+          },
+          "savedCount": {
+            "type": "number"
+          },
+          "openCount": {
+            "type": "number"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovQueueJobDto"
+            }
+          }
+        },
+        "required": [
+          "savedOnly",
+          "savedCount",
+          "openCount",
+          "jobs"
         ]
       },
       "GovDocumentDto": {

@@ -176,6 +176,30 @@ export interface GovPlan {
   trace: { step: number; thought: string; action: string; observation: string; status: 'ready' | 'needs_human' | 'blocked' }[];
 }
 
+export interface GovQueueJob {
+  id: string;
+  title: string;
+  recruiter: string;
+  applyUrl: string;
+  closesAt: string | null;
+  status: string | null;
+  feeRupees: number | null;
+}
+
+export interface GovQueue {
+  savedOnly: boolean;
+  savedCount: number;
+  openCount: number;
+  jobs: GovQueueJob[];
+}
+
+export interface GovRunState {
+  active: boolean;
+  tabId?: number;
+  job?: GovQueueJob;
+  skippedIds?: string[];
+}
+
 export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
 /** Messages: popup/content -> background. */
@@ -250,6 +274,12 @@ export type BgRequest =
   | { type: 'govForm'; fields: { key: string; label: string }[] }
   | { type: 'govPlan'; fields: { key: string; label: string; fieldType?: string; required?: boolean }[]; uploads: { key: string; label: string; required?: boolean }[] }
   | { type: 'govFile'; id: string }
+  | { type: 'govQueue' }
+  | { type: 'govStatus'; id: string; status: 'saved' | 'applying' | 'applied' }
+  | { type: 'govRunStart'; id?: string }
+  | { type: 'govRunNext'; outcome: 'applied' | 'skipped' }
+  | { type: 'govRunState' }
+  | { type: 'govRunStop' }
   | { type: 'setApiBase'; apiBase: string };
 
 export type BgResponse<T = any> = { ok: true; data: T } | { ok: false; error: string };

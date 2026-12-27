@@ -2,7 +2,7 @@ import { AUTO_FILL_KEY, originsFor } from '../shared/auto-fill';
 import { LINKEDIN_ORIGINS, linkedInJobUrl } from '../shared/linkedin';
 import { isOfficialPage } from '../shared/official';
 import { SITE_IDS, SITES, type SiteFacts } from '../shared/sites';
-import type { BgRequest, BgResponse, EasyApplyStatus, LinkedInQueue, Task } from '../shared/types';
+import type { BgRequest, BgResponse, EasyApplyStatus, GovQueue, GovRunState, LinkedInQueue, Task } from '../shared/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
@@ -163,6 +163,47 @@ async function renderSites() {
   $('siteBoxes').replaceChildren(...boxes);
 }
 
+async function renderGovQueue() {
+  const [q, run] = await Promise.all([
+    bg<GovQueue>({ type: 'govQueue' }),
+    bg<GovRunState>({ type: 'govRunState' }),
+  ]);
+  const hasAny = q.jobs.length > 0 || run.active;
+  show('govQueue', hasAny);
+  if (!hasAny) return;
+  const text = run.active && run.job
+    ? `Active: ${run.job.title} (${run.job.recruiter}). Every page auto-fills; OTP, CAPTCHA, payment and Submit stay with you.`
+    : q.savedOnly
+      ? `${q.savedCount} saved official job${q.savedCount === 1 ? '' : 's'} ready. Opens each portal and fills pages automatically; OTP, CAPTCHA, payment and Submit stay with you.`
+      : `${q.openCount} open official job${q.openCount === 1 ? '' : 's'}. Opens the queue and fills pages automatically; OTP, CAPTCHA, payment and Submit stay with you.`;
+  $('govQueueText').textContent = text;
+  show('govStopNow', run.active);
+  const startBtn = $<HTMLButtonElement>('govStartNow');
+  startBtn.textContent = run.active ? 'Open active job' : 'Start gov auto-apply';
+  startBtn.onclick = guard(async () => {
+    if (run.active && run.tabId) {
+      await chrome.tabs.update(run.tabId, { active: true }).catch(() => undefined);
+      window.close();
+      return;
+    }
+    // Request host permissions for the queued official origins inside the click handler.
+    const origins = [...new Set(q.jobs.slice(0, 10).map((j) => {
+      try { return `${new URL(j.applyUrl).origin}/*`; } catch { return ''; }
+    }).filter(Boolean))];
+    if (origins.length) {
+      await chrome.permissions.request({ origins }).catch(() => false);
+    }
+    const r = await bg<{ started: boolean; reason?: string; job?: { title: string } }>({ type: 'govRunStart' });
+    msg(r.started ? `Opened ${r.job?.title ?? 'government job'}.` : r.reason || 'Could not start.', !r.started);
+    if (r.started) window.close();
+  });
+  $('govStopNow').onclick = guard(async () => {
+    await bg({ type: 'govRunStop' });
+    msg('Government job queue stopped.');
+    await render();
+  });
+}
+
 async function render() {
   const { linked, apiBase, build } = await bg<{ linked: boolean; apiBase: string; build?: string }>({ type: 'state' });
   const old = build !== __QWIKAPPLY_BUILD__;
@@ -188,6 +229,7 @@ async function render() {
   else show('discover', false);
   if (connected) void bg({ type: 'linkedInSync' }).catch((e: Error) => msg(e.message, true));
   await renderSites().catch(() => $('siteBoxes').replaceChildren()); // the same
+  await renderGovQueue().catch(() => show('govQueue', false));
   const stored = (await chrome.storage.local.get('activeTask')).activeTask as Task | undefined;
   current = (tab && tasks.find((t) => samePage(t.url, tab.url))) || (stored && tasks.find((t) => t.applicationId === stored.applicationId)) || null;
 

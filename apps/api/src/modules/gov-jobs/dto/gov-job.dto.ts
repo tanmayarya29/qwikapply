@@ -184,3 +184,22 @@ export class GovApplyPlanDto {
   hitlGates: GovPlanHitlGateDto[];
   trace: GovPlanTraceStepDto[];
 }
+
+export class GovQueueJobDto {
+  id: string;
+  title: string;
+  recruiter: string;
+  applyUrl: string;
+  closesAt: Date | null;
+  @ApiProperty({ enum: GOV_STATUSES, nullable: true })
+  status: string | null;
+  feeRupees: number | null;
+}
+
+export class GovQueueDto {
+  /** True when showing jobs the user explicitly saved/started; false when showing top open official jobs. */
+  savedOnly: boolean;
+  savedCount: number;
+  openCount: number;
+  jobs: GovQueueJobDto[];
+}

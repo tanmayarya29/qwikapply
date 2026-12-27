@@ -4,7 +4,7 @@ import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse } from '@nestjs
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { ExtensionDeviceGuard } from '../extension/extension-device.guard';
-import { AddGovJobDto, CheckLinkDto, GovApplyPlanDto, GovJobDto, GovJobsDto, GovPlanRequestDto, GovStatusDto, LinkCheckDto } from './dto/gov-job.dto';
+import { AddGovJobDto, CheckLinkDto, GovApplyPlanDto, GovJobDto, GovJobsDto, GovPlanRequestDto, GovQueueDto, GovStatusDto, LinkCheckDto } from './dto/gov-job.dto';
 import { GovApplyPlanService } from './gov-apply-plan.service';
 import { GovJobsService } from './gov-jobs.service';
 
@@ -61,12 +61,29 @@ export class GovJobsController {
   }
 }
 
-/** Extension endpoint for dynamic ReAct + HITL planning on the official form the user has open. */
+/** Extension endpoints for dynamic ReAct + HITL planning and queued auto-apply on official forms. */
 @Public()
 @UseGuards(ExtensionDeviceGuard)
 @Controller('extension/gov')
 export class GovPlanExtensionController {
-  constructor(private readonly planner: GovApplyPlanService) {}
+  constructor(
+    private readonly planner: GovApplyPlanService,
+    private readonly jobs: GovJobsService,
+  ) {}
+
+  @Get('queue')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: GovQueueDto })
+  queue(@CurrentUser('sub') userId: string) {
+    return this.jobs.queue(userId);
+  }
+
+  @Put('jobs/:id/status')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  setStatus(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: GovStatusDto) {
+    return this.jobs.setStatus(userId, id, dto.status);
+  }
 
   @Post('plan')
   @HttpCode(200)

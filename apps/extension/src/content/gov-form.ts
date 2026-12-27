@@ -2,7 +2,7 @@
  * Fills a government application form the user has open, from the details and files they saved for this. It never
  * presses a button on the page: Next, declarations, human checks, codes, payment and Submit are always the user's.
  */
-import type { BgRequest, GovFile, GovHelp, GovPlan, ResumeFile } from '../shared/types';
+import type { BgRequest, GovFile, GovHelp, GovPlan, GovQueueJob, ResumeFile } from '../shared/types';
 import { applyValue, collectFields, fileContextText, highlight, type FieldTarget } from './dom';
 import { findObstacle } from './page';
 import type { PanelItem, PanelView } from './panel';
@@ -65,13 +65,27 @@ const show = (t: FieldTarget) => () => {
   el.focus({ preventScroll: true });
 };
 
-export async function fillGovForm(doc: Document, send: Send, again: () => void): Promise<PanelView> {
-  const action = (label: string, primary = false) => [{ label, run: again, primary }];
+export interface GovFillOptions {
+  job?: GovQueueJob | null;
+  onNext?: (outcome: 'applied' | 'skipped') => void;
+  onStop?: () => void;
+}
+
+export async function fillGovForm(doc: Document, send: Send, again: () => void, opts: GovFillOptions = {}): Promise<PanelView> {
+  const queueActions = opts.job && opts.onNext && opts.onStop
+    ? [
+        { label: 'Mark applied & next', run: () => opts.onNext!('applied'), primary: true },
+        { label: 'Skip & next', run: () => opts.onNext!('skipped') },
+        { label: 'Stop queue', run: opts.onStop },
+      ]
+    : [];
+  const action = (label: string, primary = false) => [{ label, run: again, primary: primary && !queueActions.length }, ...queueActions];
+  const prefix = opts.job ? `${opts.job.title} (${opts.job.recruiter}) — ` : '';
   const obstacle = findObstacle(doc);
-  if (obstacle === 'login') return { status: 'Sign in here yourself first. QwikApply never fills passwords or codes.', groups: [], actions: action('I’m signed in', true) };
+  if (obstacle === 'login') return { status: `${prefix}Sign in here yourself first. QwikApply never fills passwords or codes.`, groups: [], actions: action('I’m signed in', true) };
 
   const targets = collectFields(doc);
-  if (!targets.length) return { status: 'There are no empty fields on this page.', groups: [], actions: action('Look again') };
+  if (!targets.length) return { status: `${prefix}There are no empty fields on this page.`, groups: [], actions: action('Look again') };
   const texts = targets.filter((t) => t.descriptor.fieldType !== 'file');
   const uploads = targets.filter((x) => x.descriptor.fieldType === 'file');
   const [help, plan] = await Promise.all([
@@ -127,7 +141,7 @@ export async function fillGovForm(doc: Document, send: Send, again: () => void):
   }));
 
   return {
-    status: plan?.summary ?? (filled.length ? 'Check every answer against your certificates. Many forms cannot be changed after you send them.' : 'Nothing here matched your saved details.'),
+    status: `${prefix}${plan?.summary ?? (filled.length ? 'Check every answer against your certificates. Many forms cannot be changed after you send them.' : 'Nothing here matched your saved details.')}`,
     groups: [
       { title: 'Left for you (HITL)', items: [...yours, ...gateNotes], tone: 'ask' },
       { title: 'Filled', items: filled },

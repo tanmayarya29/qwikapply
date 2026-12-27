@@ -7,7 +7,7 @@ import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { ATS_USER_AGENT, atsFetchJson, atsFetchText } from '../ats/ats-http';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { AddGovJobDto, GovJobDto, GovJobsDto, GovStatus } from './dto/gov-job.dto';
+import type { AddGovJobDto, GovJobDto, GovJobsDto, GovQueueDto, GovStatus } from './dto/gov-job.dto';
 import { parseNotice, type NoticeFacts } from './notice-facts';
 import { OFFICIAL_SITES, checkLink } from './official-sites';
 import {
@@ -89,6 +89,28 @@ const sites = OFFICIAL_SITES.map(({ source, why, ...site }) => {
     });
     const readAt = sites.reduce<Date | null>((latest, s) => (s.readAt && (!latest || s.readAt > latest) ? s.readAt : latest), null);
     return { jobs: rows.map(({ saves, ...job }) => toDto(job, saves[0]?.status ?? null)), sites, readAt };
+  }
+
+  /** Open government jobs queued for extension auto-apply: saved/applying first, else top open official jobs. */
+  async queue(userId: string, now = new Date()): Promise<GovQueueDto> {
+    const { jobs } = await this.list(userId, now);
+    const eligible = jobs.filter((j) => j.status !== 'applied' && checkLink(j.applyUrl).official && (!j.closesAt || j.closesAt > now));
+    const saved = eligible.filter((j) => j.status === 'saved' || j.status === 'applying');
+    const chosen = (saved.length ? saved : eligible).slice(0, 25);
+    return {
+      savedOnly: saved.length > 0,
+      savedCount: saved.length,
+      openCount: eligible.length,
+      jobs: chosen.map((j) => ({
+        id: j.id,
+        title: j.title,
+        recruiter: j.recruiter,
+        applyUrl: j.applyUrl,
+        closesAt: j.closesAt,
+        status: j.status,
+        feeRupees: j.feeRupees,
+      })),
+    };
   }
 
   checkLink = checkLink;

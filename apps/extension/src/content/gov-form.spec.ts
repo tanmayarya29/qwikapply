@@ -65,6 +65,23 @@ describe('fillGovForm', () => {
     expect($<HTMLInputElement>('de').files).toHaveLength(0);
     expect(send.mock.calls.filter(([m]: any) => m.type === 'govFile').map(([m]: any) => m.id)).toEqual(['photo']);
   });
+  it('shows active queue actions when running auto-apply mode', async () => {
+    const onNext = vi.fn();
+    const onStop = vi.fn();
+    const view = await fillGovForm(document, send, () => {}, {
+      job: { id: 'j1', title: 'Engineer', recruiter: 'PortalA', applyUrl: 'https://ssc.gov.in/', closesAt: null, status: 'applying', feeRupees: 100 },
+      onNext,
+      onStop,
+    });
+    expect(view.status).toContain('Engineer (PortalA)');
+    expect(view.actions.map((a) => a.label)).toEqual(['Fill the next page', 'Mark applied & next', 'Skip & next', 'Stop queue']);
+    view.actions.find((a) => a.label === 'Mark applied & next')!.run();
+    expect(onNext).toHaveBeenCalledWith('applied');
+    view.actions.find((a) => a.label === 'Skip & next')!.run();
+    expect(onNext).toHaveBeenCalledWith('skipped');
+    view.actions.find((a) => a.label === 'Stop queue')!.run();
+    expect(onStop).toHaveBeenCalled();
+  });
 });
 
 it.each([

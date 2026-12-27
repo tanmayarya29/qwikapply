@@ -100,6 +100,28 @@ describe('GovJobsService', () => {
     expect(prisma.govJobSave.findMany.mock.calls[0][0].where.status).toEqual({ not: 'applied' });
   });
 
+  it('queues saved/applying official jobs first, drops applied/expired/unofficial links', async () => {
+    const base = { source: 'ssc', sector: 'central', kind: 'post', organisation: null, recruiter: 'SSC', noticeNo: null, vacancies: null, payLevel: null, ageLimits: null, qualifications: [], feeRupees: 100, feeExempt: null, departmental: false, opensAt: inDays(-2), examDate: null, noticeUrl: 'https://ssc.gov.in/', checkedAt: NOW };
+    const { service } = setup({
+      govJob: {
+        findMany: async () => [
+          { ...base, id: 'applied', title: 'Done', applyUrl: 'https://ssc.gov.in/a', closesAt: inDays(5), saves: [{ status: 'applied' }] },
+          { ...base, id: 'unofficial', title: 'Fake', applyUrl: 'https://not-official.example/a', closesAt: inDays(5), saves: [{ status: 'saved' }] },
+          { ...base, id: 'open1', title: 'Open 1', applyUrl: 'https://ssc.gov.in/o1', closesAt: inDays(5), saves: [] },
+          { ...base, id: 'saved1', title: 'Saved 1', applyUrl: 'https://ibps.in/s1', closesAt: inDays(3), saves: [{ status: 'saved' }] },
+          { ...base, id: 'closed', title: 'Closed', applyUrl: 'https://ibps.in/c', closesAt: inDays(-1), saves: [{ status: 'saved' }] },
+        ],
+        groupBy: async () => [],
+      },
+      scheduledJob: { findMany: async () => [] },
+    });
+    const q = await service.queue('u1', NOW);
+    expect(q.savedOnly).toBe(true);
+    expect(q.savedCount).toBe(1);
+    expect(q.openCount).toBe(2);
+    expect(q.jobs.map((j) => j.id)).toEqual(['saved1']);
+  });
+
   it('starts reminders again when the closing date moves', async () => {
     const { service, prisma } = setup();
     prisma.govJob.findUnique.mockResolvedValue({ id: 'j1', closesAt: inDays(1) });
