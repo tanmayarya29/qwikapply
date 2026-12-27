@@ -95,8 +95,23 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     return { ok: true };
   }
 
+  async function runNow(site: SiteId): Promise<{ started: boolean; reason?: string }> {
+    if (!(await may(site))) return { started: false, reason: `Connect ${SITES[site].name} first.` };
+    const run = await current();
+    if (run && nextStep(run as never, undefined, Date.now()) !== 'replace') {
+      return { started: false, reason: `Already running on ${SITES[run.site].name}.` };
+    }
+    const facts = (await api('/extension/site-apply')) as SiteFacts;
+    const status = facts.sites.find((s) => s.site === site);
+    if (!status?.allowed) return { started: false, reason: status?.reason || `Applying on ${SITES[site].name} is not allowed right now.` };
+    await session.remove(restKey(site));
+    await open(site, false);
+    return { started: true };
+  }
+
   async function handle(req: SiteRequest, sender: Sender): Promise<unknown> {
     if (req.type === 'siteFacts') return api('/extension/site-apply');
+    if (req.type === 'siteRunNow') return runNow(req.site);
     const site = siteOf(sender.url);
     const tabId = sender.tab?.id;
     if (!site || tabId === undefined || sender.frameId !== 0) throw new Error('This page is not one QwikApply works on.');
