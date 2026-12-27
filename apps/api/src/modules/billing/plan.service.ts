@@ -65,7 +65,8 @@ export class PlanService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (user?.role === 'admin') return { plan: 'team', ...ADMIN_LIMITS };
     const plan = await this.getPlan(userId);
-    return { plan, ...PLAN_LIMITS[plan === 'free' && !this.sellsPlans ? 'pro' : plan] };
+    if (plan === 'free' && !this.sellsPlans) return { plan, ...PLAN_LIMITS.pro, maxDailyApplications: ADMIN_LIMITS.maxDailyApplications };
+    return { plan, ...PLAN_LIMITS[plan] };
   }
 
   /** Clamp a requested daily cap to the plan. Use on read and on update of AutopilotSettings.dailyCap. */

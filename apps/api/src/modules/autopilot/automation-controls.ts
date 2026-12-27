@@ -28,7 +28,7 @@ export const CONTROL_DEFAULTS = {
 export type NumericControlKey = Exclude<ControlKey, 'linkedinOnlyMatching' | 'serverApplyEnabled'>;
 
 const USER_RANGES: Record<NumericControlKey, Range> = {
-  linkedinDailyCap: { min: 1, max: 25 },
+  linkedinDailyCap: { min: 1, max: 1000 },
   linkedinMinGapSeconds: { min: 120, max: 3600 },
   serverParallel: { min: 1, max: 5 },
 };

@@ -16,6 +16,7 @@ export function useSaveAutopilot(onSaved: () => void) {
     onSuccess: (d: AutopilotSettings) => {
       qc.setQueryData(keys.autopilot, d);
       void qc.invalidateQueries({ queryKey: keys.easyApply });
+      void qc.invalidateQueries({ queryKey: keys.siteApply });
       onSaved();
       toast.success('Settings saved.');
     },

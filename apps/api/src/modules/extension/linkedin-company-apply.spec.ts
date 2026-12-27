@@ -72,7 +72,7 @@ describe('jobs the extension finds by itself', () => {
   it('leaves out what the user has, poor fits, sites that ban tools, and more than a day’s worth', async () => {
     const kept = async (o: Parameters<typeof setup>[0], dto: object = {}) => (await setup(o).svc.keep('u1', { ...found, ...dto })).applicationId;
     expect(await kept({ mine: 1 })).toBeNull();
-    expect(await kept({ today: 25 })).toBeNull();
+    expect(await kept({ today: 1000 })).toBeNull();
     expect(await kept({}, { score: 40 })).toBeNull();
     expect(await kept({}, { applyUrl: 'https://www.naukri.com/job-1' })).toBeNull();
   });

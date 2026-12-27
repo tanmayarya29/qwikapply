@@ -105,6 +105,7 @@ async function look(url: string, wanted: boolean) {
     const names = jobNames(page.kind === 'ready' ? page.label : '', document.title);
     const applyUrl = page.kind === 'external' ? companyApplyUrl(page.href) : null;
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
+    const autoHere = alone || (status.auto && status.autoNow);
     // Easy Apply being off says nothing about applying on a company's own site.
     if (page.kind === 'ready' && (!status.enabled || !status.available)) return;
     if (alone && page.kind === 'external' && !applyUrl) return passOver(url);
@@ -114,16 +115,24 @@ async function look(url: string, wanted: boolean) {
     if (alone && (facts.excluded || needsVisa(facts, description) || (card && facts.home.length && !facts.countries.length))) return passOver(url);
     const about = jobVerdict(facts, names.title ?? '', description);
     const say = (rest: string) => [about, rest].filter(Boolean).join('\n');
-    if (alone && applyUrl) {
+    if (autoHere && applyUrl && !facts.excluded && !needsVisa(facts, description)) {
       const fit = jobFit(facts, names.title ?? '', description);
       const company = names.company ?? card?.company;
       if (fit && fit.score >= GOOD_FIT && names.title && company && !pageProblem(status, names.title)) {
         const job = { url, applyUrl, company };
         const kept = { type: 'linkedInKeep' as const, ...job, title: names.title, location: card?.location, score: Math.round(fit.score), reason: fit.reason };
         // A refusal means one of the user's rules is against it, or the company closed the job.
-        await send(facts.canApply ? { type: 'linkedInCompanyApply', ...job, auto: true } : kept).catch(() => undefined);
+        const sent = await send(facts.canApply ? { type: 'linkedInCompanyApply', ...job, auto: true } : kept).then(() => true, () => false);
+        if (alone) return passOver(url);
+        if (sent) {
+          return banner(
+            say(facts.canApply ? 'QwikApply is applying on the company’s own site. If it needs an answer from you, it shows up in your Inbox.' : 'Saved to your list to finish on the company’s own site.'),
+            next,
+          );
+        }
+      } else if (alone) {
+        return passOver(url);
       }
-      return passOver(url);
     }
     if (page.kind === 'external') {
       if (!applyUrl) return banner(say('This job takes applications on the company’s own site. Press LinkedIn’s Apply button, then the QwikApply icon there to fill the form.'), next);
@@ -155,6 +164,7 @@ async function look(url: string, wanted: boolean) {
       return;
     }
     if (alone) return fit && fit.score >= GOOD_FIT ? fill() : passOver(url);
+    if (autoHere && (!facts.excluded && !needsVisa(facts, description)) && (!fit || fit.score >= GOOD_FIT)) return fill();
     if (starts) return fill();
     banner(
       say(`You check the form and press Submit. ${status.startedToday} of ${status.dailyLimit} used today.`),
