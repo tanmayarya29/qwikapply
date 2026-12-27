@@ -66,12 +66,12 @@ const beta: Job = { company: 'Beta', title: 'Backend Engineer' };
 beforeEach(() => (document.body.innerHTML = ''));
 
 describe('applying', () => {
-  it('applies to the first job that fits, and believes only the site’s own list of applications', async () => {
-    const { sent } = site({ applied: [beta], recommended: [{ company: 'Old', title: 'Backend Engineer', years: '9-12 Years' }, acme] });
+  it('applies to the first eligible job without client-side fit filtering, and believes only the site’s own list of applications', async () => {
+    const { sent } = site({ applied: [beta], recommended: [{ company: 'AnyCo', title: 'Frontend Developer', years: '9-12 Years' }, acme] });
     const d = deps();
     expect(await workInstahyre(document, d)).toBe('done');
-    expect(sent).toEqual(['Acme - Backend Engineer']);
-    expect(d.start).toHaveBeenCalledWith({ url: 'https://www.instahyre.com/job-1-x/', title: 'Backend Engineer', company: 'Acme', location: 'Pune' });
+    expect(sent).toEqual(['AnyCo - Frontend Developer']);
+    expect(d.start).toHaveBeenCalledWith({ url: 'https://www.instahyre.com/job-1-x/', title: 'Frontend Developer', company: 'AnyCo', location: 'Pune' });
     expect(d.submit.mock.invocationCallOrder[0]).toBeLessThan(d.report.mock.invocationCallOrder[0]);
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
   });
@@ -83,7 +83,7 @@ describe('applying', () => {
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'stopped', reason: 'unconfirmed' });
   });
   it('goes on to each saved search, and leaves out companies already applied to and jobs seen before', async () => {
-    const { sent } = site({ applied: [beta], recommended: [beta], searches: { one: [{ company: 'Seen', title: 'Backend Engineer' }, { company: 'Shop', title: 'Store Manager' }], two: [acme] } });
+    const { sent } = site({ applied: [beta], recommended: [beta], searches: { one: [{ company: 'Seen', title: 'Backend Engineer' }], two: [acme] } });
     const d = deps({ seen: ['Seen - Backend Engineer'] });
     expect(await workInstahyre(document, d)).toBe('done');
     expect(sent).toEqual(['Acme - Backend Engineer']);
