@@ -99,13 +99,22 @@ describe('classifyWorkdayReply', () => {
   ])('%s → %s', (msg, expected) => expect(classifyWorkdayReply([msg])).toBe(expected));
 });
 
+const testSleep = () => {
+  let calls = 0;
+  return async () => {
+    calls++;
+    if (calls <= 3) return;
+    await new Promise(() => undefined); // avoid spinning background pollers during unit assertions
+  };
+};
+
 describe('createWorkdayAccountFlow', () => {
   it('clicks Apply Manually on the pre-auth chooser and continues into sign-in', async () => {
     document.body.innerHTML = `<button id="m" data-automation-id="applyManually">Apply Manually</button>`;
     const views: PanelView[] = [];
     const api = makeApi(baseState({ login: undefined }));
     $('m').addEventListener('click', () => { document.body.innerHTML = SIGN_IN_HTML; });
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     flow.stop();
     expect(views.at(-1)?.status).toContain('Do you already have an account');
@@ -118,7 +127,7 @@ describe('createWorkdayAccountFlow', () => {
     const api = makeApi(baseState());
     let clicks = 0;
     $('filter').addEventListener('click', () => { clicks++; document.body.innerHTML = APP_HTML; });
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done, sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done, sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     flow.stop();
     expect(clicks).toBe(1);
@@ -135,7 +144,7 @@ describe('createWorkdayAccountFlow', () => {
       err.textContent = 'Invalid username or password. Please try again.';
       err.style.display = 'block';
     });
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     flow.stop();
     expect(api.signIn).toHaveBeenCalledTimes(1);
@@ -154,7 +163,7 @@ describe('createWorkdayAccountFlow', () => {
       err.textContent = 'Account is temporarily locked due to too many failed attempts.';
       err.style.display = 'block';
     });
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     flow.stop();
     expect(api.signIn).toHaveBeenCalledTimes(1);
@@ -167,7 +176,7 @@ describe('createWorkdayAccountFlow', () => {
     const submitted = vi.fn();
     $('btn').addEventListener('click', submitted);
     const api = makeApi(baseState({ login: undefined }));
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     views.at(-1)!.actions.find((a) => a.label === 'Create account')!.run();
     await new Promise((r) => setTimeout(r, 20));
@@ -183,7 +192,7 @@ describe('createWorkdayAccountFlow', () => {
     const views: PanelView[] = [];
     const api = makeApi(baseState({ login: undefined }));
     $('forgot').addEventListener('click', () => { document.body.innerHTML = FORGOT_HTML; });
-    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: async () => undefined, replySeconds: 1 });
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done: vi.fn(), sleep: testSleep(), replySeconds: 1 });
     await flow.run();
     views.at(-1)!.actions.find((a) => a.label === 'Forgot password')!.run();
     await new Promise((r) => setTimeout(r, 20));
