@@ -125,9 +125,10 @@ async function look(url: string, wanted: boolean) {
         const sent = await send(facts.canApply ? { type: 'linkedInCompanyApply', ...job, auto: true } : kept).then(() => true, () => false);
         if (alone) return passOver(url);
         if (sent) {
+          const open = { label: 'Open the form', run: () => void window.open(applyUrl, '_blank', 'noopener') };
           return banner(
             say(facts.canApply ? 'QwikApply is applying on the company’s own site. If it needs an answer from you, it shows up in your Inbox.' : 'Saved to your list to finish on the company’s own site.'),
-            next,
+            ...(facts.canApply ? [next] : [open, next]),
           );
         }
       } else if (alone) {
