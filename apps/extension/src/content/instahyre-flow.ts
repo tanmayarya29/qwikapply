@@ -2,10 +2,10 @@ import type { AnswerResult, FieldDescriptor } from '../shared/types';
 import type { SiteFacts, SiteResult } from '../shared/sites';
 import { runAutofill } from './autofill';
 import { collectFields, hasValue } from './dom';
-import { appliedCompanies, closeJob, findTab, fits, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, worthOpening, type Card, type OpenJob } from './instahyre';
+import { appliedCompanies, closeJob, findTab, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
 
 /** Jobs opened in one run, and pages looked at in one list, before it rests. */
-export const MAX_OPENED = 8;
+export const MAX_OPENED = 25;
 const MAX_PAGES = 5;
 
 export interface Deps {
@@ -41,12 +41,17 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
   };
   /** Presses something that changes the list, and waits for the new one. */
   const list = async (press: HTMLElement): Promise<Card[]> => {
-    const before = readCards(doc).map((c) => c.key).join('|');
+    const beforeCards = readCards(doc);
+    const before = beforeCards.map((c) => c.key).join('|');
     press.click();
-    return (await until(() => {
+    const changed = await until(() => {
       const cards = readCards(doc);
       return cards.length > 0 && cards.map((c) => c.key).join('|') !== before && cards;
-    })) ?? [];
+    });
+    if (changed) return changed;
+    // If the tab was already showing openable jobs, keep them instead of dropping them as empty.
+    const now = readCards(doc);
+    return now.some((c) => c.open) ? now : [];
   };
 
   d.say('Looking at what you already applied to…');
@@ -59,19 +64,21 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
   /** null: nothing here, go on with the next list. */
   const look = async (cards: Card[], recommended: boolean): Promise<FlowEnd | null> => {
     for (let page = 0; ; page++) {
-      for (const key of cards.filter((c) => worthOpening(c, d.facts, skip, recommended)).map((c) => c.key)) {
+      const candidates = cards.filter((c) => c.open && !skip.seen.has(c.key) && !skip.companies.has(c.company.trim().toLowerCase()));
+      for (const key of candidates.map((c) => c.key)) {
         if (opened >= MAX_OPENED) return 'empty';
         // Read again: the page may have drawn its list anew since.
         const card = readCards(doc).find((c) => c.key === key);
         if (!card?.open) continue;
         opened++;
+        d.say(`Opening ${card.title} at ${card.company}…`);
         card.open.click();
         const job = await until(() => {
           const j = readOpenJob(doc);
           return j && card.key.includes(j.title) && card.key.startsWith(j.company) && j;
         });
         if (wall) return { wall, reported: false };
-        const end = job && job.apply && fits(job, d.facts) ? await apply(card, job) : null;
+        const end = job && job.apply ? await apply(card, job) : null;
         if (end) return end;
         skip.seen.add(key);
         await d.saw(key);
@@ -144,10 +151,12 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     return false;
   };
 
-  d.say('Looking for a job that fits…');
+  d.say('Checking Recommended jobs…');
   const recommended = findTab(doc, /^recommended jobs/i);
   if (!recommended) return wall ? { wall, reported: false } : 'empty';
-  const first = await look(await list(recommended), true);
+  const recCards = await list(recommended);
+  d.say(recCards.length ? `Checking ${recCards.length} recommended jobs…` : 'No recommended jobs shown; checking saved searches…');
+  const first = await look(recCards, true);
   if (first) return first;
   if (wall) return { wall, reported: false };
   const done = new Set<string>();
@@ -155,6 +164,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     const search = savedSearches(doc).find((s) => !done.has(s.name));
     if (!search) break;
     done.add(search.name);
+    d.say(`Checking saved search: ${search.name || 'next'}…`);
     const end = await look(await list(search.el), false);
     if (end) return end;
     if (wall) return { wall, reported: false };
