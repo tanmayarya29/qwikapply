@@ -42,7 +42,7 @@ export function FilledForm() {
 /** The way in, or a plain note while sign-up is closed. */
 export function CreateAccount({ size, variant }: { size?: 'lg'; variant?: 'outline' }) {
   if (signupsOpen()) return <Link href="/register" className={buttonVariants({ size, variant })}>Create account</Link>;
-  return <p className="self-center rounded-lg border border-current/25 px-4 py-2 text-sm">In a private test. Sign-up isn’t open yet.</p>;
+  return <Link href="/open-source-auto-apply#run" className={buttonVariants({ size, variant })}>Run it free on your computer</Link>;
 }
 
 export function StartNow({ title, text }: { title: string; text: string }) {
