@@ -493,7 +493,8 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
     return since !== null && since >= wanted ? yesNo(true, f) : null;
   }
   if (/\byears\b.*\bexperience\b|\bexperience\b.*\byears\b|\bhow many years\b|^(?:total )?years? of exp(?:erience)?$/.test(n)) {
-    if (asksYesNo(f) || !isWholeCareer(n)) return undefined;
+    const useTotal = extraFlag(p, 'useTotalExperienceForSkills') === true;
+    if (asksYesNo(f) || (!useTotal && !isWholeCareer(n))) return undefined;
     if (p.yearsExperience === null || p.yearsExperience === undefined) return null;
     let years = p.yearsExperience;
     if (/\bpost (?:college|graduat\w*)\b|\b(?:excluding|outside|not (?:including|counting)) .*\b(?:internships?|academia|school)\b/.test(n)) {

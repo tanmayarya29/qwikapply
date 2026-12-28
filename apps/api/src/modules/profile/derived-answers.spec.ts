@@ -148,6 +148,16 @@ describe('6. years with named technologies', () => {
   it('Java is not matched by JavaScript', () => {
     expect(run(field('How many years of experience do you have with Java?', ['None', '1-3 Years']), base, ctx()).answer).toBe('None');
   });
+  it('fills total yearsExperience directly when extra.useTotalExperienceForSkills is enabled', () => {
+    const p: ResolverProfile = { ...base, yearsExperience: 4, extra: { useTotalExperienceForSkills: true } };
+    expect(run(field('How many years of work experience do you have with Dynatrace?*', undefined, { fieldType: 'text' }), p, ctx()).answer).toBe('4');
+    expect(run(field('How many years of work experience do you have with Amazon CloudWatch?*', undefined, { fieldType: 'text' }), p, ctx()).answer).toBe('4');
+    expect(run(field('How many years of experience do you have with Go?', ['None', '1-3 Years', '3-6 Years', '6+ Years']), p, ctx()).answer).toBe('3-6 Years');
+    expect(run(field('How many years of work experience do you have with Dynatrace?*', undefined, { fieldType: 'number' }), p, ctx()).answer).toBe('4');
+    expect(run(field('Do you have at least 7+ years of experience with AWS?', YN), p, ctx()).answer).toBe('No');
+    // Unchanged when flag is not enabled (default for other users).
+    expect(run(field('How many years of work experience do you have with Dynatrace?*', undefined, { fieldType: 'text' }), { ...base, yearsExperience: 4 }, ctx()).answer).toBeNull();
+  });
 });
 
 describe('late-hours flag', () => {

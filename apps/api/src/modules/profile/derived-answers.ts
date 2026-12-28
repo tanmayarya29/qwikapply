@@ -17,6 +17,7 @@
 import {
   YES_RE,
   countryCode,
+  extraFlag,
   isChoice,
   isChoiceOrButtons,
   normalizeQuestion,
@@ -275,6 +276,9 @@ const NONE_OPTION = /^(none|no experience|no professional experience|0|0 years?|
 
 function techExperience(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   if (!/\byears?\b/.test(n) || !/\bexperience\b/.test(n)) return undefined;
+  if (extraFlag(ctx.profile, 'useTotalExperienceForSkills') === true && ctx.profile.yearsExperience !== null && ctx.profile.yearsExperience !== undefined) {
+    return undefined;
+  }
   const named = TECHS.filter((t) => t.label.test(f.label));
   if (!named.length) return undefined;
   const resume = ctx.resumeText ?? '';
