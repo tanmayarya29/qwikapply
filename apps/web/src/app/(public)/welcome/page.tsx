@@ -29,15 +29,13 @@ const JOURNEY = [
   { step: 'Keeping track', hand: 'A spreadsheet you remember to update', here: 'Every application and its status in one list' },
 ];
 
-const PRICES_CHECKED = '28 December 2026';
-
-/** Prices are the ones each company published on PRICES_CHECKED. Check them again before changing the date. */
+/** Paid services are described in general, with no names or figures. */
 const COSTS = [
-  { label: 'Price of the tool', us: 'Free', lazy: '$99, $149 or $999 a year', simplify: 'Autofill free. Sending for you needs Simplify+, $39.99 a month' },
-  { label: 'What you pay for AI', us: 'Nothing on Google’s free Gemini tier, within its limits, or your own paid key', lazy: 'Included in the price', simplify: 'Included in the price' },
-  { label: 'Setup', us: 'You run it: Node.js, Docker and one script', lazy: 'Ready-made service', simplify: 'Ready-made service' },
-  { label: 'Code you can read', us: 'Yes, AGPL-3.0', lazy: 'Not published', simplify: 'Not published' },
-  { label: 'Where your resume is kept', us: 'In a database on your computer', lazy: 'See their privacy policy', simplify: 'See their privacy policy' },
+  { label: 'Price of the tool', us: 'Free', paid: 'A monthly or yearly fee' },
+  { label: 'What you pay for AI', us: 'Nothing on Google’s free Gemini tier, within its limits, or your own paid key', paid: 'Usually part of the fee' },
+  { label: 'Setup', us: 'You run it: Node.js, Docker and one script', paid: 'Ready-made service' },
+  { label: 'Code you can read', us: 'Yes, AGPL-3.0', paid: 'Usually not published' },
+  { label: 'Where your resume is kept', us: 'In a database on your computer', paid: 'With the service; see its privacy policy' },
 ];
 
 const QUESTIONS = [
@@ -130,18 +128,15 @@ export default function WelcomePage() {
         <div className="mt-8 overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left text-sm max-md:block [&_tbody]:max-md:block">
             <thead className="bg-background max-md:sr-only">
-              <tr><th scope="col" className="p-4"><span className="sr-only">Compared</span></th><th scope="col" className="p-4 font-semibold text-primary">QwikApply</th><th scope="col" className="p-4 font-semibold">LazyApply</th><th scope="col" className="p-4 font-semibold">Simplify</th></tr>
+              <tr><th scope="col" className="p-4"><span className="sr-only">Compared</span></th><th scope="col" className="p-4 font-semibold text-primary">QwikApply</th><th scope="col" className="p-4 font-semibold">Paid auto apply services</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {COSTS.map((r) => (
-                <tr key={r.label} className="max-md:block max-md:p-4"><th scope="row" className="p-4 align-top font-medium max-md:block max-md:p-0 max-md:text-base">{r.label}</th><td data-label="QwikApply" className="p-4 align-top max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.us}</td><td data-label="LazyApply" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.lazy}</td><td data-label="Simplify" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.simplify}</td></tr>
+                <tr key={r.label} className="max-md:block max-md:p-4"><th scope="row" className="p-4 align-top font-medium max-md:block max-md:p-0 max-md:text-base">{r.label}</th><td data-label="QwikApply" className="p-4 align-top max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.us}</td><td data-label="Paid auto apply services" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.paid}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Prices in US dollars from <a href="https://lazyapply.com/#pricing" className="underline">LazyApply</a> and <a href="https://help.simplify.jobs/articles/5623502-whats-included-in-simplify-features-and-pricing" className="underline">Simplify</a> on {PRICES_CHECKED}; check them before you decide. Names belong to their owners, who are not connected with QwikApply.
-        </p>
       </section>
 
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:gap-16">
