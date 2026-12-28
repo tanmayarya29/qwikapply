@@ -25,7 +25,7 @@ export default function OpenSourcePage() {
         <h1 className="max-w-3xl text-balance text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{title}</h1>
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground">Most auto apply tools are closed services that hold your resume. QwikApply’s code is <a href={REPO_URL}>public on GitHub</a>, so you can read what it does and run it on your own machine.</p>
         <div className="mt-14 max-w-prose space-y-12">
-          <section className="space-y-3">
+          <section id="run" className="scroll-mt-6 space-y-3">
             <h2>Run it on your computer</h2>
             <p>You need Node.js 22 or newer and Docker.</p>
             <pre className="overflow-x-auto rounded-xl border border-border bg-background p-4 text-sm"><code>{`git clone ${REPO_URL}\ncd qwikapply\n./scripts/run-local.sh`}</code></pre>

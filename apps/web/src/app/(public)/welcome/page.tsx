@@ -3,9 +3,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { CreateAccount, FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
-import { REPO_URL, shareCard, siteUrl } from '@/lib/site';
+import { REPO_URL, shareCard, signupsOpen, siteUrl } from '@/lib/site';
 
-const description = 'Open source auto apply tool for software jobs. It finds openings on company career pages, fills each application from your resume and sends it within your limits.';
+const description = 'Free, open source auto apply tool for software jobs. Upload your resume once: it finds openings, fills each application and asks you only what is new.';
 
 export const metadata: Metadata = {
   title: { absolute: 'QwikApply: auto apply to software jobs, filled from your resume' },
@@ -20,7 +20,28 @@ const PICTURES = [
   { src: '/shots/applications.webp', title: 'Every application in one place', alt: 'Applications marked ready to apply, applied or interviewing' },
 ];
 
+/** The same job search, both ways. */
+const JOURNEY = [
+  { step: 'Finding openings', hand: 'Open each company’s career page and search', here: 'New jobs from company career pages, matched to your resume' },
+  { step: 'Filling the form', hand: 'Type your name, history and links again', here: 'Filled from your resume and profile' },
+  { step: 'Repeated questions', hand: 'Write notice period, pay and location every time', here: 'Answered once, reused after that' },
+  { step: 'Sending', hand: 'One form at a time', here: 'You approve, or set a daily limit and let strong matches go' },
+  { step: 'Keeping track', hand: 'A spreadsheet you remember to update', here: 'Every application and its status in one list' },
+];
+
+const PRICES_CHECKED = '28 December 2026';
+
+/** Prices are the ones each company published on PRICES_CHECKED. Check them again before changing the date. */
+const COSTS = [
+  { label: 'Price of the tool', us: 'Free', lazy: '$99, $149 or $999 a year', simplify: 'Autofill free. Sending for you needs Simplify+, $39.99 a month' },
+  { label: 'What you pay for AI', us: 'Nothing on Google’s free Gemini tier, within its limits, or your own paid key', lazy: 'Included in the price', simplify: 'Included in the price' },
+  { label: 'Setup', us: 'You run it: Node.js, Docker and one script', lazy: 'Ready-made service', simplify: 'Ready-made service' },
+  { label: 'Code you can read', us: 'Yes, AGPL-3.0', lazy: 'Not published', simplify: 'Not published' },
+  { label: 'Where your resume is kept', us: 'In a database on your computer', lazy: 'See their privacy policy', simplify: 'See their privacy policy' },
+];
+
 const QUESTIONS = [
+  { q: 'What does it cost?', a: 'The code is free under the AGPL-3.0 licence. To fill forms it uses an AI service you choose. A Google Gemini key on the free tier costs nothing within Google’s limits, and Google may use what is sent on that tier to improve its products. A paid key is billed by its provider.' },
   { q: 'Does it send applications without asking me?', a: 'Only if you choose that. You start by approving each one. You can later let it send strong matches, or everything that passes your filters, up to a daily limit you set. You can pause it at any time.' },
   { q: 'What happens with a question it can’t answer?', a: 'It stops and asks you. Your answer is saved, so the same question is filled in next time. It never makes up experience that isn’t on your resume.' },
   { q: 'Does it get past CAPTCHAs?', a: 'No. When a site checks that you’re human, the application waits in your Inbox and you finish it yourself.' },
@@ -35,14 +56,20 @@ export default function WelcomePage() {
       {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL] }} />}
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
         <div>
-          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Stop typing the same answers into every job application</h1>
+          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Upload your resume once. Stop retyping it on every job form.</h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-            QwikApply finds software jobs that fit you, fills in the forms from your resume and saved answers, and sends them within limits you set. You only answer what’s new.
+            QwikApply finds software jobs that fit you, fills in the applications and asks you only what’s new. It is open source and free to run on your own computer.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <CreateAccount size="lg" />
-            <Link href="/autofill-job-applications" className={buttonVariants({ size: 'lg', variant: 'ghost' })}>See how filling works</Link>
+            <a href={REPO_URL} className={buttonVariants({ size: 'lg', variant: 'ghost' })}>See the code on GitHub</a>
           </div>
+          <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+            <li>No subscription</li>
+            <li>You approve before it sends</li>
+            <li>Greenhouse, Lever, Ashby, Workable</li>
+          </ul>
+          {!signupsOpen() && <p className="mt-3 text-sm text-muted-foreground">Sign-up on this website isn’t open yet.</p>}
         </div>
         <FilledForm />
       </section>
@@ -67,6 +94,22 @@ export default function WelcomePage() {
         </div>
       </section>
 
+      <section aria-labelledby="journey" className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
+        <h2 id="journey" className="text-3xl font-bold tracking-tight">The same job search, with less typing</h2>
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-left text-sm max-md:block [&_tbody]:max-md:block">
+            <thead className="bg-background max-md:sr-only">
+              <tr><th scope="col" className="p-4"><span className="sr-only">Step</span></th><th scope="col" className="p-4 font-semibold">By hand</th><th scope="col" className="p-4 font-semibold text-primary">With QwikApply</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {JOURNEY.map((r) => (
+                <tr key={r.step} className="max-md:block max-md:p-4"><th scope="row" className="p-4 align-top font-medium max-md:block max-md:p-0 max-md:text-base">{r.step}</th><td data-label="By hand" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.hand}</td><td data-label="With QwikApply" className="p-4 align-top max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.here}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
         <h2 className="text-3xl font-bold tracking-tight">What it looks like</h2>
         <p className="mt-3 text-muted-foreground">The real app, with made-up companies and a made-up user.</p>
@@ -79,6 +122,26 @@ export default function WelcomePage() {
             </figure>
           ))}
         </div>
+      </section>
+
+      <section aria-labelledby="cost" className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
+        <h2 id="cost" className="text-3xl font-bold tracking-tight">What it costs, next to paid tools</h2>
+        <p className="mt-3 max-w-2xl text-muted-foreground">Paid services are quicker to start. QwikApply asks for a one-time setup and charges nothing for the tool.</p>
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-left text-sm max-md:block [&_tbody]:max-md:block">
+            <thead className="bg-background max-md:sr-only">
+              <tr><th scope="col" className="p-4"><span className="sr-only">Compared</span></th><th scope="col" className="p-4 font-semibold text-primary">QwikApply</th><th scope="col" className="p-4 font-semibold">LazyApply</th><th scope="col" className="p-4 font-semibold">Simplify</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {COSTS.map((r) => (
+                <tr key={r.label} className="max-md:block max-md:p-4"><th scope="row" className="p-4 align-top font-medium max-md:block max-md:p-0 max-md:text-base">{r.label}</th><td data-label="QwikApply" className="p-4 align-top max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.us}</td><td data-label="LazyApply" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.lazy}</td><td data-label="Simplify" className="p-4 align-top text-muted-foreground max-md:block max-md:p-0 max-md:pt-2 max-md:before:block max-md:before:text-xs max-md:before:font-semibold max-md:before:text-foreground max-md:before:content-[attr(data-label)]">{r.simplify}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Prices in US dollars from <a href="https://lazyapply.com/#pricing" className="underline">LazyApply</a> and <a href="https://help.simplify.jobs/articles/5623502-whats-included-in-simplify-features-and-pricing" className="underline">Simplify</a> on {PRICES_CHECKED}; check them before you decide. Names belong to their owners, who are not connected with QwikApply.
+        </p>
       </section>
 
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:gap-16">
