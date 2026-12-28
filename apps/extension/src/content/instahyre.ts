@@ -33,7 +33,7 @@ export function readCards(doc: Document): Card[] {
       shown(el, '.btn-interested').find((b) => /view job/i.test(norm(b.textContent))) ??
       shown(el, 'button, a').find((b) => /^view job/i.test(norm(b.textContent))) ??
       null;
-    return [{ key, company: key.slice(0, cut), title: key.slice(cut + 3), open, applied: !open && /\bapplied\b/i.test(norm(el.querySelector('.action-links')?.textContent)) }];
+    return [{ key, company: key.slice(0, cut), title: key.slice(cut + 3), open, applied: !open && /\bapplied\b/i.test(norm(el.querySelector('.action-links, .status, .applied')?.textContent)) }];
   });
   if (fromBlocks.length) return fromBlocks;
   // Fallback when Instahyre renders cards without #employer-profile-opportunity wrapper.
@@ -70,26 +70,37 @@ export interface OpenJob {
   apply: HTMLElement | null;
 }
 
-const APPLY_TEXT_RE = /^apply( now)?(\s*»)?$/i;
-const BAD_APPLY_RE = /company site|external|another site|employer|website|filter|changes/i;
+const APPLY_TEXT_RE = /\bapply\b/i;
+const BAD_APPLY_RE = /company site|external|another site|employer|website|filter|changes|\bapplied\b|withdraw|save|share/i;
+const APPLIED_NOTICE_RE = /successfully applied|application (?:sent|submitted|received)|you(?:'ve| have) applied|\balready applied\b/i;
 
-function findApplyButton(root: ParentNode): HTMLElement | null {
+export function findApplyButton(root: ParentNode): HTMLElement | null {
   const isOk = (b: HTMLElement) => {
     const t = norm(b.textContent);
-    return !(b as HTMLButtonElement).disabled && APPLY_TEXT_RE.test(t) && !BAD_APPLY_RE.test(t);
+    if (!t || t.length > 40) return false;
+    if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true' || b.classList.contains('disabled')) return false;
+    return APPLY_TEXT_RE.test(t) && !BAD_APPLY_RE.test(t);
   };
   return (
     shown(root, '.btn-primary.new-btn').find(isOk) ??
-    shown(root, '.bar-actions .apply button').find((b) => /^apply$/i.test(norm(b.textContent)) && !(b as HTMLButtonElement).disabled) ??
-    shown(root, 'button, a').find(isOk) ??
+    shown(root, '.bar-actions .apply button, .bar-actions .apply a').find(isOk) ??
+    shown(root, 'button, a').find((b) => !(b as HTMLButtonElement).disabled && /^apply( now)?(\s*»)?$/i.test(norm(b.textContent)) && !BAD_APPLY_RE.test(norm(b.textContent))) ??
     null
   );
 }
 
+/** True when the open modal or page toast/alert confirms the application went through. */
+export function modalShowsApplied(doc: Document): boolean {
+  const notices = shown(doc, '.toast, .alert, .notification, [role="status"], [role="alert"], .application-modal-wrap, .modal.in, .modal.show, .modal-dialog');
+  if (notices.some((el) => APPLIED_NOTICE_RE.test(norm(el.textContent)))) return true;
+  const actionBtns = shown(doc, '.application-modal-wrap .btn-primary.new-btn, .application-modal-wrap .bar-actions .apply, .modal.in .btn-primary.new-btn, .modal.show .btn-primary.new-btn');
+  return actionBtns.some((b) => /^applied\b/i.test(norm(b.textContent)));
+}
+
 export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
   const modal =
-    shown(doc, '.application-modal-wrap').find((m) => m.querySelector('#job-description')) ??
-    shown(doc, '.modal.in, .modal.show, [role="dialog"]').find((m) => m.querySelector('#job-description') && findApplyButton(m)) ??
+    shown(doc, '.application-modal-wrap').filter((m) => m.querySelector('#job-description')).at(-1) ??
+    shown(doc, '.modal.in, .modal.show, [role="dialog"]').filter((m) => m.querySelector('#job-description') && findApplyButton(m)).at(-1) ??
     null;
   if (!modal) return null;
   const title = norm(modal.querySelector('.profile-info h1, h1')?.textContent) || fallback?.title || '';
@@ -103,7 +114,7 @@ export function readOpenJob(doc: Document, fallback?: { title: string; company: 
 }
 
 const CLOSE_POPUP_RE = /^(close|×|cancel|dismiss|got it|ok|no thanks)$/i;
-const POPUP_CONTAINERS = '.modal.in, .modal.show, .application-modal-wrap, [role="dialog"], [aria-modal="true"], .bootbox, .sweet-alert, .popup, #popup';
+const POPUP_CONTAINERS = '.modal.in, .modal.show, .modal-dialog, .application-modal-wrap, [role="dialog"], [aria-modal="true"], .bootbox, .sweet-alert, .popup, #popup';
 
 /** Closes active job modals and any extra Instahyre popups/dialogs without clicking page filters or Apply/Submit/Next. */
 export function closePopups(doc: Document): boolean {
