@@ -147,7 +147,7 @@ export default function WelcomePage() {
           </p>
         </div>
         <ul className="space-y-5">
-          <li><h3 className="font-semibold">Open source</h3><p className="text-muted-foreground">The code is public, and you can run it on your own computer or server with your own AI. <Link href="/open-source-auto-apply" className="text-primary underline">Run it yourself</Link></p></li>
+          <li><h3 className="font-semibold">Open source</h3><p className="text-muted-foreground">The code is public, and you can run it on your own computer or server with your own AI. <Link href="/open-source-auto-apply#run" className="text-primary underline">Run it yourself</Link> · <a href={`${REPO_URL}/releases/latest`} className="text-primary underline">Download</a></p></li>
           <li><h3 className="font-semibold">A referral before you apply</h3><p className="text-muted-foreground">Add your LinkedIn connections file and each job shows who you know there, with a message ready to send.</p></li>
           <li><h3 className="font-semibold">Jobs abroad that can sponsor you</h3><p className="text-muted-foreground">Keep only jobs whose post offers a visa, or whose employer is on an official sponsor list. <Link href="/jobs-with-visa-sponsorship" className="text-primary underline">How we check</Link></p></li>
           <li><h3 className="font-semibold">Government jobs in India</h3><p className="text-muted-foreground">Keep your details and photo ready in the sizes the forms ask for, and open the official site to apply. <Link href="/photo-signature-resizer" className="text-primary underline">Resize a photo now</Link></p></li>
