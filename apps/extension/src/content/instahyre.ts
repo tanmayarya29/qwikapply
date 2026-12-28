@@ -99,8 +99,8 @@ export function modalShowsApplied(doc: Document): boolean {
 
 export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
   const modal =
-    shown(doc, '.application-modal-wrap').filter((m) => m.querySelector('#job-description')).at(-1) ??
-    shown(doc, '.modal.in, .modal.show, [role="dialog"]').filter((m) => m.querySelector('#job-description') && findApplyButton(m)).at(-1) ??
+    shown(doc, '.application-modal-wrap').filter((m) => m.querySelector('#job-description') || findApplyButton(m)).at(-1) ??
+    shown(doc, '.modal.in, .modal.show, .modal-content, [role="dialog"]').filter((m) => m.querySelector('#job-description') && findApplyButton(m)).at(-1) ??
     null;
   if (!modal) return null;
   const title = norm(modal.querySelector('.profile-info h1, h1')?.textContent) || fallback?.title || '';
@@ -108,13 +108,14 @@ export function readOpenJob(doc: Document, fallback?: { title: string; company: 
   const body = modal.querySelector<HTMLElement>('#job-description');
   const text = norm(body?.innerText ?? body?.textContent);
   const apply = findApplyButton(modal);
-  if (!title || !company || text.length < 40) return null;
+  // Allow an open modal with a visible Apply button even when the description container is short or rendered with a different selector.
+  if (!title || !company || (text.length < 40 && !apply)) return null;
   const years = norm(modal.querySelector('.job-locations .experience')?.textContent);
   return { title, company, location: norm(modal.querySelector('.job-locations .location-span')?.textContent), text: `${years ? `Experience: ${years} of experience. ` : ''}${text}`, apply };
 }
 
-const CLOSE_POPUP_RE = /^(close|×|cancel|dismiss|got it|ok|no thanks)$/i;
-const POPUP_CONTAINERS = '.modal.in, .modal.show, .modal-dialog, .application-modal-wrap, [role="dialog"], [aria-modal="true"], .bootbox, .sweet-alert, .popup, #popup';
+const CLOSE_POPUP_RE = /^(close|×|cancel|dismiss|got it|ok|no thanks|skip)$/i;
+const POPUP_CONTAINERS = '.modal.in, .modal.show, .modal-dialog, .modal-content, .application-modal-wrap, [role="dialog"], [aria-modal="true"], .bootbox, .sweet-alert, .popup, #popup';
 
 /** Closes active job modals and any extra Instahyre popups/dialogs without clicking page filters or Apply/Submit/Next. */
 export function closePopups(doc: Document): boolean {
@@ -123,11 +124,11 @@ export function closePopups(doc: Document): boolean {
     modalClose.click();
     return true;
   }
-  const extra = shown(doc, POPUP_CONTAINERS).flatMap((box) => shown(box, 'button, a')).find((el) => {
-    const t = norm(el.textContent);
-    if (!t || t.length > 24) return false;
-    if (/apply|submit|view job|next|search/i.test(t)) return false;
-    return CLOSE_POPUP_RE.test(t);
+  const extra = shown(doc, POPUP_CONTAINERS).flatMap((box) => shown(box, 'button, a, [role="button"]')).find((el) => {
+    const label = norm(el.textContent) || norm(el.getAttribute('aria-label'));
+    if (!label || label.length > 24) return false;
+    if (/apply|submit|view job|next|search/i.test(label)) return false;
+    return CLOSE_POPUP_RE.test(label) || el.classList.contains('close');
   });
   if (extra) {
     extra.click();
