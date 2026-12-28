@@ -84,8 +84,15 @@ export function findApplyButton(root: ParentNode): HTMLElement | null {
   };
   return (
     shown(root, '.btn-primary.new-btn').find(isOk) ??
-    shown(root, '.bar-actions .apply button, .bar-actions .apply a').find(isOk) ??
-    shown(root, 'button, a').find((b) => !(b as HTMLButtonElement).disabled && /^apply( now)?(\s*»)?$/i.test(norm(b.textContent)) && !BAD_APPLY_RE.test(norm(b.textContent))) ??
+    shown(root, '.bar-actions .apply button, .bar-actions .apply a, .bar-actions .apply [role="button"]').find(isOk) ??
+    shown(root, 'button, a, [role="button"]').find(
+      (b) =>
+        !(b as HTMLButtonElement).disabled &&
+        b.getAttribute('aria-disabled') !== 'true' &&
+        !b.classList.contains('disabled') &&
+        /^apply( now)?(\s*»)?$/i.test(norm(b.textContent)) &&
+        !BAD_APPLY_RE.test(norm(b.textContent)),
+    ) ??
     null
   );
 }
@@ -115,9 +122,12 @@ export function modalShowsApplied(doc: Document, priorNotices?: ReadonlySet<stri
 }
 
 export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
+  const modalSel = '.modal.in, .modal.show, .modal-dialog, .modal-content, .application-modal-wrap, [role="dialog"], [aria-modal="true"]';
   const modal =
+    // Prefer a modal container holding BOTH the job description and the Apply button (handles footers outside .application-modal-wrap).
+    shown(doc, modalSel).filter((m) => m.querySelector('#job-description') && findApplyButton(m)).at(-1) ??
     shown(doc, '.application-modal-wrap').filter((m) => m.querySelector('#job-description') || findApplyButton(m)).at(-1) ??
-    shown(doc, '.modal.in, .modal.show, .modal-content, [role="dialog"]').filter((m) => m.querySelector('#job-description') && findApplyButton(m)).at(-1) ??
+    shown(doc, '.modal.in, .modal.show, .modal-dialog, .modal-content, [role="dialog"], [aria-modal="true"]').filter((m) => !!findApplyButton(m)).at(-1) ??
     null;
   if (!modal) return null;
   const title = norm(modal.querySelector('.profile-info h1, h1')?.textContent) || fallback?.title || '';

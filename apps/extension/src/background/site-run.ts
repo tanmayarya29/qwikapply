@@ -24,17 +24,85 @@ interface SiteRun {
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
 
-/** Runs in the page itself: Instahyre keeps the address of the open job in its own script, not in the page. */
+/** Runs in the page itself: Instahyre keeps the address of the open job in AngularJS scope (or modal links). */
 function openJobPath(): string | null {
-  const ng = (window as unknown as { angular?: { element: (e: Element | null) => { scope: () => { opp?: { job?: { opportunity_url?: string } } } | undefined } } }).angular;
-  return ng?.element(document.querySelector('.application-modal-wrap .bar-actions .apply')).scope()?.opp?.job?.opportunity_url ?? null;
+  type NgScope = {
+    opp?: { id?: number | string; opportunity_url?: string; job?: { id?: number | string; opportunity_url?: string } };
+    opportunity?: { id?: number | string; opportunity_url?: string; job?: { id?: number | string; opportunity_url?: string } };
+    job?: { id?: number | string; opportunity_url?: string };
+    opportunity_url?: string;
+    $parent?: NgScope | null;
+  };
+  type NgEl = { scope?: () => NgScope | undefined; isolateScope?: () => NgScope | undefined };
+  const ng = (window as unknown as { angular?: { element: (e: Element | null) => NgEl } }).angular;
+
+  const fromScope = (start: NgScope | undefined | null): string | null => {
+    let s: NgScope | undefined | null = start;
+    for (let depth = 0; s && depth < 6; depth++, s = s.$parent) {
+      const url =
+        s.opp?.job?.opportunity_url ??
+        s.opportunity?.job?.opportunity_url ??
+        s.job?.opportunity_url ??
+        s.opp?.opportunity_url ??
+        s.opportunity?.opportunity_url ??
+        s.opportunity_url;
+      if (typeof url === 'string' && url.trim()) return url.trim();
+      const id = s.opp?.job?.id ?? s.opportunity?.job?.id ?? s.job?.id ?? s.opp?.id ?? s.opportunity?.id;
+      if (typeof id === 'number' || (typeof id === 'string' && /^\d+$/.test(id))) return `/job-${id}/`;
+    }
+    return null;
+  };
+
+  const selectors = [
+    '.application-modal-wrap .bar-actions .apply',
+    '.application-modal-wrap .btn-primary.new-btn',
+    '.modal.in .btn-primary.new-btn',
+    '.modal.show .btn-primary.new-btn',
+    '.application-modal-wrap',
+    '.modal.in',
+    '.modal.show',
+    '.modal-dialog',
+    '.modal-content',
+    '[role="dialog"]',
+  ];
+  if (ng?.element) {
+    for (const sel of selectors) {
+      for (const el of Array.from(document.querySelectorAll(sel))) {
+        try {
+          const wrapped = ng.element(el);
+          const got = fromScope(wrapped.scope?.()) ?? fromScope(wrapped.isolateScope?.());
+          if (got) return got;
+        } catch {
+          // keep trying other modal elements
+        }
+      }
+    }
+  }
+  for (const sel of ['.application-modal-wrap', '.modal.in', '.modal.show', '.modal-dialog', '.modal-content', '[role="dialog"]']) {
+    for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>(`${sel} a[href*="/job-"]`))) {
+      const href = link.getAttribute('href')?.trim();
+      if (href) return href;
+    }
+  }
+  return null;
 }
 
 export function jobAddress(site: SiteId, path: unknown): string | null {
   if (typeof path !== 'string') return null;
-  if (site === 'instahyre') return /^\/job-\d+[\w-]*\/?$/.test(path) ? new URL(path, SITES[site].start).href : null;
+  const raw = path.trim();
+  if (!raw || raw.includes('..')) return null;
+  if (site === 'instahyre') {
+    if (/^\/job-\d+[\w.-]*\/?$/.test(raw)) return new URL(raw, SITES[site].start).href;
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'https:' || !SITES[site].hosts.includes(u.hostname.toLowerCase())) return null;
+      return /^\/job-\d+[\w.-]*\/?$/.test(u.pathname) ? `${u.origin}${u.pathname}` : null;
+    } catch {
+      return null;
+    }
+  }
   try {
-    const u = new URL(path, SITES[site].start);
+    const u = new URL(raw, SITES[site].start);
     return u.protocol === 'https:' && SITES[site].hosts.includes(u.hostname.toLowerCase()) ? u.href : null;
   } catch {
     return null;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiteFacts } from '../shared/sites';
-import { findApplyButton, fits, modalShowsApplied, readCards, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
+import { findApplyButton, fits, modalShowsApplied, readCards, readOpenJob, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
 import { looseExperienceMatches, looseTitleMatches, workInstahyre, type Deps } from './instahyre-flow';
 
 /** A made-up page that behaves like the real one: lists that change, a window with the job, and what Apply leads to. */
@@ -334,4 +334,22 @@ it('ignores #job-description applied phrases, stale notices, and bad apply label
   const prior = new Set(['Already applied to an earlier job']);
   expect(modalShowsApplied(document, prior)).toBe(false);
   expect(findApplyButton(document)).toBeNull();
+});
+
+it('finds Apply in modal-footer sibling outside .application-modal-wrap (Superlaw layout)', () => {
+  document.body.innerHTML = `
+    <div class="modal show">
+      <div class="application-modal-wrap">
+        <div class="profile-info"><h1>Sr. .Backend Engineer</h1><h2 class="company-name">Superlaw</h2></div>
+        <div id="job-description">${GOOD}</div>
+      </div>
+      <div class="modal-footer">
+        <button>Not interested</button>
+        <div role="button" class="btn btn-primary new-btn">Apply</div>
+      </div>
+    </div>`;
+  const job = readOpenJob(document);
+  expect(job?.title).toBe('Sr. .Backend Engineer');
+  expect(job?.company).toBe('Superlaw');
+  expect(job?.apply?.textContent?.trim()).toBe('Apply');
 });
