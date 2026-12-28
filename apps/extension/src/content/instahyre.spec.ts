@@ -243,6 +243,54 @@ describe('questions and walls', () => {
     expect(clickedFresh).toHaveBeenCalledTimes(1);
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
   });
+
+  it('opens modals with short descriptions and minor title differences, closes aria-label icon popups, and uses proper waits', async () => {
+    const sleeps: number[] = [];
+    let applied = false;
+    let iconClosed = false;
+    let appliedTab = true;
+    document.title = 'Opportunities';
+    document.body.innerHTML = `
+      <a href="/candidate/inbox/">Inbox</a>
+      <div class="tab">Recommended jobs 1</div>
+      <div class="tab">Applied jobs 0</div>
+      <div id="popup" class="modal-content"><button class="close" aria-label="Close"><svg></svg></button></div>
+      <div id="list"></div>
+      <div id="win"></div>`;
+    const list = document.getElementById('list')!;
+    const win = document.getElementById('win')!;
+    document.querySelector<HTMLElement>('.close')!.onclick = () => {
+      iconClosed = true;
+      document.getElementById('popup')?.remove();
+    };
+    const render = () => {
+      if (appliedTab) {
+        list.innerHTML = applied ? '<a id="employer-profile-opportunity"><h2 class="company-name">AcmeCorp - Backend Engineer</h2><div class="action-links">Applied</div></a>' : '';
+        return;
+      }
+      list.innerHTML = '<a id="employer-profile-opportunity"><h2 class="company-name">AcmeCorp - Backend Engineer</h2><div class="action-links"><button class="btn-interested">View job »</button></div></a>';
+      list.querySelector<HTMLElement>('.btn-interested')!.onclick = () => {
+        win.innerHTML = '<div class="application-modal-wrap"><div class="profile-info"><h1>Backend Engineer (Node/Go)</h1><h2 class="company-name">AcmeCorp Pvt Ltd</h2></div><div id="job-description">Short JD</div><button class="btn-primary new-btn">Apply</button></div>';
+        win.querySelector<HTMLElement>('.btn-primary.new-btn')!.onclick = () => {
+          applied = true;
+          win.innerHTML = '<div class="modal show"><p>Successfully applied!</p><button aria-label="Close" class="close"></button></div>';
+          win.querySelector<HTMLElement>('button.close')!.onclick = () => { win.innerHTML = ''; };
+        };
+      };
+    };
+    const [recTab, appTab] = Array.from(document.querySelectorAll<HTMLElement>('.tab'));
+    recTab.onclick = () => { appliedTab = false; render(); };
+    appTab.onclick = () => { appliedTab = true; render(); };
+    render();
+    const d = deps({ sleep: async (ms) => { sleeps.push(ms); } });
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(iconClosed).toBe(true);
+    expect(applied).toBe(true);
+    expect(sleeps).toContain(1000);
+    expect(sleeps).toContain(1500);
+    expect(sleeps).toContain(2000);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
 });
 
 it('judges a job by the user’s own rules', () => {

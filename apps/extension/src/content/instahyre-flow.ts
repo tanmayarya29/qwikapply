@@ -64,10 +64,11 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     return null;
   };
   /** Presses something that changes the list, and waits for the new one. */
-  const list = async (press: HTMLElement): Promise<Card[]> => {
+  const list = async (press: HTMLElement, settleMs = 0): Promise<Card[]> => {
     const beforeCards = readCards(doc);
     const before = beforeCards.map((c) => c.key).join('|');
     press.click();
+    if (settleMs > 0) await d.sleep(settleMs);
     const changed = await until(() => {
       const cards = readCards(doc);
       return cards.length > 0 && cards.map((c) => c.key).join('|') !== before && cards;
@@ -91,8 +92,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       const candidates = cards.filter((c) => c.open && !skip.seen.has(c.key) && !skip.companies.has(c.company.trim().toLowerCase()) && looseTitleMatches(c.title, d.facts));
       for (const key of candidates.map((c) => c.key)) {
         if (opened >= MAX_OPENED) return 'empty';
-        // Clear any leftover popup/dialog before opening the next job card.
-        for (let k = 0; k < 3 && !questionsWindow(doc) && closePopups(doc); k++) await d.sleep(400);
+        // Clear any leftover popup/dialog before opening the next job card, waiting 1s between pops.
+        for (let k = 0; k < 4 && !questionsWindow(doc) && closePopups(doc); k++) await d.sleep(1000);
         // Read again: the page may have drawn its list anew since.
         const card = readCards(doc).find((c) => c.key === key);
         if (!card?.open) continue;
@@ -100,24 +101,39 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         d.say(`Opening ${card.title} at ${card.company}…`);
         card.open.scrollIntoView?.({ block: 'center' });
         card.open.click();
-        await d.sleep(600);
-        const job = await until(() => {
+        await d.sleep(1500);
+        // Wait for the modal AND its Apply button to render (don't reject minor title/company suffix differences).
+        const firstComp = card.company.trim().toLowerCase().split(/\s+/)[0];
+        let job = await until(() => {
           const j = readOpenJob(doc, { title: card.title, company: card.company });
-          const keyLower = card.key.toLowerCase();
-          return j && keyLower.includes(j.title.toLowerCase()) && keyLower.startsWith(j.company.toLowerCase()) && j;
-        });
+          if (!j || !j.apply) return null;
+          const jComp = j.company.trim().toLowerCase();
+          return !firstComp || jComp.includes(firstComp) || card.company.trim().toLowerCase().includes(jComp) ? j : null;
+        }, 14);
+        if (!job && !wall) job = readOpenJob(doc, { title: card.title, company: card.company });
         if (wall) return { wall, reported: false };
-        const end = job && job.apply && looseTitleMatches(job.title, d.facts) && looseExperienceMatches(job.title, job.text, d.facts) ? await apply(card, job) : null;
-        if (end) return end;
+        if (!job) {
+          d.say(`No job modal opened for ${card.title} at ${card.company}; moving on…`);
+        } else if (!job.apply) {
+          d.say(`No in-site Apply button on ${card.title} at ${card.company}; skipping…`);
+        } else if (!looseTitleMatches(job.title, d.facts)) {
+          d.say(`Skipped ${job.title} at ${job.company} (title outside target roles)…`);
+        } else if (!looseExperienceMatches(job.title, job.text, d.facts)) {
+          d.say(`Skipped ${job.title} at ${job.company} (experience above limit)…`);
+        } else {
+          const end = await apply(card, job);
+          if (end) return end;
+        }
         skip.seen.add(key);
         await d.saw(key);
-        for (let k = 0; k < 3 && closePopups(doc); k++) await d.sleep(300);
+        for (let k = 0; k < 4 && closePopups(doc); k++) await d.sleep(1000);
         await until(() => !readOpenJob(doc, { title: card.title, company: card.company }), 6);
         if (wall) return { wall, reported: false };
       }
       const next = page + 1 < MAX_PAGES ? nextPage(doc) : null;
       if (recommended || !next) return null;
-      cards = await list(next);
+      d.say('Moving to next page…');
+      cards = await list(next, 3000);
       if (wall) return { wall, reported: false };
       if (!cards.length) return null;
     }
@@ -151,7 +167,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     liveBtn.scrollIntoView?.({ block: 'center' });
     liveBtn.focus?.();
     liveBtn.click();
-    await d.sleep(800);
+    await d.sleep(2000);
     let confirmedInModal = modalShowsApplied(doc);
     const asked = confirmedInModal ? null : await until(() => questionsWindow(doc) || (modalShowsApplied(doc) ? null : false), 6);
     if (wall) {
@@ -170,13 +186,14 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         return 'done';
       }
       send.click();
+      await d.sleep(1500);
       await until(() => !questionsWindow(doc) || modalShowsApplied(doc), 10);
       if (modalShowsApplied(doc)) confirmedInModal = true;
     }
     if (!wall) {
       if (!confirmedInModal && modalShowsApplied(doc)) confirmedInModal = true;
-      // Close any post-apply confirmation/upsell popup that is not a questions modal.
-      if (!questionsWindow(doc)) for (let k = 0; k < 3 && closePopups(doc); k++) await d.sleep(300);
+      // Close any stacked post-apply confirmation/upsell popouts, waiting 1s between each.
+      if (!questionsWindow(doc)) for (let k = 0; k < 4 && closePopups(doc); k++) await d.sleep(1000);
       const sent = confirmedInModal ? true : await confirm(card.key);
       await d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' });
     }
