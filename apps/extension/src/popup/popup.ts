@@ -191,8 +191,10 @@ async function renderGovQueue() {
       try { return `${new URL(j.applyUrl).origin}/*`; } catch { return ''; }
     }).filter(Boolean))];
     if (origins.length) {
-      await chrome.storage.session.set({ govStarting: true });
-      const granted = await chrome.permissions.request({ origins }).catch(() => false);
+      // Invoke chrome.permissions.request synchronously inside the click handler to preserve the user gesture.
+      const req = chrome.permissions.request({ origins });
+      void chrome.storage.session.set({ govStarting: true }).catch(() => undefined);
+      const granted = await req.catch(() => false);
       if (!granted) {
         await chrome.storage.session.remove('govStarting');
         msg('Grant permission for the official portals so QwikApply can auto-fill them.', true);

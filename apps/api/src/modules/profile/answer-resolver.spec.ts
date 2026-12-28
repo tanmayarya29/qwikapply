@@ -246,4 +246,10 @@ describe('questions only the user may answer', () => {
   it('leaves traps, human checks and one-time codes alone', () => {
     expect(r('Enter the verification code we sent to your email address').answer).toBeNull();
   });
+  it('only uses total experience fallback for experience questions, never residence or age', () => {
+    const withTotal = { ...profile, yearsExperience: 4, extra: { useTotalExperienceForSkills: true } };
+    expect(r('How many years of work experience do you have with Dynatrace?', {}, withTotal).answer).toBe('4');
+    expect(r('How many years have you lived in India?', {}, withTotal).answer).toBeNull();
+    expect(r('How many years of gap do you have?', {}, withTotal).answer).toBeNull();
+  });
 });

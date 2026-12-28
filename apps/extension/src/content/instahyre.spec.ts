@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiteFacts } from '../shared/sites';
-import { fits, readCards, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
+import { findApplyButton, fits, modalShowsApplied, readCards, readOwnProfile, signedIn, siteWall, worthOpening, type OpenJob } from './instahyre';
 import { looseExperienceMatches, looseTitleMatches, workInstahyre, type Deps } from './instahyre-flow';
 
 /** A made-up page that behaves like the real one: lists that change, a window with the job, and what Apply leads to. */
@@ -321,4 +321,17 @@ it('reads the user’s own profile without pay or diversity details', () => {
   expect(mine.text).not.toMatch(/LPA|Private|Edit/);
   document.body.innerHTML = '<div id="skills">Loading</div>';
   expect(readOwnProfile(document)).toBe(null);
+});
+
+it('ignores #job-description applied phrases, stale notices, and bad apply labels', () => {
+  document.body.innerHTML = `
+    <div class="application-modal-wrap">
+      <div id="job-description">You have applied science experience. Already applied candidates need not re-apply.</div>
+      <div class="alert">Already applied to an earlier job</div>
+      <button class="btn-primary new-btn">Apply later</button>
+      <a href="https://linkedin.com">Apply via LinkedIn</a>
+    </div>`;
+  const prior = new Set(['Already applied to an earlier job']);
+  expect(modalShowsApplied(document, prior)).toBe(false);
+  expect(findApplyButton(document)).toBeNull();
 });

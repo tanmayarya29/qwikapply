@@ -98,6 +98,7 @@ describe('board-site helpers (Naukri & Foundit)', () => {
       <article class="srp-jobtuple">
         <a href="https://www.naukri.com/job-listings-applied-scientist-999">Applied Scientist</a>
         <div class="comp-name">Acme AI</div>
+        <span class="tag">Applied ML</span>
       </article>`;
     expect(readBoardCards('naukri', document, 'https://www.naukri.com/')[0]?.applied).toBe(false);
   });

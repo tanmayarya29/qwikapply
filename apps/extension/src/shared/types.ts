@@ -288,6 +288,8 @@ export type BgRequest =
   | { type: 'autoStartNow' }
   /** From that tab: this job was not suitable. Answers whether to look at another. */
   | { type: 'autoPassed'; url?: string }
+  /** From that tab: this job was submitted, so mark it opened and move on without counting as passed over. */
+  | { type: 'autoAdvance'; url?: string }
   | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }
   | { type: 'linkedInHold'; reason: 'captcha' | 'warning' }
   /** From that tab: is its task to write to someone? */

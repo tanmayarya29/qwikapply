@@ -60,7 +60,7 @@ async function main() {
       allowed: async () => !!(await ask<SiteFacts>({ type: 'siteFacts' })).sites.find((s) => s.site === 'instahyre')?.allowed,
       submit: (applicationId) => ask({ type: 'siteSubmit', applicationId }),
       report: (applicationId, result) => ask({ type: 'siteResult', applicationId, result }),
-      answers: (fields) => send<AnswerResult[]>({ type: 'answers', url: location.href.split(/[?#]/)[0], fields }),
+      answers: async (fields) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url: location.href.split(/[?#]/)[0], fields })).answers,
     });
     if (typeof end === 'string') return void (await ask({ type: 'siteEnd', end }));
     if (end.wall !== 'login_wall' && !end.reported) await ask({ type: 'siteHold', reason: end.wall });

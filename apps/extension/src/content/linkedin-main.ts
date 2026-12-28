@@ -26,6 +26,8 @@ declare global {
     __qwikapplyOffered?: string;
     /** The description last read, and whose it was: the search page shows the old one for a moment after the job changes. */
     __qwikapplyRead?: { url: string; text: string };
+    /** Guards against dual injections for the same LinkedIn URL racing toPicks/readOwnProfile/reachPeople. */
+    __qwikapplyMain?: string;
   }
 }
 
@@ -185,20 +187,25 @@ async function look(url: string, wanted: boolean) {
   if (alone && linkedInJobUrl(location.href) === url) return passOver(url);
 }
 
-void (async () => {
-  if (linkedInJobUrl(location.href) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
-  // LinkedIn draws its menu after the page has loaded.
-  let state = signInState(document, location.href);
-  for (let i = 0; !state && i < 20; i++) {
-    await sleep(500);
-    state = signInState(document, location.href, i >= 9);
-  }
-  if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
-  const wall = detectBlocker(document) ?? (state === 'signed_out' ? 'login_wall' : null);
-  if (wall && (await worksAlone())) return steppedIn(wall);
-  if (state !== 'signed_out' && (await readOwnProfile(steppedIn))) return;
-  if (state !== 'signed_out' && (await reachPeople(steppedIn))) return;
-  if (onJobsHome(location.href) && state !== 'signed_out' && (await worksAlone())) return toPicks();
-  const url = linkedInJobUrl(location.href);
-  if (url && state !== 'signed_out') await offer(url);
-})().catch(() => undefined); // not linked, or the app is not running: the page stays as it is
+if (window.__qwikapplyMain !== location.href) {
+  window.__qwikapplyMain = location.href;
+  void (async () => {
+    if (linkedInJobUrl(location.href) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
+    // LinkedIn draws its menu after the page has loaded.
+    let state = signInState(document, location.href);
+    for (let i = 0; !state && i < 20; i++) {
+      await sleep(500);
+      state = signInState(document, location.href, i >= 9);
+    }
+    if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
+    const wall = detectBlocker(document) ?? (state === 'signed_out' ? 'login_wall' : null);
+    if (wall && (await worksAlone())) return steppedIn(wall);
+    if (state !== 'signed_out' && (await readOwnProfile(steppedIn))) return;
+    if (state !== 'signed_out' && (await reachPeople(steppedIn))) return;
+    if (onJobsHome(location.href) && state !== 'signed_out' && (await worksAlone())) return toPicks();
+    const url = linkedInJobUrl(location.href);
+    if (url && state !== 'signed_out') await offer(url);
+  })().catch(() => {
+    if (window.__qwikapplyMain === location.href) window.__qwikapplyMain = undefined;
+  }); // not linked, or the app is not running: the page stays as it is
+}

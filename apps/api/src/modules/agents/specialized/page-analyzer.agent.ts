@@ -168,14 +168,15 @@ export function detectSnapshotPlatform(url: string): string {
   const host = (() => {
     try { return new URL(url).hostname.toLowerCase(); } catch { return ''; }
   })();
-  if (host.includes('linkedin.com')) return 'linkedin';
-  if (host.includes('myworkdayjobs.com') || host.includes('myworkdaysite.com')) return 'workday';
-  if (host.includes('greenhouse.io')) return 'greenhouse';
-  if (host.includes('lever.co')) return 'lever';
-  if (host.includes('ashbyhq.com')) return 'ashby';
-  if (host.includes('instahyre.com')) return 'instahyre';
-  if (host.includes('naukri.com')) return 'naukri';
-  if (host.includes('foundit.in')) return 'foundit';
+  const isDomain = (d: string) => host === d || host.endsWith(`.${d}`);
+  if (isDomain('linkedin.com')) return 'linkedin';
+  if (isDomain('myworkdayjobs.com') || isDomain('myworkdaysite.com')) return 'workday';
+  if (isDomain('greenhouse.io')) return 'greenhouse';
+  if (isDomain('lever.co')) return 'lever';
+  if (isDomain('ashbyhq.com')) return 'ashby';
+  if (isDomain('instahyre.com')) return 'instahyre';
+  if (isDomain('naukri.com')) return 'naukri';
+  if (isDomain('foundit.in')) return 'foundit';
   if (/\.(?:gov|nic)\.(?:in|uk|us|au)$|\.gov$/i.test(host)) return 'government';
   return 'custom';
 }
@@ -187,7 +188,7 @@ export function analyzeDomSnapshot(snap: DomSnapshot): SnapshotAnalysis {
   const buttons = (snap.buttons ?? []).map((s) => s.trim()).filter(Boolean);
   const alerts = (snap.alerts ?? []).map((s) => s.trim()).filter(Boolean);
   const fields = snap.fields ?? [];
-  const signal = [...headings, ...alerts].join(' | ');
+  const signal = [snap.title ?? '', ...headings, ...alerts].join(' | ');
   const headingText = headings.join(' | ');
 
   if (snap.hasCaptchaFrame || SNAPSHOT_CAPTCHA_RE.test(signal)) {
@@ -201,7 +202,11 @@ export function analyzeDomSnapshot(snap: DomSnapshot): SnapshotAnalysis {
     return { platform, pageType: 'confirmation', recommendedAction: closeBtn ? 'close_modal' : 'advance_next', actionText: closeBtn, blocker: null, mode: 'deterministic', reasoning: 'Application confirmation detected.' };
   }
   if (snap.hasPasswordInput) {
-    const isSignup = SNAPSHOT_SIGNUP_RE.test(headingText) || fields.length >= 3;
+    const nonAuthFields = fields.filter((f) => {
+      const t = f.fieldType.toLowerCase();
+      return t !== 'checkbox' && t !== 'hidden' && t !== 'submit' && t !== 'button' && !/remember|stay signed|keep me|2fa|otp|totp|verification code/i.test(f.label);
+    });
+    const isSignup = SNAPSHOT_SIGNUP_RE.test(headingText) || (!SNAPSHOT_LOGIN_RE.test(headingText) && nonAuthFields.length >= 3);
     return {
       platform,
       pageType: isSignup ? 'signup' : 'login',
@@ -841,7 +846,7 @@ ${JSON.stringify(analysis.buttons.slice(0, 60))}`,
    */
   async analyzeSnapshot(snapshot: DomSnapshot, userId?: string): Promise<SnapshotAnalysis> {
     const base = analyzeDomSnapshot(snapshot);
-    if (base.pageType !== 'unknown' || base.blocker) return base;
+    if (base.pageType !== 'unknown' || base.blocker || base.recommendedAction !== 'wait') return base;
     if (!(snapshot.headings?.length || snapshot.buttons?.length || snapshot.alerts?.length)) return base;
     try {
       const llm = await this.llm.generateJSON<{

@@ -33,7 +33,8 @@ export function readCards(doc: Document): Card[] {
       shown(el, '.btn-interested').find((b) => /view job/i.test(norm(b.textContent))) ??
       shown(el, 'button, a').find((b) => /^view job/i.test(norm(b.textContent))) ??
       null;
-    return [{ key, company: key.slice(0, cut), title: key.slice(cut + 3), open, applied: !open && /\bapplied\b/i.test(norm(el.querySelector('.action-links, .status, .applied')?.textContent)) }];
+    const statusText = Array.from(el.querySelectorAll('.action-links, .status, .applied')).map((s) => norm(s.textContent)).join(' ');
+    return [{ key, company: key.slice(0, cut), title: key.slice(cut + 3), open, applied: !open && /\bapplied\b/i.test(statusText) }];
   });
   if (fromBlocks.length) return fromBlocks;
   // Fallback when Instahyre renders cards without #employer-profile-opportunity wrapper.
@@ -71,7 +72,7 @@ export interface OpenJob {
 }
 
 const APPLY_TEXT_RE = /\bapply\b/i;
-const BAD_APPLY_RE = /company site|external|another site|employer|website|filter|changes|\bapplied\b|withdraw|save|share/i;
+const BAD_APPLY_RE = /company site|external|another site|employer|website|filter|changes|\bapplied\b|withdraw|save|share|\blater\b|don['’]?t|how to|\bwhy\b|linkedin|naukri|indeed|\bvia\b/i;
 const APPLIED_NOTICE_RE = /successfully applied|application (?:sent|submitted|received)|you(?:'ve| have) applied|\balready applied\b/i;
 
 export function findApplyButton(root: ParentNode): HTMLElement | null {
@@ -89,10 +90,26 @@ export function findApplyButton(root: ParentNode): HTMLElement | null {
   );
 }
 
-/** True when the open modal or page toast/alert confirms the application went through. */
-export function modalShowsApplied(doc: Document): boolean {
-  const notices = shown(doc, '.toast, .alert, .notification, [role="status"], [role="alert"], .application-modal-wrap, .modal.in, .modal.show, .modal-dialog');
-  if (notices.some((el) => APPLIED_NOTICE_RE.test(norm(el.textContent)))) return true;
+const APPLIED_NOTICE_SEL = '.toast, .alert, .notification, [role="status"], [role="alert"], .application-modal-wrap .modal-title, .application-modal-wrap .modal-body > p, .modal.in .modal-title, .modal.in > p, .modal.in .modal-body > p, .modal.show .modal-title, .modal.show > p, .modal.show .modal-body > p, .application-modal-wrap h1, .application-modal-wrap h2, .application-modal-wrap h3';
+
+/** Snapshot of currently visible applied-like notice texts, taken before clicking Apply to avoid stale matches. */
+export function appliedNoticeTexts(doc: Document): Set<string> {
+  const out = new Set<string>();
+  for (const el of shown(doc, APPLIED_NOTICE_SEL)) {
+    if (el.closest('#job-description')) continue;
+    const t = norm(el.textContent);
+    if (t && APPLIED_NOTICE_RE.test(t)) out.add(t);
+  }
+  return out;
+}
+
+/** True when the open modal or a new page toast/alert confirms the application went through. */
+export function modalShowsApplied(doc: Document, priorNotices?: ReadonlySet<string>): boolean {
+  const notices = shown(doc, APPLIED_NOTICE_SEL).filter((el) => !el.closest('#job-description'));
+  if (notices.some((el) => {
+    const t = norm(el.textContent);
+    return t && APPLIED_NOTICE_RE.test(t) && (!priorNotices || !priorNotices.has(t));
+  })) return true;
   const actionBtns = shown(doc, '.application-modal-wrap .btn-primary.new-btn, .application-modal-wrap .bar-actions .apply, .modal.in .btn-primary.new-btn, .modal.show .btn-primary.new-btn');
   return actionBtns.some((b) => /^applied\b/i.test(norm(b.textContent)));
 }
@@ -124,15 +141,19 @@ export function closePopups(doc: Document): boolean {
     modalClose.click();
     return true;
   }
-  const extra = shown(doc, POPUP_CONTAINERS).flatMap((box) => shown(box, 'button, a, [role="button"]')).find((el) => {
-    const label = norm(el.textContent) || norm(el.getAttribute('aria-label'));
-    if (!label || label.length > 24) return false;
-    if (/apply|submit|view job|next|search/i.test(label)) return false;
-    return CLOSE_POPUP_RE.test(label) || el.classList.contains('close');
-  });
-  if (extra) {
-    extra.click();
-    return true;
+  const containers = shown(doc, POPUP_CONTAINERS).reverse();
+  for (const box of containers) {
+    const extra = shown(box, 'button, a, [role="button"]').find((el) => {
+      const label = norm(el.textContent) || norm(el.getAttribute('aria-label')) || norm(el.getAttribute('title'));
+      if (label.length > 24) return false;
+      if (label && /apply|submit|view job|next|search/i.test(label)) return false;
+      if (el.classList.contains('close')) return true;
+      return !!label && CLOSE_POPUP_RE.test(label);
+    });
+    if (extra) {
+      extra.click();
+      return true;
+    }
   }
   return false;
 }

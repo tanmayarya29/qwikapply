@@ -98,9 +98,9 @@ function isKnownCity(name: string, extra: Set<string>): boolean {
 
 /** 2-letter US state abbreviations that collide with ISO country codes (e.g. "San Francisco, CA" != Canada). */
 const STATE_ABBRS = new Set(['ca', 'de', 'in', 'id', 'la', 'ma', 'md', 'me', 'mo', 'ms', 'mt', 'nc', 'pa', 'ga', 'va', 'tn', 'co', 'al', 'ar', 'az', 'il', 'fl', 'ny', 'tx', 'wa', 'or', 'oh', 'mi', 'mn', 'nj', 'ct', 'ut', 'nv', 'sc', 'ky', 'wi']);
-const isCountryName = (s: string) => {
+const isCountryName = (s: string, hasCityPrefix = false) => {
   const n = normPlace(s);
-  if (/^[a-z]{2}$/.test(n) && STATE_ABBRS.has(n)) return false;
+  if (hasCityPrefix && /^[a-z]{2}$/.test(n) && STATE_ABBRS.has(n)) return false;
   return countryCode(n) !== null;
 };
 
@@ -371,16 +371,23 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
     const segs = part.split(',').map((s) => s.trim()).filter(Boolean);
     if (segs.length > 3) return { answer: null };
     const last = segs[segs.length - 1];
-    const lastIsCountry = isCountryName(last);
-    const lastIsState = !lastIsCountry && segs.length >= 2 && /^[a-z]{2}$/.test(normPlace(last)) && STATE_ABBRS.has(normPlace(last));
+    const lastNorm = normPlace(last);
+    const hasCityPrefix = segs.length >= 2;
+    const isAmbiguousAbbr = hasCityPrefix && /^[a-z]{2}$/.test(lastNorm) && STATE_ABBRS.has(lastNorm) && countryCode(lastNorm) !== null;
+    const lastIsCountry = isCountryName(last, hasCityPrefix);
+    const lastIsState = !lastIsCountry && hasCityPrefix && /^[a-z]{2}$/.test(lastNorm) && STATE_ABBRS.has(lastNorm);
     const cityName = lastIsCountry || lastIsState ? segs[segs.length - 2] : last;
-    const country = lastIsCountry ? countryCode(normPlace(last)) : null;
+    const country = lastIsCountry ? countryCode(lastNorm) : null;
     if (NON_PLACES.has(normPlace(part))) continue;
     if (!cityName) {
       if (country && country === myCountry) matched = true; // bare country
       continue;
     }
     if (!isKnownCity(cityName, cities)) return { answer: null }; // region/state/unknown: cannot judge
+    if (isAmbiguousAbbr && canonCity(cityName) === myCity && myCountry !== 'US' && myCountry !== countryCode(lastNorm)) {
+      // e.g. "London, CA" when profile is London, GB: abbreviation collides between US state and ISO country.
+      return { answer: null };
+    }
     if (canonCity(cityName) === myCity && (!country || country === myCountry)) matched = true;
   }
   const basis = matched ? `Your profile city is ${profile.city}, ${profile.country}` : `You are based in ${profile.city}, ${profile.country}`;

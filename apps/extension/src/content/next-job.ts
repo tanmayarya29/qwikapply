@@ -75,6 +75,14 @@ export async function passOver(url?: string): Promise<void> {
   await go();
 }
 
+/** In that tab: this job was submitted, so mark it opened and move on without counting it as passed over. */
+export async function advanceAfterSubmit(url?: string): Promise<void> {
+  await sleep(PAUSE_MS);
+  await send({ type: 'autoAdvance', url });
+  if (!readCards(document).length) return void (await send({ type: 'autoEnd', end: 'done' }));
+  await go();
+}
+
 export const chooseOnArrival = () => go(true);
 
 export const advanceJob = () => go(false);

@@ -123,7 +123,7 @@ Use tools to search the Q&A bank and resume data.`;
   private async searchQABank(userId: string, question: string) {
     // Fetch all user's Q&A entries
     const entries = (await this.prisma.qAEntry.findMany({
-      where: { userId },
+      where: { userId, source: { in: ['user', 'resume'] } },
       orderBy: { usageCount: 'desc' },
       take: 50,
     })).filter((e) => !isUserOnly(e.question));
@@ -197,6 +197,9 @@ Only include matches with similarity > 0.6. "reusable" means the stored answer c
     });
 
     if (existing) {
+      if (existing.source === 'user' || existing.source === 'resume') {
+        return { action: 'preserved', id: existing.id, reason: 'Existing user or resume answer is never overwritten by the agent.' };
+      }
       const updated = await this.prisma.qAEntry.update({
         where: { id: existing.id },
         data: {

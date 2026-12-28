@@ -60,17 +60,19 @@ export default function InboxPage() {
         <EmptyState icon={CheckCheck} title={kind === 'question' ? 'No more questions' : 'You’re all caught up'} description="When we need an answer or your approval, it will show up here." />
       ) : (
         <>
-          <div className="space-y-3" aria-live="polite">
-            {others.length > 0 && (
-              <ul className="space-y-3">
-                {others.map((it) => (
-                  <li key={it.id}><InboxItemCard item={it} /></li>
-                ))}
-              </ul>
-            )}
-            {toFinish.length > 0 && <FinishList items={toFinish} />}
-          </div>
-          {q.hasNextPage && (
+          {(others.length > 0 || toFinish.length > 0) && (
+            <div className="space-y-3" aria-live="polite">
+              {others.length > 0 && (
+                <ul className="space-y-3">
+                  {others.map((it) => (
+                    <li key={it.id}><InboxItemCard item={it} /></li>
+                  ))}
+                </ul>
+              )}
+              {toFinish.length > 0 && <FinishList items={toFinish} />}
+            </div>
+          )}
+          {q.hasNextPage && (kind !== 'question' || others.length > 0 || toFinish.length > 0) && (
             <div className="mt-4 text-center">
               <Button variant="outline" onClick={() => q.fetchNextPage()} loading={q.isFetchingNextPage}>Show more</Button>
             </div>

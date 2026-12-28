@@ -145,11 +145,13 @@ export class ExtensionTasksService {
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
 
-    // Non-blocking QALearnerAgent assist for up to 3 unanswered, required, non-user-only text/textarea questions.
-    if (this.qaLearner) {
+    // Non-blocking QALearnerAgent assist for up to 3 unanswered, required, non-user-only text/textarea questions
+    // on the user's own application only (never on arbitrary pages).
+    if (this.qaLearner && app) {
+      const profileFactRe = /\b(?:name|email|phone|mobile|cell|address|city|state|zip|postal|country|linkedin|github|portfolio|website|salary|compensation|ctc|pay|notice|start date|years? of experience|current (?:company|title|role))\b/i;
       const pending = fields
         .map((f, idx) => ({ f, idx }))
-        .filter(({ f, idx }) => !answers[idx].value && !answers[idx].userOnly && f.required && (f.fieldType === 'text' || f.fieldType === 'textarea') && f.label.trim().length >= 8)
+        .filter(({ f, idx }) => !answers[idx].value && !answers[idx].userOnly && f.required && (f.fieldType === 'text' || f.fieldType === 'textarea') && f.label.trim().length >= 8 && !profileFactRe.test(f.label))
         .slice(0, 3);
       await Promise.all(
         pending.map(async ({ f, idx }) => {
@@ -158,7 +160,8 @@ export class ExtensionTasksService {
             const timeout = new Promise<null>((resolve) => {
               timer = setTimeout(() => resolve(null), 6000);
             });
-            const learned = await Promise.race([this.qaLearner!.answerQuestion(userId, f.label, f.fieldType), timeout]);
+            const lookup = this.qaLearner!.answerQuestion(userId, f.label, f.fieldType).catch(() => null);
+            const learned = await Promise.race([lookup, timeout]);
             if (learned && learned.source !== 'needs_human' && learned.confidence >= 0.7 && learned.answer?.trim()) {
               answers[idx] = { key: f.key, value: learned.answer.trim(), source: 'ai', userOnly: false };
             }

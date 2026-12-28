@@ -208,7 +208,7 @@ export class PersonalAnswersService {
   }
 
   async forget(userId: string): Promise<void> {
-    await this.prisma.personalAnswers.deleteMany({ where: { userId } });
+    await this.withLock(userId, (tx) => tx.personalAnswers.deleteMany({ where: { userId } }));
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersForgotten });
   }
 

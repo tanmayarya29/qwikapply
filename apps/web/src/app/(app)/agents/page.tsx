@@ -25,6 +25,7 @@ function Agent({ agent }: { agent: AgentStatus }) {
     onSuccess: (saved) => {
       qc.setQueryData<AgentStatus[]>(keys.team, (all) => all?.map((a) => (a.key === saved.key ? saved : a)));
       void qc.invalidateQueries({ queryKey: keys.autopilot });
+      void qc.invalidateQueries({ queryKey: [...keys.team, 'lanes'] });
       toast.success(saved.paused ? `${about.name} is paused.` : `${about.name} is on.`);
     },
     onError: (e) => toast.error(errorMessage(e)),

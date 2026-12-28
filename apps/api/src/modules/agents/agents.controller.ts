@@ -39,7 +39,7 @@ export class AgentsController {
       this.prisma.application.count({ where: { userId, status: AppStatus.QUEUED } }),
       this.prisma.application.count({ where: { userId, appliedAt: { gte: dayAgo } } }),
       this.prisma.application.count({ where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null } }),
-      this.prisma.govJob.count({ where: { closesAt: { gte: now } } }),
+      this.prisma.govJob.count({ where: { closesAt: { gte: now }, OR: [{ ownerId: null }, { ownerId: userId }] } }),
       this.prisma.inboxItem.count({ where: { userId, status: 'open' } }),
       this.prisma.siteApplying.findMany({ where: { userId }, select: { onAt: true, holdUntil: true } }),
     ]);
@@ -50,10 +50,10 @@ export class AgentsController {
     return [
       { id: 'finder', name: 'Job finder', agent: 'JobMatcherAgent', mode: 'parallel', state: settings?.paused || pausedAgents.includes('finder') ? 'paused' : 'active', queued: matchedCount, completedToday: 0, detail: `${matchedCount} matched job(s) ready to evaluate.` },
       { id: 'ats', name: 'ATS applier pool', agent: 'OrchestratorService', mode: 'parallel', state: settings?.paused || pausedAgents.includes('applier') ? 'paused' : queuedAts > 0 ? 'active' : 'idle', queued: queuedAts, completedToday: submittedToday, detail: `${queuedAts} queued headless ATS job(s); ${submittedToday} sent in last 24h.` },
-      { id: 'browser_linkedin', name: 'LinkedIn Easy Apply', agent: 'PageAnalyzerAgent', mode: 'sequential_tab', state: liHeld ? 'held' : !settings?.linkedinApplyEnabled || pausedAgents.includes('linkedin') ? 'paused' : 'active', queued: needsBrowser, completedToday: 0, detail: liHeld ? 'Resting after a LinkedIn check or warning.' : 'One sequential tab per user; auto-advances on submit or unknown questions.' },
+      { id: 'browser_linkedin', name: 'LinkedIn Easy Apply', agent: 'PageAnalyzerAgent', mode: 'sequential_tab', state: liHeld ? 'held' : settings?.paused || !settings?.linkedinApplyEnabled || pausedAgents.includes('linkedin') ? 'paused' : 'active', queued: needsBrowser, completedToday: 0, detail: liHeld ? 'Resting after a LinkedIn check or warning.' : 'One sequential tab per user; auto-advances on submit or unknown questions.' },
       { id: 'browser_sites', name: 'Job sites (Instahyre/Naukri/Foundit)', agent: 'PageAnalyzerAgent', mode: 'round_robin_tab', state: anySiteHeld && !anySiteOn ? 'held' : anySiteOn ? 'active' : 'idle', queued: 0, completedToday: 0, detail: anySiteOn ? 'Round-robin across connected sites in one tab.' : 'Enable a site under Job sites to run.' },
       { id: 'gov_hitl', name: 'Government jobs (HITL)', agent: 'GovApplyAgent', mode: 'guided_hitl', state: openGov > 0 ? 'active' : 'idle', queued: openGov, completedToday: 0, detail: `${openGov} open official posting(s); OTP, payment, and submit stay with you.` },
-      { id: 'status_checker', name: 'Status checker', agent: 'StatusCheckerAgent', mode: 'email_sync', state: pausedAgents.includes('mail') ? 'paused' : 'active', queued: inboxWaiting, completedToday: 0, detail: `${inboxWaiting} open Inbox item(s) waiting for review or confirmation.` },
+      { id: 'status_checker', name: 'Status checker', agent: 'StatusCheckerAgent', mode: 'email_sync', state: settings?.paused || pausedAgents.includes('mail') ? 'paused' : 'active', queued: inboxWaiting, completedToday: 0, detail: `${inboxWaiting} open Inbox item(s) waiting for review or confirmation.` },
     ];
   }
 
