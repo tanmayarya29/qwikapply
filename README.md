@@ -4,6 +4,8 @@
 
 [Website](https://qwikapply.vercel.app) · [Run it yourself](https://qwikapply.vercel.app/open-source-auto-apply) · [Is auto-apply safe?](https://qwikapply.vercel.app/is-auto-apply-safe) · [Free UPSC and IBPS photo resizer](https://qwikapply.vercel.app/photo-signature-resizer)
 
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
 Applies to jobs for you from your resume, in the background, within limits you set. You run it on your own computer or
 server, with your own AI keys.
 
