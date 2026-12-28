@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { expandRoleKeywords } from '../agents/specialized/job-matcher.agent';
 import { reach } from '../../common/remote-reach';
 import { evaluateCandidate } from '../autopilot/autopilot-policy';
 import { resolveControls } from '../autopilot/automation-controls';
@@ -78,6 +79,7 @@ export class LinkedInDiscoverService {
     const seen = new Set(applications.map((a) => roleKey(a.job, a.job.company.name)));
     const recent = new Set(applications.filter((a) => a.appliedAt && a.appliedAt.getTime() > since).map((a) => key(a.job.company.name)));
 
+    const expandedRoles = profile ? expandRoleKeywords(profile.roles, profile.years ?? undefined) : [];
     let withoutVisa = 0;
     const jobs = leads.flatMap((lead) => {
       if (appliedUrls.has(lead.url)) return [];
@@ -90,7 +92,7 @@ export class LinkedInDiscoverService {
         return [];
       }
       seen.add(same);
-      return [{ ...lead, visa, matchesRole: !!profile && roleFit(lead.title, profile.roles) === 1, score: profile ? (scoreByRules({ title: lead.title, description: '' }, profile)?.score ?? 0) : 0 }];
+      return [{ ...lead, visa, matchesRole: !!profile && roleFit(lead.title, expandedRoles) === 1, score: profile ? (scoreByRules({ title: lead.title, description: '' }, profile)?.score ?? 0) : 0 }];
     });
     // Jobs that need no visa first: the user's own country, or remote from anywhere.
     const abroad = (j: { visa: string | null }) => Number(j.visa !== 'not_needed' && home.length > 0);

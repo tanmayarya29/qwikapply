@@ -17,6 +17,41 @@ interface MatchResult {
   suggestedRoles: string[];
 }
 
+const ROLE_SYNONYMS: Record<string, string[]> = {
+  sde: ['SDE', 'SWE', 'Software Engineer', 'Software Developer', 'Software Development Engineer'],
+  swe: ['SWE', 'SDE', 'Software Engineer', 'Software Developer'],
+  backend: ['Backend Engineer', 'Server-side Engineer', 'API Developer', 'Platform Engineer', 'Backend Developer'],
+  frontend: ['Frontend Engineer', 'UI Engineer', 'Web Developer', 'Frontend Developer'],
+  fullstack: ['Full Stack Engineer', 'Full-Stack Developer', 'Product Engineer'],
+  devops: ['DevOps Engineer', 'SRE', 'Site Reliability Engineer', 'Platform Engineer', 'Infrastructure Engineer'],
+  data: ['Data Engineer', 'ETL Developer', 'Analytics Engineer', 'Data Platform Engineer'],
+  ml: ['ML Engineer', 'Machine Learning Engineer', 'AI Engineer', 'Applied Scientist'],
+};
+
+/** Pure synonym + experience-level expander shared by JobMatcherAgent and live discovery. */
+export function expandRoleKeywords(keywords: string[], experienceYears?: number): string[] {
+  const levelPrefixes: string[] = [];
+  if (experienceYears !== undefined) {
+    if (experienceYears <= 2) levelPrefixes.push('Junior', 'Associate', 'Entry-level', '');
+    else if (experienceYears <= 5) levelPrefixes.push('', 'Mid-level', 'II');
+    else if (experienceYears <= 8) levelPrefixes.push('Senior', 'III', 'Sr.');
+    else if (experienceYears <= 12) levelPrefixes.push('Staff', 'Principal', 'Lead', 'IV');
+    else levelPrefixes.push('Principal', 'Distinguished', 'Fellow');
+  }
+  const expanded = new Set<string>();
+  for (const kw of keywords) {
+    const key = kw.toLowerCase().replace(/\s+/g, '');
+    const syns = ROLE_SYNONYMS[key] || [kw];
+    for (const syn of syns) {
+      expanded.add(syn);
+      for (const prefix of levelPrefixes) {
+        if (prefix) expanded.add(`${prefix} ${syn}`);
+      }
+    }
+  }
+  return Array.from(expanded);
+}
+
 /**
  * Job Matching Agent
  *
@@ -122,39 +157,7 @@ Use the tools provided to look up user data and save results.`;
   }
 
   private async expandKeywords(keywords: string[], experienceYears?: number) {
-    const synonymMap: Record<string, string[]> = {
-      'sde': ['SDE', 'SWE', 'Software Engineer', 'Software Developer', 'Software Development Engineer'],
-      'swe': ['SWE', 'SDE', 'Software Engineer', 'Software Developer'],
-      'backend': ['Backend Engineer', 'Server-side Engineer', 'API Developer', 'Platform Engineer', 'Backend Developer'],
-      'frontend': ['Frontend Engineer', 'UI Engineer', 'Web Developer', 'Frontend Developer'],
-      'fullstack': ['Full Stack Engineer', 'Full-Stack Developer', 'Product Engineer'],
-      'devops': ['DevOps Engineer', 'SRE', 'Site Reliability Engineer', 'Platform Engineer', 'Infrastructure Engineer'],
-      'data': ['Data Engineer', 'ETL Developer', 'Analytics Engineer', 'Data Platform Engineer'],
-      'ml': ['ML Engineer', 'Machine Learning Engineer', 'AI Engineer', 'Applied Scientist'],
-    };
-
-    const levelPrefixes: string[] = [];
-    if (experienceYears !== undefined) {
-      if (experienceYears <= 2) levelPrefixes.push('Junior', 'Associate', 'Entry-level', '');
-      else if (experienceYears <= 5) levelPrefixes.push('', 'Mid-level', 'II');
-      else if (experienceYears <= 8) levelPrefixes.push('Senior', 'III', 'Sr.');
-      else if (experienceYears <= 12) levelPrefixes.push('Staff', 'Principal', 'Lead', 'IV');
-      else levelPrefixes.push('Principal', 'Distinguished', 'Fellow');
-    }
-
-    const expanded = new Set<string>();
-    for (const kw of keywords) {
-      const key = kw.toLowerCase().replace(/\s+/g, '');
-      const syns = synonymMap[key] || [kw];
-      for (const syn of syns) {
-        expanded.add(syn);
-        for (const prefix of levelPrefixes) {
-          if (prefix) expanded.add(`${prefix} ${syn}`);
-        }
-      }
-    }
-
-    return { expandedKeywords: Array.from(expanded), originalKeywords: keywords };
+    return { expandedKeywords: expandRoleKeywords(keywords, experienceYears), originalKeywords: keywords };
   }
 
   private async saveResults(userId: string, resultsJson: string) {
