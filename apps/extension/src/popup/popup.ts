@@ -136,15 +136,44 @@ async function renderSites() {
       box.append(btn);
     } else {
       if (status.enabled) {
+        const note = document.createElement('p');
+        note.style.margin = '0 0 6px';
+        note.style.fontSize = '12px';
+        note.style.color = 'var(--mut)';
+        const formatNext = (iso: string | null | undefined) => {
+          if (!iso) return '';
+          const d = new Date(iso);
+          return Number.isNaN(d.getTime()) ? '' : ` (next at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`;
+        };
+        const setNote = (text: string, err = false) => {
+          note.textContent = text;
+          note.style.color = err ? '#dc2626' : 'var(--mut)';
+        };
+        if (!status.allowed && status.reason) {
+          setNote(`${status.reason}${formatNext(status.nextAllowedAt)}`);
+        }
         const start = document.createElement('button');
         start.className = 'primary';
         start.textContent = `Start ${info.name} now`;
         start.style.marginBottom = '6px';
         start.onclick = guard(async () => {
-          const r = await bg<{ started: boolean; reason?: string }>({ type: 'siteRunNow', site: id });
-          msg(r.started ? `Started ${info.name} tab.` : r.reason || 'Could not start.', !r.started);
+          start.disabled = true;
+          start.textContent = `Starting ${info.name}…`;
+          try {
+            const r = await bg<{ started: boolean; reason?: string }>({ type: 'siteRunNow', site: id });
+            const text = r.started ? `Started ${info.name} tab.` : r.reason || 'Could not start.';
+            setNote(text, !r.started);
+            msg(text, !r.started);
+          } catch (e) {
+            const text = (e as Error).message || 'Could not start.';
+            setNote(text, true);
+            throw e;
+          } finally {
+            start.disabled = false;
+            start.textContent = `Start ${info.name} now`;
+          }
         });
-        box.append(start);
+        box.append(start, note);
       }
       const off = document.createElement('p');
       off.style.margin = '0';
@@ -345,8 +374,21 @@ $('liConnect').onclick = guard(async () => {
 });
 
 $('liStartNow').onclick = guard(async () => {
-  const r = await bg<{ started: boolean; reason?: string }>({ type: 'autoStartNow' });
-  msg(r.started ? 'Started LinkedIn auto-apply tab.' : r.reason || 'Could not start.', !r.started);
+  const btn = $<HTMLButtonElement>('liStartNow');
+  const note = $('liNote');
+  btn.disabled = true;
+  btn.textContent = 'Starting…';
+  try {
+    const r = await bg<{ started: boolean; reason?: string }>({ type: 'autoStartNow' });
+    const text = r.started ? 'Started LinkedIn auto-apply tab.' : r.reason || 'Could not start.';
+    note.textContent = text;
+    note.style.color = r.started ? 'var(--mut)' : '#dc2626';
+    show('liNote', true);
+    msg(text, !r.started);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Start auto-apply';
+  }
 });
 
 $('liDisconnect').onclick = guard(async () => {
