@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { CreateAccount, FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
@@ -12,6 +13,12 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
   openGraph: shareCard('Job applications, filled in and sent for you', description, '/'),
 };
+
+const PICTURES = [
+  { src: '/shots/jobs.webp', title: 'Jobs that fit, with the reason', alt: 'A list of matched jobs, each with a score and why it fits' },
+  { src: '/shots/question.webp', title: 'Only the new question is yours', alt: 'The inbox with one new question being answered' },
+  { src: '/shots/applications.webp', title: 'Every application in one place', alt: 'Applications marked ready to apply, applied or interviewing' },
+];
 
 const QUESTIONS = [
   { q: 'Does it send applications without asking me?', a: 'Only if you choose that. You start by approving each one. You can later let it send strong matches, or everything that passes your filters, up to a daily limit you set. You can pause it at any time.' },
@@ -57,6 +64,20 @@ export default function WelcomePage() {
               <p className="mt-2 text-muted-foreground">Check every application at first. Once you trust it, set a daily limit and let the good matches go out.</p>
             </li>
           </ol>
+        </div>
+      </section>
+
+      <section className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
+        <h2 className="text-3xl font-bold tracking-tight">What it looks like</h2>
+        <p className="mt-3 text-muted-foreground">The real app, with made-up companies and a made-up user.</p>
+        <Image src="/shots/home.webp" alt="The QwikApply home page: applications sent, what needs you and the top matches" width={1600} height={1000} sizes="(min-width: 72rem) 70rem, 100vw" className="mt-8 h-auto w-full rounded-2xl border border-border" />
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+          {PICTURES.map((p) => (
+            <figure key={p.src}>
+              <a href={p.src}><Image src={p.src} alt={p.alt} width={1600} height={1000} sizes="(min-width: 48rem) 23rem, 100vw" className="h-auto w-full rounded-xl border border-border" /></a>
+              <figcaption className="mt-2 text-sm text-muted-foreground">{p.title}</figcaption>
+            </figure>
+          ))}
         </div>
       </section>
 
