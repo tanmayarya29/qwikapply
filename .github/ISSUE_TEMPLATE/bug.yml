@@ -1,0 +1,14 @@
+name: Something broke
+description: A crash, a wrong answer on a form, or something that does not start
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: "What you did, what happened, what you expected"}
+    validations: {required: true}
+  - type: input
+    id: where
+    attributes: {label: "Job site, browser and how you run QwikApply"}
+  - type: textarea
+    id: logs
+    attributes: {label: Logs, description: "Remove names, emails, resume text and keys first.", render: text}
