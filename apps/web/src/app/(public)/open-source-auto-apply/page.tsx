@@ -4,7 +4,7 @@ import { JsonLd, Questions, StartNow } from '@/components/app/public-parts';
 import { REPO_URL, shareCard, siteUrl } from '@/lib/site';
 
 const title = 'Open source auto apply tool you can run yourself';
-const description = 'QwikApply is a self-hosted, open source job application tool. Run it on your own computer with your own AI, and keep your resume and answers in your own database.';
+const description = 'QwikApply is a self-hosted, open source auto apply tool. Run it on your own computer with your own AI, and keep your resume and answers in your database.';
 const PATH = '/open-source-auto-apply';
 
 export const metadata: Metadata = { title, description, alternates: { canonical: PATH }, openGraph: shareCard(title, description, PATH) };
