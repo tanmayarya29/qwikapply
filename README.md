@@ -6,6 +6,16 @@
 
 [![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
 
+![A short tour of QwikApply: the home page, matched jobs, a new question being answered and the list of applications](apps/web/public/shots/demo.gif)
+
+| Jobs that fit | Only the new question is yours |
+|---|---|
+| ![Matched jobs with a score and the reason for each](apps/web/public/shots/jobs.webp) | ![The inbox with one new question being answered](apps/web/public/shots/question.webp) |
+| **Every application in one place** | **Dark mode** |
+| ![Applications marked ready, applied or interviewing](apps/web/public/shots/applications.webp) | ![The home page in dark mode](apps/web/public/shots/home-dark.webp) |
+
+Pictures of the real app running on one computer, with made-up companies and a made-up user.
+
 Applies to jobs for you from your resume, in the background, within limits you set. You run it on your own computer or
 server, with your own AI keys.
 
