@@ -3740,6 +3740,37 @@
         ]
       }
     },
+    "/api/v1/extension/analyze": {
+      "post": {
+        "operationId": "ExtensionController_analyzePage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzePageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzePageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/answers": {
       "post": {
         "operationId": "ExtensionController_answers",
@@ -12194,6 +12225,162 @@
         "required": [
           "code",
           "consent"
+        ]
+      },
+      "AnalyzeSnapshotFieldDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "fieldType": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "hasValue": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "fieldType",
+          "required"
+        ]
+      },
+      "AnalyzePageDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "headings": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "buttons": {
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            }
+          },
+          "alerts": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "fields": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyzeSnapshotFieldDto"
+            }
+          },
+          "hasPasswordInput": {
+            "type": "boolean"
+          },
+          "hasModal": {
+            "type": "boolean"
+          },
+          "hasCaptchaFrame": {
+            "type": "boolean"
+          },
+          "jobCardCount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "AnalyzePageResponseDto": {
+        "type": "object",
+        "properties": {
+          "pageType": {
+            "enum": [
+              "login",
+              "signup",
+              "form",
+              "review",
+              "confirmation",
+              "error",
+              "job_list",
+              "job_detail",
+              "blocker",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "recommendedAction": {
+            "enum": [
+              "fill_form",
+              "click_apply",
+              "submit_ready",
+              "click_next",
+              "close_modal",
+              "advance_next",
+              "login",
+              "signup",
+              "ask_user",
+              "complete",
+              "wait"
+            ],
+            "type": "string"
+          },
+          "blocker": {
+            "nullable": true,
+            "enum": [
+              "captcha",
+              "warning",
+              "login_wall"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "deterministic",
+              "llm"
+            ],
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "actionText": {
+            "type": "string",
+            "nullable": true
+          },
+          "reasoning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pageType",
+          "recommendedAction",
+          "blocker",
+          "mode",
+          "platform",
+          "actionText",
+          "reasoning"
         ]
       },
       "AnswerFieldDto": {

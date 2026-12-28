@@ -98,6 +98,154 @@ const CLICK_TARGET_SCHEMA: JsonSchema = {
   required: ["selector", "text", "reasoning"],
 };
 
+export interface DomSnapshotField {
+  label: string;
+  fieldType: string;
+  required: boolean;
+  hasValue?: boolean;
+}
+
+export interface DomSnapshot {
+  url: string;
+  title?: string;
+  headings?: string[];
+  buttons?: string[];
+  alerts?: string[];
+  fields?: DomSnapshotField[];
+  hasPasswordInput?: boolean;
+  hasModal?: boolean;
+  hasCaptchaFrame?: boolean;
+  jobCardCount?: number;
+}
+
+export type SnapshotRecommendedAction =
+  | 'fill_form'
+  | 'click_apply'
+  | 'submit_ready'
+  | 'click_next'
+  | 'close_modal'
+  | 'advance_next'
+  | 'login'
+  | 'signup'
+  | 'ask_user'
+  | 'complete'
+  | 'wait';
+
+export interface SnapshotAnalysis {
+  platform: string;
+  pageType: 'login' | 'signup' | 'form' | 'review' | 'confirmation' | 'error' | 'job_list' | 'job_detail' | 'blocker' | 'unknown';
+  recommendedAction: SnapshotRecommendedAction;
+  actionText: string | null;
+  blocker: 'captcha' | 'warning' | 'login_wall' | null;
+  mode: 'deterministic' | 'llm';
+  reasoning: string;
+}
+
+const SNAPSHOT_CAPTCHA_RE = /quick security check|security verification|verify you.?re (?:a )?human|are you a robot|solve (?:this|the) puzzle/i;
+const SNAPSHOT_WARNING_RE = /unusual activity|suspicious activity|automated (?:activity|tools?|behaviou?r)|too many requests|account (?:is|has been) (?:temporarily )?(?:locked|restricted|suspended|limited)|access denied/i;
+const SNAPSHOT_CONFIRM_RE = /your application was sent|application sent|application submitted|successfully applied|thank you for applying/i;
+const SNAPSHOT_SIGNUP_RE = /\bcreate (?:an )?account\b|\bsign ?up\b|\bregister\b/i;
+const SNAPSHOT_LOGIN_RE = /\bsign ?in\b|\blog ?in\b/i;
+const SNAPSHOT_SUBMIT_RE = /^(?:submit(?: application)?|send application)$/i;
+const SNAPSHOT_REVIEW_RE = /^(?:review(?: your application)?)$/i;
+const SNAPSHOT_NEXT_RE = /^(?:next|continue|save and continue)$/i;
+const SNAPSHOT_APPLY_RE = /^(?:easy apply|apply|apply now|quick apply|apply manually)$/i;
+const SNAPSHOT_CLOSE_RE = /^(?:dismiss|close|done|not now|cancel|got it)$/i;
+const SNAPSHOT_ERROR_RE = /\b(?:something went wrong|error occurred|unable to (?:submit|load)|please try again|invalid)\b/i;
+
+const SNAPSHOT_CLASSIFY_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    pageType: { type: 'string', enum: ['login', 'signup', 'form', 'review', 'confirmation', 'error', 'job_list', 'job_detail', 'blocker', 'unknown'] },
+    recommendedAction: { type: 'string', enum: ['fill_form', 'click_apply', 'submit_ready', 'click_next', 'close_modal', 'advance_next', 'login', 'signup', 'ask_user', 'complete', 'wait'] },
+    actionText: nullableString,
+    reasoning: { type: 'string' },
+  },
+  required: ['pageType', 'recommendedAction', 'actionText', 'reasoning'],
+};
+
+export function detectSnapshotPlatform(url: string): string {
+  const host = (() => {
+    try { return new URL(url).hostname.toLowerCase(); } catch { return ''; }
+  })();
+  if (host.includes('linkedin.com')) return 'linkedin';
+  if (host.includes('myworkdayjobs.com') || host.includes('myworkdaysite.com')) return 'workday';
+  if (host.includes('greenhouse.io')) return 'greenhouse';
+  if (host.includes('lever.co')) return 'lever';
+  if (host.includes('ashbyhq.com')) return 'ashby';
+  if (host.includes('instahyre.com')) return 'instahyre';
+  if (host.includes('naukri.com')) return 'naukri';
+  if (host.includes('foundit.in')) return 'foundit';
+  if (/\.(?:gov|nic)\.(?:in|uk|us|au)$|\.gov$/i.test(host)) return 'government';
+  return 'custom';
+}
+
+/** Deterministic, zero-LLM analyzer for compact browser extension DOM snapshots. */
+export function analyzeDomSnapshot(snap: DomSnapshot): SnapshotAnalysis {
+  const platform = detectSnapshotPlatform(snap.url);
+  const headings = (snap.headings ?? []).map((s) => s.trim()).filter(Boolean);
+  const buttons = (snap.buttons ?? []).map((s) => s.trim()).filter(Boolean);
+  const alerts = (snap.alerts ?? []).map((s) => s.trim()).filter(Boolean);
+  const fields = snap.fields ?? [];
+  const signal = [...headings, ...alerts].join(' | ');
+  const headingText = headings.join(' | ');
+
+  if (snap.hasCaptchaFrame || SNAPSHOT_CAPTCHA_RE.test(signal)) {
+    return { platform, pageType: 'blocker', recommendedAction: 'ask_user', actionText: null, blocker: 'captcha', mode: 'deterministic', reasoning: 'Human verification check detected; pausing for the user.' };
+  }
+  if (SNAPSHOT_WARNING_RE.test(signal)) {
+    return { platform, pageType: 'blocker', recommendedAction: 'ask_user', actionText: null, blocker: 'warning', mode: 'deterministic', reasoning: 'Account or rate-limit warning detected; pausing for the user.' };
+  }
+  if (SNAPSHOT_CONFIRM_RE.test([snap.title ?? '', ...headings, ...alerts].join(' | '))) {
+    const closeBtn = buttons.find((b) => SNAPSHOT_CLOSE_RE.test(b)) ?? null;
+    return { platform, pageType: 'confirmation', recommendedAction: closeBtn ? 'close_modal' : 'advance_next', actionText: closeBtn, blocker: null, mode: 'deterministic', reasoning: 'Application confirmation detected.' };
+  }
+  if (snap.hasPasswordInput) {
+    const isSignup = SNAPSHOT_SIGNUP_RE.test(headingText) || fields.length >= 3;
+    return {
+      platform,
+      pageType: isSignup ? 'signup' : 'login',
+      recommendedAction: isSignup ? 'signup' : 'login',
+      actionText: buttons.find((b) => (isSignup ? SNAPSHOT_SIGNUP_RE : SNAPSHOT_LOGIN_RE).test(b)) ?? null,
+      blocker: 'login_wall',
+      mode: 'deterministic',
+      reasoning: isSignup ? 'Account creation form detected.' : 'Sign-in screen detected.',
+    };
+  }
+  if (fields.length > 0) {
+    const unfilledRequired = fields.filter((f) => f.required && !f.hasValue);
+    if (unfilledRequired.length > 0) {
+      return { platform, pageType: 'form', recommendedAction: 'fill_form', actionText: null, blocker: null, mode: 'deterministic', reasoning: `${unfilledRequired.length} required field(s) still empty.` };
+    }
+    const submitBtn = buttons.find((b) => SNAPSHOT_SUBMIT_RE.test(b));
+    if (submitBtn) {
+      return { platform, pageType: 'review', recommendedAction: 'submit_ready', actionText: submitBtn, blocker: null, mode: 'deterministic', reasoning: 'All visible required fields filled and Submit is available.' };
+    }
+    const nextBtn = buttons.find((b) => SNAPSHOT_REVIEW_RE.test(b) || SNAPSHOT_NEXT_RE.test(b));
+    if (nextBtn) {
+      return { platform, pageType: 'form', recommendedAction: 'click_next', actionText: nextBtn, blocker: null, mode: 'deterministic', reasoning: 'All visible required fields filled; ready for next step.' };
+    }
+    return { platform, pageType: 'form', recommendedAction: 'fill_form', actionText: null, blocker: null, mode: 'deterministic', reasoning: `${fields.length} form field(s) visible.` };
+  }
+  if (snap.hasModal) {
+    const closeBtn = buttons.find((b) => SNAPSHOT_CLOSE_RE.test(b)) ?? null;
+    if (closeBtn) {
+      return { platform, pageType: 'unknown', recommendedAction: 'close_modal', actionText: closeBtn, blocker: null, mode: 'deterministic', reasoning: 'Blocking dialog without form fields detected.' };
+    }
+  }
+  const applyBtn = buttons.find((b) => SNAPSHOT_APPLY_RE.test(b));
+  if (applyBtn) {
+    return { platform, pageType: 'job_detail', recommendedAction: 'click_apply', actionText: applyBtn, blocker: null, mode: 'deterministic', reasoning: `Apply button "${applyBtn}" visible on job page.` };
+  }
+  if (alerts.some((a) => SNAPSHOT_ERROR_RE.test(a))) {
+    return { platform, pageType: 'error', recommendedAction: 'advance_next', actionText: null, blocker: null, mode: 'deterministic', reasoning: 'Error banner detected with no fillable form.' };
+  }
+  if ((snap.jobCardCount ?? 0) > 0) {
+    return { platform, pageType: 'job_list', recommendedAction: 'advance_next', actionText: null, blocker: null, mode: 'deterministic', reasoning: `${snap.jobCardCount} job card(s) visible.` };
+  }
+  return { platform, pageType: 'unknown', recommendedAction: 'wait', actionText: null, blocker: null, mode: 'deterministic', reasoning: 'No decisive page structure detected.' };
+}
+
 /**
  * Page Analyzer Agent
  *
@@ -685,6 +833,48 @@ ${JSON.stringify(analysis.buttons.slice(0, 60))}`,
       text: decision.text || null,
       reasoning: decision.reasoning || "",
     };
+  }
+
+  /**
+   * Analyze a lightweight DOM snapshot from the Chrome extension.
+   * Uses deterministic rules first; only falls back to LLM when rules return `unknown` and safe signals exist.
+   */
+  async analyzeSnapshot(snapshot: DomSnapshot, userId?: string): Promise<SnapshotAnalysis> {
+    const base = analyzeDomSnapshot(snapshot);
+    if (base.pageType !== 'unknown' || base.blocker) return base;
+    if (!(snapshot.headings?.length || snapshot.buttons?.length || snapshot.alerts?.length)) return base;
+    try {
+      const llm = await this.llm.generateJSON<{
+        pageType: SnapshotAnalysis['pageType'];
+        recommendedAction: SnapshotRecommendedAction;
+        actionText: string | null;
+        reasoning: string;
+      }>(
+        'page_classify',
+        'Classify this job-application page snapshot and pick the safest next action. Never bypass CAPTCHAs or sign in for the user.',
+        JSON.stringify({
+          platform: base.platform,
+          title: (snapshot.title ?? '').slice(0, 120),
+          headings: (snapshot.headings ?? []).slice(0, 10),
+          buttons: (snapshot.buttons ?? []).slice(0, 20),
+          alerts: (snapshot.alerts ?? []).slice(0, 10),
+          fieldCount: snapshot.fields?.length ?? 0,
+        }),
+        SNAPSHOT_CLASSIFY_SCHEMA,
+        { userId },
+      );
+      return {
+        platform: base.platform,
+        pageType: llm.pageType,
+        recommendedAction: llm.recommendedAction,
+        actionText: llm.actionText ?? null,
+        blocker: null,
+        mode: 'llm',
+        reasoning: llm.reasoning || base.reasoning,
+      };
+    } catch {
+      return base;
+    }
   }
 
   private mapFieldType(rawType: string): FormField["type"] {

@@ -11,6 +11,8 @@ import { banner } from './banner';
 import { closeEasyApplyModal, closeSentNotice, detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
 import { advanceJob, nextJob, passOver, send, sleep } from './next-job';
+import { buildPageSnapshot } from './page-snapshot';
+import type { PageSnapshotAnalysis } from '../shared/types';
 import { currentValue } from './page';
 
 declare global {
@@ -124,6 +126,16 @@ async function run() {
       const canKeep = result.reason === 'question_unanswered' && items.some((i) => i.state === 'needs');
       banner(`${STOP_TEXT[result.reason]}${asks}`, ...(canKeep ? [keep] : []), ...(CAN_CARRY_ON.includes(result.reason) ? [carryOn] : []));
       const byItself = status.auto && result.reason === 'question_unanswered';
+      if (result.reason === 'form_changed') {
+        const analysis = await send<PageSnapshotAnalysis>({ type: 'analyzePage', snapshot: buildPageSnapshot(document, location.href) }).catch(() => null);
+        if (analysis?.blocker) {
+          banner(analysis.reasoning, nextJob);
+          await report('stopped', analysis.blocker);
+          if (analysis.blocker !== 'login_wall') await send({ type: 'linkedInHold', reason: analysis.blocker }).catch(() => undefined);
+          if (alone) await end('stopped');
+          return;
+        }
+      }
       await report('stopped', result.reason, byItself ? result.questions : undefined);
       if (WALLS.includes(result.reason)) {
         if (alone) await end('stopped');

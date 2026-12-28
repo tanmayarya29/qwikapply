@@ -200,6 +200,36 @@ export interface GovRunState {
   skippedIds?: string[];
 }
 
+export interface DomSnapshotField {
+  label: string;
+  fieldType: string;
+  required: boolean;
+  hasValue?: boolean;
+}
+
+export interface DomSnapshot {
+  url: string;
+  title?: string;
+  headings?: string[];
+  buttons?: string[];
+  alerts?: string[];
+  fields?: DomSnapshotField[];
+  hasPasswordInput?: boolean;
+  hasModal?: boolean;
+  hasCaptchaFrame?: boolean;
+  jobCardCount?: number;
+}
+
+export interface PageSnapshotAnalysis {
+  platform: string;
+  pageType: 'login' | 'signup' | 'form' | 'review' | 'confirmation' | 'error' | 'job_list' | 'job_detail' | 'blocker' | 'unknown';
+  recommendedAction: 'fill_form' | 'click_apply' | 'submit_ready' | 'click_next' | 'close_modal' | 'advance_next' | 'login' | 'signup' | 'ask_user' | 'complete' | 'wait';
+  actionText: string | null;
+  blocker: 'captcha' | 'warning' | 'login_wall' | null;
+  mode: 'deterministic' | 'llm';
+  reasoning: string;
+}
+
 export const DEFAULT_API_BASE = 'http://localhost:3001/api/v1';
 
 /** Messages: popup/content -> background. */
@@ -212,6 +242,7 @@ export type BgRequest =
   | { type: 'link'; code: string; consent: boolean }
   | { type: 'unlink' }
   | { type: 'tasks' }
+  | { type: 'analyzePage'; snapshot: DomSnapshot }
   | { type: 'answers'; url: string; fields: FieldDescriptor[] }
   | { type: 'saveAnswers'; answers: SavedAnswer[] }
   | { type: 'saveJob'; url: string; title?: string; company?: string }

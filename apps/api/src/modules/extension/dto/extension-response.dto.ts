@@ -154,3 +154,17 @@ export class ReachStatusDto {
   messageLimit: number;
   recent: ReachedPersonDto[];
 }
+
+export class AnalyzePageResponseDto {
+  platform: string;
+  @ApiProperty({ enum: ['login', 'signup', 'form', 'review', 'confirmation', 'error', 'job_list', 'job_detail', 'blocker', 'unknown'] })
+  pageType: 'login' | 'signup' | 'form' | 'review' | 'confirmation' | 'error' | 'job_list' | 'job_detail' | 'blocker' | 'unknown';
+  @ApiProperty({ enum: ['fill_form', 'click_apply', 'submit_ready', 'click_next', 'close_modal', 'advance_next', 'login', 'signup', 'ask_user', 'complete', 'wait'] })
+  recommendedAction: 'fill_form' | 'click_apply' | 'submit_ready' | 'click_next' | 'close_modal' | 'advance_next' | 'login' | 'signup' | 'ask_user' | 'complete' | 'wait';
+  actionText: string | null;
+  @ApiProperty({ enum: ['captcha', 'warning', 'login_wall'], nullable: true })
+  blocker: 'captcha' | 'warning' | 'login_wall' | null;
+  @ApiProperty({ enum: ['deterministic', 'llm'] })
+  mode: 'deterministic' | 'llm';
+  reasoning: string;
+}
