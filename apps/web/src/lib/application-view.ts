@@ -117,6 +117,7 @@ export function descriptionBlocks(raw: string | null | undefined): DescriptionBl
 
 const PLATFORM_NAMES: Record<string, string> = {
   greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', workday: 'Workday', linkedin: 'LinkedIn',
+  instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit',
   smartrecruiters: 'SmartRecruiters', workable: 'Workable', icims: 'iCIMS', indeed: 'Indeed',
   remoteok: 'Remote OK', platsbanken: 'Platsbanken (Sweden)',
 };

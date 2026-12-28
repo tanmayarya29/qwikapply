@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { KanbanSquare, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { api, type Application } from '@/lib/api';
@@ -21,6 +22,8 @@ import { postedOn } from '@/components/app/job-detail';
 
 type Tab = Stage | 'all';
 const TABS: { id: Tab; label: string; hint: string }[] = [{ id: 'all', label: 'All', hint: 'Everything in one list' }, ...STAGES];
+const normPlatform = (p: string | null | undefined) => (p ?? '').trim().toLowerCase() || 'generic';
+const SUBMITTED_SET = new Set(['submitted', 'applied', 'interviewing', 'offered', 'rejected']);
 
 function AppCard({ app, selected, onToggle, onOpen }: { app: Application; selected: boolean; onToggle: () => void; onOpen: () => void }) {
   const stage = stageOf(app.status);
@@ -78,8 +81,13 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
   );
 }
 
-export default function ApplicationsPage() {
+function ApplicationsView() {
+  const searchParams = useSearchParams();
+  const urlPlatform = searchParams.get('platform')?.trim().toLowerCase() || null;
   const [tab, setTab] = useState<Tab>('all');
+  const [pickedPlatform, setPickedPlatform] = useState<{ base: string | null; value: string } | null>(null);
+  const platform = pickedPlatform && pickedPlatform.base === urlPlatform ? pickedPlatform.value : (urlPlatform ?? 'all');
+  const setPlatform = (value: string) => setPickedPlatform({ base: urlPlatform, value });
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -88,12 +96,27 @@ export default function ApplicationsPage() {
   const { archive } = useApplicationActions();
   const live = useLiveSteps();
 
-  const groups = useMemo(() => groupByStage(q.data ?? []), [q.data]);
-  const current = useMemo(
-    () => sortApplications(searchApplications(tab === 'all' ? (q.data ?? []) : groups[tab], query), sort),
-    [q.data, groups, tab, query, sort],
+  const platformSummary = useMemo(() => {
+    const map = new Map<string, { platform: string; total: number; submitted: number }>();
+    for (const a of q.data ?? []) {
+      const p = normPlatform(a.job.platform);
+      const cur = map.get(p) ?? { platform: p, total: 0, submitted: 0 };
+      cur.total++;
+      if (SUBMITTED_SET.has(a.status)) cur.submitted++;
+      map.set(p, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.submitted - a.submitted || b.total - a.total || a.platform.localeCompare(b.platform));
+  }, [q.data]);
+  const filteredByPlatform = useMemo(
+    () => (platform === 'all' ? (q.data ?? []) : (q.data ?? []).filter((a) => normPlatform(a.job.platform) === platform)),
+    [q.data, platform],
   );
-  const count = (t: Tab) => (t === 'all' ? (q.data?.length ?? 0) : groups[t].length);
+  const groups = useMemo(() => groupByStage(filteredByPlatform), [filteredByPlatform]);
+  const current = useMemo(
+    () => sortApplications(searchApplications(tab === 'all' ? filteredByPlatform : groups[tab], query), sort),
+    [filteredByPlatform, groups, tab, query, sort],
+  );
+  const count = (t: Tab) => (t === 'all' ? filteredByPlatform.length : groups[t].length);
   const applying = (q.data ?? []).filter((a) => a.status === 'applying');
   const tabMeta = TABS.find((t) => t.id === tab)!;
   const selectedVisible = current.filter((a) => selected.has(a.id));
@@ -105,7 +128,7 @@ export default function ApplicationsPage() {
     <>
       <PageHeader
         title="Applications"
-        description="Everything you’ve queued, sent and heard back on."
+        description="Everything you’ve queued, sent and heard back on — across LinkedIn, Instahyre, Naukri, Foundit, and company sites."
         actions={applying.length > 0 ? (
           <p role="status" className="inline-flex max-w-full items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm text-accent-foreground">
             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
@@ -114,6 +137,37 @@ export default function ApplicationsPage() {
           </p>
         ) : undefined}
       />
+      {platformSummary.length > 0 && (
+        <div role="group" aria-label="Filter by source" className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          <button
+            type="button"
+            onClick={() => setPlatform('all')}
+            aria-pressed={platform === 'all'}
+            className={cn(
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium',
+              platform === 'all' ? 'border-foreground bg-foreground text-background' : 'border-border bg-card hover:bg-muted',
+            )}
+          >
+            All sources
+            <span className="tabular-nums opacity-75">{q.data?.length ?? 0}</span>
+          </button>
+          {platformSummary.map((s) => (
+            <button
+              key={s.platform}
+              type="button"
+              onClick={() => setPlatform(s.platform)}
+              aria-pressed={platform === s.platform}
+              className={cn(
+                'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium',
+                platform === s.platform ? 'border-foreground bg-foreground text-background' : 'border-border bg-card hover:bg-muted',
+              )}
+            >
+              {platformLabel(s.platform)}
+              <span className="tabular-nums opacity-75">{s.submitted}/{s.total}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div role="tablist" aria-label="Application stage" onKeyDown={onTabListKeyDown} className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
         {TABS.map((s) => (
           <button
@@ -194,5 +248,13 @@ export default function ApplicationsPage() {
         {open && <ApplicationDetail id={open.id} onClose={() => setOpen(null)} />}
       </Sheet>
     </>
+  );
+}
+
+export default function ApplicationsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <ApplicationsView />
+    </Suspense>
   );
 }

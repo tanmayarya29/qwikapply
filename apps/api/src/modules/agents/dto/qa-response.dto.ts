@@ -41,3 +41,32 @@ export class ClassifyEmailResponseDto {
   mode: 'deterministic' | 'llm';
   reasoning: string;
 }
+
+export class PlatformBreakdownDto {
+  platform: string;
+  total: number;
+  submitted: number;
+  submitted24h: number;
+  needsInput: number;
+  inProgress: number;
+  failed: number;
+}
+
+export class AgentActivityEntryDto {
+  id: string;
+  @ApiProperty({ enum: ['timeline', 'automation', 'audit'] })
+  source: 'timeline' | 'automation' | 'audit';
+  at: Date;
+  agent: string;
+  platform: string | null;
+  status: string;
+  title: string;
+  detail: string | null;
+  applicationId: string | null;
+  automated: boolean;
+}
+
+export class AgentProgressResponseDto {
+  platforms: PlatformBreakdownDto[];
+  activity: AgentActivityEntryDto[];
+}
