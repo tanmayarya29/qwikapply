@@ -10,7 +10,7 @@ import { ALL, PAINS, SETUP, THEN, TOP, YOURS } from './features';
 const description = 'Free, open source auto apply tool for software jobs. Upload your resume once: it finds openings, fills each application and asks you only what is new.';
 
 export const metadata: Metadata = {
-  title: { absolute: 'QwikApply: auto apply to software jobs, filled from your resume' },
+  title: { absolute: 'QwikApply: auto apply to software jobs from your resume' },
   description,
   alternates: { canonical: '/' },
   openGraph: shareCard('Job applications, filled in and sent for you', description, '/'),
@@ -52,10 +52,13 @@ export default function WelcomePage() {
   const url = siteUrl();
   return (
     <>
-      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL] }} />}
+      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL], screenshot: `${url}/shots/jobs.webp`, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }} />}
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
         <div>
-          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Stop filling the same job form again and again.</h1>
+          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+            <span className="mb-4 block text-sm font-semibold tracking-normal text-muted-foreground">Auto apply for software jobs</span>{' '}
+            Stop filling the same job form again and again.
+          </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
             Set up once: your resume, your answers, your documents. QwikApply then finds jobs that fit, fills the forms and applies within the limits you set. Open source and free to run on your own computer.
           </p>
