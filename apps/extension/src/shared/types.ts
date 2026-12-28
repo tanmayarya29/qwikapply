@@ -269,6 +269,8 @@ export type BgRequest =
   | { type: 'linkedInKeep'; url: string; applyUrl: string; title: string; company: string; location?: string; score: number; reason: string }
   /** From that tab on LinkedIn's jobs page: the lists LinkedIn made for the user. */
   | { type: 'linkedInPicks'; urls: string[] }
+  /** From the tab that works by itself: LinkedIn redirected to /404/. Recovers once to plain searchUrl. */
+  | { type: 'linkedIn404' }
   /** The user pressed "Fill next job" away from the search results: that tab opens the search, which carries on from there. */
   | { type: 'linkedInNext' }
   /** They pressed it on the search results. */

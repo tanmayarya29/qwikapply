@@ -137,7 +137,10 @@ export async function sendMessage(doc: Document, person: Person, getText: () => 
   return gone && !FAILED.test(`${notices(doc)} ${notices(messageRoot(doc))}`) ? 'sent' : 'unconfirmed';
 }
 
-export const inviteUrl = (profile: string) => `https://www.linkedin.com/preload/custom-invite/?vanityName=${/\/in\/([^/]+)\//.exec(profile)?.[1] ?? ''}`;
+export const inviteUrl = (profile: string): string | null => {
+  const slug = /\/in\/([^/?#]+)/.exec(profile)?.[1]?.trim();
+  return slug ? `https://www.linkedin.com/preload/custom-invite/?vanityName=${encodeURIComponent(slug)}` : null;
+};
 export const onInvitePage = (href: string) => /^https:\/\/www\.linkedin\.com\/preload\/custom-invite\//.test(href);
 
 const button = (root: ParentNode, re: RegExp) =>

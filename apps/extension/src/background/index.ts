@@ -272,7 +272,7 @@ async function toFront(tabId: number): Promise<number | undefined> {
 }
 async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'reach' | 'profile'> = {}) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, ...task } satisfies AutoRun });
+  await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, lastNavUrl: url, ...task } satisfies AutoRun });
   try {
     if (!task.reach && !task.profile) await setGoing(tab.id, job);
     await chrome.tabs.update(tab.id, { url });
@@ -409,18 +409,33 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return api('/extension/linkedin/keep', { method: 'POST', body });
     }
     case 'linkedInPicks': {
-      if (tabId === undefined || (await autoRun())?.tabId !== tabId) throw new Error('This tab has no such task.');
+      const run = await autoRun();
+      if (tabId === undefined || run?.tabId !== tabId) throw new Error('This tab has no such task.');
       const turn = await nextTurn(PICK_KEY);
       const url = req.urls.filter(isLinkedIn)[turn % Math.max(1, req.urls.length)];
       if (!url) throw new Error('That address is not on LinkedIn.');
+      await chrome.storage.session.set({ [RUN_KEY]: { ...run, lastNavUrl: url } satisfies AutoRun });
       await setGoing(tabId, null);
       await chrome.tabs.update(tabId, { url });
       return { ok: true };
+    }
+    case 'linkedIn404': {
+      const run = await autoRun();
+      if (tabId === undefined || run?.tabId !== tabId) return { recovered: false };
+      if (run.recovered404 || run.profile || run.reach) return { recovered: false, failedUrl: run.lastNavUrl };
+      const { searchUrl } = (await api('/extension/linkedin/discover')) as LinkedInQueue;
+      const fallback = isLinkedIn(searchUrl) ? searchUrl : 'https://www.linkedin.com/jobs/search/';
+      await chrome.storage.session.set({ [RUN_KEY]: { ...run, recovered404: true, lastNavUrl: fallback } satisfies AutoRun });
+      await setGoing(tabId, null);
+      await chrome.tabs.update(tabId, { url: fallback });
+      return { recovered: true, failedUrl: run.lastNavUrl };
     }
     case 'linkedInNext': {
       if (tabId === undefined || !isLinkedIn(senderUrl)) throw new Error('Open LinkedIn first.');
       const { searchUrl } = (await api('/extension/linkedin/discover')) as LinkedInQueue;
       if (!isLinkedIn(searchUrl)) throw new Error('That address is not on LinkedIn.');
+      const run = await autoRun();
+      if (run?.tabId === tabId) await chrome.storage.session.set({ [RUN_KEY]: { ...run, lastNavUrl: searchUrl } satisfies AutoRun });
       await setGoing(tabId, null);
       await chrome.tabs.update(tabId, { url: searchUrl });
       return { ok: true };
@@ -500,8 +515,9 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
         profile.from = undefined;
       }
       if (next) {
-        await chrome.storage.session.set({ [RUN_KEY]: { ...run, profile } satisfies AutoRun });
-        await chrome.tabs.update(tabId, { url: profileUrl(next) });
+        const nextUrl = profileUrl(next);
+        await chrome.storage.session.set({ [RUN_KEY]: { ...run, profile, lastNavUrl: nextUrl } satisfies AutoRun });
+        await chrome.tabs.update(tabId, { url: nextUrl });
         return { ok: true };
       }
       const saved = await api('/extension/site-profile', { method: 'PUT', body: { site: 'linkedin', text: profile.text.join('\n\n').slice(0, 60_000), skills: profile.skills.slice(0, 200), partial: !!profile.partial } }).then(() => true, () => false);
