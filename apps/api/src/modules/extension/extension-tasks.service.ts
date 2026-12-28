@@ -232,7 +232,16 @@ export class ExtensionTasksService {
     const existing = await this.prisma.application.findUnique({ where: { userId_jobId: { userId, jobId: job.id } } });
     if (existing) return { applicationId: existing.id, created: false, status: existing.status, platform: job.platform };
 
-    const app = await this.prisma.application.create({ data: { userId, jobId: job.id, status: AppStatus.MATCHED, ...(input.fit ? { matchScore: input.fit.score, matchReason: input.fit.reason, matchSource: 'rules' } : {}) } });
+    let app: Awaited<ReturnType<typeof this.prisma.application.create>>;
+    try {
+      app = await this.prisma.application.create({ data: { userId, jobId: job.id, status: AppStatus.MATCHED, ...(input.fit ? { matchScore: input.fit.score, matchReason: input.fit.reason, matchSource: 'rules' } : {}) } });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        const again = await this.prisma.application.findUnique({ where: { userId_jobId: { userId, jobId: job.id } } });
+        if (again) return { applicationId: again.id, created: false, status: again.status, platform: job.platform };
+      }
+      throw err;
+    }
     await this.timeline(app.id, 'MATCHED', input.note ?? 'Saved from your browser');
     // A saved job has no score yet, and autopilot ignores unscored applications: score it in the background.
     if (this.matching && !input.fit) {

@@ -385,11 +385,41 @@ function toDto(job: GovJob, status: string | null): GovJobDto {
 }
 
 async function fetchPdf(url: string): Promise<Uint8Array> {
-  await assertPublicHttpUrl(url);
-  // State Bank of India's server can take over a minute for one notice.
-  const res = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  const data = new Uint8Array(await res.arrayBuffer());
-  if (data.length > MAX_PDF || Buffer.from(data.subarray(0, 5)).toString('latin1') !== '%PDF-') throw new Error(`not a usable PDF: ${url}`);
+  let current = url;
+  let res: Response | null = null;
+  for (let hop = 0; hop < 5; hop++) {
+    await assertPublicHttpUrl(current);
+    // State Bank of India's server can take over a minute for one notice.
+    res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(180_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) throw new Error(`Redirect without location for ${current}`);
+      current = new URL(loc, current).toString();
+      continue;
+    }
+    break;
+  }
+  if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? 'redirect'} for ${url}`);
+  const len = Number(res.headers.get('content-length') ?? 0);
+  if (len > MAX_PDF) throw new Error(`PDF exceeds size limit: ${url}`);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_PDF) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(`PDF exceeds size limit: ${url}`);
+      }
+      chunks.push(value);
+    }
+  }
+  const data = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) { data.set(c, offset); offset += c.byteLength; }
+  if (data.length < 5 || Buffer.from(data.subarray(0, 5)).toString('latin1') !== '%PDF-') throw new Error(`not a usable PDF: ${url}`);
   return data;
 }

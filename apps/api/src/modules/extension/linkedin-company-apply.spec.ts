@@ -16,7 +16,7 @@ function setup(o: { posting?: { id: string } | null; settings?: object; mine?: n
   };
   const discovery: any = { addPosting: vi.fn(async () => (o.posting === undefined ? { id: 'j1' } : o.posting)) };
   const jobs: any = { apply: vi.fn(async () => ({})) };
-  const settings = { linkedinApplyEnabled: true, linkedinAutoAt: new Date(), paused: false, excludeCompanies: ['BadCo'], companyCooldownDays: 30, ...o.settings };
+  const settings = { linkedinApplyEnabled: true, linkedinAutoAt: new Date(), paused: false, pausedAgents: [] as string[], linkedinHoldUntil: null as Date | null, activeHoursStart: 0, activeHoursEnd: 24, timezone: 'UTC', excludeCompanies: ['BadCo'], companyCooldownDays: 30, ...o.settings };
   const tasks: any = { saveJob: vi.fn(async () => ({ applicationId: 'k1', created: true })) };
   const inbox: any = { createItem: vi.fn(async () => ({})) };
   return { prisma, discovery, jobs, tasks, inbox, svc: new LinkedInCompanyApplyService(prisma, new AtsRegistry(), discovery, jobs, { get: vi.fn(async () => settings) } as any, tasks, inbox) };
@@ -59,6 +59,8 @@ describe('jobs the extension finds by itself', () => {
     await expect(setup({ settings: { linkedinAutoAt: null } }).svc.apply('u1', own)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(setup().svc.apply('u1', { ...own, company: 'BadCo Inc.' })).rejects.toBeInstanceOf(ForbiddenException);
     expect(await setup().svc.apply('u1', own)).toEqual({ applicationId: 'a1' });
+    await expect(setup({ settings: { pausedAgents: ['linkedin'] } }).svc.apply('u1', own)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup({ settings: { linkedinHoldUntil: new Date(Date.now() + 60_000) } }).svc.apply('u1', own)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(setup({ settings: { linkedinAutoAt: null } }).svc.keep('u1', found)).rejects.toBeInstanceOf(ForbiddenException);
   });
   it('puts a job on a site we may not submit on in the list to finish', async () => {

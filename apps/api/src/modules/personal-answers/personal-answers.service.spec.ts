@@ -18,6 +18,7 @@ function setup(items: any[], moved = 1) {
     },
     application: { updateMany: vi.fn(async () => ({ count: moved })) },
     applicationTimeline: { create: vi.fn() },
+    $transaction: vi.fn(async (fn: any) => fn({ ...prisma, $executeRaw: vi.fn() })),
   };
   const crypto: any = { encryptJson: (v: unknown) => `sealed:${JSON.stringify(v)}`, decryptJson: (v: string) => JSON.parse(v.slice(7)) };
   const audit: any = { record: vi.fn() };

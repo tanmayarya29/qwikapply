@@ -145,3 +145,34 @@ describe('security code claiming', () => {
     expect(await svc.waitForSecurityCode('u1', { sinceDate: new Date(), timeoutMs: 100, pollMs: 10 })).toBe('Zz99Yy88');
   });
 });
+
+describe('GmailService.getLatestMessage & base64url decoding', () => {
+  it('fetches headers only before downloading the newest IMAP message body and closes connection', async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce([{ attributes: { uid: 10 } }, { attributes: { uid: 42 } }])
+      .mockResolvedValueOnce([
+        {
+          attributes: { uid: 42 },
+          parts: [{ which: '', body: 'From: hr@acme.com\r\nSubject: Hi\r\nDate: Mon, 01 Jan 2026 00:00:00 GMT\r\n\r\nHello world\r\n' }],
+        },
+      ]);
+    const end = vi.fn();
+    vi.mocked(imaps.connect).mockResolvedValueOnce({ openBox: vi.fn(), search, end } as any);
+    const res = await make({ status: 'active', email: 'me@example.com', imapPassword: 'pw' }).getLatestMessage('u1');
+    expect(search).toHaveBeenNthCalledWith(1, [['ALL']], expect.objectContaining({ bodies: ['HEADER.FIELDS (FROM SUBJECT DATE)'] }));
+    expect(search).toHaveBeenNthCalledWith(2, [['UID', '42']], expect.objectContaining({ bodies: [''] }));
+    expect(end).toHaveBeenCalled();
+    expect(res?.subject).toBe('Hi');
+    expect(res?.snippet).toContain('Hello world');
+    vi.mocked(imaps.connect).mockReset();
+  });
+
+  it('decodes base64url payloads (- and _) properly', () => {
+    const svc = make(null) as any;
+    const text = 'hello>>world??test';
+    const b64url = Buffer.from(text, 'utf-8').toString('base64url');
+    expect(b64url).toMatch(/[-_]/);
+    expect(svc.extractGmailBody({ payload: { mimeType: 'text/plain', body: { data: b64url } } })).toBe(text);
+  });
+});
