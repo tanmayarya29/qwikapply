@@ -1286,6 +1286,53 @@
         ]
       }
     },
+    "/api/v1/agents/activity": {
+      "get": {
+        "operationId": "AgentsController_activity",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProgressResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Per-platform application breakdown and unified agent progress/audit trail for the current user.",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
     "/api/v1/agents/status/classify": {
       "post": {
         "operationId": "AgentsController_classifyEmail",
@@ -9081,6 +9128,118 @@
           "queued",
           "completedToday",
           "detail"
+        ]
+      },
+      "PlatformBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "submitted": {
+            "type": "number"
+          },
+          "submitted24h": {
+            "type": "number"
+          },
+          "needsInput": {
+            "type": "number"
+          },
+          "inProgress": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "platform",
+          "total",
+          "submitted",
+          "submitted24h",
+          "needsInput",
+          "inProgress",
+          "failed"
+        ]
+      },
+      "AgentActivityEntryDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "timeline",
+              "automation",
+              "audit"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "applicationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "automated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "id",
+          "at",
+          "agent",
+          "platform",
+          "status",
+          "title",
+          "detail",
+          "applicationId",
+          "automated"
+        ]
+      },
+      "AgentProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformBreakdownDto"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentActivityEntryDto"
+            }
+          }
+        },
+        "required": [
+          "platforms",
+          "activity"
         ]
       },
       "ClassifyEmailDto": {

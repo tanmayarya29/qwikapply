@@ -619,6 +619,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-platform application breakdown and unified agent progress/audit trail for the current user. */
+        get: operations["AgentsController_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/status/classify": {
         parameters: {
             query?: never;
@@ -3969,6 +3986,33 @@ export interface components {
             completedToday: number;
             detail: string;
         };
+        PlatformBreakdownDto: {
+            platform: string;
+            total: number;
+            submitted: number;
+            submitted24h: number;
+            needsInput: number;
+            inProgress: number;
+            failed: number;
+        };
+        AgentActivityEntryDto: {
+            /** @enum {string} */
+            source: "timeline" | "automation" | "audit";
+            id: string;
+            /** Format: date-time */
+            at: string;
+            agent: string;
+            platform: string | null;
+            status: string;
+            title: string;
+            detail: string | null;
+            applicationId: string | null;
+            automated: boolean;
+        };
+        AgentProgressResponseDto: {
+            platforms: components["schemas"]["PlatformBreakdownDto"][];
+            activity: components["schemas"]["AgentActivityEntryDto"][];
+        };
         ClassifyEmailDto: {
             subject: string;
             snippet?: string;
@@ -7016,6 +7060,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SwarmLaneDto"][];
+                };
+            };
+        };
+    };
+    AgentsController_activity: {
+        parameters: {
+            query?: {
+                platform?: string;
+                source?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProgressResponseDto"];
                 };
             };
         };

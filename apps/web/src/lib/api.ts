@@ -143,6 +143,9 @@ export type InboxItem = Schemas['InboxItemDto'];
 export type InboxKind = InboxItem['kind'];
 export type InboxStatus = InboxItem['status'];
 export type AgentStatus = Schemas['AgentStatusDto'];
+export type PlatformBreakdown = Schemas['PlatformBreakdownDto'];
+export type AgentActivityEntry = Schemas['AgentActivityEntryDto'];
+export type AgentProgress = Schemas['AgentProgressResponseDto'];
 export type InboxQuestionGroup = Schemas['InboxQuestionGroupDto'];
 export type PersonalAnswers = Schemas['PersonalAnswersDto'];
 export type InboxQuestion = Schemas['InboxQuestionDto'];
@@ -484,6 +487,14 @@ export const api = {
     list: () => request<AgentStatus[]>('team'),
     setPaused: (key: string, paused: boolean) => request<AgentStatus>(`team/${key}`, { method: 'PUT', json: { paused } }),
     lanes: () => request<{ id: string; name: string; agent: string; mode: string; state: 'active' | 'paused' | 'held' | 'idle'; queued: number; completedToday: number; detail: string }[]>('agents/lanes'),
+    activity: (params?: { platform?: string; source?: string; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.platform) qs.set('platform', params.platform);
+      if (params?.source) qs.set('source', params.source);
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const q = qs.toString();
+      return request<AgentProgress>(`agents/activity${q ? `?${q}` : ''}`);
+    },
   },
 
   personalAnswers: {
