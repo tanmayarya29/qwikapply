@@ -29,6 +29,12 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
           <Link href="/terms" className="hover:text-foreground">Terms</Link>
           <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
         </nav>
+        <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
+          <a href="https://www.opensourcealternatives.to" className="inline-block">
+            {/* eslint-disable-next-line @next/next/no-img-element -- the directory checks for its own badge file */}
+            <img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height={28} className="h-7 w-auto" />
+          </a>
+        </div>
       </footer>
     </div>
   );
