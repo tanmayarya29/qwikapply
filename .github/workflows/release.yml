@@ -108,6 +108,7 @@ jobs:
         run: |
           cp -r release "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try" && echo "$V" > VERSION
           ./start.sh
+          export QWIKAPPLY_VERSION="$V"
           curl -fsS http://localhost:3001/api/v1/health
           curl -fsS -o /dev/null http://localhost:3000/login
           curl -fsS -c jar -o /dev/null -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
