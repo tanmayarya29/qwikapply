@@ -37,7 +37,7 @@ describe('the next job', () => {
     expect(nextCard(readCards(document), by({ opened, anySite: true }), null)).toMatchObject({ id: '4000000004', location: 'Pune (Hybrid)' });
   });
   it('finds the lists LinkedIn made for the user', () => {
-    document.body.innerHTML = '<main><a href="https://www.linkedin.com/jobs/search-results/?a=1">Show all</a><a href="https://www.linkedin.com/jobs/search-results/?a=2">Show all</a><a href="https://www.linkedin.com/feed/">Show all</a><a href="https://www.linkedin.com/jobs/search-results/?a=3">Engineer</a></main>';
+    document.body.innerHTML = '<main><a href="https://www.linkedin.com/jobs/search-results/?a=1">Show all</a><a href="https://www.linkedin.com/jobs/collections/recommended/?a=2">Show all</a><a href="https://www.linkedin.com/404/">Show all</a><a href="https://www.linkedin.com/feed/">Show all</a><a href="https://www.linkedin.com/jobs/search-results/?a=3">Engineer</a></main>';
     expect(pickLists(document).map((u) => u.slice(-1))).toEqual(['1', '2']);
   });
   it('finds the list’s Next, not the form’s', () => expect(nextPage(document)?.closest('dialog')).toBeNull());

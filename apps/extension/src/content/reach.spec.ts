@@ -40,6 +40,7 @@ describe('whom to write to', () => {
     expect(profileUrl('/in/asha-1/?trk=x')).toBe('https://www.linkedin.com/in/asha-1/');
     expect(profileUrl('https://evil.example/in/asha/')).toBeNull();
     expect(inviteUrl('https://www.linkedin.com/in/asha-1/')).toBe('https://www.linkedin.com/preload/custom-invite/?vanityName=asha-1');
+    expect(inviteUrl('https://www.linkedin.com/feed/')).toBeNull();
   });
 });
 

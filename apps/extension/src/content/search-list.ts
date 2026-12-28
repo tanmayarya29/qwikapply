@@ -63,6 +63,16 @@ export function nextPage(doc: Document): HTMLElement | null {
 
 /** On LinkedIn's jobs page: where "Show all" leads for each list made for the user, such as "Jobs based on your preferences". */
 export function pickLists(doc: Document): string[] {
-  const urls = Array.from(doc.querySelectorAll<HTMLAnchorElement>('main a[href]')).flatMap((a) => (/^show all\b/i.test(norm(a.textContent)) && /\/jobs\/search-results\//.test(a.href) ? [a.href] : []));
+  const urls = Array.from(doc.querySelectorAll<HTMLAnchorElement>('main a[href]')).flatMap((a) => {
+    if (!/^show all\b/i.test(norm(a.textContent))) return [];
+    try {
+      const u = new URL(a.href);
+      if (u.protocol !== 'https:' || u.hostname !== 'www.linkedin.com') return [];
+      if (/\/404(?:\/|$)/.test(u.pathname)) return [];
+      return /\/jobs\/(?:search-results|collections)\//.test(u.pathname) ? [u.href] : [];
+    } catch {
+      return [];
+    }
+  });
   return [...new Set(urls)];
 }

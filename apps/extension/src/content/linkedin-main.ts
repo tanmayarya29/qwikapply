@@ -43,6 +43,7 @@ async function steppedIn(wall: 'login_wall' | 'captcha' | 'warning') {
 }
 
 const onJobsHome = (href: string) => /^\/jobs\/?$/.test(new URL(href).pathname) && !linkedInJobUrl(href);
+const on404Page = (href: string) => /^\/404(?:\/|$)/.test(new URL(href).pathname);
 
 /** From LinkedIn's jobs page to a list it made for the user. Without one, the search does the next time. */
 async function toPicks() {
@@ -191,6 +192,14 @@ if (window.__qwikapplyMain !== location.href) {
   window.__qwikapplyMain = location.href;
   void (async () => {
     if (linkedInJobUrl(location.href) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
+    if (on404Page(location.href) && (await worksAlone().catch(() => false))) {
+      const r = await send<{ recovered: boolean; failedUrl?: string }>({ type: 'linkedIn404' }).catch(() => ({ recovered: false, failedUrl: undefined }));
+      if (!r.recovered) {
+        banner(`LinkedIn returned 404${r.failedUrl ? ` for ${r.failedUrl}` : ''}. Auto-apply stopped instead of looping.`);
+        await send({ type: 'autoEnd', end: 'empty' }).catch(() => undefined);
+      }
+      return;
+    }
     // LinkedIn draws its menu after the page has loaded.
     let state = signInState(document, location.href);
     for (let i = 0; !state && i < 20; i++) {

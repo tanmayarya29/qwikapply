@@ -25,6 +25,10 @@ export interface AutoRun {
   tabId: number;
   at: number;
   passed: number;
+  /** Last LinkedIn URL navigated to by this run (for diagnosing 404 redirects). */
+  lastNavUrl?: string;
+  /** Whether this run already recovered once from a LinkedIn /404/ redirect. */
+  recovered404?: boolean;
   /** Set when the tab is there to write to someone. */
   reach?: ReachRunState;
   /** Set when the tab is there to read the user's own profile. */

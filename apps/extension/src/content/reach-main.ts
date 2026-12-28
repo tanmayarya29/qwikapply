@@ -75,8 +75,13 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
   const take = async () => (await send<{ text: string }>({ type: 'reachClaim', profileUrl: person.profileUrl, name: person.name })).text;
   try {
     if (task.kind === 'request') {
+      const target = inviteUrl(person.profileUrl);
+      if (!target) {
+        await end('empty');
+        return true;
+      }
       await take();
-      location.assign(inviteUrl(person.profileUrl));
+      location.assign(target);
       return true;
     }
     banner(`Asking ${person.name} for a referral…`);
