@@ -545,6 +545,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       await chrome.tabs.update(run.tabId, { url: next.applyUrl, active: true });
       return { done: false, job: next, needsPermission: !hasPerm };
     }
+    case 'analyzePage':
+      return api('/extension/analyze', { method: 'POST', body: req.snapshot });
     case 'answers':
       return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields } });
     case 'saveAnswers':

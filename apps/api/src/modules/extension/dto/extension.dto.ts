@@ -177,3 +177,24 @@ export class ReachResultDto {
   /** skipped: nothing was sent. unconfirmed: Send was pressed, but LinkedIn did not show that it went. */
   @IsIn(['sent', 'unconfirmed', 'skipped']) outcome!: 'sent' | 'unconfirmed' | 'skipped';
 }
+
+export class AnalyzeSnapshotFieldDto {
+  @IsString() @MaxLength(300) label!: string;
+  @IsString() @MaxLength(40) fieldType!: string;
+  @IsBoolean() required!: boolean;
+  @IsOptional() @IsBoolean() hasValue?: boolean;
+}
+
+/** Compact, password-free DOM snapshot sent by the Chrome extension for unified page analysis. */
+export class AnalyzePageDto {
+  @IsString() @MaxLength(2048) url!: string;
+  @IsOptional() @IsString() @MaxLength(300) title?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(300, { each: true }) headings?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) @MaxLength(160, { each: true }) buttons?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(300, { each: true }) alerts?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AnalyzeSnapshotFieldDto) fields?: AnalyzeSnapshotFieldDto[];
+  @IsOptional() @IsBoolean() hasPasswordInput?: boolean;
+  @IsOptional() @IsBoolean() hasModal?: boolean;
+  @IsOptional() @IsBoolean() hasCaptchaFrame?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(500) jobCardCount?: number;
+}

@@ -1,9 +1,10 @@
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, LinkedInKeptDto, OkDto, PageStartedDto, ReachClaimedDto, ReachNextDto, SavedAnswersDto } from './dto/extension-response.dto';
+import { AnalyzePageResponseDto, EasyApplyStartedDto, EasyApplyStatusDto, ExtensionDeviceDto, LinkCodeDto, LinkedInDiscoverDto, LinkedInJobFactsDto, LinkedInKeptDto, OkDto, PageStartedDto, ReachClaimedDto, ReachNextDto, SavedAnswersDto } from './dto/extension-response.dto';
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInKeepDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnalyzePageDto, AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInKeepDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { PageAnalyzerAgent } from '../agents/specialized/page-analyzer.agent';
 import { DueSitesDto } from '../profile/dto/profile-response.dto';
 import { ReadSiteProfileDto } from '../profile/dto/profile.dto';
 import { SiteProfileService } from '../profile/site-profile.service';
@@ -27,6 +28,7 @@ export class ExtensionController {
     private readonly companyApply: LinkedInCompanyApplyService,
     private readonly reach: LinkedInReachService,
     private readonly siteProfiles: SiteProfileService,
+    private readonly pageAnalyzer: PageAnalyzerAgent,
   ) {}
 
   // ---- web app (JWT user) ----
@@ -61,6 +63,14 @@ export class ExtensionController {
   @Get('tasks')
   listTasks(@CurrentUser('sub') userId: string) {
     return this.tasks.listTasks(userId);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('analyze')
+  @ApiCreatedResponse({ type: AnalyzePageResponseDto })
+  analyzePage(@CurrentUser('sub') userId: string, @Body() dto: AnalyzePageDto) {
+    return this.pageAnalyzer.analyzeSnapshot(dto, userId);
   }
 
   @Public()

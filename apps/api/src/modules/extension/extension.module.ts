@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgentsModule } from '../agents/agents.module';
 import { AtsModule } from '../ats/ats.module';
 import { AutopilotModule } from '../autopilot/autopilot.module';
 import { JobLeadsModule } from '../job-leads/job-leads.module';
@@ -27,7 +28,7 @@ import { SiteApplyService } from './site-apply.service';
 import { PersonalAnswersModule } from '../personal-answers/personal-answers.module';
 
 @Module({
-  imports: [PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule, ProfileModule],
+  imports: [AgentsModule, PersonalAnswersModule, AtsModule, NotificationsModule, AutopilotModule, MatchingModule, JobLeadsModule, DiscoveryModule, JobsModule, JobSitesModule, InboxModule, OutreachModule, ProfileModule],
   controllers: [ExtensionController, EasyApplyController, SiteApplyController],
   providers: [ExtensionDevicesService, ExtensionTasksService, EasyApplyService, LinkedInDiscoverService, LinkedInCompanyApplyService, LinkedInReachService, PageApplyService, SiteApplyService, ExtensionDeviceGuard],
 })

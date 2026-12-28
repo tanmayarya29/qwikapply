@@ -1820,6 +1820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_analyzePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/answers": {
         parameters: {
             query?: never;
@@ -4789,6 +4805,37 @@ export interface components {
             name?: string;
             /** @description The user must explicitly consent to the extension acting on their behalf. Raw value kept (no implicit conversion). */
             consent: boolean;
+        };
+        AnalyzeSnapshotFieldDto: {
+            label: string;
+            fieldType: string;
+            required: boolean;
+            hasValue?: boolean;
+        };
+        AnalyzePageDto: {
+            url: string;
+            title?: string;
+            headings?: string[];
+            buttons?: string[];
+            alerts?: string[];
+            fields?: components["schemas"]["AnalyzeSnapshotFieldDto"][];
+            hasPasswordInput?: boolean;
+            hasModal?: boolean;
+            hasCaptchaFrame?: boolean;
+            jobCardCount?: number;
+        };
+        AnalyzePageResponseDto: {
+            /** @enum {string} */
+            pageType: "login" | "signup" | "form" | "review" | "confirmation" | "error" | "job_list" | "job_detail" | "blocker" | "unknown";
+            /** @enum {string} */
+            recommendedAction: "fill_form" | "click_apply" | "submit_ready" | "click_next" | "close_modal" | "advance_next" | "login" | "signup" | "ask_user" | "complete" | "wait";
+            /** @enum {string|null} */
+            blocker: "captcha" | "warning" | "login_wall" | null;
+            /** @enum {string} */
+            mode: "deterministic" | "llm";
+            platform: string;
+            actionText: string | null;
+            reasoning: string;
         };
         AnswerFieldDto: {
             key: string;
@@ -8794,6 +8841,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ExtensionController_analyzePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyzePageDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyzePageResponseDto"];
+                };
             };
         };
     };
