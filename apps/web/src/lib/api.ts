@@ -483,6 +483,7 @@ export const api = {
   team: {
     list: () => request<AgentStatus[]>('team'),
     setPaused: (key: string, paused: boolean) => request<AgentStatus>(`team/${key}`, { method: 'PUT', json: { paused } }),
+    lanes: () => request<{ id: string; name: string; agent: string; mode: string; state: 'active' | 'paused' | 'held' | 'idle'; queued: number; completedToday: number; detail: string }[]>('agents/lanes'),
   },
 
   personalAnswers: {

@@ -4,13 +4,15 @@ import { SupervisorAgent } from './core/supervisor';
 import { JobMatcherAgent } from './specialized/job-matcher.agent';
 import { ResumeTailorAgent } from './specialized/resume-tailor.agent';
 import { QALearnerAgent } from './specialized/qa-learner.agent';
-import { ApiOkResponse } from '@nestjs/swagger';
-import { DeletedDto, QAEntryDto } from './dto/qa-response.dto';
+import { StatusCheckerAgent } from './specialized/status-checker.agent';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ClassifyEmailResponseDto, DeletedDto, QAEntryDto, SwarmLaneDto } from './dto/qa-response.dto';
+import { AppStatus } from '../applications/statuses';
 import { PrismaService } from '../prisma/prisma.service';
 import { saysTooLittle } from '../profile/answer-resolver';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
-  AnswerBatchDto, AnswerQuestionDto, AtsScoreDto, ExpandKeywordsDto, LearnCorrectionDto,
+  AnswerBatchDto, AnswerQuestionDto, AtsScoreDto, ClassifyEmailDto, ExpandKeywordsDto, LearnCorrectionDto,
   RouteTaskDto, TailorResumeDto, UpdateQAEntryDto,
 } from './dto/agents.dto';
 
@@ -21,8 +23,46 @@ export class AgentsController {
     private readonly jobMatcher: JobMatcherAgent,
     private readonly resumeTailor: ResumeTailorAgent,
     private readonly qaLearner: QALearnerAgent,
+    private readonly statusChecker: StatusCheckerAgent,
     private readonly prisma: PrismaService,
   ) {}
+
+  /** Unified view of all parallel execution lanes across backend and browser extension. */
+  @Get('lanes')
+  @ApiOkResponse({ type: SwarmLaneDto, isArray: true })
+  async lanes(@CurrentUser('sub') userId: string): Promise<SwarmLaneDto[]> {
+    const now = new Date();
+    const dayAgo = new Date(now.getTime() - 86_400_000);
+    const [settings, matchedCount, queuedAts, submittedToday, needsBrowser, openGov, inboxWaiting, siteApplying] = await Promise.all([
+      this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { paused: true, pausedAgents: true, linkedinApplyEnabled: true, linkedinHoldUntil: true } }),
+      this.prisma.application.count({ where: { userId, status: AppStatus.MATCHED } }),
+      this.prisma.application.count({ where: { userId, status: AppStatus.QUEUED } }),
+      this.prisma.application.count({ where: { userId, appliedAt: { gte: dayAgo } } }),
+      this.prisma.application.count({ where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null } }),
+      this.prisma.govJob.count({ where: { closesAt: { gte: now } } }),
+      this.prisma.inboxItem.count({ where: { userId, status: 'open' } }),
+      this.prisma.siteApplying.findMany({ where: { userId }, select: { onAt: true, holdUntil: true } }),
+    ]);
+    const pausedAgents = settings?.pausedAgents ?? [];
+    const liHeld = !!(settings?.linkedinHoldUntil && settings.linkedinHoldUntil > now);
+    const anySiteOn = siteApplying.some((s) => !!s.onAt);
+    const anySiteHeld = siteApplying.some((s) => s.holdUntil && s.holdUntil > now);
+    return [
+      { id: 'finder', name: 'Job finder', agent: 'JobMatcherAgent', mode: 'parallel', state: settings?.paused || pausedAgents.includes('finder') ? 'paused' : 'active', queued: matchedCount, completedToday: 0, detail: `${matchedCount} matched job(s) ready to evaluate.` },
+      { id: 'ats', name: 'ATS applier pool', agent: 'OrchestratorService', mode: 'parallel', state: settings?.paused || pausedAgents.includes('applier') ? 'paused' : queuedAts > 0 ? 'active' : 'idle', queued: queuedAts, completedToday: submittedToday, detail: `${queuedAts} queued headless ATS job(s); ${submittedToday} sent in last 24h.` },
+      { id: 'browser_linkedin', name: 'LinkedIn Easy Apply', agent: 'PageAnalyzerAgent', mode: 'sequential_tab', state: liHeld ? 'held' : !settings?.linkedinApplyEnabled || pausedAgents.includes('linkedin') ? 'paused' : 'active', queued: needsBrowser, completedToday: 0, detail: liHeld ? 'Resting after a LinkedIn check or warning.' : 'One sequential tab per user; auto-advances on submit or unknown questions.' },
+      { id: 'browser_sites', name: 'Job sites (Instahyre/Naukri/Foundit)', agent: 'PageAnalyzerAgent', mode: 'round_robin_tab', state: anySiteHeld && !anySiteOn ? 'held' : anySiteOn ? 'active' : 'idle', queued: 0, completedToday: 0, detail: anySiteOn ? 'Round-robin across connected sites in one tab.' : 'Enable a site under Job sites to run.' },
+      { id: 'gov_hitl', name: 'Government jobs (HITL)', agent: 'GovApplyAgent', mode: 'guided_hitl', state: openGov > 0 ? 'active' : 'idle', queued: openGov, completedToday: 0, detail: `${openGov} open official posting(s); OTP, payment, and submit stay with you.` },
+      { id: 'status_checker', name: 'Status checker', agent: 'StatusCheckerAgent', mode: 'email_sync', state: pausedAgents.includes('mail') ? 'paused' : 'active', queued: inboxWaiting, completedToday: 0, detail: `${inboxWaiting} open Inbox item(s) waiting for review or confirmation.` },
+    ];
+  }
+
+  /** Classify an application email subject/snippet into offer/interview/assessment/rejection/confirmation. */
+  @Post('status/classify')
+  @ApiCreatedResponse({ type: ClassifyEmailResponseDto })
+  classifyEmail(@CurrentUser('sub') userId: string, @Body() body: ClassifyEmailDto) {
+    return this.statusChecker.classifyEmail(body.subject, body.snippet ?? '', userId);
+  }
 
   /**
    * Route a task through the supervisor to the appropriate agent.

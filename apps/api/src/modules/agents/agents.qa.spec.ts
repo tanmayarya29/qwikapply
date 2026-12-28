@@ -11,7 +11,7 @@ function setup() {
       delete: vi.fn().mockResolvedValue({}),
     },
   };
-  const c = new AgentsController({} as any, {} as any, {} as any, {} as any, prisma);
+  const c = new AgentsController({} as any, {} as any, {} as any, {} as any, {} as any, prisma);
   return { c, prisma };
 }
 

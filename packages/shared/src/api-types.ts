@@ -602,6 +602,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/lanes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unified view of all parallel execution lanes across backend and browser extension. */
+        get: operations["AgentsController_lanes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/status/classify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Classify an application email subject/snippet into offer/interview/assessment/rejection/confirmation. */
+        post: operations["AgentsController_classifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/route": {
         parameters: {
             query?: never;
@@ -3924,6 +3958,30 @@ export interface components {
         BulkDeleteApplicationsDto: {
             ids: string[];
         };
+        SwarmLaneDto: {
+            /** @enum {string} */
+            state: "active" | "paused" | "held" | "idle";
+            id: string;
+            name: string;
+            agent: string;
+            mode: string;
+            queued: number;
+            completedToday: number;
+            detail: string;
+        };
+        ClassifyEmailDto: {
+            subject: string;
+            snippet?: string;
+        };
+        ClassifyEmailResponseDto: {
+            /** @enum {string} */
+            outcome: "offer" | "interview" | "assessment" | "rejection" | "confirmation" | "security_code" | "other";
+            /** @enum {string} */
+            mode: "deterministic" | "llm";
+            confidence: number;
+            suggestedAppStatus: string | null;
+            reasoning: string;
+        };
         RouteTaskDto: {
             task: string;
             context?: {
@@ -6940,6 +6998,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AgentsController_lanes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmLaneDto"][];
+                };
+            };
+        };
+    };
+    AgentsController_classifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassifyEmailDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassifyEmailResponseDto"];
+                };
             };
         };
     };

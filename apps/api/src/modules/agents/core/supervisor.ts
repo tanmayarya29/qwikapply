@@ -5,10 +5,11 @@ import { JsonSchema } from '../../llm/llm.types';
 export enum TaskType {
   MATCH_JOBS = 'match_jobs',
   TAILOR_RESUME = 'tailor_resume',
+  ANALYZE_PAGE = 'analyze_page',
   FILL_FORM = 'fill_form',
   ANSWER_QUESTION = 'answer_question',
+  GOV_APPLY = 'gov_apply',
   CHECK_STATUS = 'check_status',
-  SCRAPE = 'scrape',
   UNKNOWN = 'unknown',
 }
 
@@ -43,19 +44,20 @@ Your role is to analyze incoming tasks and route them to the correct specialized
 Available agents:
 - job_matcher: Finds and matches jobs to user profile. Use for job searching, role matching, synonym expansion.
 - resume_tailor: Modifies resumes for specific job descriptions. Use for CV customization, ATS optimization.
+- page_analyzer: Classifies live pages or extension DOM snapshots and recommends the safest next action.
 - form_filler: Fills application forms on job sites. Use for browser-based form automation.
 - qa_learner: Handles new/unknown questions. Use when a question isn't in the Q&A bank.
-- status_checker: Checks application statuses on portals. Use for status monitoring.
-- scraper: Scrapes job listings and company data. Use for data collection.
+- gov_apply: Plans and gates official government job applications with HITL steps.
+- status_checker: Classifies application emails (confirmations, rejections, assessments, interviews, offers).
 
 Return JSON with: taskType, priority, agentToInvoke, reasoning, params, requiresHITL.`;
 
   private static readonly DECISION_SCHEMA: JsonSchema = {
     type: 'object',
     properties: {
-      taskType: { type: 'string', enum: ['match_jobs', 'tailor_resume', 'fill_form', 'answer_question', 'check_status', 'scrape', 'unknown'] },
+      taskType: { type: 'string', enum: ['match_jobs', 'tailor_resume', 'analyze_page', 'fill_form', 'answer_question', 'gov_apply', 'check_status', 'unknown'] },
       priority: { type: 'string', enum: ['high', 'medium', 'low'] },
-      agentToInvoke: { type: 'string', enum: ['job_matcher', 'resume_tailor', 'form_filler', 'qa_learner', 'status_checker', 'scraper'] },
+      agentToInvoke: { type: 'string', enum: ['job_matcher', 'resume_tailor', 'page_analyzer', 'form_filler', 'qa_learner', 'gov_apply', 'status_checker'] },
       reasoning: { type: 'string' },
       params: { type: 'object', description: 'Free-form parameters for the target agent' },
       requiresHITL: { type: 'boolean' },
@@ -94,6 +96,12 @@ Return JSON with: taskType, priority, agentToInvoke, reasoning, params, requires
   private fallbackRoute(task: string): SupervisorDecision {
     const lower = task.toLowerCase();
 
+    if (lower.includes('gov') || lower.includes('government') || lower.includes('official portal')) {
+      return { taskType: TaskType.GOV_APPLY, priority: 'high', agentToInvoke: 'gov_apply', reasoning: 'Keyword match: government portal', params: {}, requiresHITL: true };
+    }
+    if (lower.includes('analyze') || lower.includes('page snapshot') || lower.includes('classify page')) {
+      return { taskType: TaskType.ANALYZE_PAGE, priority: 'high', agentToInvoke: 'page_analyzer', reasoning: 'Keyword match: page analysis', params: {}, requiresHITL: false };
+    }
     if (lower.includes('match') || lower.includes('find job') || lower.includes('search')) {
       return { taskType: TaskType.MATCH_JOBS, priority: 'medium', agentToInvoke: 'job_matcher', reasoning: 'Keyword match: job search', params: {}, requiresHITL: false };
     }
