@@ -1,0 +1,170 @@
+# Builds everything a release hands out. It publishes only when a tag like v1.2.3 is pushed (see docs/RELEASING.md).
+# On a pull request or a manual run it builds and tries the same things, and publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/api/Dockerfile
+      - apps/web/Dockerfile
+      - apps/web/Dockerfile.dockerignore
+      - apps/web/next.config.ts
+      - .dockerignore
+      - release/**
+      - CHANGELOG.md
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # A tag is released only if the whole test suite passes on it. Pull requests already run it (ci.yml).
+  test:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
+
+  files:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: One version everywhere, and notes for it
+        id: version
+        run: |
+          v=$(node -p "require('./package.json').version")
+          for f in apps/api/package.json apps/web/package.json apps/extension/manifest.json packages/shared/package.json; do
+            [ "$(node -p "require('./$f').version")" = "$v" ] || { echo "::error::$f is not at version $v"; exit 1; }
+          done
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $v"; exit 1
+          fi
+          awk -v v="$v" '$1 == "##" { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has nothing under '## $v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      # Built with the defaults: the extension stays on made-up logins (see apps/extension/README.md).
+      - run: node apps/extension/build.mjs
+      - name: Pack the extension and the Docker bundle
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist "bundle/qwikapply-$V"
+          (cd apps/extension/dist && zip -qr "$GITHUB_WORKSPACE/dist/qwikapply-extension-$V.zip" .)
+          cp release/docker-compose.yml release/start.sh release/README.md LICENSE "bundle/qwikapply-$V/"
+          echo "$V" > "bundle/qwikapply-$V/VERSION"
+          (cd bundle && zip -qr "$GITHUB_WORKSPACE/dist/qwikapply-docker-$V.zip" "qwikapply-$V")
+          (cd dist && sha256sum -- *.zip > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files
+          path: |
+            dist
+            notes.md
+          if-no-files-found: error
+
+  # Each processor builds on its own kind of runner, which is far faster than emulating one.
+  images:
+    needs: files
+    if: ${{ !cancelled() && needs.files.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      V: ${{ needs.files.outputs.version }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        run: |
+          build() {
+            docker buildx build --load -t "$IMAGE-$1:$V" \
+              --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label org.opencontainers.image.licenses=AGPL-3.0-only \
+              --label org.opencontainers.image.version="$V" \
+              --label org.opencontainers.image.revision="$GITHUB_SHA" "${@:2}" .
+          }
+          build api -f apps/api/Dockerfile --target api
+          build worker -f apps/api/Dockerfile --target worker
+          build web -f apps/web/Dockerfile
+      # The bundle people download, run as they would run it, on the images just built.
+      - name: Try it
+        run: |
+          cp -r release "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try" && echo "$V" > VERSION
+          ./start.sh
+          curl -fsS http://localhost:3001/api/v1/health
+          curl -fsS -o /dev/null http://localhost:3000/login
+          curl -fsS -c jar -o /dev/null -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
+            -d '{"mode":"register","email":"smoke@example.com","password":"Smoke-test-only-4821","name":"Smoke","acceptTerms":true}' \
+            http://localhost:3000/api/session
+          curl -fsS -b jar http://localhost:3000/api/session/realtime | grep -q '"url":"http://localhost:3001"'
+          sleep 10
+          [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -q worker)")" = "true 0" ]
+      - name: Logs, if it did not work
+        if: failure()
+        run: cd "$RUNNER_TEMP/try" && QWIKAPPLY_VERSION="$V" docker compose logs --tail 100 migrate api worker web
+      - uses: docker/login-action@v3
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        if: github.ref_type == 'tag'
+        run: |
+          for part in api worker web; do
+            docker tag "$IMAGE-$part:$V" "$IMAGE-$part:$V-${{ matrix.arch }}"
+            docker push "$IMAGE-$part:$V-${{ matrix.arch }}"
+          done
+
+  publish:
+    needs: [files, images]
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.images.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      V: ${{ needs.files.outputs.version }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: files
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: One name for both processors
+        run: |
+          for part in api worker web; do
+            docker buildx imagetools create -t "$IMAGE-$part:$V" -t "$IMAGE-$part:latest" \
+              "$IMAGE-$part:$V-amd64" "$IMAGE-$part:$V-arm64"
+          done
+      # A signed record that these files came out of this workflow: gh attestation verify <file> -R <this repository>
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.zip
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "QwikApply $V" --notes-file notes.md

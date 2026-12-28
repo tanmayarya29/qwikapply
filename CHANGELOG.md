@@ -1,0 +1,20 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
+
+## 0.1.0
+
+First release. QwikApply is early software that you run yourself, with your own AI keys. There is no hosted service.
+
+- Finds software jobs that match your resume and saved answers, and applies within limits you set.
+- A Chrome extension that fills applications in your own signed-in browser. You check what is sent.
+- Questions it cannot answer wait for you. Work permit, visa, legal, consent and signature questions are always yours.
+
+**Downloads**
+
+- `qwikapply-docker-0.1.0.zip`: run it from ready-made images (Intel/AMD and Arm). Unzip and run `./start.sh`.
+- `qwikapply-extension-0.1.0.zip`: the Chrome extension, loaded unpacked. Saved site logins work on test pages only.
+- `SHA256SUMS`: check a download with `sha256sum -c SHA256SUMS --ignore-missing` (`shasum -a 256 -c` on a Mac).
+
+**Before you use it:** some job sites, including LinkedIn, Naukri, Instahyre and Indeed, ban automation and may restrict
+or close your account. LinkedIn features are off until you turn them on. There is no self-service password reset yet.

@@ -1,0 +1,13 @@
+# The root .dockerignore leaves apps/web out for the API image; this one is used for the web image instead.
+**/node_modules
+**/.next
+**/dist
+**/.env
+**/.env.*
+.git
+.claude
+.local
+apps/api
+apps/extension
+**/*.log
+**/*.tsbuildinfo
