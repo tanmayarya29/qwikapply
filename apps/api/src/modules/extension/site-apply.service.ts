@@ -207,16 +207,16 @@ export class SiteApplyService {
       return { ok: true };
     }
     const reason = dto.reason ?? 'error';
-    if (reason === 'captcha' || reason === 'warning') await this.hold(userId, site, reason, now);
-    if (reason === 'question_unanswered' && dto.questions?.length) {
-      // Nothing it may ask about, such as a signature: the note below is all there is to say.
-      await this.inbox.createQuestionItem(userId, applicationId, dto.questions).catch((e: unknown) => {
-        if (!(e instanceof BadRequestException)) throw e;
-      });
-    }
-    // It stopped before anything went out, so the attempt is not used up.
-    if (reason === 'question_unanswered' || reason === 'form_changed') await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT }, data: { submitAttemptedAt: null } });
     if (SUBMITTABLE_STATUSES.includes(app.status)) {
+      if (reason === 'captcha' || reason === 'warning') await this.hold(userId, site, reason, now);
+      if (reason === 'question_unanswered' && dto.questions?.length) {
+        // Nothing it may ask about, such as a signature: the note below is all there is to say.
+        await this.inbox.createQuestionItem(userId, applicationId, dto.questions).catch((e: unknown) => {
+          if (!(e instanceof BadRequestException)) throw e;
+        });
+      }
+      // It stopped before anything went out, so the attempt is not used up.
+      if (reason === 'question_unanswered' || reason === 'form_changed') await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT }, data: { submitAttemptedAt: null } });
       const name = SITE_NAMES[site];
       const note: Record<typeof reason, string> = {
         captcha: `${name} asked for a human check, so it stopped.`,

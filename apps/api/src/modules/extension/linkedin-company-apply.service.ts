@@ -3,6 +3,7 @@ import { AtsRegistry } from '../ats/ats.registry';
 import { maySubmitOn, noToolsOn, withoutTracking } from '../ats/apply-sites';
 import { reach } from '../../common/remote-reach';
 import { AppStatus } from '../applications/statuses';
+import { isWithinActiveWindow } from '../autopilot/autopilot-policy';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { DiscoveryService } from '../discovery/discovery.service';
 import { InboxService } from '../inbox/inbox.service';
@@ -44,7 +45,7 @@ export class LinkedInCompanyApplyService {
 
   async apply(userId: string, dto: LinkedInCompanyApplyDto, now = new Date()): Promise<{ applicationId: string }> {
     if (canonicalJobUrl(dto.url)?.source !== 'linkedin') throw new BadRequestException('Open a LinkedIn job page first');
-    if (dto.auto) await this.mayActAlone(userId, dto.company);
+    if (dto.auto) await this.mayActAlone(userId, dto.company, now);
     if (!this.canApply(dto.applyUrl)) throw new BadRequestException('We can’t apply on this company’s site. Open the form there instead.');
     const posting = await this.discovery.addPosting(dto.applyUrl, dto.company ?? '', now);
     if (!posting) throw new NotFoundException('The company has closed this job on its own site.');
@@ -60,7 +61,7 @@ export class LinkedInCompanyApplyService {
    */
   async keep(userId: string, dto: LinkedInKeepDto, now = new Date()): Promise<{ applicationId: string | null }> {
     if (canonicalJobUrl(dto.url)?.source !== 'linkedin') throw new BadRequestException('Open a LinkedIn job page first');
-    const settings = await this.mayActAlone(userId, dto.company);
+    const settings = await this.mayActAlone(userId, dto.company, now);
     const none = { applicationId: null };
     if (dto.score < MIN_KEEP_SCORE || noToolsOn(dto.applyUrl)) return none;
     const url = withoutTracking(dto.applyUrl);
@@ -87,10 +88,13 @@ export class LinkedInCompanyApplyService {
     return { applicationId };
   }
 
-  /** The extension may take jobs by itself only while the user has that on, and never at a company they keep out. */
-  private async mayActAlone(userId: string, company?: string) {
+  /** The extension may take jobs by itself only while the user has that on, within active hours, and never at a company they keep out. */
+  private async mayActAlone(userId: string, company?: string, now = new Date()) {
     const settings = await this.autopilot.get(userId);
     if (!settings.linkedinApplyEnabled || !settings.linkedinAutoAt || settings.paused) throw new ForbiddenException('Applying by itself is off.');
+    if (settings.pausedAgents?.includes('linkedin')) throw new ForbiddenException('You paused the LinkedIn agent.');
+    if (settings.linkedinHoldUntil && settings.linkedinHoldUntil > now) throw new ForbiddenException('LinkedIn is resting after a human check or warning.');
+    if (!isWithinActiveWindow(settings, now)) throw new ForbiddenException('It is outside your active hours.');
     if (isExcludedCompany(settings.excludeCompanies, company)) throw new ForbiddenException('You keep this company out.');
     return settings;
   }

@@ -249,6 +249,8 @@ export class EasyApplyService {
   async claimSubmit(userId: string, applicationId: string, now = new Date()) {
     const settings = await this.autopilot.get(userId);
     if (!settings.linkedinAutoAt) throw new ForbiddenException('Sending by itself is off. Check the form and press Submit yourself.');
+    if (settings.paused) throw new ForbiddenException('Autopilot is paused.');
+    if (!isWithinActiveWindow(settings, now)) throw new ForbiddenException('It is outside your active hours.');
     this.assertAllowed(await this.check(this.prisma, userId, settings, now, applicationId));
     const { count } = await this.prisma.application.updateMany({
       where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT, easyApplyStartedAt: { not: null }, submitAttemptedAt: null },
@@ -281,16 +283,16 @@ export class EasyApplyService {
       return { ok: true };
     }
     const reason = dto.outcome === 'stopped' ? (dto.reason ?? 'error') : null;
-    if (reason === 'captcha' || reason === 'warning') {
-      await this.hold(userId, reason, applicationId, now);
-    }
-    if (reason === 'question_unanswered' && dto.questions?.length) {
-      // Nothing it may ask about, such as a signature: the note below is all there is to say.
-      await this.inbox.createQuestionItem(userId, applicationId, dto.questions).catch((e: unknown) => {
-        if (!(e instanceof BadRequestException)) throw e;
-      });
-    }
     if (SUBMITTABLE_STATUSES.includes(app.status)) {
+      if (reason === 'captcha' || reason === 'warning') {
+        await this.hold(userId, reason, applicationId, now);
+      }
+      if (reason === 'question_unanswered' && dto.questions?.length) {
+        // Nothing it may ask about, such as a signature: the note below is all there is to say.
+        await this.inbox.createQuestionItem(userId, applicationId, dto.questions).catch((e: unknown) => {
+          if (!(e instanceof BadRequestException)) throw e;
+        });
+      }
       await this.prisma.applicationTimeline.create({
         data: {
           applicationId,

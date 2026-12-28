@@ -81,6 +81,11 @@ describe('3. currently based in', () => {
     expect(run(field('Are you currently based in India?', YN)).answer).toBe('Yes');
     expect(run(field('Are you currently based in the US?', YN)).answer).toBe('No');
   });
+  it('does not confuse US state abbreviations like CA with Canada', () => {
+    expect(run(field('Are you currently based in Canada?', YN), { ...base, city: 'San Francisco', country: 'United States' }).answer).toBe('No');
+    expect(run(field('Are you currently based in San Francisco, CA?', YN), { ...base, city: 'San Francisco', country: 'United States' }).answer).toBe('Yes');
+    expect(run(field('Are you currently based in San Francisco, CA?', YN), { ...base, city: 'Mumbai', country: 'India' }).answer).toBe('No');
+  });
   it('unknown regions or missing profile city are not judged', () => {
     expect(run(field('Are you based in Karnataka?', YN)).answer).toBeNull();
     expect(run(field(label, YN), { ...base, city: null }).answer).toBeNull();

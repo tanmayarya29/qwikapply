@@ -249,10 +249,15 @@ const COUNTRY_CODES: Record<string, string> = {
   switzerland: 'CH', sweden: 'SE', poland: 'PL', japan: 'JP', 'united arab emirates': 'AE', uae: 'AE',
 };
 
+const ISO_COUNTRY_CODES = new Set(Object.values(COUNTRY_CODES));
+
 export function countryCode(text: string | null | undefined): string | null {
   if (!text) return null;
   const t = text.trim();
-  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  if (/^[A-Za-z]{2}$/.test(t)) {
+    const upper = t.toUpperCase();
+    return ISO_COUNTRY_CODES.has(upper) ? upper : null;
+  }
   return COUNTRY_CODES[normalizeQuestion(t)] ?? null;
 }
 

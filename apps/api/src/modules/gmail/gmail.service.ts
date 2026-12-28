@@ -397,9 +397,9 @@ export class GmailService implements OnModuleInit {
   private async checkOTPviaIMAP(config: { email: string; imapPassword: string | null }, maxAgeMinutes: number): Promise<string | null> {
     if (!config.imapPassword) return null;
 
+    let conn: Awaited<ReturnType<typeof this.connectImap>> | null = null;
     try {
-      const conn = await this.connectImap(config.email, config.imapPassword);
-
+      conn = await this.connectImap(config.email, config.imapPassword);
       await conn.openBox('INBOX');
 
       const sinceDate = new Date();
@@ -429,15 +429,16 @@ export class GmailService implements OnModuleInit {
         const parsed: ParsedMail = await simpleParser(all.body);
         const body = parsed.text || parsed.html || '';
         const otp = this.extractOTPFromText(body.toString());
-        if (otp) {
-          await conn.end();
-          return otp;
-        }
+        if (otp) return otp;
       }
-
-      await conn.end();
     } catch (err: any) {
       this.logger.error(`IMAP OTP check failed: ${err.message}`);
+    } finally {
+      if (conn) {
+        try {
+          conn.end();
+        } catch {}
+      }
     }
 
     return null;
@@ -548,7 +549,7 @@ export class GmailService implements OnModuleInit {
     if (!part) return '';
     const own =
       part.body?.data && (!part.mimeType || /^text\/(plain|html)/.test(part.mimeType))
-        ? Buffer.from(part.body.data, 'base64').toString('utf-8')
+        ? Buffer.from(part.body.data, 'base64url').toString('utf-8')
         : '';
     return [own, ...(part.parts ?? []).map((p) => this.collectBodies(p))].filter(Boolean).join('\n');
   }
@@ -820,7 +821,7 @@ export class GmailService implements OnModuleInit {
 
   private htmlPart(part: gmail_v1.Schema$MessagePart | undefined): string {
     if (!part) return '';
-    if (part.mimeType === 'text/html' && part.body?.data) return Buffer.from(part.body.data, 'base64').toString('utf-8');
+    if (part.mimeType === 'text/html' && part.body?.data) return Buffer.from(part.body.data, 'base64url').toString('utf-8');
     return (part.parts ?? []).map((p) => this.htmlPart(p)).join('');
   }
 
@@ -886,9 +887,9 @@ export class GmailService implements OnModuleInit {
       });
 
       const headers = full.data.payload?.headers || [];
-      const subject = headers.find((h: any) => h.name === 'Subject')?.value || '';
-      const from = headers.find((h: any) => h.name === 'From')?.value || '';
-      const date = headers.find((h: any) => h.name === 'Date')?.value || '';
+      const subject = headers.find((h: any) => h.name?.toLowerCase() === 'subject')?.value || '';
+      const from = headers.find((h: any) => h.name?.toLowerCase() === 'from')?.value || '';
+      const date = headers.find((h: any) => h.name?.toLowerCase() === 'date')?.value || '';
       const body = this.extractGmailBody(full.data);
 
       results.push({
@@ -939,19 +940,19 @@ export class GmailService implements OnModuleInit {
 
     // Simple text/plain
     if (payload.body?.data) {
-      return Buffer.from(payload.body.data, 'base64').toString('utf-8');
+      return Buffer.from(payload.body.data, 'base64url').toString('utf-8');
     }
 
     // Multipart — find text/plain or text/html
     if (payload.parts) {
       for (const part of payload.parts) {
         if (part.mimeType === 'text/plain' && part.body?.data) {
-          return Buffer.from(part.body.data, 'base64').toString('utf-8');
+          return Buffer.from(part.body.data, 'base64url').toString('utf-8');
         }
       }
       for (const part of payload.parts) {
         if (part.mimeType === 'text/html' && part.body?.data) {
-          return Buffer.from(part.body.data, 'base64').toString('utf-8');
+          return Buffer.from(part.body.data, 'base64url').toString('utf-8');
         }
       }
     }
@@ -1042,9 +1043,9 @@ export class GmailService implements OnModuleInit {
         });
 
         const headers = msg.data.payload?.headers || [];
-        const subject = headers.find((h: any) => h.name === 'Subject')?.value || 'No Subject';
-        const from = headers.find((h: any) => h.name === 'From')?.value || 'Unknown Sender';
-        const dateStr = headers.find((h: any) => h.name === 'Date')?.value || '';
+        const subject = headers.find((h: any) => h.name?.toLowerCase() === 'subject')?.value || 'No Subject';
+        const from = headers.find((h: any) => h.name?.toLowerCase() === 'from')?.value || 'Unknown Sender';
+        const dateStr = headers.find((h: any) => h.name?.toLowerCase() === 'date')?.value || '';
         const body = this.extractGmailBody(msg.data);
 
         return {
@@ -1055,46 +1056,39 @@ export class GmailService implements OnModuleInit {
         };
       } else if (mode === 'imap') {
         const conn = await this.connectImap(config.email, config.imapPassword!);
-
-        await conn.openBox('INBOX');
-
-        const messages = await conn.search([['ALL']], {
-          bodies: [''],
-          markSeen: false,
-        });
-
-        if (messages.length === 0) {
-          await conn.end();
-          return null;
+        try {
+          await conn.openBox('INBOX');
+          // Fetch headers only (not full bodies) to locate the newest UID without OOM/hanging.
+          const headers = await conn.search([['ALL']], {
+            bodies: ['HEADER.FIELDS (FROM SUBJECT DATE)'],
+            markSeen: false,
+          });
+          if (headers.length === 0) return null;
+          headers.sort((a, b) => b.attributes.uid - a.attributes.uid);
+          const newestUid = headers[0].attributes.uid;
+          const fetched = await conn.search([['UID', String(newestUid)]], {
+            bodies: [''],
+            markSeen: false,
+          });
+          const latest = fetched[0];
+          const all = latest?.parts.find((p: any) => p.which === '');
+          let subject = 'No Subject';
+          let from = 'Unknown Sender';
+          let date = new Date();
+          let snippet = '';
+          if (all) {
+            const parsed = await simpleParser(all.body);
+            subject = parsed.subject || 'No Subject';
+            from = parsed.from?.text || 'Unknown Sender';
+            date = parsed.date || new Date();
+            snippet = parsed.text?.substring(0, 200) || '';
+          }
+          return { subject, from, date, snippet };
+        } finally {
+          try {
+            conn.end();
+          } catch {}
         }
-
-        // Sort to get the latest
-        messages.sort((a, b) => b.attributes.uid - a.attributes.uid);
-        const latest = messages[0];
-
-        // Parse with simpleParser
-        const all = latest.parts.find((p: any) => p.which === '');
-        let subject = 'No Subject';
-        let from = 'Unknown Sender';
-        let date = new Date();
-        let snippet = '';
-
-        if (all) {
-          const parsed = await simpleParser(all.body);
-          subject = parsed.subject || 'No Subject';
-          from = parsed.from?.text || 'Unknown Sender';
-          date = parsed.date || new Date();
-          snippet = parsed.text?.substring(0, 200) || '';
-        }
-
-        await conn.end();
-
-        return {
-          subject,
-          from,
-          date,
-          snippet,
-        };
       }
     } catch (err: any) {
       this.logger.error(`Failed to get latest email: ${err.message}`);

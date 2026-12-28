@@ -95,7 +95,13 @@ function isKnownCity(name: string, extra: Set<string>): boolean {
   return CITY_ALIASES.some((g) => g.includes(n)) || extra.has(canonCity(n));
 }
 
-const isCountryName = (s: string) => countryCode(normPlace(s)) !== null;
+/** 2-letter US state abbreviations that collide with ISO country codes (e.g. "San Francisco, CA" != Canada). */
+const STATE_ABBRS = new Set(['ca', 'de', 'in', 'id', 'la', 'ma', 'md', 'me', 'mo', 'ms', 'mt', 'nc', 'pa', 'ga', 'va', 'tn', 'co', 'al', 'ar', 'az', 'il', 'fl', 'ny', 'tx', 'wa', 'or', 'oh', 'mi', 'mn', 'nj', 'ct', 'ut', 'nv', 'sc', 'ky', 'wi']);
+const isCountryName = (s: string) => {
+  const n = normPlace(s);
+  if (/^[a-z]{2}$/.test(n) && STATE_ABBRS.has(n)) return false;
+  return countryCode(n) !== null;
+};
 
 /** City names this candidate/context knows about, canonicalised (cities only, never countries). */
 function knownCities(ctx: DerivedContext): Set<string> {
@@ -362,7 +368,8 @@ function currentlyBased(f: ResolverField, n: string, ctx: DerivedContext): Deriv
     if (segs.length > 3) return { answer: null };
     const last = segs[segs.length - 1];
     const lastIsCountry = isCountryName(last);
-    const cityName = lastIsCountry ? segs[segs.length - 2] : last;
+    const lastIsState = !lastIsCountry && segs.length >= 2 && /^[a-z]{2}$/.test(normPlace(last)) && STATE_ABBRS.has(normPlace(last));
+    const cityName = lastIsCountry || lastIsState ? segs[segs.length - 2] : last;
     const country = lastIsCountry ? countryCode(normPlace(last)) : null;
     if (NON_PLACES.has(normPlace(part))) continue;
     if (!cityName) {

@@ -49,14 +49,28 @@ export class PersonalAnswersService {
     private readonly audit: AuditService,
   ) {}
 
-  private async open(userId: string): Promise<{ use: PersonalUse; saved: SavedPersonal; savedAt: Date | null }> {
-    const row = await this.prisma.personalAnswers.findUnique({ where: { userId } });
+  private open(userId: string): Promise<{ use: PersonalUse; saved: SavedPersonal; savedAt: Date | null }> {
+    return this.openWith(this.prisma, userId);
+  }
+
+  private async openWith(
+    db: Pick<Prisma.TransactionClient, 'personalAnswers'>,
+    userId: string,
+  ): Promise<{ use: PersonalUse; saved: SavedPersonal; savedAt: Date | null }> {
+    const row = await db.personalAnswers.findUnique({ where: { userId } });
     if (!row) return { use: NO_USE, saved: {}, savedAt: null };
     return {
       use: { eligibility: row.useEligibility, legal: row.useLegal, traits: row.useTraits, privacyNotices: row.privacyNotices, surveyConsent: row.surveyConsent, jobContact: row.jobContact, noAiInterviews: row.noAiInterviews, truthful: row.truthful, askTerms: row.askTerms, handsFree: row.handsFree },
       saved: row.data ? this.encryption.decryptJson<SavedPersonal>(row.data) : {},
       savedAt: row.updatedAt,
     };
+  }
+
+  private async withLock<T>(userId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-answers:${userId}`}))`;
+      return fn(tx);
+    });
   }
 
   async context(userId: string, job?: { location?: string | null; countries?: string[]; company?: { name: string } | null } | null, homeCountry?: string | null, signAs?: string | null): Promise<PersonalContext> {
@@ -99,21 +113,24 @@ export class PersonalAnswersService {
       if (allowed && value !== DECLINE && !allowed.includes(value)) throw new BadRequestException(`"${value}" is not one of the choices for ${key}`);
       traits[key] = value;
     }
-    const { exact, standing, terms } = (await this.open(userId)).saved;
     const { over18, restrictedCountry, boundByAgreement, publicOfficial, recording } = dto.facts;
-    await this.write(
-      userId,
-      {
-        work,
-        elsewhere: dto.elsewhere ? { authorized: dto.elsewhere.authorized, sponsorship: dto.elsewhere.sponsorship } : null,
-        facts: { over18, restrictedCountry, boundByAgreement, publicOfficial, recording },
-        traits,
-        exact,
-        standing,
-        terms,
-      },
-      dto.use,
-    );
+    await this.withLock(userId, async (tx) => {
+      const { exact, standing, terms } = (await this.openWith(tx, userId)).saved;
+      await this.writeWith(
+        tx,
+        userId,
+        {
+          work,
+          elsewhere: dto.elsewhere ? { authorized: dto.elsewhere.authorized, sponsorship: dto.elsewhere.sponsorship } : null,
+          facts: { over18, restrictedCountry, boundByAgreement, publicOfficial, recording },
+          traits,
+          exact,
+          standing,
+          terms,
+        },
+        dto.use,
+      );
+    });
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersSaved, meta: { ...dto.use } });
     // Forms set aside because only the user could finish them may be ready now, so autopilot opens them again.
     await this.prisma.application.updateMany({ where: { userId, status: AppStatus.MATCHED, needsYouCheckedAt: { not: null } }, data: { needsYouCheckedAt: null } });
@@ -123,19 +140,23 @@ export class PersonalAnswersService {
   /** Keeps answers given one by one in the Inbox. The newest answer to a question wins. */
   async saveExact(userId: string, answers: ExactAnswer[]): Promise<void> {
     if (!answers.length) return;
-    const { saved } = await this.open(userId);
-    const byId = new Map((saved.exact ?? []).map((e) => [exactId(e), e]));
-    for (const { question, country, answer } of answers) byId.set(exactId({ question, country }), { question, country, answer });
-    await this.write(userId, { ...saved, exact: [...byId.values()].slice(-300) });
+    await this.withLock(userId, async (tx) => {
+      const { saved } = await this.openWith(tx, userId);
+      const byId = new Map((saved.exact ?? []).map((e) => [exactId(e), e]));
+      for (const { question, country, answer } of answers) byId.set(exactId({ question, country }), { question, country, answer });
+      await this.writeWith(tx, userId, { ...saved, exact: [...byId.values()].slice(-300) });
+    });
   }
 
   /** What the user said to employers' terms, word for word what they read. The newest answer wins. */
   async saveTerms(userId: string, given: Omit<TermsAnswer, 'at'>[]): Promise<void> {
     if (!given.length) return;
-    const { saved } = await this.open(userId);
-    const at = new Date().toISOString();
-    const kept = (saved.terms ?? []).filter((t) => !given.some((g) => g.id === t.id));
-    await this.write(userId, { ...saved, terms: [...kept, ...given.map((g) => ({ ...g, at }))].slice(-300) });
+    await this.withLock(userId, async (tx) => {
+      const { saved } = await this.openWith(tx, userId);
+      const at = new Date().toISOString();
+      const kept = (saved.terms ?? []).filter((t) => !given.some((g) => g.id === t.id));
+      await this.writeWith(tx, userId, { ...saved, terms: [...kept, ...given.map((g) => ({ ...g, at }))].slice(-300) });
+    });
   }
 
   /** The questions whose answer contradicts what the user saved about working in that country. */
@@ -158,28 +179,32 @@ export class PersonalAnswersService {
   }
 
   async saveStanding(userId: string, given: Partial<Record<StandingKey, boolean>>): Promise<void> {
-    const { saved } = await this.open(userId);
-    const { recording, ...standing } = given;
-    await this.write(userId, {
-      ...saved,
-      standing: { ...saved.standing, ...standing },
-      ...(recording === undefined ? {} : { facts: { ...saved.facts, recording } }),
+    await this.withLock(userId, async (tx) => {
+      const { saved } = await this.openWith(tx, userId);
+      const { recording, ...standing } = given;
+      await this.writeWith(tx, userId, {
+        ...saved,
+        standing: { ...saved.standing, ...standing },
+        ...(recording === undefined ? {} : { facts: { ...saved.facts, recording } }),
+      });
     });
   }
 
   async forgetExact(userId: string, id: string): Promise<void> {
-    const { saved } = await this.open(userId);
-    const once = STANDING_KEYS.find((k) => id === `once-${k}`);
-    if (once && once !== 'recording' && saved.standing) {
-      const { [once]: _gone, ...standing } = saved.standing;
-      await this.write(userId, { ...saved, standing });
-      return;
-    }
-    if (saved.terms?.some((t) => `terms-${t.id}` === id)) {
-      await this.write(userId, { ...saved, terms: saved.terms.filter((t) => `terms-${t.id}` !== id) });
-      return;
-    }
-    if (saved.exact?.some((e) => exactId(e) === id)) await this.write(userId, { ...saved, exact: saved.exact.filter((e) => exactId(e) !== id) });
+    await this.withLock(userId, async (tx) => {
+      const { saved } = await this.openWith(tx, userId);
+      const once = STANDING_KEYS.find((k) => id === `once-${k}`);
+      if (once && once !== 'recording' && saved.standing) {
+        const { [once]: _gone, ...standing } = saved.standing;
+        await this.writeWith(tx, userId, { ...saved, standing });
+        return;
+      }
+      if (saved.terms?.some((t) => `terms-${t.id}` === id)) {
+        await this.writeWith(tx, userId, { ...saved, terms: saved.terms.filter((t) => `terms-${t.id}` !== id) });
+        return;
+      }
+      if (saved.exact?.some((e) => exactId(e) === id)) await this.writeWith(tx, userId, { ...saved, exact: saved.exact.filter((e) => exactId(e) !== id) });
+    });
   }
 
   async forget(userId: string): Promise<void> {
@@ -187,10 +212,10 @@ export class PersonalAnswersService {
     await this.audit.record({ userId, actor: userId, action: AuditAction.PersonalAnswersForgotten });
   }
 
-  private async write(userId: string, saved: SavedPersonal, use?: PersonalUse) {
+  private async writeWith(db: Pick<Prisma.TransactionClient, 'personalAnswers'>, userId: string, saved: SavedPersonal, use?: PersonalUse) {
     const data = this.encryption.encryptJson(saved);
     const flags = use && { useEligibility: use.eligibility, useLegal: use.legal, useTraits: use.traits, privacyNotices: use.privacyNotices, surveyConsent: use.surveyConsent, jobContact: use.jobContact, noAiInterviews: use.noAiInterviews, truthful: use.truthful, askTerms: use.askTerms, handsFree: use.handsFree, consentAt: new Date() };
-    await this.prisma.personalAnswers.upsert({ where: { userId }, create: { userId, data, ...flags }, update: { data, ...flags } });
+    await db.personalAnswers.upsert({ where: { userId }, create: { userId, data, ...flags }, update: { data, ...flags } });
   }
 
   /** Applications stopped only by questions that can be settled in the app with these permissions. */
@@ -266,7 +291,7 @@ export class PersonalAnswersService {
       data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null, needsYouCheckedAt: null },
     });
     if (!moved.count) return false;
-    await this.prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', response: { savedAnswers: true }, resolvedAt: new Date() } });
+    await this.prisma.inboxItem.updateMany({ where: { id: item.id, userId, status: 'open' }, data: { status: 'answered', response: { savedAnswers: true }, resolvedAt: new Date() } });
     await this.prisma.applicationTimeline.create({
       data: { applicationId: item.applicationId!, status: 'USER', details, automated: false },
     });
