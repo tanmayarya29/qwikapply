@@ -10,9 +10,9 @@ describe('Easy Apply settings', () => {
     expect(gapRange({ linkedinMinGapSeconds: { min: 120, max: 3600 } } as AutomationLimits)).toEqual({ min: 2, max: 60 });
   });
   it('explains what is wrong with a number', () => {
-    const r = { min: 1, max: 25 };
+    const r = { min: 1, max: 1000 };
     expect(rangeError(10, r)).toBeUndefined();
-    expect(rangeError(26, r)).toBe('Enter 1 to 25.');
+    expect(rangeError(1001, r)).toBe('Enter 1 to 1000.');
     expect(rangeError(2.5, r)).toBe('Use a whole number.');
     expect(rangeError(NaN, r)).toBe('Enter a number.');
   });

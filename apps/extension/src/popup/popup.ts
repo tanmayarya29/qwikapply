@@ -191,11 +191,14 @@ async function renderGovQueue() {
       try { return `${new URL(j.applyUrl).origin}/*`; } catch { return ''; }
     }).filter(Boolean))];
     if (origins.length) {
+      await chrome.storage.session.set({ govStarting: true });
       const granted = await chrome.permissions.request({ origins }).catch(() => false);
       if (!granted) {
+        await chrome.storage.session.remove('govStarting');
         msg('Grant permission for the official portals so QwikApply can auto-fill them.', true);
         return;
       }
+      await chrome.storage.session.remove('govStarting');
     }
     const r = await bg<{ started: boolean; reason?: string; job?: { title: string } }>({ type: 'govRunStart' });
     msg(r.started ? `Opened ${r.job?.title ?? 'government job'}.` : r.reason || 'Could not start.', !r.started);
@@ -229,6 +232,7 @@ async function render() {
   const connected = await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS });
   show('liOff', !connected);
   show('liOn', connected);
+  show('liControls', connected);
   if (connected) await renderDiscover().catch(() => show('discover', false)); // an app that is not updated yet has no such list
   else show('discover', false);
   if (connected) void bg({ type: 'linkedInSync' }).catch((e: Error) => msg(e.message, true));

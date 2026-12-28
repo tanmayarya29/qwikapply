@@ -70,7 +70,14 @@ async function run() {
     const url = linkedInJobUrl(location.href);
     if (!url) return banner('Open a LinkedIn job first.');
     const wall = detectBlocker(document);
-    if (wall) return banner(wall === 'login_wall' ? STOP_TEXT.login_wall : 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself first.');
+    if (wall) {
+      banner(wall === 'login_wall' ? STOP_TEXT.login_wall : 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself first.');
+      if (alone) {
+        if (wall !== 'login_wall') await send({ type: 'linkedInHold', reason: wall }).catch(() => undefined);
+        await end('stopped');
+      }
+      return;
+    }
     const page = readJobPage(document);
     if (page.kind === 'external') return banner('This job takes applications on the company’s own site. Open it there and use Autofill.', nextJob);
     if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', nextJob);

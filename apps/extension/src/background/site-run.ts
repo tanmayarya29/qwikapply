@@ -7,7 +7,8 @@ import type { Sender } from '../vault/service';
 import { nextStep, restUntil, type RunEnd } from './auto-run';
 
 const RUN = 'siteRun';
-const SEEN = 'siteSeen';
+const SITE_CURSOR = 'siteCursor';
+const seenKey = (site: SiteId) => `siteSeen:${site}`;
 const MAX_SEEN = 1500;
 const STATE = 'siteState';
 const RECHECK_MS = 60 * 60_000;
@@ -67,8 +68,12 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     const toRead = sites.find((id) => due.includes(id));
     if (toRead) return open(toRead, true);
     const facts = (await api('/extension/site-apply')) as SiteFacts;
-    const site = sites.find((id) => facts.sites.some((s) => s.site === id && s.allowed));
-    if (site) await open(site, false);
+    const allowed = sites.filter((id) => facts.sites.some((s) => s.site === id && s.allowed));
+    if (!allowed.length) return;
+    const cursor = ((await session.get(SITE_CURSOR))[SITE_CURSOR] as number | undefined) ?? 0;
+    const site = allowed[cursor % allowed.length];
+    await session.set({ [SITE_CURSOR]: (cursor + 1) % allowed.length });
+    await open(site, false);
   }
 
   async function open(site: SiteId, profile: boolean) {
@@ -121,7 +126,8 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     if (req.type === 'siteTask') {
       if (!mine) return null;
       if (run.profile) return { profile: true };
-      const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
+      const key = seenKey(site);
+      const seen = ((await chrome.storage.local.get(key))[key] as string[] | undefined) ?? [];
       return { facts: await api('/extension/site-apply'), seen };
     }
     if (!mine) throw new Error('This tab has no such task.');
@@ -130,8 +136,9 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
       case 'siteProfile':
         return api('/extension/site-profile', { method: 'PUT', body: { site, text: req.text, skills: req.skills } });
       case 'siteSeen': {
-        const seen = ((await chrome.storage.local.get(SEEN))[SEEN] as string[] | undefined) ?? [];
-        await chrome.storage.local.set({ [SEEN]: [...seen.filter((k) => k !== req.key), req.key].slice(-MAX_SEEN) });
+        const key = seenKey(site);
+        const seen = ((await chrome.storage.local.get(key))[key] as string[] | undefined) ?? [];
+        await chrome.storage.local.set({ [key]: [...seen.filter((k) => k !== req.key), req.key].slice(-MAX_SEEN) });
         return { ok: true };
       }
       case 'siteJobUrl': {

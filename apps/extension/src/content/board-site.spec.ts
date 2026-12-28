@@ -92,4 +92,13 @@ describe('board-site helpers (Naukri & Foundit)', () => {
     document.body.innerHTML = '<h1>Access Denied - unusual activity detected</h1>';
     expect(boardWall(document)).toBe('warning');
   });
+
+  it('does not treat "Applied Scientist" in card text as already applied', () => {
+    document.body.innerHTML = `
+      <article class="srp-jobtuple">
+        <a href="https://www.naukri.com/job-listings-applied-scientist-999">Applied Scientist</a>
+        <div class="comp-name">Acme AI</div>
+      </article>`;
+    expect(readBoardCards('naukri', document, 'https://www.naukri.com/')[0]?.applied).toBe(false);
+  });
 });

@@ -102,7 +102,10 @@ export function readBoardCards(site: BoardSiteId, doc: Document, baseHref: strin
     const card = a.closest('article, [class*="jobTuple"], [class*="job-card"], [class*="srp-jobtuple"], [data-job-id], li') ?? a.parentElement;
     const company = norm(card?.querySelector('[class*="comp-name"], [class*="companyName"], [class*="company"], a[href*="-jobs-"]')?.textContent) || 'Unknown';
     const location = norm(card?.querySelector('[class*="loc"], [class*="location"]')?.textContent);
-    const applied = /\bapplied\b/i.test(norm(card?.textContent));
+    const statusText = Array.from(card?.querySelectorAll('button, [role="status"], [class*="applied"], [class*="status"], [class*="badge"], .tag') ?? [])
+      .map((el) => norm(el.textContent))
+      .join(' ');
+    const applied = /\bapplied\b/i.test(statusText);
     seen.add(cleanUrl);
     return [{ key: `${company} - ${title}`, url: cleanUrl, title, company, location, applied }];
   });
@@ -133,7 +136,7 @@ export function boardFits(job: BoardJob, facts: SiteFacts): boolean {
 }
 
 export function boardQuestionsDrawer(doc: Document): HTMLElement | null {
-  return shown(doc, '[role="dialog"], [aria-modal="true"], [class*="chatbot"], [class*="apply-modal"], [class*="question"]').find((m) => queryControls(m).some(isShown)) ?? null;
+  return shown(doc, '[role="dialog"], [aria-modal="true"], [class*="chatbot"], [class*="apply-modal"]').find((m) => queryControls(m).some(isShown)) ?? null;
 }
 
 export function boardSendButton(root: ParentNode): HTMLElement | null {
@@ -234,7 +237,11 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
       await d.report(id, { outcome: 'stopped', reason: wall });
       return { wall, reported: true };
     }
-    if (cfg.appliedRe.test(norm(doc.body?.textContent).slice(0, 8000))) {
+    const confirmText = shown(doc, 'button, [role="status"], [role="alert"], .toast, .alert, .notification, [class*="applied"], [class*="status"], [class*="success"], [class*="confirm"], h1, h2, h3')
+      .map((el) => norm(el.textContent))
+      .join(' ');
+    const strongConfirm = /application sent|successfully applied|you(?:'ve| have) applied/i;
+    if (cfg.appliedRe.test(confirmText) || strongConfirm.test(norm(doc.body?.textContent).slice(0, 8000))) {
       await d.report(id, { outcome: 'submitted' });
       return 'done';
     }

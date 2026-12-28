@@ -62,6 +62,10 @@ async function offer(url: string, wanted = false): Promise<void> {
   try {
     await look(url, wanted);
   } catch (e) {
+    if (wanted && (await worksAlone().catch(() => false))) {
+      await passOver(url).catch(() => undefined);
+      return;
+    }
     const again = () => {
       window.__qwikapplyOffered = undefined;
       void offer(url, wanted);
@@ -92,6 +96,7 @@ async function look(url: string, wanted: boolean) {
     if (linkedInJobUrl(location.href) !== url) return;
     const wall = detectBlocker(document);
     if (wall && alone) return steppedIn(wall);
+    if (findModal(document) && alone) return void (await send({ type: 'autoEnd', end: 'stopped' }));
     if (wall || findModal(document)) return;
     const page = readJobPage(document);
     if (page.kind === 'none') continue;
@@ -107,7 +112,10 @@ async function look(url: string, wanted: boolean) {
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
     const autoHere = alone || (status.auto && status.autoNow);
     // Easy Apply being off says nothing about applying on a company's own site.
-    if (page.kind === 'ready' && (!status.enabled || !status.available)) return;
+    if (page.kind === 'ready' && (!status.enabled || !status.available)) {
+      if (alone) await send({ type: 'autoEnd', end: 'done' });
+      return;
+    }
     if (alone && page.kind === 'external' && !applyUrl) return passOver(url);
     const card = readCards(document).find((c) => jobUrl(c.id) === url);
     const facts = await send<LinkedInJobFacts>({ type: 'linkedInJob', url, company: names.company ?? card?.company, ...(applyUrl ? { applyUrl } : {}), ...(card?.location ? { location: card.location } : {}) });
@@ -174,6 +182,7 @@ async function look(url: string, wanted: boolean) {
     );
     return;
   }
+  if (alone && linkedInJobUrl(location.href) === url) return passOver(url);
 }
 
 void (async () => {
