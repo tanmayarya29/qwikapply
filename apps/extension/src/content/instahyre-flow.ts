@@ -4,7 +4,7 @@ import type { AnswerResult, FieldDescriptor } from '../shared/types';
 import type { SiteFacts, SiteResult } from '../shared/sites';
 import { runAutofill } from './autofill';
 import { collectFields, hasValue } from './dom';
-import { appliedCompanies, closeJob, closePopups, findTab, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
+import { appliedCompanies, closeJob, closePopups, findApplyButton, findTab, modalShowsApplied, nextPage, questionsWindow, readCards, readOpenJob, savedSearches, sendAnswers, siteWall, type Card, type OpenJob } from './instahyre';
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'all', 'any', 'new', 'job', 'jobs']);
 const titleTokens = (roles: string[]) =>
@@ -134,21 +134,31 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       return (await d.allowed()) ? null : 'done';
     }
     d.say(`Applying to ${job.title} at ${job.company}…`);
-    const button = readOpenJob(doc, { title: card.title, company: card.company })?.apply ?? job.apply;
-    if (!button) {
+    // Check live button before claiming submit, and re-query AFTER async round-trips in case AngularJS re-rendered it.
+    const preBtn = readOpenJob(doc, { title: card.title, company: card.company })?.apply ?? findApplyButton(doc);
+    if (!preBtn || !preBtn.isConnected) {
       await d.saw(card.key);
       await d.report(id, { outcome: 'stopped', reason: 'form_changed' });
       return 'done';
     }
     await d.submit(id); // recorded before the press, so it is never pressed twice
     await d.saw(card.key);
-    button.click();
+    const liveBtn = readOpenJob(doc, { title: card.title, company: card.company })?.apply ?? findApplyButton(doc) ?? (preBtn.isConnected ? preBtn : null);
+    if (!liveBtn) {
+      await d.report(id, { outcome: 'stopped', reason: 'form_changed' });
+      return 'done';
+    }
+    liveBtn.scrollIntoView?.({ block: 'center' });
+    liveBtn.focus?.();
+    liveBtn.click();
     await d.sleep(800);
-    const asked = await until(() => questionsWindow(doc), 6);
+    let confirmedInModal = modalShowsApplied(doc);
+    const asked = confirmedInModal ? null : await until(() => questionsWindow(doc) || (modalShowsApplied(doc) ? null : false), 6);
     if (wall) {
       await d.report(id, { outcome: 'stopped', reason: wall });
       return { wall, reported: true };
     }
+    if (modalShowsApplied(doc)) confirmedInModal = true;
     if (asked) {
       await runAutofill(asked, { seen: new WeakSet(), url, fetchAnswers: (_u, fields) => d.answers(fields) });
       const fields = collectFields(asked);
@@ -160,27 +170,32 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         return 'done';
       }
       send.click();
-      await until(() => !questionsWindow(doc), 10);
+      await until(() => !questionsWindow(doc) || modalShowsApplied(doc), 10);
+      if (modalShowsApplied(doc)) confirmedInModal = true;
     }
     if (!wall) {
+      if (!confirmedInModal && modalShowsApplied(doc)) confirmedInModal = true;
       // Close any post-apply confirmation/upsell popup that is not a questions modal.
       if (!questionsWindow(doc)) for (let k = 0; k < 3 && closePopups(doc); k++) await d.sleep(300);
-      await confirm(card.key).then((sent) => d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' }));
+      const sent = confirmedInModal ? true : await confirm(card.key);
+      await d.report(id, sent ? { outcome: 'submitted' } : { outcome: 'stopped', reason: wall ?? 'unconfirmed' });
     }
     else await d.report(id, { outcome: 'stopped', reason: wall });
     return wall ? { wall, reported: true } : 'done';
   };
 
-  /** Instahyre's own list of applications says whether it went out. */
+  /** Instahyre's own list of applications says whether it went out (case-insensitive match). */
   const confirm = async (key: string): Promise<boolean> => {
+    const keyLower = key.trim().toLowerCase();
     for (let i = 0; i < 3 && !wall; i++) {
+      if (modalShowsApplied(doc)) return true;
       closeJob(doc);
       await until(() => !readOpenJob(doc), 4);
       // From another list, as pressing the open one again does not read it anew.
       if (i) findTab(doc, /^recommended jobs/i)?.click();
       await d.sleep(1000);
       findTab(doc, /^applied jobs/i)?.click();
-      if (await until(() => readCards(doc).some((c) => c.applied && c.key === key), 12)) return true;
+      if (await until(() => readCards(doc).some((c) => c.key.trim().toLowerCase() === keyLower && (c.applied || !c.open)), 12)) return true;
     }
     return false;
   };

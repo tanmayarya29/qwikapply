@@ -195,6 +195,54 @@ describe('questions and walls', () => {
     expect(closePopups(document)).toBe(false);
     expect(chipClicked).not.toHaveBeenCalled();
   });
+
+  it('re-queries the live Apply button after async submit() and recognizes in-modal Applied state', async () => {
+    const clickedStale = vi.fn();
+    const clickedFresh = vi.fn();
+    let appliedTab = false;
+    document.title = 'Opportunities';
+    document.body.innerHTML = `
+      <a href="/candidate/inbox/">Inbox</a>
+      <div class="tab">Recommended jobs 1</div>
+      <div class="tab">Applied jobs 0</div>
+      <div id="list"></div>
+      <div id="win"></div>`;
+    const list = document.getElementById('list')!;
+    const win = document.getElementById('win')!;
+    const render = () => {
+      if (appliedTab) {
+        list.innerHTML = '';
+        return;
+      }
+      list.innerHTML = `<a id="employer-profile-opportunity"><h2 class="company-name">Upswing - Backend Developer</h2><div class="action-links"><button class="btn-interested">View job »</button></div></a>`;
+      list.querySelector<HTMLElement>('.btn-interested')!.onclick = () => {
+        win.innerHTML = `<div class="application-modal-wrap"><div class="profile-info"><h1>Backend Developer</h1><h2 class="company-name">Upswing</h2></div><div id="job-description">${GOOD}</div><button class="btn-primary new-btn">Apply »</button></div>`;
+        win.querySelector<HTMLElement>('.btn-primary.new-btn')!.onclick = clickedStale;
+      };
+    };
+    const [recTab, appTab] = Array.from(document.querySelectorAll<HTMLElement>('.tab'));
+    recTab.onclick = () => { appliedTab = false; render(); };
+    appTab.onclick = () => { appliedTab = true; render(); };
+    appliedTab = true;
+    render();
+    const d = deps({
+      submit: vi.fn(async () => {
+        // Simulate AngularJS replacing the button node during submit() round-trip.
+        const fresh = document.createElement('button');
+        fresh.className = 'btn-primary new-btn';
+        fresh.textContent = 'Apply »';
+        fresh.onclick = () => {
+          clickedFresh();
+          fresh.textContent = 'Applied';
+        };
+        win.querySelector('.btn-primary.new-btn')?.replaceWith(fresh);
+      }),
+    });
+    expect(await workInstahyre(document, d)).toBe('done');
+    expect(clickedStale).not.toHaveBeenCalled();
+    expect(clickedFresh).toHaveBeenCalledTimes(1);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
 });
 
 it('judges a job by the user’s own rules', () => {
