@@ -57,8 +57,16 @@ function Agent({ agent }: { agent: AgentStatus }) {
   );
 }
 
+const LANE_BADGE: Record<'active' | 'paused' | 'held' | 'idle', string> = {
+  active: 'bg-primary/10 text-primary',
+  idle: 'bg-muted text-muted-foreground',
+  paused: 'bg-muted text-muted-foreground',
+  held: 'bg-danger/10 text-danger',
+};
+
 export default function AgentsPage() {
   const q = useQuery({ queryKey: keys.team, queryFn: api.team.list, refetchInterval: 20_000 });
+  const lanes = useQuery({ queryKey: [...keys.team, 'lanes'], queryFn: api.team.lanes, refetchInterval: 20_000 });
   return (
     <>
       <PageHeader title="Agents" description="Each one does a single job for you. Switch one off to pause it; the others keep going." />
@@ -68,6 +76,23 @@ export default function AgentsPage() {
         <Card><ul className="divide-y divide-border">{q.data.map((a) => <Agent key={a.key} agent={a} />)}</ul></Card>
       ) : (
         <Skeleton className="h-96" />
+      )}
+      {lanes.data && (
+        <section className="mt-6 space-y-3" aria-label="Execution lanes">
+          <h2 className="text-lg font-semibold">Execution lanes</h2>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {lanes.data.map((lane) => (
+              <Card key={lane.id} className="space-y-2 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-medium">{lane.name}</h3>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${LANE_BADGE[lane.state]}`}>{lane.state}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">{lane.agent} · {lane.mode.replace(/_/g, ' ')}</p>
+                <p className="text-sm text-muted-foreground">{lane.detail}</p>
+              </Card>
+            ))}
+          </div>
+        </section>
       )}
     </>
   );

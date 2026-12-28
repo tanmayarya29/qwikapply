@@ -1261,6 +1261,63 @@
         ]
       }
     },
+    "/api/v1/agents/lanes": {
+      "get": {
+        "operationId": "AgentsController_lanes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SwarmLaneDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Unified view of all parallel execution lanes across backend and browser extension.",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
+    "/api/v1/agents/status/classify": {
+      "post": {
+        "operationId": "AgentsController_classifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifyEmailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Classify an application email subject/snippet into offer/interview/assessment/rejection/confirmation.",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
     "/api/v1/agents/route": {
       "post": {
         "operationId": "AgentsController_routeTask",
@@ -8979,6 +9036,108 @@
         },
         "required": [
           "ids"
+        ]
+      },
+      "SwarmLaneDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "held",
+              "idle"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "number"
+          },
+          "completedToday": {
+            "type": "number"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "id",
+          "name",
+          "agent",
+          "mode",
+          "queued",
+          "completedToday",
+          "detail"
+        ]
+      },
+      "ClassifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "snippet": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "subject"
+        ]
+      },
+      "ClassifyEmailResponseDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "offer",
+              "interview",
+              "assessment",
+              "rejection",
+              "confirmation",
+              "security_code",
+              "other"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "deterministic",
+              "llm"
+            ],
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "suggestedAppStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "reasoning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "mode",
+          "confidence",
+          "suggestedAppStatus",
+          "reasoning"
         ]
       },
       "RouteTaskDto": {

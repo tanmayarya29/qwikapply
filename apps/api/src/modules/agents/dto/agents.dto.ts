@@ -77,6 +77,18 @@ export class AnswerBatchDto {
   questions: AnswerQuestionDto[];
 }
 
+export class ClassifyEmailDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  subject!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  snippet?: string;
+}
+
 export class LearnCorrectionDto {
   @IsString()
   @IsNotEmpty()
