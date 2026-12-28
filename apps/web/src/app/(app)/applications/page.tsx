@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { KanbanSquare, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
@@ -83,17 +83,15 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
 
 function ApplicationsView() {
   const searchParams = useSearchParams();
-  const initialPlatform = searchParams.get('platform')?.trim().toLowerCase() || 'all';
+  const urlPlatform = searchParams.get('platform')?.trim().toLowerCase() || null;
   const [tab, setTab] = useState<Tab>('all');
-  const [platform, setPlatform] = useState<string>(initialPlatform);
+  const [pickedPlatform, setPickedPlatform] = useState<{ base: string | null; value: string } | null>(null);
+  const platform = pickedPlatform && pickedPlatform.base === urlPlatform ? pickedPlatform.value : (urlPlatform ?? 'all');
+  const setPlatform = (value: string) => setPickedPlatform({ base: urlPlatform, value });
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Application | null>(null);
-  useEffect(() => {
-    const p = searchParams.get('platform')?.trim().toLowerCase();
-    if (p) setPlatform(p);
-  }, [searchParams]);
   const q = useQuery({ queryKey: [...keys.applications, 'all'], queryFn: () => api.applications.list() });
   const { archive } = useApplicationActions();
   const live = useLiveSteps();
