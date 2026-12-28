@@ -3,7 +3,8 @@
 1. Set the new version in `package.json`, `apps/api`, `apps/web` and `packages/shared` `package.json`, and
    `apps/extension/manifest.json`, then run `npm install --package-lock-only`.
 2. Add a `## <version>` section to `CHANGELOG.md`. It becomes the release notes.
-3. Merge to `main`, then tag that commit: `git tag v<version> && git push origin v<version>`.
+3. Merge to `main`, then either tag that commit (`git tag v<version> && git push origin v<version>`), or on GitHub draft
+   a new release, create the tag `v<version>` on `main` there and publish it. The workflow fills in the files and notes.
 
 The tag starts `.github/workflows/release.yml`. It runs the tests, builds the extension and Docker bundle, builds the
 `api`, `worker` and `web` images for amd64 and arm64, starts the bundle once to see that it works, and only then pushes
