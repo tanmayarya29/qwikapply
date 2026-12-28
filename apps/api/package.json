@@ -44,7 +44,7 @@
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/platform-socket.io": "^11.1.19",
     "@nestjs/schedule": "^5.0.0",
-    "@nestjs/swagger": "^11.4.8",
+    "@nestjs/swagger": "^12.2.0",
     "@nestjs/websockets": "^11.1.19",
     "@opentelemetry/auto-instrumentations-node": "^0.83.1",
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
