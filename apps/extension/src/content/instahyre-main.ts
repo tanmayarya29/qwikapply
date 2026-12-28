@@ -67,8 +67,9 @@ async function main() {
     banner('Instahyre asks for something only you can do, so QwikApply stopped here.');
     await ask({ type: 'siteEnd', end: 'stopped' });
   } catch (e) {
-    banner(`QwikApply stopped: ${(e as Error).message}`);
-    await ask({ type: 'siteEnd', end: 'stopped' });
+    banner(`QwikApply paused briefly: ${(e as Error).message}`);
+    // Transient errors retry in 10 minutes instead of triggering a 3-hour site-wall lockout.
+    await ask({ type: 'siteEnd', end: 'empty' });
   }
 }
 

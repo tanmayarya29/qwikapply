@@ -139,8 +139,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         if (wall) return { wall, reported: false };
       }
       const next = page + 1 < MAX_PAGES ? nextPage(doc) : null;
-      if (recommended || !next) return null;
-      d.say('Moving to next page…');
+      if (!next) return null;
+      d.say(recommended ? 'Checking next page of recommended jobs…' : 'Moving to next page…');
       cards = await list(next, 3000);
       if (wall) return { wall, reported: false };
       if (!cards.length) return null;
@@ -229,25 +229,39 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
 
   /** Instahyre's own list of applications says whether it went out (case-insensitive match). */
   const confirm = async (key: string, priorNotices?: ReadonlySet<string>): Promise<boolean> => {
-    const keyLower = key.trim().toLowerCase();
+    const normStr = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+    const keyLower = normStr(key);
+    const cut = keyLower.indexOf(' - ');
+    const cardComp = cut >= 1 ? keyLower.slice(0, cut).trim() : '';
+    const cardTitle = cut >= 1 ? keyLower.slice(cut + 3).trim() : '';
+    const matchesCard = (c: Card) => {
+      if (!c.applied) return false;
+      if (normStr(c.key) === keyLower) return true;
+      if (!cardComp || !cardTitle) return false;
+      const cc = normStr(c.company);
+      const ct = normStr(c.title);
+      return (cc === cardComp || cc.includes(cardComp) || cardComp.includes(cc)) && (ct === cardTitle || ct.includes(cardTitle) || cardTitle.includes(ct));
+    };
     for (let i = 0; i < 3 && !wall; i++) {
       if (modalShowsApplied(doc, priorNotices)) return true;
       closeJob(doc);
       await until(() => !readOpenJob(doc), 4);
       // From another list, as pressing the open one again does not read it anew.
-      if (i) findTab(doc, /^recommended jobs/i)?.click();
-      await d.sleep(1000);
+      if (i) {
+        findTab(doc, /^recommended jobs/i)?.click();
+        await d.sleep(1000);
+      }
       const appliedTab = findTab(doc, /^applied jobs/i);
       if (!appliedTab) continue;
       appliedTab.click();
-      await d.sleep(500);
-      if (await until(() => readCards(doc).some((c) => c.key.trim().toLowerCase() === keyLower && c.applied), 12)) return true;
+      await d.sleep(800);
+      if (await until(() => readCards(doc).some(matchesCard), 16)) return true;
     }
     return false;
   };
 
   d.say('Checking Recommended jobs…');
-  const recommended = await until(() => findTab(doc, /^recommended jobs/i), 12);
+  const recommended = await until(() => findTab(doc, /^recommended jobs/i), 24);
   if (!recommended) return wall ? { wall, reported: false } : 'empty';
   const recCards = await list(recommended);
   d.say(recCards.length ? `Checking ${recCards.length} recommended jobs…` : 'No recommended jobs shown; checking saved searches…');

@@ -4,7 +4,11 @@
  */
 import { SITES, siteOf, type SiteFacts, type SiteId, type SiteRequest } from '../shared/sites';
 import type { Sender } from '../vault/service';
-import { nextStep, restUntil, type RunEnd } from './auto-run';
+import { nextStep, type RunEnd } from './auto-run';
+
+/** Shorter retry rests for job sites so a throttled tab or empty scan never stalls for an hour. */
+const SITE_REST_MIN: Record<RunEnd, number> = { done: 0, empty: 10, closed: 30, stopped: 180 };
+export const siteRestUntil = (how: RunEnd, now: number) => now + SITE_REST_MIN[how] * 60_000;
 
 const RUN = 'siteRun';
 const SITE_CURSOR = 'siteCursor';
@@ -111,14 +115,25 @@ export function jobAddress(site: SiteId, path: unknown): string | null {
 
 export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
   const session = chrome.storage.session;
-  const current = async () => (await session.get(RUN))[RUN] as SiteRun | undefined;
+  const current = async () => {
+    const run = (await session.get(RUN))[RUN] as SiteRun | undefined;
+    if (!run) return undefined;
+    if (typeof chrome.tabs.get === 'function') {
+      const exists = await chrome.tabs.get(run.tabId).then(() => true, () => false);
+      if (!exists) {
+        await session.remove(RUN);
+        return undefined;
+      }
+    }
+    return run;
+  };
   const may = async (site: SiteId) => (await linked()) && ((await chrome.permissions.contains({ origins: SITES[site].origins })) as boolean);
 
   async function end(how: RunEnd) {
     const run = await current();
     if (!run) return;
     await session.remove(RUN); // first: closing the tab below is not the user's doing
-    await session.set({ [restKey(run.site)]: restUntil(how, Date.now()) });
+    await session.set({ [restKey(run.site)]: siteRestUntil(how, Date.now()) });
     // Where the site stepped in, the user should see it.
     if (how === 'done' || how === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
   }
@@ -147,7 +162,13 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
   async function open(site: SiteId, profile: boolean) {
     const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
     await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now(), ...(profile ? { profile } : {}) } satisfies SiteRun });
-    await chrome.tabs.update(tab.id, { url: profile ? SITES[site].profile : SITES[site].start });
+    try {
+      await chrome.tabs.update(tab.id, { url: profile ? SITES[site].profile : SITES[site].start });
+    } catch (e) {
+      await session.remove(RUN);
+      await chrome.tabs.remove(tab.id).catch(() => undefined);
+      throw e;
+    }
   }
 
   async function closed(tabId: number) {

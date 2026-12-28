@@ -92,3 +92,20 @@ it('starts immediately on siteRunNow, clearing any rest timer, and returns reaso
   expect(tabs.create).toHaveBeenCalledTimes(1);
   expect(session.data['siteRest:instahyre']).toBeUndefined();
 });
+
+it('clears a dead tab immediately and keeps empty rest short (10m)', async () => {
+  const get = vi.fn(async (id: number) => {
+    if (id === 999) throw new Error('No tab with id');
+    return { id };
+  });
+  vi.stubGlobal('chrome', { storage: { session, local: area() }, tabs: { ...tabs, get }, permissions: { contains: async () => true }, scripting: { executeScript: vi.fn(async () => []) } });
+  session.data['siteRun'] = { site: 'instahyre', tabId: 999, at: Date.now() };
+  const { r } = runner(true);
+  expect(await r.handle({ type: 'siteRunNow', site: 'instahyre' }, page)).toEqual({ started: true });
+  expect(tabs.create).toHaveBeenCalledTimes(1);
+
+  const before = Date.now();
+  await r.handle({ type: 'siteEnd', end: 'empty' }, { url: 'https://www.instahyre.com/candidate/opportunities/', frameId: 0, tab: { id: 7 } } as never);
+  const rest = session.data['siteRest:instahyre'] as number;
+  expect(rest - before).toBeLessThan(15 * 60_000);
+});
