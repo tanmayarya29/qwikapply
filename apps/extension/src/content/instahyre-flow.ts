@@ -103,7 +103,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         await d.sleep(600);
         const job = await until(() => {
           const j = readOpenJob(doc, { title: card.title, company: card.company });
-          return j && card.key.includes(j.title) && card.key.startsWith(j.company) && j;
+          const keyLower = card.key.toLowerCase();
+          return j && keyLower.includes(j.title.toLowerCase()) && keyLower.startsWith(j.company.toLowerCase()) && j;
         });
         if (wall) return { wall, reported: false };
         const end = job && job.apply && looseTitleMatches(job.title, d.facts) && looseExperienceMatches(job.title, job.text, d.facts) ? await apply(card, job) : null;
@@ -185,7 +186,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
   };
 
   d.say('Checking Recommended jobs…');
-  const recommended = findTab(doc, /^recommended jobs/i);
+  const recommended = await until(() => findTab(doc, /^recommended jobs/i), 12);
   if (!recommended) return wall ? { wall, reported: false } : 'empty';
   const recCards = await list(recommended);
   d.say(recCards.length ? `Checking ${recCards.length} recommended jobs…` : 'No recommended jobs shown; checking saved searches…');

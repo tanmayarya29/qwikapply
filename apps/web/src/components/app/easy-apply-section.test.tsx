@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.mocked(api.easyApply.set).mockResolvedValue({ ...status, enabled: true });
   vi.mocked(api.autopilot.get).mockResolvedValue({
     dailyCap: 20, linkedinDailyCap: 10, linkedinMinGapSeconds: 240, linkedinOnlyMatching: true,
-    limits: { linkedinDailyCap: { min: 1, max: 25 }, linkedinMinGapSeconds: { min: 120, max: 3600 } },
+    limits: { linkedinDailyCap: { min: 1, max: 1000 }, linkedinMinGapSeconds: { min: 120, max: 3600 } },
   } as never);
 });
 

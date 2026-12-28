@@ -56,7 +56,9 @@ async function put(t: FieldTarget, value: string): Promise<boolean> {
 const accepts = (el: HTMLInputElement, f: GovFile) => {
   const a = el.accept.toLowerCase();
   if (!a) return true;
-  return f.mimeType === 'image/jpeg' ? /jpe?g|image\/\*/.test(a) : /pdf/.test(a);
+  if (f.mimeType === 'image/jpeg') return /jpe?g|image\/\*/.test(a);
+  if (f.mimeType === 'image/png') return /png|image\/\*/.test(a);
+  return /pdf/.test(a);
 };
 
 const show = (t: FieldTarget) => () => {
@@ -124,7 +126,13 @@ export async function fillGovForm(doc: Document, send: Send, again: () => void, 
       left(t, kind && !file ? 'Nothing saved for this that fits this site. Prepare it under Government jobs, Documents.' : 'Add this file yourself.');
       continue;
     }
-    const data = await send<ResumeFile>({ type: 'govFile', id: file.id });
+    let data: ResumeFile;
+    try {
+      data = await send<ResumeFile>({ type: 'govFile', id: file.id });
+    } catch (e) {
+      left(t, `Could not load ${file.fileName}: ${(e as Error).message}`);
+      continue;
+    }
     if (setFileOnInput(el, base64ToFile({ ...data, name: file.fileName }))) {
       highlight(t, 'file');
       filled.push({ label, value: `${file.fileName}${file.fits ? '' : ' (check the size this notice asks for)'}`, show: show(t) });

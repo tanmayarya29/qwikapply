@@ -23,7 +23,13 @@ async function go(arrived = false): Promise<boolean> {
   };
   banner('Looking for the next good job…');
   await closeSentNotice(document, sleep);
-  if (findModal(document)) return stay('Finish or close the open form first.', true);
+  if (findModal(document)) {
+    if (await worksAlone()) {
+      await send({ type: 'autoEnd', end: 'stopped' });
+      return false;
+    }
+    return stay('Finish or close the open form first.', true);
+  }
   const here = linkedInJobUrl(location.href);
   if (!here || !readCards(document).length) {
     await send({ type: 'linkedInNext' });

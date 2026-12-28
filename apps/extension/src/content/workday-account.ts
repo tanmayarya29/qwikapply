@@ -118,11 +118,25 @@ export function readWorkdayState(doc: Document): WorkdayScreen {
   const email =
     firstShown<HTMLInputElement>(doc, '[data-automation-id="email"]') ??
     firstShown<HTMLInputElement>(doc, 'input[type="email"]');
-  const password = firstShown<HTMLInputElement>(doc, '[data-automation-id="password"]');
+  const password =
+    firstShown<HTMLInputElement>(doc, '[data-automation-id="password"]') ??
+    firstShown<HTMLInputElement>(doc, 'input[type="password"]');
   const verifyPassword = firstShown<HTMLInputElement>(doc, '[data-automation-id="verifyPassword"]');
   const consentBox =
     firstShown<HTMLInputElement>(doc, '[data-automation-id="createAccountCheckbox"]') ??
-    firstShown<HTMLInputElement>(doc, 'input[type="checkbox"]');
+    Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find((el) => {
+      if (!isShown(el)) return false;
+      const labelText = [
+        el.getAttribute('aria-label'),
+        el.id && doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent,
+        el.closest('label')?.textContent,
+        el.parentElement?.textContent,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return /\b(?:consent|terms|agree|privacy|acknowledge|policy)\b/i.test(labelText);
+    }) ??
+    null;
   const createLink =
     firstShown<HTMLElement>(doc, '[data-automation-id="createAccountLink"]') ??
     byText(doc, /^create (?:an )?account$/i);
@@ -151,7 +165,7 @@ export function readWorkdayState(doc: Document): WorkdayScreen {
 
   // Actual multi-step application form (has file uploads or Workday step footer and no auth inputs).
   const hasAppForm =
-    !!firstShown(doc, '[data-automation-id="pageFooterNextButton"], [data-automation-id="progressBar"], input[type="file"]') &&
+    !!firstShown(doc, '[data-automation-id="pageFooterNextButton"], [data-automation-id="bottom-navigation-next-button"], [data-automation-id="submitButton"], [data-automation-id="progressBar"], input[type="file"]') &&
     !password &&
     !verifyPassword;
 

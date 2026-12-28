@@ -15,6 +15,8 @@ const FILTERS: { id: InboxKind | 'all'; label: string }[] = [
   { id: 'all', label: 'Everything' },
   { id: 'question', label: 'Questions' },
   { id: 'approval', label: 'Approvals' },
+  { id: 'login', label: 'To finish' },
+  { id: 'captcha', label: 'Quick checks' },
   { id: 'info', label: 'Updates' },
 ];
 
@@ -54,7 +56,7 @@ export default function InboxPage() {
         <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-      ) : items.length === 0 || (kind === 'question' && !others.length) ? (
+      ) : items.length === 0 ? (
         <EmptyState icon={CheckCheck} title={kind === 'question' ? 'No more questions' : 'You’re all caught up'} description="When we need an answer or your approval, it will show up here." />
       ) : (
         <>

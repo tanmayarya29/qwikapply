@@ -144,7 +144,19 @@ chrome.permissions.onAdded.addListener(() => {
 
 const LINKEDIN_KEY = 'linkedInSeen';
 const CONNECTING_KEY = 'linkedInConnecting';
+const GOV_STARTING_KEY = 'govStarting';
 const RECHECK_MS = 60 * 60_000;
+
+function normalizeApiBase(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_API_BASE;
+  const u = new URL(trimmed);
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+  if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) {
+    throw new Error('API URL must use https:// (except localhost).');
+  }
+  return trimmed;
+}
 /** Tells the app when it changes, and otherwise once an hour. Kept across restarts, and cleared when this browser is linked anew. */
 async function reportLinkedIn(state: 'connected' | 'signed_in' | 'signed_out' | 'off') {
   const seen = (await chrome.storage.local.get(LINKEDIN_KEY))[LINKEDIN_KEY] as { state: string; at: number } | undefined;
@@ -171,6 +183,10 @@ chrome.runtime.onInstalled.addListener(() => void syncLinkedIn().catch(() => und
 /** Chrome's question closes the popup, so what follows the user's yes happens here. */
 chrome.permissions.onAdded.addListener(() => {
   void (async () => {
+    if ((await chrome.storage.session.get(GOV_STARTING_KEY))[GOV_STARTING_KEY]) {
+      await chrome.storage.session.remove(GOV_STARTING_KEY);
+      await startGovRun().catch(() => undefined);
+    }
     if (!(await chrome.storage.session.get(CONNECTING_KEY))[CONNECTING_KEY] || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
     await chrome.storage.session.remove(CONNECTING_KEY);
     await chrome.tabs.create({ url: 'https://www.linkedin.com/jobs/' });
@@ -204,13 +220,20 @@ async function autoStart(force = false): Promise<{ started: boolean; reason?: st
   const run = await autoRun();
   const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY, PROFILE_REST_KEY]);
   const step = (key: string) => nextStep(run, force ? undefined : (rest[key] as number | undefined), Date.now());
-  if (step(REST_KEY) === 'replace') return endRun('done').then(() => ({ started: false, reason: 'Cleared a stale run. Press Start again.' }));
-  if (!force && step(PROFILE_REST_KEY) === 'start') {
+  if (step(REST_KEY) === 'replace') await endRun('done');
+  const active = await autoRun();
+  const stepAfter = (key: string) => nextStep(active, force ? undefined : (rest[key] as number | undefined), Date.now());
+  if (!force && stepAfter(PROFILE_REST_KEY) === 'start') {
     const { due } = (await api(`/extension/site-profile?away=${await isAway()}`).catch(() => ({ due: [] }))) as { due: string[] };
     if (due.includes('linkedin')) return openRun(profileUrl('top'), null, { profile: { step: 0, text: [], skills: [] } }).then(() => ({ started: true }));
   }
-  if (step(REST_KEY) === 'start') {
-    const status = (await api('/extension/easy-apply')) as EasyApplyStatus;
+  if (stepAfter(REST_KEY) === 'start') {
+    let status: EasyApplyStatus;
+    try {
+      status = (await api('/extension/easy-apply')) as EasyApplyStatus;
+    } catch (e) {
+      return { started: false, reason: (e as Error).message };
+    }
     if (status.autoNow) {
       const retried = ((await chrome.storage.session.get(RETRIED_KEY))[RETRIED_KEY] as string[] | undefined) ?? [];
       const answered = status.retryUrl ? linkedInJobUrl(status.retryUrl) : null;
@@ -225,9 +248,9 @@ async function autoStart(force = false): Promise<{ started: boolean; reason?: st
     }
     if (force) return { started: false, reason: status.reason || (status.auto ? 'LinkedIn auto-apply cannot start right now.' : 'Turn on "Apply by itself" in Settings first.') };
   }
-  if (force && run) return { started: false, reason: 'LinkedIn auto-apply is already running.' };
+  if (force && active) return { started: false, reason: 'LinkedIn auto-apply is already running.' };
   // Only run outreach/connection reach when Easy Apply isn't ready to start, so reach never starves applying.
-  if (step(REACH_REST_KEY) === 'start') {
+  if (stepAfter(REACH_REST_KEY) === 'start') {
     const { task } = (await api('/extension/linkedin/reach').catch(() => ({ task: null }))) as { task: ReachTask | null };
     if (task && isLinkedIn(task.searchUrl)) return openRun(task.searchUrl, null, { reach: { task } }).then(() => ({ started: true }));
   }
@@ -250,8 +273,24 @@ async function toFront(tabId: number): Promise<number | undefined> {
 async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'reach' | 'profile'> = {}) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   await chrome.storage.session.set({ [RUN_KEY]: { tabId: tab.id, at: Date.now(), passed: 0, ...task } satisfies AutoRun });
-  if (!task.reach && !task.profile) await setGoing(tab.id, job);
-  await chrome.tabs.update(tab.id, { url });
+  try {
+    if (!task.reach && !task.profile) await setGoing(tab.id, job);
+    await chrome.tabs.update(tab.id, { url });
+  } catch (e) {
+    await chrome.storage.session.remove(RUN_KEY);
+    throw e;
+  }
+}
+
+async function startGovRun(id?: string): Promise<{ started: boolean; reason?: string; job?: GovQueueJob }> {
+  const q = (await api('/extension/gov/queue')) as GovQueue;
+  const eligible = q.jobs.filter((j) => isOfficialPage(j.applyUrl));
+  const job = (id ? eligible.find((j) => j.id === id) : eligible[0]) ?? null;
+  if (!job) return { started: false, reason: 'No open HTTPS official government jobs in queue.' };
+  await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
+  const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
+  if (tab.id) await setGovRun({ tabId: tab.id, job, queue: eligible, skippedIds: [] });
+  return { started: true, job };
 }
 keepAlarm(chrome.alarms, 'linkedInAuto', TRY_EVERY_MIN);
 chrome.tabs.onRemoved.addListener((tabId: number) => {
@@ -269,7 +308,8 @@ async function runEasyApply(tabId: number) {
 
 /** The user opened a LinkedIn page, or moved to another job on it. Only after they connected LinkedIn. */
 chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string; url?: string }, tab: { url?: string; status?: string }) => {
-  if (!isLinkedIn(tab.url) || !(change.status === 'complete' || (change.url && tab.status === 'complete'))) return;
+  const url = change.url ?? tab.url;
+  if (!isLinkedIn(url) || !(change.status === 'complete' || change.url)) return;
   void (async () => {
     if (!(await store()).token || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
     await chrome.scripting.executeScript({ target: { tabId }, files: ['linkedin.js'] });
@@ -313,7 +353,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       await chrome.storage.local.remove([TOKEN_KEY, 'activeTask', LINKEDIN_KEY]);
       return { linked: false };
     case 'setApiBase':
-      await chrome.storage.local.set({ [BASE_KEY]: req.apiBase.trim() || DEFAULT_API_BASE });
+      await chrome.storage.local.set({ [BASE_KEY]: normalizeApiBase(req.apiBase) });
       return { ok: true };
     case 'tasks':
       return api('/extension/tasks');
@@ -482,14 +522,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return { stopped: true };
     case 'govRunStart': {
       if (tabId !== undefined) throw new Error('Start government auto-apply from the extension popup.');
-      const q = (await api('/extension/gov/queue')) as GovQueue;
-      const eligible = q.jobs.filter((j) => isOfficialPage(j.applyUrl));
-      const job = (req.id ? eligible.find((j) => j.id === req.id) : eligible[0]) ?? null;
-      if (!job) return { started: false, reason: 'No open HTTPS official government jobs in queue.' };
-      await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
-      const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
-      if (tab.id) await setGovRun({ tabId: tab.id, job, queue: eligible, skippedIds: [] });
-      return { started: true, job };
+      return startGovRun(req.id);
     }
     case 'govRunNext': {
       const run = await getGovRun();
