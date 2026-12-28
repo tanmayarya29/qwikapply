@@ -1,0 +1,101 @@
+# QwikApply from the published images, on your own computer. Start it with ./start.sh (see README.md beside this file).
+# Every port is bound to 127.0.0.1, so nothing is reachable from another machine. To put it online, use deploy/ instead.
+name: qwikapply-release
+
+x-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://qwikapply:${DB_PASSWORD:?run ./start.sh}@postgres:5432/qwikapply
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  MINIO_ENDPOINT: files
+  MINIO_PORT: 8333
+  MINIO_ACCESS_KEY: qwikapply
+  MINIO_SECRET_KEY: ${FILES_PASSWORD:?run ./start.sh}
+  # Your browser downloads files from this address.
+  MINIO_PUBLIC_URL: http://localhost:59000
+  API_URL: http://localhost:3001
+  WEB_URL: http://localhost:3000
+  JWT_SECRET: ${JWT_SECRET:?run ./start.sh}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?run ./start.sh}
+  BROWSER_HEADLESS: 'true'
+
+x-api: &api
+  image: ghcr.io/tanmayarya29/qwikapply-api:${QWIKAPPLY_VERSION:?run ./start.sh}
+  restart: unless-stopped
+  env_file: .env
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: qwikapply, POSTGRES_PASSWORD: '${DB_PASSWORD:?run ./start.sh}', POSTGRES_DB: qwikapply }
+    volumes: ['pg:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U qwikapply'], interval: 3s, timeout: 3s, retries: 30 }
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # noeviction: the job queue must never lose a job to make room.
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes: ['redis:/data']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, timeout: 3s, retries: 30 }
+  files:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    ports: ['127.0.0.1:59000:8333']
+    environment: { AWS_ACCESS_KEY_ID: qwikapply, AWS_SECRET_ACCESS_KEY: '${FILES_PASSWORD:?run ./start.sh}' }
+    command: server -dir=/data -s3 -ip.bind=0.0.0.0
+    volumes: ['files:/data']
+    healthcheck: { test: ['CMD-SHELL', 'nc -z 127.0.0.1 8333'], interval: 3s, timeout: 3s, retries: 40 }
+
+  # Brings the database up to date, then ends. The API and worker wait for it.
+  migrate:
+    <<: *api
+    restart: 'no'
+    command: npx prisma migrate deploy
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    <<: *api
+    # Published on 3001, the address the Chrome extension looks for.
+    ports: ['127.0.0.1:3001:4000']
+    environment:
+      <<: *app-env
+      ROLE: api
+      API_PORT: 4000
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      files: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  worker:
+    <<: *api
+    image: ghcr.io/tanmayarya29/qwikapply-worker:${QWIKAPPLY_VERSION:?run ./start.sh}
+    environment:
+      <<: *app-env
+      ROLE: worker
+    # Chromium needs more than Docker's default 64MB /dev/shm.
+    shm_size: '1gb'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      files: { condition: service_healthy }
+  web:
+    image: ghcr.io/tanmayarya29/qwikapply-web:${QWIKAPPLY_VERSION:?run ./start.sh}
+    restart: unless-stopped
+    ports: ['127.0.0.1:3000:3000']
+    environment:
+      # The web server reaches the API inside Docker; your browser's live updates reach it on localhost.
+      API_URL: http://api:4000
+      NEXT_PUBLIC_REALTIME_URL: http://localhost:3001
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pg:
+  redis:
+  files:
