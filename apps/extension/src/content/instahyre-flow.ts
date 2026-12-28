@@ -120,7 +120,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
         }, 14);
         if (wall) return { wall, reported: false };
         if (!job) {
-          d.say(`No job modal opened for ${card.title} at ${card.company}; moving on…`);
+          d.say(`No job modal with Apply button opened for ${card.title} at ${card.company}; skipping…`);
+          await d.sleep(800);
         } else if (!job.apply) {
           d.say(`No in-site Apply button on ${card.title} at ${card.company}; skipping…`);
         } else if (!looseTitleMatches(job.title, d.facts)) {
@@ -148,8 +149,16 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
 
   /** null: this job is not for them after all. */
   const apply = async (card: Card, job: OpenJob): Promise<FlowEnd | null> => {
-    const url = await d.jobUrl();
-    if (!url) return null;
+    let url = await d.jobUrl();
+    if (!url) {
+      await d.sleep(500);
+      url = await d.jobUrl();
+    }
+    if (!url) {
+      d.say(`Could not read job link for ${job.title} at ${job.company}; skipping…`);
+      await d.sleep(1000);
+      return null;
+    }
     let id: string;
     try {
       id = await d.start({ url, title: job.title, company: job.company, ...(job.location ? { location: job.location } : {}) });
