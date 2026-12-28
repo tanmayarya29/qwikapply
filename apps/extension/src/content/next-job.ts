@@ -77,4 +77,6 @@ export async function passOver(url?: string): Promise<void> {
 
 export const chooseOnArrival = () => go(true);
 
+export const advanceJob = () => go(false);
+
 export const nextJob = { label: 'Fill next job', run: () => void go().catch((e: Error) => banner(e.message, nextJob)) };

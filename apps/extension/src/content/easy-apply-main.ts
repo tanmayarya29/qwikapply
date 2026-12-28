@@ -8,9 +8,9 @@ import type { AnswerResult, EasyApplyStatus, FieldDescriptor, FillResult, Resume
 import { FOR_THIS_JOB } from './apply-flow';
 import type { FieldItem } from './autofill';
 import { banner } from './banner';
-import { detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
+import { closeEasyApplyModal, closeSentNotice, detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
-import { nextJob, send } from './next-job';
+import { advanceJob, nextJob, passOver, send, sleep } from './next-job';
 import { currentValue } from './page';
 
 declare global {
@@ -63,12 +63,22 @@ async function run() {
   const report = (outcome: 'ready' | 'submitted' | 'stopped', reason?: StopReason, questions?: FieldDescriptor[]) =>
     applicationId ? send({ type: 'easyResult', applicationId, outcome, reason, questions }) : Promise.resolve();
   let alone = false;
+  let autoContinue = false;
+  let jobUrl: string | undefined;
   /** In the tab that works by itself, this job is over. */
   const end = (how: 'done' | 'stopped') => (alone ? send({ type: 'autoEnd', end: how }) : Promise.resolve());
+  const moveOn = async (note: string) => {
+    banner(`${note} Moving to the next job…`, nextJob);
+    await closeEasyApplyModal(document, sleep);
+    if (alone) return passOver(jobUrl);
+    await sleep(1500);
+    await advanceJob().catch((e: Error) => banner(e.message, nextJob));
+  };
   try {
     alone = (await send<{ auto: boolean }>({ type: 'autoRun?' })).auto;
     const url = linkedInJobUrl(location.href);
     if (!url) return banner('Open a LinkedIn job first.');
+    jobUrl = url;
     const wall = detectBlocker(document);
     if (wall) {
       banner(wall === 'login_wall' ? STOP_TEXT.login_wall : 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself first.');
@@ -84,6 +94,7 @@ async function run() {
     if (page.kind === 'none') return banner('There is no Easy Apply button on this page.', nextJob);
 
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
+    autoContinue = status.auto && (alone || status.autoNow);
     const names = jobNames(page.label, document.title);
     const problem = pageProblem(status, names.title ?? '');
     if (problem) {
@@ -114,10 +125,21 @@ async function run() {
       banner(`${STOP_TEXT[result.reason]}${asks}`, ...(canKeep ? [keep] : []), ...(CAN_CARRY_ON.includes(result.reason) ? [carryOn] : []));
       const byItself = status.auto && result.reason === 'question_unanswered';
       await report('stopped', result.reason, byItself ? result.questions : undefined);
-      if (alone) return void (await end(WALLS.includes(result.reason) ? 'stopped' : 'done'));
+      if (WALLS.includes(result.reason)) {
+        if (alone) await end('stopped');
+        return;
+      }
+      if (autoContinue) {
+        return void (await moveOn(
+          result.reason === 'question_unanswered'
+            ? 'Saved unknown questions to Inbox.'
+            : `Skipped (${result.reason.replace(/_/g, ' ')}).`,
+        ));
+      }
+      if (alone) return void (await end('done'));
       if (result.reason === 'closed') return banner(STOP_TEXT.closed, again, nextJob);
       // The user may finish the form without us.
-      if (CAN_CARRY_ON.includes(result.reason) || result.reason === 'form_changed') void follow(mine, report).catch(() => undefined);
+      if (CAN_CARRY_ON.includes(result.reason) || result.reason === 'form_changed') void follow(mine, report, false).catch(() => undefined);
       return;
     }
 
@@ -128,17 +150,28 @@ async function run() {
       banner('Every answer is known. Sending…');
       await send({ type: 'easySubmit', applicationId: id });
       const sent = await pressSubmit(document);
-      banner(sent === 'submitted' ? 'Sent, and recorded in QwikApply.' : STOP_TEXT[sent], nextJob);
       await (sent === 'submitted' ? report('submitted') : report('stopped', sent));
+      if (sent === 'submitted' && autoContinue) {
+        banner('Sent, and recorded in QwikApply. Moving to the next job…', nextJob);
+        await closeSentNotice(document, sleep);
+        if (alone) return void (await passOver(jobUrl));
+        await sleep(1500);
+        return void (await advanceJob().catch((e: Error) => banner(e.message, nextJob)));
+      }
+      banner(sent === 'submitted' ? 'Sent, and recorded in QwikApply.' : STOP_TEXT[sent], nextJob);
       return void (await end(sent === 'submitted' ? 'done' : 'stopped'));
     }
     banner(`The form is filled${result.resume ? `, with ${result.resume}` : ''}. Check every answer, then press Submit yourself.`);
     await report('ready');
-    void follow(mine, report).catch((e: Error) => banner(e.message, nextJob));
+    void follow(mine, report, autoContinue).catch((e: Error) => banner(e.message, nextJob));
   } catch (err) {
     // With the form open, going on from here is better than starting over.
     banner((err as Error).message, findModal(document) ? { label: 'Carry on filling', run: () => void run() } : nextJob);
     await report('stopped', 'error').catch(() => undefined);
+    if (autoContinue && !detectBlocker(document)) {
+      await moveOn('Skipped after error.').catch(() => end('done'));
+      return;
+    }
     await end('done').catch(() => undefined);
   } finally {
     busy = false;
@@ -146,12 +179,19 @@ async function run() {
 }
 
 /** Watches for what the user does with the form, to record it. A new run on the page takes over. */
-async function follow(mine: number, report: (outcome: 'submitted' | 'stopped', reason?: StopReason) => Promise<unknown>) {
+async function follow(mine: number, report: (outcome: 'submitted' | 'stopped', reason?: StopReason) => Promise<unknown>, autoContinue = false) {
   const end = await waitForUser(document);
   if (mine !== current || end === 'timeout') return;
   if (end === 'submitted') {
-    banner('Sent, and recorded in QwikApply.', nextJob);
     await report('submitted');
+    if (autoContinue) {
+      banner('Sent, and recorded in QwikApply. Moving to the next job…', nextJob);
+      await closeSentNotice(document, sleep);
+      await sleep(1500);
+      await advanceJob().catch((e: Error) => banner(e.message, nextJob));
+      return;
+    }
+    banner('Sent, and recorded in QwikApply.', nextJob);
   } else {
     banner(STOP_TEXT[end], ...(end === 'closed' ? [again, nextJob] : []));
     await report('stopped', end);

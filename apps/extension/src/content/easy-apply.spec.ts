@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { detectBlocker, fillEasyApply, findSubmit, pressSubmit, readJobPage, waitForUser, type FillDeps } from './easy-apply';
+import { closeEasyApplyModal, detectBlocker, fillEasyApply, findSubmit, pressSubmit, readJobPage, waitForUser, type FillDeps } from './easy-apply';
 import type { FieldDescriptor } from '../shared/types';
 
 /**
@@ -344,5 +344,36 @@ describe('detectBlocker', () => {
     expect(detectBlocker(document)).toBe('warning');
     document.body.innerHTML = '<div role="dialog"><p>You have reached the limit of 100 invitations this week.</p><button>Got it</button></div>';
     expect(detectBlocker(document)).toBe('warning');
+  });
+});
+
+describe('closeEasyApplyModal', () => {
+  const fastSleep = async () => undefined;
+
+  it('closes a sent confirmation notice', async () => {
+    document.body.innerHTML = '<div role="dialog"><h2>Your application was sent</h2><button id="done">Done</button></div>';
+    document.getElementById('done')!.onclick = () => {
+      document.body.innerHTML = '';
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
+  it('dismisses an open form and clicks Discard when prompted to save draft', async () => {
+    document.body.innerHTML = '<div role="dialog"><h2>Apply to Acme</h2><button aria-label="Dismiss"></button></div>';
+    document.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.onclick = () => {
+      document.body.innerHTML = '<div role="dialog"><h2>Save this application?</h2><button id="discard">Discard</button><button>Save</button></div>';
+      document.getElementById('discard')!.onclick = () => {
+        document.body.innerHTML = '';
+      };
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
+  it('never touches a blocker/captcha dialog', async () => {
+    document.body.innerHTML = '<div role="dialog"><h1>Quick security check</h1><button aria-label="Dismiss"></button></div>';
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(false);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });

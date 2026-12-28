@@ -316,6 +316,35 @@ export async function closeSentNotice(doc: Document, sleep: (ms: number) => Prom
 }
 
 /**
+ * Dismisses an open Easy Apply dialog (or its sent notice) so auto-apply can move to the next job.
+ * If LinkedIn asks whether to save the draft, clicks Discard. Never touches a blocker/captcha/warning dialog.
+ */
+export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => Promise<void> = realSleep): Promise<boolean> {
+  if (detectBlocker(doc)) return false;
+  if (detectConfirmation(doc)) {
+    await closeSentNotice(doc, sleep);
+    return !findModal(doc);
+  }
+  const modal = findModal(doc);
+  if (!modal) return true;
+  const dismiss = findButton(modal, /^(dismiss|close|cancel)$/i);
+  if (!dismiss) return false;
+  dismiss.click();
+  for (let i = 0; i < 10; i++) {
+    await sleep(200);
+    const next = findModal(doc);
+    if (!next) return true;
+    const discard = findButton(next, /^discard$/i);
+    if (discard) {
+      discard.click();
+      for (let j = 0; j < 10 && findModal(doc); j++) await sleep(200);
+      return !findModal(doc);
+    }
+  }
+  return !findModal(doc);
+}
+
+/**
  * Presses Submit, for a user who allowed it. 'submitted' only when LinkedIn says so; 'unconfirmed' when it stays silent, or
  * keeps the form open.
  */
