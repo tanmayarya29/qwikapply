@@ -282,15 +282,27 @@ async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'rea
   }
 }
 
+let govStartingPromise: Promise<{ started: boolean; reason?: string; job?: GovQueueJob }> | null = null;
 async function startGovRun(id?: string): Promise<{ started: boolean; reason?: string; job?: GovQueueJob }> {
-  const q = (await api('/extension/gov/queue')) as GovQueue;
-  const eligible = q.jobs.filter((j) => isOfficialPage(j.applyUrl));
-  const job = (id ? eligible.find((j) => j.id === id) : eligible[0]) ?? null;
-  if (!job) return { started: false, reason: 'No open HTTPS official government jobs in queue.' };
-  await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
-  const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
-  if (tab.id) await setGovRun({ tabId: tab.id, job, queue: eligible, skippedIds: [] });
-  return { started: true, job };
+  if (govStartingPromise) return govStartingPromise;
+  govStartingPromise = (async () => {
+    const existing = await getGovRun();
+    if (existing) {
+      await chrome.tabs.update(existing.tabId, { active: true }).catch(() => undefined);
+      return { started: true, job: existing.job };
+    }
+    const q = (await api('/extension/gov/queue')) as GovQueue;
+    const eligible = q.jobs.filter((j) => isOfficialPage(j.applyUrl));
+    const job = (id ? eligible.find((j) => j.id === id) : eligible[0]) ?? null;
+    if (!job) return { started: false, reason: 'No open HTTPS official government jobs in queue.' };
+    await api(`/extension/gov/jobs/${encodeURIComponent(job.id)}/status`, { method: 'PUT', body: { status: 'applying' } }).catch(() => undefined);
+    const tab = await chrome.tabs.create({ url: job.applyUrl, active: true });
+    if (tab.id) await setGovRun({ tabId: tab.id, job, queue: eligible, skippedIds: [] });
+    return { started: true, job };
+  })().finally(() => {
+    govStartingPromise = null;
+  });
+  return govStartingPromise;
 }
 keepAlarm(chrome.alarms, 'linkedInAuto', TRY_EVERY_MIN);
 chrome.tabs.onRemoved.addListener((tabId: number) => {
@@ -442,6 +454,12 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       if (req.url) await markOpened(req.url);
       await chrome.storage.session.set({ [RUN_KEY]: { ...run, passed: run.passed + 1 } });
       return { more: run.passed + 1 < MAX_PASSED };
+    }
+    case 'autoAdvance': {
+      const run = await autoRun();
+      if (!run || run.tabId !== tabId) return { ok: false };
+      if (req.url) await markOpened(req.url);
+      return { ok: true };
     }
     case 'autoEnd':
       if ((await autoRun())?.tabId === tabId) await endRun(req.end);

@@ -102,7 +102,7 @@ export function readBoardCards(site: BoardSiteId, doc: Document, baseHref: strin
     const card = a.closest('article, [class*="jobTuple"], [class*="job-card"], [class*="srp-jobtuple"], [data-job-id], li') ?? a.parentElement;
     const company = norm(card?.querySelector('[class*="comp-name"], [class*="companyName"], [class*="company"], a[href*="-jobs-"]')?.textContent) || 'Unknown';
     const location = norm(card?.querySelector('[class*="loc"], [class*="location"]')?.textContent);
-    const statusText = Array.from(card?.querySelectorAll('button, [role="status"], [class*="applied"], [class*="status"], [class*="badge"], .tag') ?? [])
+    const statusText = Array.from(card?.querySelectorAll('button, [role="status"], [class*="applied"], [class*="status"], [class*="badge"]') ?? [])
       .map((el) => norm(el.textContent))
       .join(' ');
     const applied = /\bapplied\b/i.test(statusText);
@@ -237,7 +237,7 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
       await d.report(id, { outcome: 'stopped', reason: wall });
       return { wall, reported: true };
     }
-    const confirmText = shown(doc, 'button, [role="status"], [role="alert"], .toast, .alert, .notification, [class*="applied"], [class*="status"], [class*="success"], [class*="confirm"], h1, h2, h3')
+    const confirmText = shown(doc, '[role="status"], [role="alert"], .toast, .alert, .notification, [class*="applied"], [class*="status"], [class*="success"], [class*="confirm"]')
       .map((el) => norm(el.textContent))
       .join(' ');
     const strongConfirm = /application sent|successfully applied|you(?:'ve| have) applied/i;
@@ -303,7 +303,7 @@ export function startBoardSite(site: BoardSiteId) {
         allowed: async () => !!(await ask<SiteFacts>({ type: 'siteFacts' })).sites.find((s) => s.site === site)?.allowed,
         submit: (applicationId) => ask({ type: 'siteSubmit', applicationId }),
         report: (applicationId, result) => ask({ type: 'siteResult', applicationId, result }),
-        answers: (fields) => send<AnswerResult[]>({ type: 'answers', url: location.href.split(/[?#]/)[0], fields }),
+        answers: async (fields) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url: location.href.split(/[?#]/)[0], fields })).answers,
       });
       if (typeof end === 'string') {
         if (end === 'done' && !BOARD_CONFIG[site].jobLinkRe.test(location.pathname)) return; // navigating to the picked job

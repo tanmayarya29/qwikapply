@@ -5,16 +5,17 @@ import { ExtensionTasksService } from './extension-tasks.service';
 describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
   it('expands role synonyms and experience levels deterministically', () => {
     const out = expandRoleKeywords(['SDE'], 4);
+    expect(out).toContain('SDE');
     expect(out).toContain('Software Engineer');
     expect(out).toContain('SWE');
     expect(out).toContain('II Software Engineer');
   });
 
-  it('asks QALearnerAgent only for unanswered required non-user-only text questions and enforces confidence >= 0.7', async () => {
+  it('asks QALearnerAgent only for unanswered required non-user-only text questions on a known application and enforces confidence >= 0.7', async () => {
     const prisma: any = {
       applicationProfile: { findUnique: vi.fn(async () => ({})) },
       qAEntry: { findMany: vi.fn(async () => []) },
-      application: { findFirst: vi.fn(async () => null) },
+      application: { findFirst: vi.fn(async () => ({ job: { location: null, countries: [], company: { name: 'Acme' } } })) },
       resume: { findFirst: vi.fn(async () => null) },
     };
     const qaLearner: any = {
@@ -29,19 +30,36 @@ describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
       { key: 'q2', label: 'Do you require visa sponsorship?', fieldType: 'text', required: true },
       { key: 'q3', label: 'What is your favorite side project?', fieldType: 'text', required: true },
       { key: 'q4', label: 'Optional note about anything else', fieldType: 'text', required: false },
+      { key: 'q5', label: 'What is your current salary expectation?', fieldType: 'text', required: true },
     ]);
     expect(qaLearner.answerQuestion).toHaveBeenCalledTimes(2);
     expect(res.answers[0]).toMatchObject({ key: 'q1', value: 'Built Kafka pipelines', source: 'ai', userOnly: false });
     expect(res.answers[1]).toMatchObject({ key: 'q2', value: null, userOnly: true });
     expect(res.answers[2]).toMatchObject({ key: 'q3', value: null, source: null });
     expect(res.answers[3]).toMatchObject({ key: 'q4', value: null });
+    expect(res.answers[4]).toMatchObject({ key: 'q5', value: null });
+  });
+
+  it('skips QALearnerAgent when there is no matching application for the URL', async () => {
+    const prisma: any = {
+      applicationProfile: { findUnique: vi.fn(async () => ({})) },
+      qAEntry: { findMany: vi.fn(async () => []) },
+      application: { findFirst: vi.fn(async () => null) },
+      resume: { findFirst: vi.fn(async () => null) },
+    };
+    const qaLearner: any = { answerQuestion: vi.fn() };
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, undefined, qaLearner);
+    await svc.answers('u1', 'https://arbitrary.example/form', [
+      { key: 'q1', label: 'Describe your experience with distributed systems', fieldType: 'textarea', required: true },
+    ]);
+    expect(qaLearner.answerQuestion).not.toHaveBeenCalled();
   });
 
   it('degrades gracefully when QALearnerAgent throws', async () => {
     const prisma: any = {
       applicationProfile: { findUnique: vi.fn(async () => ({})) },
       qAEntry: { findMany: vi.fn(async () => []) },
-      application: { findFirst: vi.fn(async () => null) },
+      application: { findFirst: vi.fn(async () => ({ job: { location: null, countries: [], company: { name: 'Acme' } } })) },
       resume: { findFirst: vi.fn(async () => null) },
     };
     const qaLearner: any = { answerQuestion: vi.fn(async () => { throw new Error('LLM down'); }) };

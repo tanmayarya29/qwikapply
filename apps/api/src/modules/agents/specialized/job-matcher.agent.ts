@@ -41,7 +41,7 @@ export function expandRoleKeywords(keywords: string[], experienceYears?: number)
   const expanded = new Set<string>();
   for (const kw of keywords) {
     const key = kw.toLowerCase().replace(/\s+/g, '');
-    const syns = ROLE_SYNONYMS[key] || [kw];
+    const syns = ROLE_SYNONYMS[key] ? [kw, ...ROLE_SYNONYMS[key]] : [kw];
     for (const syn of syns) {
       expanded.add(syn);
       for (const prefix of levelPrefixes) {

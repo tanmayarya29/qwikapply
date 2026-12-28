@@ -27,4 +27,21 @@ describe('page-snapshot', () => {
     expect(JSON.stringify(snap)).not.toContain('private draft text');
     expect(snap.fields?.find((f) => f.label.includes('Email'))).toMatchObject({ fieldType: 'email', required: true, hasValue: true });
   });
+
+  it('omits password/sensitive inputs from fields while setting hasPasswordInput, and reads submit input value', () => {
+    document.body.innerHTML = `
+      <form>
+        <label for="u">Username</label><input id="u" type="text" value="alice" />
+        <label for="pw">Password</label><input id="pw" type="password" value="s3cr3t!" />
+        <label for="otp">Code</label><input id="otp" type="text" autocomplete="one-time-code" value="123456" />
+        <input type="submit" value="Sign In" />
+      </form>`;
+    const snap = buildPageSnapshot(document, 'https://example.com/login');
+    expect(snap.hasPasswordInput).toBe(true);
+    expect(snap.fields?.some((f) => f.fieldType === 'password')).toBe(false);
+    expect(snap.fields?.some((f) => f.label === 'Code')).toBe(false);
+    expect(snap.buttons).toContain('Sign In');
+    expect(JSON.stringify(snap)).not.toContain('s3cr3t!');
+    expect(JSON.stringify(snap)).not.toContain('123456');
+  });
 });

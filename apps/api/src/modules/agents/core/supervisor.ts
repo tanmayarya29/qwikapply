@@ -96,17 +96,17 @@ Return JSON with: taskType, priority, agentToInvoke, reasoning, params, requires
   private fallbackRoute(task: string): SupervisorDecision {
     const lower = task.toLowerCase();
 
-    if (lower.includes('gov') || lower.includes('government') || lower.includes('official portal')) {
+    if (/\bgov(?:ernment|t)?\b/.test(lower) || lower.includes('official portal')) {
       return { taskType: TaskType.GOV_APPLY, priority: 'high', agentToInvoke: 'gov_apply', reasoning: 'Keyword match: government portal', params: {}, requiresHITL: true };
+    }
+    if (lower.includes('resume') || lower.includes('tailor') || lower.includes('cv')) {
+      return { taskType: TaskType.TAILOR_RESUME, priority: 'high', agentToInvoke: 'resume_tailor', reasoning: 'Keyword match: resume', params: {}, requiresHITL: false };
     }
     if (lower.includes('analyze') || lower.includes('page snapshot') || lower.includes('classify page')) {
       return { taskType: TaskType.ANALYZE_PAGE, priority: 'high', agentToInvoke: 'page_analyzer', reasoning: 'Keyword match: page analysis', params: {}, requiresHITL: false };
     }
     if (lower.includes('match') || lower.includes('find job') || lower.includes('search')) {
       return { taskType: TaskType.MATCH_JOBS, priority: 'medium', agentToInvoke: 'job_matcher', reasoning: 'Keyword match: job search', params: {}, requiresHITL: false };
-    }
-    if (lower.includes('resume') || lower.includes('tailor') || lower.includes('cv')) {
-      return { taskType: TaskType.TAILOR_RESUME, priority: 'high', agentToInvoke: 'resume_tailor', reasoning: 'Keyword match: resume', params: {}, requiresHITL: false };
     }
     if (lower.includes('apply') || lower.includes('fill') || lower.includes('form')) {
       return { taskType: TaskType.FILL_FORM, priority: 'high', agentToInvoke: 'form_filler', reasoning: 'Keyword match: form fill', params: {}, requiresHITL: false };

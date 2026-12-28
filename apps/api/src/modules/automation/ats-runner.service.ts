@@ -413,16 +413,17 @@ export class AtsRunnerService {
         await new Promise((r) => setTimeout(r, code || mailOver ? 0 : 250));
         if (code) return code;
         const waited = Date.now() - startedAt;
-        if (asked === null && waited < Math.min(USER_CODE_WAIT_MS, remaining) && (mailOver || waited >= ASK_USER_AFTER_MS)) {
+        const maxWait = Math.min(USER_CODE_WAIT_MS, remaining);
+        if (asked === null && waited < maxWait && (mailOver || waited >= ASK_USER_AFTER_MS)) {
           asked = await this.telegramCodes!.ask(userId, id, label).catch(() => false);
           if (asked) await input.timeline('SUBMITTING', 'Asked you for the code on Telegram');
         }
         if (asked) {
           code ??= await this.telegramCodes!.take(id).catch(() => null);
           if (code) return code;
-          if (waited >= Math.min(USER_CODE_WAIT_MS, remaining)) return null;
+          if (waited >= maxWait) return null;
           await new Promise((r) => setTimeout(r, 1000));
-        } else if (mailOver && asked === false) return code;
+        } else if (mailOver && (asked === false || waited >= maxWait)) return code;
       }
     } finally {
       done = true;

@@ -22,9 +22,9 @@ export interface EmailClassification {
 
 const CODE_RE = /\b(?:verification|security|one[- ]time|otp)\s+code\b|\bverify your email\b|\bconfirm your application code\b/i;
 const OFFER_RE = /\b(?:offer of employment|job offer|pleased to extend an offer|we['’]?d like to offer you|congratulations.*offer)\b/i;
-const INTERVIEW_RE = /\b(?:interview|schedule a call|phone screen|technical screen|video call|chat with (?:our|the) team|next round|hiring manager)\b/i;
+const INTERVIEW_RE = /\b(?:interview|schedule a call|phone screen|technical screen|video call|chat with (?:our|the) team|next round)\b/i;
 const ASSESSMENT_RE = /\b(?:coding (?:challenge|test|assessment)|online assessment|take[- ]home|hackerrank|codility|codesignal|karat)\b/i;
-const REJECTION_RE = /\b(?:unfortunately|not moving forward|will not be moving forward|decided not to proceed|other candidates|regret to inform|position has been filled|not selected)\b/i;
+const REJECTION_RE = /\b(?:not moving forward|will not be moving forward|decided not to proceed|other candidates|regret to inform|position has been filled|not selected|unfortunately[, ]+(?:we|your|after|the))\b/i;
 const CONFIRM_RE = /\b(?:thank you for applying|thanks for applying|application received|we received your application|successfully submitted your application|your application to)\b/i;
 
 const CLASSIFY_SCHEMA: JsonSchema = {
@@ -38,9 +38,9 @@ const CLASSIFY_SCHEMA: JsonSchema = {
 };
 
 const OUTCOME_TO_STATUS: Record<EmailOutcome, string | null> = {
-  offer: 'offer',
-  interview: 'interview',
-  assessment: 'interview',
+  offer: 'offered',
+  interview: 'interviewing',
+  assessment: 'interviewing',
   rejection: 'rejected',
   confirmation: 'submitted',
   security_code: null,
@@ -61,6 +61,9 @@ export function classifyApplicationEmail(subject: string, snippet = ''): EmailCl
   }
   if (ASSESSMENT_RE.test(text)) {
     return { outcome: 'assessment', confidence: 0.9, suggestedAppStatus: OUTCOME_TO_STATUS.assessment, mode: 'deterministic', reasoning: 'Assessment or coding test invitation detected.' };
+  }
+  if (CONFIRM_RE.test(text) && !/\b(?:interview|schedule a call|phone screen|technical screen|video call|next round)\b/i.test(subject)) {
+    return { outcome: 'confirmation', confidence: 0.9, suggestedAppStatus: OUTCOME_TO_STATUS.confirmation, mode: 'deterministic', reasoning: 'Application receipt confirmation detected.' };
   }
   if (INTERVIEW_RE.test(text)) {
     return { outcome: 'interview', confidence: 0.85, suggestedAppStatus: OUTCOME_TO_STATUS.interview, mode: 'deterministic', reasoning: 'Interview scheduling language detected.' };
@@ -105,7 +108,7 @@ export class StatusCheckerAgent extends BaseAgent {
       );
       return {
         outcome: llm.outcome,
-        confidence: Math.max(0, Math.min(1, llm.confidence ?? 0.5)),
+        confidence: Number.isFinite(llm.confidence) ? Math.max(0, Math.min(1, llm.confidence)) : 0.5,
         suggestedAppStatus: OUTCOME_TO_STATUS[llm.outcome] ?? null,
         mode: 'llm',
         reasoning: llm.reasoning || base.reasoning,

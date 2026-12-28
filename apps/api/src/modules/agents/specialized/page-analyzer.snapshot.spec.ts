@@ -78,4 +78,26 @@ describe('analyzeDomSnapshot', () => {
       recommendedAction: 'wait',
     });
   });
+
+  it('enforces domain boundaries, checks title for blockers, and keeps remember-me login as login', () => {
+    expect(analyzeDomSnapshot({ url: 'https://evil-linkedin.com/jobs' }).platform).toBe('custom');
+    expect(analyzeDomSnapshot({ url: 'https://www.linkedin.com/jobs/view/1', title: 'Security Verification' })).toMatchObject({
+      pageType: 'blocker',
+      blocker: 'captcha',
+      recommendedAction: 'ask_user',
+    });
+    expect(analyzeDomSnapshot({
+      url: 'https://acme.wd5.myworkdayjobs.com/login',
+      headings: ['Sign In'],
+      hasPasswordInput: true,
+      fields: [
+        { label: 'Email', fieldType: 'email', required: true },
+        { label: 'Password', fieldType: 'password', required: true },
+        { label: 'Remember me', fieldType: 'checkbox', required: false },
+      ],
+    })).toMatchObject({
+      pageType: 'login',
+      recommendedAction: 'login',
+    });
+  });
 });

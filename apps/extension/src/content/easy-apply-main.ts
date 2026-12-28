@@ -10,7 +10,7 @@ import type { FieldItem } from './autofill';
 import { banner } from './banner';
 import { closeEasyApplyModal, closeSentNotice, detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
-import { advanceJob, nextJob, passOver, send, sleep } from './next-job';
+import { advanceAfterSubmit, advanceJob, nextJob, passOver, send, sleep } from './next-job';
 import { buildPageSnapshot } from './page-snapshot';
 import type { PageSnapshotAnalysis } from '../shared/types';
 import { currentValue } from './page';
@@ -71,7 +71,17 @@ async function run() {
   const end = (how: 'done' | 'stopped') => (alone ? send({ type: 'autoEnd', end: how }) : Promise.resolve());
   const moveOn = async (note: string) => {
     banner(`${note} Moving to the next job…`, nextJob);
-    await closeEasyApplyModal(document, sleep);
+    const closed = await closeEasyApplyModal(document, sleep);
+    if (!closed) {
+      const blocker = detectBlocker(document);
+      if (alone) {
+        if (blocker && blocker !== 'login_wall') await send({ type: 'linkedInHold', reason: blocker }).catch(() => undefined);
+        await end('stopped');
+      } else {
+        banner(blocker ? 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself.' : 'Close the open form before moving to the next job.', nextJob);
+      }
+      return;
+    }
     if (alone) return passOver(jobUrl);
     await sleep(1500);
     await advanceJob().catch((e: Error) => banner(e.message, nextJob));
@@ -79,7 +89,11 @@ async function run() {
   try {
     alone = (await send<{ auto: boolean }>({ type: 'autoRun?' })).auto;
     const url = linkedInJobUrl(location.href);
-    if (!url) return banner('Open a LinkedIn job first.');
+    if (!url) {
+      banner('Open a LinkedIn job first.');
+      if (alone) await end('done');
+      return;
+    }
     jobUrl = url;
     const wall = detectBlocker(document);
     if (wall) {
@@ -91,9 +105,21 @@ async function run() {
       return;
     }
     const page = readJobPage(document);
-    if (page.kind === 'external') return banner('This job takes applications on the company’s own site. Open it there and use Autofill.', nextJob);
-    if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', nextJob);
-    if (page.kind === 'none') return banner('There is no Easy Apply button on this page.', nextJob);
+    if (page.kind === 'external') {
+      banner('This job takes applications on the company’s own site. Open it there and use Autofill.', nextJob);
+      if (alone) await passOver(jobUrl);
+      return;
+    }
+    if (page.kind === 'applied') {
+      banner('LinkedIn says you have already applied to this job.', nextJob);
+      if (alone) await passOver(jobUrl);
+      return;
+    }
+    if (page.kind === 'none') {
+      banner('There is no Easy Apply button on this page.', nextJob);
+      if (alone) await passOver(jobUrl);
+      return;
+    }
 
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
     autoContinue = status.auto && (alone || status.autoNow);
@@ -166,7 +192,7 @@ async function run() {
       if (sent === 'submitted' && autoContinue) {
         banner('Sent, and recorded in QwikApply. Moving to the next job…', nextJob);
         await closeSentNotice(document, sleep);
-        if (alone) return void (await passOver(jobUrl));
+        if (alone) return void (await advanceAfterSubmit(jobUrl));
         await sleep(1500);
         return void (await advanceJob().catch((e: Error) => banner(e.message, nextJob)));
       }
@@ -178,9 +204,11 @@ async function run() {
     void follow(mine, report, autoContinue).catch((e: Error) => banner(e.message, nextJob));
   } catch (err) {
     // With the form open, going on from here is better than starting over.
-    banner((err as Error).message, findModal(document) ? { label: 'Carry on filling', run: () => void run() } : nextJob);
+    const message = (err as Error).message;
+    banner(message, findModal(document) ? { label: 'Carry on filling', run: () => void run() } : nextJob);
     await report('stopped', 'error').catch(() => undefined);
-    if (autoContinue && !detectBlocker(document)) {
+    const fatalError = /\b(?:unlinked|not linked|401|403|429|limit|cap|paused|network|failed to fetch|offline)\b/i.test(message);
+    if (autoContinue && !detectBlocker(document) && (alone || (applicationId !== null && !fatalError))) {
       await moveOn('Skipped after error.').catch(() => end('done'));
       return;
     }

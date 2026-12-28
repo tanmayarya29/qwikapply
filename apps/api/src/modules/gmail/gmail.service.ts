@@ -1071,7 +1071,8 @@ export class GmailService implements OnModuleInit {
             markSeen: false,
           });
           const latest = fetched[0];
-          const all = latest?.parts.find((p: any) => p.which === '');
+          if (!latest) return null;
+          const all = latest.parts.find((p: any) => p.which === '');
           let subject = 'No Subject';
           let from = 'Unknown Sender';
           let date = new Date();

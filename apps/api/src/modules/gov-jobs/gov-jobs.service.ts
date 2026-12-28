@@ -387,19 +387,24 @@ function toDto(job: GovJob, status: string | null): GovJobDto {
 async function fetchPdf(url: string): Promise<Uint8Array> {
   let current = url;
   let res: Response | null = null;
+  // State Bank of India's server can take over a minute for one notice; share one budget across hops.
+  const signal = AbortSignal.timeout(180_000);
   for (let hop = 0; hop < 5; hop++) {
     await assertPublicHttpUrl(current);
-    // State Bank of India's server can take over a minute for one notice.
-    res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(180_000), headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
+    res = await fetch(current, { redirect: 'manual', signal, headers: { 'User-Agent': ATS_USER_AGENT, Accept: 'application/pdf' } });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
+      await res.body?.cancel().catch(() => undefined);
       if (!loc) throw new Error(`Redirect without location for ${current}`);
       current = new URL(loc, current).toString();
       continue;
     }
     break;
   }
-  if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? 'redirect'} for ${url}`);
+  if (!res || !res.ok) {
+    await res?.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${res?.status ?? 'redirect'} for ${url}`);
+  }
   const len = Number(res.headers.get('content-length') ?? 0);
   if (len > MAX_PDF) throw new Error(`PDF exceeds size limit: ${url}`);
   const chunks: Uint8Array[] = [];
