@@ -2,6 +2,7 @@ import { ConflictException, Injectable, Logger, NotFoundException, Optional } fr
 import * as fs from 'fs';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { AppState } from '../agents/core/state-machine';
+import { QALearnerAgent } from '../agents/specialized/qa-learner.agent';
 import { SUBMITTED_FAMILY_STATUSES, buildTerminalUpdate } from '../automation/run-outcome';
 import { pickResumeFile, resumeFileName } from '../automation/ats-runner.service';
 import { StorageService } from '../storage/storage.service';
@@ -52,6 +53,7 @@ export class ExtensionTasksService {
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly matching?: MatchingService,
     @Optional() private readonly personal?: PersonalAnswersService,
+    @Optional() private readonly qaLearner?: QALearnerAgent,
   ) {}
 
   /** Jobs waiting for the user to apply in their own browser. */
@@ -129,7 +131,7 @@ export class ExtensionTasksService {
     const personal = app && this.personal ? await this.personal.context(userId, app.job, profile?.country) : null;
     if (personal) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false };
 
-    const answers = fields.map((f) => {
+    const answers: { key: string; value: string | null; source: string | null; userOnly: boolean }[] = fields.map((f) => {
       const field: ResolverField = {
         key: f.key,
         label: f.label,
@@ -142,6 +144,32 @@ export class ExtensionTasksService {
       const r = resolveAnswer(field, rp, qa, ctx);
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
+
+    // Non-blocking QALearnerAgent assist for up to 3 unanswered, required, non-user-only text/textarea questions.
+    if (this.qaLearner) {
+      const pending = fields
+        .map((f, idx) => ({ f, idx }))
+        .filter(({ f, idx }) => !answers[idx].value && !answers[idx].userOnly && f.required && (f.fieldType === 'text' || f.fieldType === 'textarea') && f.label.trim().length >= 8)
+        .slice(0, 3);
+      await Promise.all(
+        pending.map(async ({ f, idx }) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const timeout = new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), 6000);
+            });
+            const learned = await Promise.race([this.qaLearner!.answerQuestion(userId, f.label, f.fieldType), timeout]);
+            if (learned && learned.source !== 'needs_human' && learned.confidence >= 0.7 && learned.answer?.trim()) {
+              answers[idx] = { key: f.key, value: learned.answer.trim(), source: 'ai', userOnly: false };
+            }
+          } catch {
+            // Non-blocking fallback: leave unanswered so it routes to Inbox without stalling the form.
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        }),
+      );
+    }
 
     return {
       answers,

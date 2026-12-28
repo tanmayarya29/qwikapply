@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from 'vitest';
+import { expandRoleKeywords } from '../agents/specialized/job-matcher.agent';
+import { ExtensionTasksService } from './extension-tasks.service';
+
+describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
+  it('expands role synonyms and experience levels deterministically', () => {
+    const out = expandRoleKeywords(['SDE'], 4);
+    expect(out).toContain('Software Engineer');
+    expect(out).toContain('SWE');
+    expect(out).toContain('II Software Engineer');
+  });
+
+  it('asks QALearnerAgent only for unanswered required non-user-only text questions and enforces confidence >= 0.7', async () => {
+    const prisma: any = {
+      applicationProfile: { findUnique: vi.fn(async () => ({})) },
+      qAEntry: { findMany: vi.fn(async () => []) },
+      application: { findFirst: vi.fn(async () => null) },
+      resume: { findFirst: vi.fn(async () => null) },
+    };
+    const qaLearner: any = {
+      answerQuestion: vi.fn(async (_u: string, q: string) => {
+        if (q.includes('distributed systems')) return { answer: 'Built Kafka pipelines', confidence: 0.82, source: 'resume', questionCategory: 'TECHNICAL' };
+        return { answer: 'Not sure', confidence: 0.4, source: 'ai_generated', questionCategory: 'CUSTOM' };
+      }),
+    };
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, undefined, qaLearner);
+    const res = await svc.answers('u1', 'https://jobs.lever.co/acme/1', [
+      { key: 'q1', label: 'Describe your experience with distributed systems', fieldType: 'textarea', required: true },
+      { key: 'q2', label: 'Do you require visa sponsorship?', fieldType: 'text', required: true },
+      { key: 'q3', label: 'What is your favorite side project?', fieldType: 'text', required: true },
+      { key: 'q4', label: 'Optional note about anything else', fieldType: 'text', required: false },
+    ]);
+    expect(qaLearner.answerQuestion).toHaveBeenCalledTimes(2);
+    expect(res.answers[0]).toMatchObject({ key: 'q1', value: 'Built Kafka pipelines', source: 'ai', userOnly: false });
+    expect(res.answers[1]).toMatchObject({ key: 'q2', value: null, userOnly: true });
+    expect(res.answers[2]).toMatchObject({ key: 'q3', value: null, source: null });
+    expect(res.answers[3]).toMatchObject({ key: 'q4', value: null });
+  });
+
+  it('degrades gracefully when QALearnerAgent throws', async () => {
+    const prisma: any = {
+      applicationProfile: { findUnique: vi.fn(async () => ({})) },
+      qAEntry: { findMany: vi.fn(async () => []) },
+      application: { findFirst: vi.fn(async () => null) },
+      resume: { findFirst: vi.fn(async () => null) },
+    };
+    const qaLearner: any = { answerQuestion: vi.fn(async () => { throw new Error('LLM down'); }) };
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, undefined, qaLearner);
+    const res = await svc.answers('u1', 'https://jobs.lever.co/acme/1', [
+      { key: 'q1', label: 'Why are you excited about this engineering role?', fieldType: 'textarea', required: true },
+    ]);
+    expect(res.answers[0]).toMatchObject({ key: 'q1', value: null, source: null });
+  });
+});
