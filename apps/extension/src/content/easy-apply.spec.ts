@@ -371,6 +371,32 @@ describe('closeEasyApplyModal', () => {
     expect(document.body.innerHTML).toBe('');
   });
 
+  it('clicks Discard when LinkedIn stacks "Save this application?" on top of the open Easy Apply dialog', async () => {
+    document.body.innerHTML = '<div role="dialog" id="apply"><h2>Apply to iMerit</h2><button aria-label="Dismiss"></button></div>';
+    document.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.onclick = () => {
+      const prompt = document.createElement('div');
+      prompt.setAttribute('role', 'alertdialog');
+      prompt.innerHTML = '<h2>Save this application?</h2><p>Your application will be discarded.</p><button id="discard">Discard</button><button>Save</button>';
+      prompt.querySelector<HTMLButtonElement>('#discard')!.onclick = () => {
+        document.body.innerHTML = '';
+      };
+      document.body.append(prompt);
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
+  it('clicks Discard immediately if "Save this application?" is already stacked open', async () => {
+    document.body.innerHTML = `
+      <div role="dialog"><h2>Apply to iMerit</h2><button aria-label="Dismiss"></button></div>
+      <div role="alertdialog"><h2>Save this application?</h2><p>Your application will be discarded.</p><button id="discard">Discard</button><button>Save</button></div>`;
+    document.getElementById('discard')!.onclick = () => {
+      document.body.innerHTML = '';
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
   it('never touches a blocker/captcha dialog', async () => {
     document.body.innerHTML = '<div role="dialog"><h1>Quick security check</h1><button aria-label="Dismiss"></button></div>';
     expect(await closeEasyApplyModal(document, fastSleep)).toBe(false);
