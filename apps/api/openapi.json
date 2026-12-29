@@ -11002,6 +11002,17 @@
       "InboxQuestionGroupDto": {
         "type": "object",
         "properties": {
+          "matchScore": {
+            "type": "number",
+            "description": "Similarity percentage (0-100) across grouped wording variants, when more than one phrasing was merged."
+          },
+          "variants": {
+            "description": "Distinct wording variants merged into this group (present only when > 1).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },

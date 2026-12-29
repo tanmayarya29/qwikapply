@@ -6,7 +6,7 @@ import { choiceLimit, joinChoices, splitChoices } from '../../common/form-rules/
 import { homeOf } from '../jobs/only-sponsored';
 import { toRemote, toVisa } from '../jobs/who-can-apply';
 import { isUserOnly } from '../../common/form-rules/user-only';
-import { questionIdentity, saysTooLittle } from '../profile/answer-resolver';
+import { questionIdentity, questionSimilarity, saysTooLittle } from '../profile/answer-resolver';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { AppStatus, skippedUpdate } from '../applications/statuses';
 import { TERMS_OPTIONS } from '../personal-answers/terms';
@@ -414,7 +414,13 @@ export class InboxService {
    */
   private async settleOthers(userId: string, questions: InboxQuestion[], answers: Record<string, string>, answeredId?: string) {
     const known = new Map<string, string>();
-    for (const q of questions) if (answers[q.key]) known.set(questionNorm(q), answers[q.key]);
+    const answeredEntries: { q: InboxQuestion; norm: string; answer: string }[] = [];
+    for (const q of questions) {
+      if (!answers[q.key]) continue;
+      const norm = questionNorm(q);
+      known.set(norm, answers[q.key]);
+      answeredEntries.push({ q, norm, answer: answers[q.key] });
+    }
     if (!known.size) return [];
 
     const others = await this.prisma.inboxItem.findMany({
@@ -426,9 +432,21 @@ export class InboxService {
       const oq = askable(other.payload);
       // It also waits on a question we may not ask, so an answer here cannot let it go on.
       if (oq.length !== ((other.payload as any)?.questions ?? []).length) continue;
+      const otherCompany = other.application?.job?.company?.name ?? null;
       const mapped: Record<string, string> = {};
       const left = oq.filter((q) => {
-        const a = known.get(questionNorm(q));
+        let a = known.get(questionNorm(q));
+        if (!a && !q.personal && !q.terms) {
+          let bestScore = 0;
+          for (const entry of answeredEntries) {
+            if (entry.q.personal || entry.q.terms) continue;
+            const sim = questionSimilarity(q.label, entry.q.label, otherCompany, null);
+            if (sim >= 0.78 && sim > bestScore && fits(q, entry.answer)) {
+              bestScore = sim;
+              a = entry.answer;
+            }
+          }
+        }
         if (!a || !fits(q, a)) return true;
         mapped[q.key] = a;
         return false;
@@ -494,12 +512,20 @@ export class InboxService {
       const trait = known && q.personal ? traitKey(fieldOf(q)) : null;
       return trait && !known!.traits.includes(trait) ? { id: topicId(trait) } : { id: questionId(q) };
     };
-    const groups = new Map<string, InboxQuestionGroupDto & { standing?: StandingKey }>();
+    const groups = new Map<string, InboxQuestionGroupDto & { standing?: StandingKey; minSim?: number; labelSet?: Set<string> }>();
     for (const item of items) {
       for (const q of askable(item.payload)) {
         const { id, standing } = topicOf(q);
         const ours = standing && { ...STANDING_QUESTIONS[standing], options: [...STANDING_QUESTIONS[standing].options], fieldType: 'radio', required: q.required, personal: true };
-        const group = groups.get(id) ?? { id, question: { ...(ours ?? shown(q)), key: id }, jobs: [], ...(standing ? { standing } : {}) };
+        const group = groups.get(id) ?? {
+          id,
+          question: { ...(ours ?? shown(q)), key: id },
+          jobs: [],
+          labelSet: new Set<string>(),
+          ...(standing ? { standing } : {}),
+        };
+        const label = (ours ? ours.label : shown(q).label).trim();
+        if (label) group.labelSet!.add(label);
         if (q.required) group.question.required = true;
         if (!standing && q.draft) group.question.draft ??= q.draft;
         const before = !standing && !q.personal && short.get(questionIdentity(q.label, q.key));
@@ -511,7 +537,53 @@ export class InboxService {
         groups.set(id, group);
       }
     }
-    return [...groups.values()].sort((a, b) => b.jobs.length - a.jobs.length);
+    // Second pass: collapse semantically equivalent non-personal, non-terms groups (>= 78% match)
+    // so e.g. "Why Baseten?" and "Why do you want to work at Baseten?" become one card with match %.
+    const sameFieldKind = (a: string, b: string) =>
+      a === b || ((a === 'text' || a === 'textarea') && (b === 'text' || b === 'textarea'));
+    const sameOptions = (a?: string[], b?: string[]) =>
+      JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+    const merged: (InboxQuestionGroupDto & { standing?: StandingKey; minSim?: number; labelSet?: Set<string> })[] = [];
+    for (const g of groups.values()) {
+      const canMerge = !g.standing && !g.question.personal && !g.question.terms;
+      let target: (typeof merged)[number] | undefined;
+      let bestSim = 0;
+      if (canMerge) {
+        for (const m of merged) {
+          if (m.standing || m.question.personal || m.question.terms) continue;
+          if (!sameFieldKind(m.question.fieldType, g.question.fieldType) || !sameOptions(m.question.options, g.question.options)) continue;
+          const compM = m.jobs.length === 1 ? m.jobs[0].company : null;
+          const compG = g.jobs.length === 1 ? g.jobs[0].company : null;
+          const sim = questionSimilarity(m.question.label, g.question.label, compM, compG);
+          if (sim >= 0.78 && sim > bestSim) {
+            bestSim = sim;
+            target = m;
+          }
+        }
+      }
+      if (target) {
+        if (g.question.required) target.question.required = true;
+        target.question.draft ??= g.question.draft;
+        target.question.tooShort ??= g.question.tooShort;
+        for (const l of g.labelSet ?? []) target.labelSet!.add(l);
+        for (const j of g.jobs) {
+          if (!target.jobs.some((x) => x.applicationId === j.applicationId)) target.jobs.push(j);
+        }
+        const pct = Math.round(bestSim * 100);
+        target.minSim = target.minSim === undefined ? pct : Math.min(target.minSim, pct);
+      } else {
+        merged.push(g);
+      }
+    }
+    return merged
+      .map(({ labelSet, minSim, ...g }) => {
+        const variants = [...(labelSet ?? [])];
+        return {
+          ...g,
+          ...(variants.length > 1 ? { variants, matchScore: minSim ?? 100 } : {}),
+        };
+      })
+      .sort((a, b) => b.jobs.length - a.jobs.length);
   }
 
   /** Answers any number of those questions at once and lets every application that is now complete go on. */
@@ -523,10 +595,24 @@ export class InboxService {
     const once: Partial<Record<StandingKey, boolean>> = {};
     for (const g of groups) if (g.standing && answers[g.id]) once[g.standing] = standingValue(g.standing, answers[g.id])!;
     const asked = questions.filter((q) => !groups.some((g) => g.id === q.key && g.standing));
+    const variantQuestions: InboxQuestion[] = [];
+    const variantAnswers: Record<string, string> = {};
+    for (const g of groups) {
+      if (g.standing || !answers[g.id] || !g.variants || g.variants.length <= 1) continue;
+      for (let i = 0; i < g.variants.length; i++) {
+        const vLabel = g.variants[i];
+        if (vLabel === g.question.label) continue;
+        const vk = `${g.id}__v${i}`;
+        variantQuestions.push({ ...g.question, key: vk, label: vLabel, required: false });
+        variantAnswers[vk] = answers[g.id];
+      }
+    }
+    const allAsked = [...asked, ...variantQuestions];
+    const allAnswers = { ...answers, ...variantAnswers };
     if (Object.keys(once).length) await this.personal!.saveStanding(userId, once);
-    await this.keep(userId, asked, answers);
+    await this.keep(userId, allAsked, allAnswers);
     await this.endRefused(userId, asked, answers);
-    const ids = [...new Set([...(await this.settleOthers(userId, asked, answers)), ...(await this.settleMore(userId))])];
+    const ids = [...new Set([...(await this.settleOthers(userId, allAsked, allAnswers)), ...(await this.settleMore(userId))])];
     await this.trace(ids, traceText('question'));
     if (ids.length) await this.emit({ userId, applicationIds: ids, kind: 'question' });
     return { saved: Object.keys(answers).length, resolvedApplicationIds: ids };

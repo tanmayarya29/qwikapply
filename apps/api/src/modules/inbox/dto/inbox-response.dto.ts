@@ -52,6 +52,12 @@ export class InboxQuestionGroupDto {
   id: string;
   question: InboxQuestionDto;
   jobs: InboxQuestionJobDto[];
+  /** Similarity percentage (0-100) across grouped wording variants, when more than one phrasing was merged. */
+  @ApiPropertyOptional({ type: Number })
+  matchScore?: number;
+  /** Distinct wording variants merged into this group (present only when > 1). */
+  @ApiPropertyOptional({ type: [String] })
+  variants?: string[];
 }
 
 export class InboxQuestionsAnsweredDto {
