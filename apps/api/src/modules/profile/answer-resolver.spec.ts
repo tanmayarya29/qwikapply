@@ -184,6 +184,14 @@ describe('numbers, dates', () => {
       { question: 'What is your current CTC/ last drawn CTC?', answer: '3500000' },
     ]).answer).toBe('35');
   });
+  it('separates current base/fixed from total CTC and skips component/breakdown fields', () => {
+    const p = { ...profile, salaryCurrency: 'INR', salaryExpectation: 4_000_000, extra: { currentSalary: 3_800_000, currentBaseSalary: 2_000_000 } };
+    expect(r('What is your current CTC?', {}, p).answer).toBe('3800000 INR');
+    expect(r('Current Compensation (Fixed + variable)', {}, p).answer).toBe('3800000 INR');
+    expect(r('What is your current fixed annual CTC (in INR)?', {}, p).answer).toBe('2000000 INR');
+    expect(r('Current fixed salary (LPA)', { fieldType: 'number' }, p).answer).toBe('20');
+    expect(r('What is your current Compensation (Base, Bonus, RSU)?', {}, p).answer).toBeNull();
+  });
   it('start date as ISO', () => {
     expect(r('Earliest start date', { fieldType: 'date' }).answer).toBe('2099-01-15');
     expect(r('When can you start?').answer).toBe('2099-01-15');
