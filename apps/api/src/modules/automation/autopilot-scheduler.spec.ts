@@ -132,7 +132,7 @@ describe('AutopilotSchedulerService', () => {
     await t.svc.runOnce(WED);
     const where = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
     expect(where).toMatchObject({ userId: 'u1', status: 'matched', matchScore: { not: null }, submitAttemptedAt: null });
-    expect(where.job).toEqual({ isActive: true, platform: { notIn: ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'linkedin_post', 'job_alert'] } });
+    expect(where.job).toEqual({ isActive: true, platform: { notIn: ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio', 'usajobs', 'adzuna', 'themuse', 'linkedin_post', 'job_alert'] } });
   });
 
   it('leaves out companies applied to within the cooldown, and only those', async () => {

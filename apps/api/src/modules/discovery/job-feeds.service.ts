@@ -1,10 +1,30 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { stripHtml, whoCanApply } from './discovery.util';
-import { type FeedJob, type FeedSource, jobicyStatus, readHimalayas, readJobicy, readPlatsbanken, readRemoteOk } from './job-feeds';
+import {
+  type FeedJob,
+  type FeedSource,
+  isAdzunaEnabled,
+  isArbeitnowEnabled,
+  isTheMuseEnabled,
+  isUsaJobsEnabled,
+  jobicyStatus,
+  readAdzuna,
+  readArbeitnow,
+  readHimalayas,
+  readJobicy,
+  readPersonio,
+  readPlatsbanken,
+  readRecruitee,
+  readRemoteOk,
+  readRemotive,
+  readTheMuse,
+  readUsaJobs,
+  readWeWorkRemotely,
+} from './job-feeds';
 import { TECH_TITLE_RE } from './starter-companies';
 
 /** A job the feed has not confirmed for this long is closed; it reopens if the feed lists it again. */
@@ -13,16 +33,36 @@ const STATUS_BATCH = 100;
 
 const sameTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const READERS = [['himalayas', readHimalayas], ['jobicy', readJobicy], ['remoteok', readRemoteOk], ['platsbanken', readPlatsbanken]] as const;
+const READERS: ReadonlyArray<{ source: FeedSource; read: (pause: () => Promise<void>) => AsyncGenerator<FeedJob[]>; enabled?: () => boolean }> = [
+  { source: 'himalayas', read: readHimalayas },
+  { source: 'jobicy', read: readJobicy },
+  { source: 'remoteok', read: readRemoteOk },
+  { source: 'platsbanken', read: readPlatsbanken },
+  { source: 'remotive', read: readRemotive },
+  { source: 'weworkremotely', read: readWeWorkRemotely },
+  { source: 'arbeitnow', read: readArbeitnow, enabled: isArbeitnowEnabled },
+  { source: 'recruitee', read: readRecruitee },
+  { source: 'personio', read: readPersonio },
+  { source: 'usajobs', read: readUsaJobs, enabled: isUsaJobsEnabled },
+  { source: 'adzuna', read: readAdzuna, enabled: isAdzunaEnabled },
+  { source: 'themuse', read: readTheMuse, enabled: isTheMuseEnabled },
+];
+
+const FEED_SOURCES: FeedSource[] = READERS.map((r) => r.source);
 
 /**
- * Jobs from feeds whose terms we read on 2026-12-24. Himalayas and Jobicy allow commercial use when the source is named
- * and the apply link stays theirs. Himalayas jobs must not be passed on, so never put them in public JobPosting data.
- * Remote OK asks for a followed link to its page and its name, never its logo. Platsbanken, the Swedish employment
- * service, publishes its ads as CC0.
+ * Jobs from public feeds and opt-in country connectors.
+ * - Himalayas & Jobicy allow commercial use when the source is named and the apply link stays theirs.
+ * - Remote OK asks for a followed link to its page and its name, never its logo.
+ * - Platsbanken (Swedish employment service) publishes its ads as CC0.
+ * - Remotive grants public API access (max 4x/day) when Remotive is credited and linked back.
+ * - We Work Remotely publishes official RSS feeds keeping apply links on weworkremotely.com.
+ * - Arbeitnow publishes a keyless EU/Germany board API (attribution requested; disable via ARBEITNOW_ENABLED=false).
+ * - Recruitee & Personio read public employer JSON/XML feeds directly (add extra slugs via RECRUITEE_BOARDS / PERSONIO_BOARDS).
+ * - USAJOBS, Adzuna, and The Muse stay idle (0 requests) unless their official API keys are configured.
  */
 @Injectable()
-export class JobFeedsService {
+export class JobFeedsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(JobFeedsService.name);
 
   /** Replaceable in tests. */
@@ -33,6 +73,13 @@ export class JobFeedsService {
     private readonly ephemeral: EphemeralStoreService,
   ) {}
 
+  /** Fetch feed jobs on first boot instead of waiting 6 hours on a fresh install. */
+  async onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test' || !this.prisma.jobListing?.findFirst) return;
+    if (await this.prisma.jobListing.findFirst({ where: { platform: { in: FEED_SOURCES } }, select: { id: true } })) return;
+    void this.runScheduledFeeds();
+  }
+
   /** Every 6 hours, half past, so it does not start together with the company boards. Hourly matching picks the jobs up. */
   @Cron('30 */6 * * *')
   async runScheduledFeeds() {
@@ -41,7 +88,8 @@ export class JobFeedsService {
 
   async syncAll() {
     const failed: string[] = [];
-    for (const [source, read] of READERS) {
+    for (const { source, read, enabled } of READERS) {
+      if (enabled && !enabled()) continue;
       let stored = 0;
       try {
         for await (const jobs of read(this.pause)) for (const job of jobs) if (await this.store(job)) stored++;
