@@ -66,20 +66,23 @@ function setup(existing: { title: string }[] = []) {
   return { svc, prisma };
 }
 
+const hostOf = (url: string) => new URL(url).hostname;
 const serve = (himaJobs: any[] | Error) => {
   fetchText.mockImplementation(async (url: string) => {
-    if (url.includes('weworkremotely.com')) return '<rss><channel></channel></rss>';
-    if (url.includes('personio.de')) return '<workzag-jobs></workzag-jobs>';
+    const h = hostOf(url);
+    if (h === 'weworkremotely.com') return '<rss><channel></channel></rss>';
+    if (h.endsWith('.jobs.personio.de')) return '<workzag-jobs></workzag-jobs>';
     return '';
   });
   fetchJson.mockImplementation(async (url: string) => {
+    const h = hostOf(url);
     if (url.includes('/status?')) return { jobs: [{ id: 7, status: 'active' }, { id: 8, status: 'closed' }, { id: 9, status: 'unknown' }] };
-    if (url.includes('jobicy.com')) return { jobs: [jobicy()], hasMore: false };
-    if (url.includes('remoteok.com')) return [];
-    if (url.includes('jobtechdev.se')) return { hits: [] };
-    if (url.includes('remotive.com')) return { jobs: [] };
-    if (url.includes('arbeitnow.com')) return { data: [], links: {} };
-    if (url.includes('recruitee.com')) return { offers: [] };
+    if (h === 'jobicy.com') return { jobs: [jobicy()], hasMore: false };
+    if (h === 'remoteok.com') return [];
+    if (h === 'jobsearch.api.jobtechdev.se') return { hits: [] };
+    if (h === 'remotive.com') return { jobs: [] };
+    if (h === 'www.arbeitnow.com') return { data: [], links: {} };
+    if (h.endsWith('.recruitee.com')) return { offers: [] };
     if (himaJobs instanceof Error) throw himaJobs;
     return { jobs: url.includes('country=India') && url.endsWith('page=1') ? himaJobs : [] };
   });
