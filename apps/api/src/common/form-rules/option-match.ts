@@ -21,10 +21,13 @@ function dialCode(s: string): string | null {
 }
 
 /** The option whose range contains n ("3-5 years", "5+", "less than 2", "Above 7", "4"). */
-export function matchNumberOption(n: number, options: string[]): string | null {
-  const hits = options.filter((o) => {
+export function matchNumberOption(n: number, options: string[], opts?: { preferUpperOnBoundary?: boolean }): string | null {
+  const parse = (o: string) => {
     const s = o.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1');
     const nums = (s.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+    return { o, s, nums };
+  };
+  const hits = options.map(parse).filter(({ s, nums }) => {
     if (!nums.length) return n === 0 && /\b(?:none|fresher|no experience|immediate(?:ly)?)\b/.test(s);
     if (nums.length >= 2) return n >= nums[0] && n <= nums[1];
     if (/less than|under|below|<|fewer|up to/.test(s)) return /up to/.test(s) ? n <= nums[0] : n < nums[0];
@@ -32,7 +35,14 @@ export function matchNumberOption(n: number, options: string[]): string | null {
     if (/\+|or more|at least|(?:and|or) above/.test(s)) return n >= nums[0];
     return n === nums[0];
   });
-  return hits.length === 1 ? hits[0] : null;
+  if (hits.length === 1) return hits[0].o;
+  // Opt-in for contiguous salary brackets (e.g. "3,000,000 - 4,000,000" and "4,000,000 - 5,000,000"):
+  // follow half-open [lo, hi) when exactly one range starts at n. Generic calls keep null on ambiguity.
+  if (opts?.preferUpperOnBoundary && hits.length > 1 && hits.every((h) => h.nums.length >= 2)) {
+    const startsHere = hits.filter((h) => h.nums[0] === n);
+    if (startsHere.length === 1) return startsHere[0].o;
+  }
+  return null;
 }
 
 /** The option for a number of days, where options may count in weeks or months ("1 month", "3 months and above"). */

@@ -160,6 +160,20 @@ describe('6. years with named technologies', () => {
     // Unchanged when flag is not enabled (default for other users).
     expect(run(field('How many years of work experience do you have with Dynatrace?*', undefined, { fieldType: 'text' }), { ...base, yearsExperience: 4 }, ctx()).answer).toBeNull();
   });
+  it('answers Yes/No experience questions from resume text and skills without fabricating', () => {
+    const c = ctx({
+      resumeText: 'Built LLM-powered APIs with FastAPI, Python, Docker, and AWS.',
+      resumeSkills: ['Python', 'FastAPI', 'AWS', 'Docker'],
+    });
+    expect(run(field('Do you have experience working with cloud platforms such as AWS, GCP, or Azure?', YN), base, c).answer).toBe('Yes');
+    expect(run(field('Do you have hands-on experience developing LLM-powered applications and integrating foundation models?', YN), base, c).answer).toBe('Yes');
+    // Unlisted tech stays null (never fabricates Yes or No).
+    expect(run(field('Do you have experience with Terraform?', YN), base, c).answer).toBeNull();
+    // "and" list requires all named technologies on the resume.
+    expect(run(field('Do you have experience with AWS and Terraform?', YN), base, c).answer).toBeNull();
+    // Years-of-experience questions remain handled by years rules, not Yes/No skill check.
+    expect(run(field('Do you have at least 7+ years of experience with AWS?', YN), { ...base, yearsExperience: 4 }, c).answer).toBe('No');
+  });
 });
 
 describe('late-hours flag', () => {

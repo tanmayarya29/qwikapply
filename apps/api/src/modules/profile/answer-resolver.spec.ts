@@ -162,6 +162,27 @@ describe('numbers, dates', () => {
     expect(r('Notice period').answer).toBe('30 days');
     expect(r('Notice period', {}, { ...profile, noticePeriodDays: 0 }).answer).toBe('Immediately');
     expect(r('Notice period (days)', { fieldType: 'number' }).answer).toBe('30');
+    const digitsOnly = { ...profile, extra: { noticePeriodDigitsOnly: true } };
+    expect(r('What is your notice period?', {}, digitsOnly).answer).toBe('30');
+    expect(r('What is your notice period?', {}, { ...digitsOnly, noticePeriodDays: 0 }).answer).toBe('0');
+    expect(r('What is your notice period?', { fieldType: 'select', options: ['Immediate', '0-30 Days', '31-60 Days'] }, digitsOnly).answer).toBe('0-30 Days');
+  });
+  it('breaks contiguous salary bracket boundary ties using half-open [lo, hi)', () => {
+    const inrProfile = { ...profile, salaryCurrency: 'INR', salaryExpectation: 4_000_000 };
+    expect(r('What are your fixed salary expectations?', {
+      fieldType: 'select',
+      options: ['3,000,000 - 4,000,000 INR', '4,000,000 - 5,000,000 INR'],
+    }, inrProfile).answer).toBe('4,000,000 - 5,000,000 INR');
+  });
+  it('supports optional extra.currentSalary and INR->LPA conversion from QA bank', () => {
+    const inrProfile = { ...profile, salaryCurrency: 'INR', salaryExpectation: 4_000_000, extra: { currentSalary: 3_500_000 } };
+    expect(r('What is your current CTC/ last drawn CTC?', {}, inrProfile).answer).toBe('3500000 INR');
+    expect(r('What is your current CTC (LPA)?', { fieldType: 'number' }, inrProfile).answer).toBe('35');
+    // Without extra.currentSalary, falls back to QA bank and converts unmarked INR using profile currency.
+    const noCurrent = { ...profile, salaryCurrency: 'INR', salaryExpectation: 4_000_000 };
+    expect(r('What is your current CTC (in LPA)?', { fieldType: 'number' }, noCurrent, [
+      { question: 'What is your current CTC/ last drawn CTC?', answer: '3500000' },
+    ]).answer).toBe('35');
   });
   it('start date as ISO', () => {
     expect(r('Earliest start date', { fieldType: 'date' }).answer).toBe('2099-01-15');

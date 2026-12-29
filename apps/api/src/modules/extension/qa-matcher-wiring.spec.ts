@@ -55,6 +55,25 @@ describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
     expect(qaLearner.answerQuestion).not.toHaveBeenCalled();
   });
 
+  it('passes resume text and skills into resolveAnswer for Yes/No experience checks', async () => {
+    const prisma: any = {
+      applicationProfile: { findUnique: vi.fn(async () => ({ yearsExperience: 4, noticePeriodDays: 30, extra: { noticePeriodDigitsOnly: true } })) },
+      qAEntry: { findMany: vi.fn(async () => []) },
+      application: { findFirst: vi.fn(async () => ({ job: { location: 'Bengaluru', countries: ['India'], company: { name: 'iMerit' } } })) },
+      resume: { findFirst: vi.fn(async () => ({ rawText: 'Built LLM-powered systems on AWS and Docker.', contentJson: { skills: ['AWS', 'Docker', 'Python'] } })) },
+      jobPreference: { findUnique: vi.fn(async () => ({ locations: '["Bengaluru"]' })) },
+    };
+    const svc = new ExtensionTasksService(prisma, {} as any);
+    const res = await svc.answers('u1', 'https://www.linkedin.com/jobs/view/1/apply/', [
+      { key: 'r1', label: 'Do you have experience working with cloud platforms such as AWS, GCP, or Azure?', fieldType: 'radio', options: ['Yes', 'No'], required: true },
+      { key: 'r2', label: 'Do you have hands-on experience developing LLM-powered applications?', fieldType: 'radio', options: ['Yes', 'No'], required: true },
+      { key: 'n1', label: 'What is your notice period?', fieldType: 'text', required: true },
+    ]);
+    expect(res.answers[0]).toMatchObject({ key: 'r1', value: 'Yes', source: 'derived' });
+    expect(res.answers[1]).toMatchObject({ key: 'r2', value: 'Yes', source: 'derived' });
+    expect(res.answers[2]).toMatchObject({ key: 'n1', value: '30', source: 'profile' });
+  });
+
   it('degrades gracefully when QALearnerAgent throws', async () => {
     const prisma: any = {
       applicationProfile: { findUnique: vi.fn(async () => ({})) },
