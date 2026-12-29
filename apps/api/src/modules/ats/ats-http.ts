@@ -19,6 +19,8 @@ export interface AtsFetchOptions {
   accept?: string;
   /** JSON body: switches the request to POST (used only for read-only list endpoints that require POST). */
   jsonBody?: unknown;
+  /** Optional extra headers (e.g. official API keys / User-Agent overrides). */
+  headers?: Record<string, string>;
 }
 
 /** Allow only simple path-segment tokens (board names / ids) to be spliced into URLs. */
@@ -41,6 +43,7 @@ async function attempt(url: string, opts: AtsFetchOptions): Promise<Response> {
       'User-Agent': ATS_USER_AGENT,
       Accept: opts.accept ?? 'application/json, text/html;q=0.8, */*;q=0.5',
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers ?? {}),
     },
     ...(hasBody ? { body: JSON.stringify(opts.jsonBody) } : {}),
   });

@@ -1,7 +1,20 @@
-import { atsFetchJson } from '../ats/ats-http';
+import * as cheerio from 'cheerio';
+import { atsFetchJson, atsFetchText } from '../ats/ats-http';
 import { formatPay, type PayRange } from '../ats/pay-range';
 
-export type FeedSource = 'himalayas' | 'jobicy' | 'remoteok' | 'platsbanken';
+export type FeedSource =
+  | 'himalayas'
+  | 'jobicy'
+  | 'remoteok'
+  | 'platsbanken'
+  | 'remotive'
+  | 'weworkremotely'
+  | 'arbeitnow'
+  | 'recruitee'
+  | 'personio'
+  | 'usajobs'
+  | 'adzuna'
+  | 'themuse';
 
 export interface FeedJob {
   source: FeedSource;
@@ -220,4 +233,417 @@ export async function jobicyStatus(ids: string[]): Promise<{ open: string[]; clo
   const data = await atsFetchJson<{ jobs?: { id: number; status: string }[] }>(`https://jobicy.com/api/jobs/status?ids=${ids.join(',')}`);
   const having = (status: string) => (data.jobs ?? []).filter((j) => j.status === status).map((j) => String(j.id));
   return { open: having('active'), closed: having('closed') };
+}
+
+// ------------------------------------------------------------------ Remotive (keyless, attribution required, max 4x/day)
+
+interface RemotiveJob {
+  id?: number | string;
+  url?: string;
+  title?: string;
+  company_name?: string;
+  job_type?: string;
+  publication_date?: string;
+  candidate_required_location?: string;
+  salary?: string;
+  description?: string;
+}
+
+export function mapRemotive(j: RemotiveJob): FeedJob | null {
+  if (!j.id || !j.title || !j.company_name || !j.url || !onHost(j.url, 'remotive.com')) return null;
+  const where = (j.candidate_required_location ?? '').trim();
+  return {
+    source: 'remotive',
+    externalId: String(j.id),
+    title: j.title.trim(),
+    url: j.url,
+    companyName: j.company_name.trim(),
+    location: !where ? 'Remote' : /\b(?:worldwide|anywhere)\b/i.test(where) ? 'Remote, Worldwide' : /\bremote\b/i.test(where) ? where : `Remote, ${where}`,
+    descriptionHtml: j.description ?? '',
+    salary: j.salary?.trim() || undefined,
+    jobType: j.job_type?.replace(/_/g, ' ') || undefined,
+    postedAt: j.publication_date ? validDate(new Date(j.publication_date)) : undefined,
+  };
+}
+
+export async function* readRemotive(): AsyncGenerator<FeedJob[]> {
+  const data = await atsFetchJson<{ jobs?: RemotiveJob[] }>('https://remotive.com/api/remote-jobs?category=software-dev');
+  yield (data.jobs ?? []).map(mapRemotive).filter((j): j is FeedJob => j !== null);
+}
+
+// ------------------------------------------------------------------ We Work Remotely (official public RSS)
+
+const WWR_FEEDS = [
+  'https://weworkremotely.com/categories/remote-programming-jobs.rss',
+  'https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss',
+];
+
+export function mapWwrRss(xml: string): FeedJob[] {
+  const $ = cheerio.load(xml, { xmlMode: true });
+  const out: FeedJob[] = [];
+  $('item').each((_i, el) => {
+    const rawTitle = $(el).find('title').first().text().trim();
+    const link = $(el).find('link').first().text().trim();
+    const guid = $(el).find('guid').first().text().trim() || link;
+    if (!rawTitle || !guid || !onHost(link, 'weworkremotely.com')) return;
+    const colon = rawTitle.indexOf(':');
+    const companyName = colon > 0 ? rawTitle.slice(0, colon).trim() : 'Unknown';
+    const title = colon > 0 ? rawTitle.slice(colon + 1).trim() : rawTitle;
+    if (!title) return;
+    const region = $(el).find('region').first().text().trim();
+    const pubDate = $(el).find('pubDate').first().text().trim();
+    const type = $(el).find('type').first().text().trim();
+    const descriptionHtml = $(el).find('description').first().text().trim();
+    out.push({
+      source: 'weworkremotely',
+      externalId: guid,
+      title,
+      url: link,
+      companyName,
+      location: !region ? 'Remote' : /\b(?:anywhere|worldwide)\b/i.test(region) ? 'Remote, Worldwide' : `Remote, ${region}`,
+      descriptionHtml,
+      jobType: type || undefined,
+      postedAt: pubDate ? validDate(new Date(pubDate)) : undefined,
+    });
+  });
+  return out;
+}
+
+export async function* readWeWorkRemotely(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  for (let i = 0; i < WWR_FEEDS.length; i++) {
+    const xml = await atsFetchText(WWR_FEEDS[i], { accept: 'application/rss+xml, application/xml, text/xml' });
+    yield mapWwrRss(xml);
+    if (i < WWR_FEEDS.length - 1) await pause();
+  }
+}
+
+// ------------------------------------------------------------------ Arbeitnow (Germany / Europe / remote / visa)
+
+interface ArbeitnowJob {
+  slug?: string;
+  company_name?: string;
+  title?: string;
+  description?: string;
+  remote?: boolean;
+  url?: string;
+  job_types?: string[];
+  location?: string;
+  created_at?: number;
+}
+
+export function mapArbeitnow(j: ArbeitnowJob): FeedJob | null {
+  if (!j.slug || !j.title || !j.company_name || !j.url || !onHost(j.url, 'www.arbeitnow.com')) return null;
+  const loc = (j.location ?? '').trim();
+  return {
+    source: 'arbeitnow',
+    externalId: j.slug,
+    title: j.title.trim(),
+    url: j.url,
+    companyName: j.company_name.trim(),
+    location: j.remote ? (loc && !/\bremote\b/i.test(loc) ? `Remote, ${loc}` : loc || 'Remote') : loc || 'Europe',
+    descriptionHtml: j.description ?? '',
+    jobType: j.job_types?.filter(Boolean).join(', ') || undefined,
+    postedAt: j.created_at ? validDate(new Date(j.created_at * 1000)) : undefined,
+  };
+}
+
+const ARBEITNOW_PAGES = 3;
+export const isArbeitnowEnabled = () => process.env.ARBEITNOW_ENABLED !== 'false';
+
+export async function* readArbeitnow(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  if (!isArbeitnowEnabled()) return;
+  for (let page = 1; page <= ARBEITNOW_PAGES; page++) {
+    const data = await atsFetchJson<{ data?: ArbeitnowJob[]; links?: { next?: string | null } }>(
+      `https://www.arbeitnow.com/api/job-board-api?page=${page}`,
+    );
+    const batch = (data.data ?? []).map(mapArbeitnow).filter((j): j is FeedJob => j !== null);
+    if (batch.length) yield batch;
+    if (!data.links?.next) return;
+    await pause();
+  }
+}
+
+// ------------------------------------------------------------------ Recruitee (keyless public JSON boards, EU-heavy)
+
+export interface BoardEntry {
+  name: string;
+  slug: string;
+}
+
+const DEFAULT_RECRUITEE_BOARDS: BoardEntry[] = [
+  { name: 'bunq', slug: 'bunq' },
+  { name: 'Channable', slug: 'channable' },
+];
+
+function parseBoardEnv(raw: string | undefined, fallback: BoardEntry[]): BoardEntry[] {
+  const extra = (raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^[a-z0-9][a-z0-9-]{0,62}$/i.test(s))
+    .map((slug) => ({ name: slug, slug: slug.toLowerCase() }));
+  const seen = new Set<string>();
+  return [...fallback, ...extra].filter((b) => (seen.has(b.slug) ? false : (seen.add(b.slug), true)));
+}
+
+interface RecruiteeOffer {
+  id?: number | string;
+  slug?: string;
+  title?: string;
+  status?: string;
+  location?: string;
+  city?: string;
+  country?: string;
+  remote?: boolean;
+  careers_url?: string;
+  careers_apply_url?: string;
+  description?: string;
+  requirements?: string;
+  published_at?: string;
+}
+
+export function mapRecruitee(board: BoardEntry, o: RecruiteeOffer): FeedJob | null {
+  if (!o.id || !o.title || (o.status && o.status !== 'published')) return null;
+  const link = o.careers_url || o.careers_apply_url || '';
+  if (!/^https:\/\//i.test(link)) return null;
+  const loc = [o.city, o.country].filter(Boolean).join(', ') || o.location?.trim() || '';
+  return {
+    source: 'recruitee',
+    externalId: `${board.slug}:${o.id}`,
+    title: o.title.trim(),
+    url: link,
+    companyName: board.name,
+    location: o.remote ? (loc ? `Remote, ${loc}` : 'Remote') : loc || 'Europe',
+    descriptionHtml: [o.description, o.requirements].filter(Boolean).join('\n'),
+    postedAt: o.published_at ? validDate(new Date(o.published_at)) : undefined,
+  };
+}
+
+export async function* readRecruitee(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  const boards = parseBoardEnv(process.env.RECRUITEE_BOARDS, DEFAULT_RECRUITEE_BOARDS);
+  for (let i = 0; i < boards.length; i++) {
+    const b = boards[i];
+    const data = await atsFetchJson<{ offers?: RecruiteeOffer[] }>(`https://${b.slug}.recruitee.com/api/offers/`);
+    yield (data.offers ?? []).map((o) => mapRecruitee(b, o)).filter((j): j is FeedJob => j !== null);
+    if (i < boards.length - 1) await pause();
+  }
+}
+
+// ------------------------------------------------------------------ Personio (keyless public XML boards, DACH/EU-heavy)
+
+const DEFAULT_PERSONIO_BOARDS: BoardEntry[] = [
+  { name: '1Komma5Grad', slug: '1komma5grad' },
+  { name: 'Personio', slug: 'personio' },
+  { name: 'Westwing', slug: 'westwing' },
+  { name: 'Clark', slug: 'clark' },
+  { name: 'Finanzguru', slug: 'finanzguru' },
+];
+
+export function mapPersonioXml(board: BoardEntry, xml: string): FeedJob[] {
+  const $ = cheerio.load(xml, { xmlMode: true });
+  const out: FeedJob[] = [];
+  $('position').each((_i, el) => {
+    const id = $(el).find('id').first().text().trim();
+    const title = $(el).find('name').first().text().trim();
+    if (!id || !title) return;
+    const office = $(el).find('office').first().text().trim();
+    const emp = $(el).find('employmentType').first().text().trim();
+    const createdAt = $(el).find('createdAt').first().text().trim();
+    const applyUrl = $(el).find('applyUrl').first().text().trim();
+    const url = /^https:\/\//i.test(applyUrl) ? applyUrl : `https://${board.slug}.jobs.personio.de/job/${id}`;
+    const descParts: string[] = [];
+    $(el).find('jobDescription').each((_j, d) => {
+      const heading = $(d).find('name').first().text().trim();
+      const val = $(d).find('value').first().text().trim();
+      if (val) descParts.push(heading ? `<h3>${heading}</h3>${val}` : val);
+    });
+    const combined = $(el).find('jobDescriptionCombined').first().text().trim();
+    out.push({
+      source: 'personio',
+      externalId: `${board.slug}:${id}`,
+      title,
+      url,
+      companyName: $(el).find('subcompany').first().text().trim() || board.name,
+      location: office ? `${office}, Germany` : 'Germany',
+      descriptionHtml: descParts.join('\n') || combined || '',
+      jobType: emp || undefined,
+      postedAt: createdAt ? validDate(new Date(createdAt)) : undefined,
+    });
+  });
+  return out;
+}
+
+export async function* readPersonio(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  const boards = parseBoardEnv(process.env.PERSONIO_BOARDS, DEFAULT_PERSONIO_BOARDS);
+  for (let i = 0; i < boards.length; i++) {
+    const b = boards[i];
+    const xml = await atsFetchText(`https://${b.slug}.jobs.personio.de/xml?language=en`, { accept: 'application/xml, text/xml' });
+    yield mapPersonioXml(b, xml);
+    if (i < boards.length - 1) await pause();
+  }
+}
+
+// ------------------------------------------------------------------ Keyed country connectors (env-gated, 0 requests without keys)
+
+interface UsaJobsItem {
+  MatchedObjectId?: string;
+  MatchedObjectDescriptor?: {
+    PositionTitle?: string;
+    OrganizationName?: string;
+    PositionURI?: string;
+    PositionLocationDisplay?: string;
+    PublicationStartDate?: string;
+    PositionRemuneration?: { MinimumRange?: string; MaximumRange?: string; RateIntervalCode?: string }[];
+    UserArea?: { Details?: { JobSummary?: string } };
+  };
+}
+
+export const isUsaJobsEnabled = () => Boolean(process.env.USAJOBS_API_KEY?.trim() && process.env.USAJOBS_EMAIL?.trim());
+
+export function mapUsaJobs(item: UsaJobsItem): FeedJob | null {
+  const d = item.MatchedObjectDescriptor;
+  if (!item.MatchedObjectId || !d?.PositionTitle || !d.OrganizationName || !d.PositionURI || !onHost(d.PositionURI, 'www.usajobs.gov')) return null;
+  const rem = d.PositionRemuneration?.[0];
+  const salary = formatPay([{
+    min: rem?.MinimumRange ? Number(rem.MinimumRange) : undefined,
+    max: rem?.MaximumRange ? Number(rem.MaximumRange) : undefined,
+    currency: 'USD',
+    period: rem?.RateIntervalCode === 'Per Hour' ? 'hour' : 'year',
+  }]);
+  return {
+    source: 'usajobs',
+    externalId: item.MatchedObjectId,
+    title: d.PositionTitle.trim(),
+    url: d.PositionURI,
+    companyName: d.OrganizationName.trim(),
+    location: d.PositionLocationDisplay?.trim() || 'United States',
+    descriptionHtml: d.UserArea?.Details?.JobSummary ?? '',
+    salary,
+    postedAt: d.PublicationStartDate ? validDate(new Date(d.PublicationStartDate)) : undefined,
+  };
+}
+
+export async function* readUsaJobs(): AsyncGenerator<FeedJob[]> {
+  if (!isUsaJobsEnabled()) return;
+  const data = await atsFetchJson<{ SearchResult?: { SearchResultItems?: UsaJobsItem[] } }>(
+    'https://data.usajobs.gov/api/search?Keyword=Software%20Engineer&ResultsPerPage=100',
+    {
+      headers: {
+        Host: 'data.usajobs.gov',
+        'User-Agent': process.env.USAJOBS_EMAIL!.trim(),
+        'Authorization-Key': process.env.USAJOBS_API_KEY!.trim(),
+      },
+    },
+  );
+  yield (data.SearchResult?.SearchResultItems ?? []).map(mapUsaJobs).filter((j): j is FeedJob => j !== null);
+}
+
+interface AdzunaJob {
+  id?: string | number;
+  title?: string;
+  description?: string;
+  redirect_url?: string;
+  created?: string;
+  contract_time?: string;
+  company?: { display_name?: string };
+  location?: { display_name?: string };
+  salary_min?: number;
+  salary_max?: number;
+}
+
+const ADZUNA_COUNTRY_INFO: Record<string, { label: string; currency: string }> = {
+  gb: { label: 'United Kingdom', currency: 'GBP' },
+  us: { label: 'United States', currency: 'USD' },
+  in: { label: 'India', currency: 'INR' },
+  de: { label: 'Germany', currency: 'EUR' },
+  ca: { label: 'Canada', currency: 'CAD' },
+  au: { label: 'Australia', currency: 'AUD' },
+  nl: { label: 'Netherlands', currency: 'EUR' },
+  sg: { label: 'Singapore', currency: 'SGD' },
+  fr: { label: 'France', currency: 'EUR' },
+  pl: { label: 'Poland', currency: 'PLN' },
+  br: { label: 'Brazil', currency: 'BRL' },
+  za: { label: 'South Africa', currency: 'ZAR' },
+};
+
+export const isAdzunaEnabled = () => Boolean(process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim());
+
+function isAdzunaUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /(?:^|\.)adzuna\.(?:co\.uk|com|in|de|ca|com\.au|nl|sg|fr|pl|com\.br|co\.za)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function mapAdzuna(country: string, j: AdzunaJob): FeedJob | null {
+  if (!j.id || !j.title || !j.redirect_url || !isAdzunaUrl(j.redirect_url)) return null;
+  const info = ADZUNA_COUNTRY_INFO[country] ?? { label: country.toUpperCase(), currency: 'USD' };
+  const loc = j.location?.display_name?.trim();
+  return {
+    source: 'adzuna',
+    externalId: `${country}:${j.id}`,
+    title: j.title.trim(),
+    url: j.redirect_url,
+    companyName: j.company?.display_name?.trim() || 'Employer',
+    location: loc ? `${loc}, ${info.label}` : info.label,
+    descriptionHtml: j.description ?? '',
+    salary: formatPay([{ min: j.salary_min, max: j.salary_max, currency: info.currency, period: 'year' }]),
+    jobType: j.contract_time?.replace(/_/g, ' ') || undefined,
+    postedAt: j.created ? validDate(new Date(j.created)) : undefined,
+  };
+}
+
+export async function* readAdzuna(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  if (!isAdzunaEnabled()) return;
+  const appId = encodeURIComponent(process.env.ADZUNA_APP_ID!.trim());
+  const appKey = encodeURIComponent(process.env.ADZUNA_APP_KEY!.trim());
+  const rawCountries = process.env.ADZUNA_COUNTRIES?.trim() || 'gb,us,in,de,ca,au,nl,sg,fr';
+  const countries = rawCountries.split(',').map((c) => c.trim().toLowerCase()).filter((c) => c in ADZUNA_COUNTRY_INFO);
+  for (let i = 0; i < countries.length; i++) {
+    const c = countries[i];
+    const url = `https://api.adzuna.com/v1/api/jobs/${c}/search/1?app_id=${appId}&app_key=${appKey}&results_per_page=50&what=software%20engineer`;
+    const data = await atsFetchJson<{ results?: AdzunaJob[] }>(url);
+    yield (data.results ?? []).map((j) => mapAdzuna(c, j)).filter((j): j is FeedJob => j !== null);
+    if (i < countries.length - 1) await pause();
+  }
+}
+
+interface TheMuseJob {
+  id?: number | string;
+  name?: string;
+  contents?: string;
+  publication_date?: string;
+  refs?: { landing_page?: string };
+  company?: { name?: string };
+  locations?: { name?: string }[];
+  type?: string;
+}
+
+export const isTheMuseEnabled = () => Boolean(process.env.THEMUSE_API_KEY?.trim());
+
+export function mapTheMuse(j: TheMuseJob): FeedJob | null {
+  const link = j.refs?.landing_page ?? '';
+  if (!j.id || !j.name || !j.company?.name || !onHost(link, 'www.themuse.com')) return null;
+  const locs = (j.locations ?? []).map((l) => l.name?.trim()).filter(Boolean).join(', ');
+  return {
+    source: 'themuse',
+    externalId: String(j.id),
+    title: j.name.trim(),
+    url: link,
+    companyName: j.company.name.trim(),
+    location: locs || 'United States',
+    descriptionHtml: j.contents ?? '',
+    jobType: j.type || undefined,
+    postedAt: j.publication_date ? validDate(new Date(j.publication_date)) : undefined,
+  };
+}
+
+export async function* readTheMuse(): AsyncGenerator<FeedJob[]> {
+  if (!isTheMuseEnabled()) return;
+  const data = await atsFetchJson<{ results?: TheMuseJob[] }>(
+    'https://www.themuse.com/api/public/v2/jobs?category=Software%20Engineering&page=1',
+    { headers: { 'X-Muse-Api-Key': process.env.THEMUSE_API_KEY!.trim() } },
+  );
+  yield (data.results ?? []).map(mapTheMuse).filter((j): j is FeedJob => j !== null);
 }

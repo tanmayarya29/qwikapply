@@ -130,15 +130,41 @@ const WHERE_QUERY: Record<WhereFilter, { place?: 'home'; remote?: 'open'; visa?:
   any: {}, home: { place: 'home' }, remote: { remote: 'open' }, visa_likely: { visa: 'likely' }, visa_stated: { visa: 'stated' },
 };
 
+const SOURCE_OPTIONS: [value: string, label: string][] = [
+  ['', 'All sources'],
+  ['linkedin', 'LinkedIn'],
+  ['greenhouse', 'Greenhouse'],
+  ['ashby', 'Ashby'],
+  ['lever', 'Lever'],
+  ['smartrecruiters', 'SmartRecruiters'],
+  ['workable', 'Workable'],
+  ['instahyre', 'Instahyre'],
+  ['naukri', 'Naukri'],
+  ['foundit', 'Foundit'],
+  ['himalayas', 'Himalayas'],
+  ['jobicy', 'Jobicy'],
+  ['remoteok', 'Remote OK'],
+  ['remotive', 'Remotive'],
+  ['weworkremotely', 'We Work Remotely'],
+  ['arbeitnow', 'Arbeitnow (EU/DE)'],
+  ['platsbanken', 'Platsbanken (Sweden)'],
+  ['recruitee', 'Recruitee'],
+  ['personio', 'Personio'],
+  ['usajobs', 'USAJOBS'],
+  ['adzuna', 'Adzuna'],
+  ['themuse', 'The Muse'],
+];
+
 export default function JobsPage() {
   const [minScore, setMinScore] = useState(0);
   const [posted, setPosted] = useState<Posted>('any');
   const [where, setWhere] = useState<WhereFilter>('any');
+  const [platform, setPlatform] = useState('');
   const [sort, setSort] = useState<'home' | 'best' | 'newest'>('home');
   const follows = useFollows();
   const q = useInfiniteQuery({
-    queryKey: [...keys.jobs, minScore, posted, where, sort],
-    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, ...WHERE_QUERY[where], sort, cursor: pageParam, limit: 20 }),
+    queryKey: [...keys.jobs, minScore, posted, where, platform, sort],
+    queryFn: ({ pageParam }) => api.jobs.feed({ minScore: minScore || undefined, postedWithin: posted === 'any' ? undefined : posted, platform: platform || undefined, ...WHERE_QUERY[where], sort, cursor: pageParam, limit: 20 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -191,6 +217,14 @@ export default function JobsPage() {
             <option value="remote">Remote, open to my country</option>
             <option value="visa_likely">Abroad, visa offered or likely</option>
             <option value="visa_stated">Abroad, post offers a visa</option>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="source" className="text-sm font-medium">Source</label>
+          <Select id="source" className="w-auto" value={platform} onChange={(e) => setPlatform(e.target.value)}>
+            {SOURCE_OPTIONS.map(([val, label]) => (
+              <option key={val || 'all'} value={val}>{label}</option>
+            ))}
           </Select>
         </div>
         <div className="flex items-center gap-2">
