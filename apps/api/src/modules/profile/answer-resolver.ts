@@ -431,12 +431,21 @@ function formatPay(amount: number, n: string, f: ResolverField, p: ResolverProfi
   return `${amount} ${currency}${period !== 'year' ? ` per ${period}` : ''}`;
 }
 
+const RE_PAY_COMPONENT = /\b(?:bonus|stock|rsu|equity|esops?|variable|breakdown|split|component)\b/;
+const RE_BASE_ONLY = /\b(?:fixed|base|basic)\b/;
+
 function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean): string | null {
   // What the user earns now is not what they hope for.
   // "Does your expectation match the salary in the advert?" does not ask for a figure.
   if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
   if (RE_BOTH_PAY.test(n)) return null;
+  // Bonus / stock / RSU / breakdown questions must never receive a single total-CTC number.
+  if (RE_PAY_COMPONENT.test(n) && !/\btotal\b/.test(n)) return null;
   if (RE_PAST_PAY.test(n) && !RE_EXPECTED.test(n)) {
+    if (RE_BASE_ONLY.test(n) && !/\b(?:total|overall|variable)\b/.test(n)) {
+      const base = extraNumber(p, 'currentBaseSalary');
+      return base === null ? null : formatPay(base, n, f, p, abroad);
+    }
     const current = extraNumber(p, 'currentSalary');
     return current === null ? null : formatPay(current, n, f, p, abroad);
   }
