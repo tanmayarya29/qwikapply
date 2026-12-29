@@ -109,8 +109,8 @@ const PAY_MODIFIERS: [string, RegExp][] = [
   ['eur', /\b(?:eur|euros?)\b/],
   ['gbp', /\bgbp\b/],
 ];
-const CURRENT_PAY_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|e|g|annual|yearly|per|annum|fixed|total|overall|variable|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|drawn|present|current|\d+) )+$/;
-const EXPECTED_PAY_SYN_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|e|g|annual|yearly|per|annum|fixed|total|overall|variable|expected|desired|expectations?|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|\d+) )+$/;
+const CURRENT_PAY_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|as|e|g|annual|yearly|per|annum|fixed|total|overall|variable|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|drawn|present|current|last|recent|previous|full|amount|example|\d+) )+$/;
+const EXPECTED_PAY_SYN_CANON = /^(?:(?:what|whats|is|are|the|your|please|provide|enter|state|share|tell|us|in|of|for|a|an|as|e|g|annual|yearly|per|annum|fixed|total|overall|variable|expected|desired|expectations?|ctc|salary|compensation|pay|base|lpa|lakhs?|inr|rupees?|rs|usd|eur|gbp|monthly|hourly|gross|net|full|amount|example|\d+) )+$/;
 
 function payModifiers(s: string): string {
   return PAY_MODIFIERS.filter(([, re]) => re.test(s)).map(([k]) => k).join(' ');
@@ -128,7 +128,7 @@ function sameMeaning(n: string): string {
   if (ENGLISH_FLUENCY_CANON.test(n)) return 'fluent in english';
   const [, asked, place] = /^(.*?)( job in .+)?$/.exec(n) ?? [];
   if (asked && !/\bcurrent\b/.test(asked) && EXPECTED_PAY.test(asked)) return `salary expectations${place ?? ''}`;
-  if (asked && /\b(?:current|present|drawn)\b/.test(asked) && !/\b(?:expect\w*|desired|and|or)\b/.test(asked) && /\b(?:ctc|salary|compensation|pay)\b/.test(asked) && CURRENT_PAY_CANON.test(`${asked} `)) {
+  if (asked && /\b(?:current|present|drawn|last)\b/.test(asked) && !/\b(?:expect\w*|desired|and|or)\b/.test(asked) && /\b(?:ctc|salary|compensation|pay)\b/.test(asked) && CURRENT_PAY_CANON.test(`${asked} `)) {
     const mods = payModifiers(asked);
     return `current salary${mods ? ` ${mods}` : ''}${place ?? ''}`;
   }
@@ -407,12 +407,15 @@ const RE_PAST_PAY = new RegExp(`\\b(?:current|currently|present|last|recent|prev
 const RE_BOTH_PAY = /\bcurrent\b(?: \w+){0,2} (?:and|or) (?:\w+ )?expected\b|\bcurrent expected\b/;
 const RE_PAY = new RegExp(`\\b${PAY}\\b.*\\b(?:expect\\w*|desired|requirement\\w*|range)\\b|\\b(?:expected|desired) ${PAY}\\b|\\bsalary\\b`);
 
-function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean): string | null {
-  // What the user earns now is not what they hope for, and it is not on file.
-  // "Does your expectation match the salary in the advert?" does not ask for a figure.
-  if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
-  if (RE_BOTH_PAY.test(n) || (RE_PAST_PAY.test(n) && !RE_EXPECTED.test(n))) return null;
-  if (p.salaryExpectation === null || p.salaryExpectation === undefined) return null;
+function extraNumber(p: ResolverProfile, key: string): number | null {
+  const e = p.extra;
+  if (!e || typeof e !== 'object') return null;
+  const raw = (e as Record<string, unknown>)[key];
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw.replace(/,/g, '').trim()) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function formatPay(amount: number, n: string, f: ResolverField, p: ResolverProfile, abroad: boolean): string | null {
   const period = p.salaryPeriod || 'year';
   const asked = /\bmonth(?:ly)?\b/.test(n) ? 'month' : /\bhour(?:ly)?\b/.test(n) ? 'hour' : /\b(?:annual(?:ly)?|year(?:ly)?)\b/.test(n) ? 'year' : null;
   if (asked && asked !== period) return null;
@@ -422,10 +425,23 @@ function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean
   if (named.length ? !named.includes(currency) : abroad) return null; // a rupee figure is no answer to a job in London
   // "25 - 30 LPA" counts in lakhs of rupees.
   const inLakhs = /\b(?:lpa|lakhs?)\b/i.test(shown);
-  if (isChoice(f)) return matchNumberOption(inLakhs ? p.salaryExpectation / 100_000 : p.salaryExpectation, f.options!);
-  if (inLakhs) return f.fieldType === 'number' ? String(p.salaryExpectation / 100_000) : `${p.salaryExpectation / 100_000} LPA`;
-  if (f.fieldType === 'number' || (named.length === 1 && /\bnumbers? only\b|\bonly (?:the )?numbers?\b/.test(n))) return String(p.salaryExpectation);
-  return `${p.salaryExpectation} ${currency}${period !== 'year' ? ` per ${period}` : ''}`;
+  if (isChoice(f)) return matchNumberOption(inLakhs ? amount / 100_000 : amount, f.options!, { preferUpperOnBoundary: true });
+  if (inLakhs) return f.fieldType === 'number' ? String(amount / 100_000) : `${amount / 100_000} LPA`;
+  if (f.fieldType === 'number' || (named.length === 1 && /\bnumbers? only\b|\bonly (?:the )?numbers?\b/.test(n))) return String(amount);
+  return `${amount} ${currency}${period !== 'year' ? ` per ${period}` : ''}`;
+}
+
+function salary(n: string, f: ResolverField, p: ResolverProfile, abroad: boolean): string | null {
+  // What the user earns now is not what they hope for.
+  // "Does your expectation match the salary in the advert?" does not ask for a figure.
+  if (/^(?:is|are|do|does|would|will|have)\b/.test(n)) return null;
+  if (RE_BOTH_PAY.test(n)) return null;
+  if (RE_PAST_PAY.test(n) && !RE_EXPECTED.test(n)) {
+    const current = extraNumber(p, 'currentSalary');
+    return current === null ? null : formatPay(current, n, f, p, abroad);
+  }
+  if (p.salaryExpectation === null || p.salaryExpectation === undefined) return null;
+  return formatPay(p.salaryExpectation, n, f, p, abroad);
 }
 
 /** Asks for a figure, now or hoped for. "Does the salary in the advert suit you?" does not. */
@@ -441,13 +457,14 @@ export function withPayPlace<F extends { label: string; key: string; options?: u
   return place ? { ...f, label: `${cleanQuestionText(f.label) || f.key} ${place.text}` } : f;
 }
 
-function noticePeriod(n: string, f: ResolverField, days: number | null | undefined): string | null {
+function noticePeriod(n: string, f: ResolverField, days: number | null | undefined, digitsOnly = false): string | null {
   if (days === null || days === undefined) return null;
   if (isChoice(f)) return matchDaysOption(days, f.options!);
   if (f.fieldType === 'number') {
     const unit = /\bmonths?\b/.test(n) ? 30 : /\bweeks?\b/.test(n) ? 7 : 1;
     return days % unit === 0 ? String(days / unit) : null;
   }
+  if (digitsOnly) return String(days);
   return days === 0 ? 'Immediately' : `${days} days`;
 }
 
@@ -490,7 +507,7 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
 
   if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p, isAbroad(ctx, p.country));
   if (RE_SERVING_NOTICE.test(n)) return undefined;
-  if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays);
+  if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays, extraFlag(p, 'noticePeriodDigitsOnly') === true);
   if (RE_START_DATE.test(n)) {
     // The saved date goes stale: nobody can start in the past, or before their notice period ends.
     const saved = isoDate(p.earliestStartDate);
@@ -560,26 +577,26 @@ const PLAIN_AMOUNT = /^(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:inr|lpa|la
 const FOREIGN_CURRENCY_RE = /\b(?:usd|eur|euros?|gbp|sgd|aed|cad|aud|chf|jpy|pln|brl|sek|sar)\b|\$|€|£|¥/i;
 
 /** Convert a saved INR or LPA pay number when the target question explicitly asks for the opposite unit. */
-function convertPayUnit(entryQuestion: string, answer: string, target: ResolverField): string | null {
+function convertPayUnit(entryQuestion: string, answer: string, target: ResolverField, profileCurrency?: string | null): string | null {
   const targetText = `${target.label} ${(isChoice(target) ? target.options! : []).join(' ')}`;
   const srcText = `${entryQuestion} ${answer}`;
   if (FOREIGN_CURRENCY_RE.test(targetText) || FOREIGN_CURRENCY_RE.test(srcText)) return null;
   const targetLpa = /\b(?:lpa|lakhs?)\b/i.test(targetText);
   const srcLpa = /\b(?:lpa|lakhs?)\b/i.test(srcText);
   const targetInr = /\b(?:inr|rupees?)\b|₹/i.test(targetText);
-  const srcInr = /\b(?:inr|rupees?)\b|₹/i.test(srcText);
+  const srcInr = /\b(?:inr|rupees?)\b|₹/i.test(srcText) || profileCurrency?.toUpperCase() === 'INR';
   if (targetLpa === srcLpa) return null;
   const m = PLAIN_AMOUNT.exec(answer.trim());
   if (!m) return null;
   const raw = Number(m[1].replace(/,/g, ''));
   if (!Number.isFinite(raw) || raw <= 0) return null;
-  // INR raw -> LPA (require explicit INR signal on the source so USD/unmarked salaries never convert to LPA).
+  // INR raw -> LPA (require explicit INR signal on the source or INR profile currency so USD/unmarked salaries never convert to LPA).
   if (targetLpa && !srcLpa && srcInr && raw >= 100_000) {
     const lpa = Math.round((raw / 100_000) * 100) / 100;
     return target.fieldType === 'number' ? String(lpa) : `${lpa} LPA`;
   }
   // LPA -> INR raw (only unambiguous < 500 lakh figures when target is INR).
-  if (!targetLpa && srcLpa && targetInr && raw < 500) {
+  if (!targetLpa && srcLpa && (targetInr || profileCurrency?.toUpperCase() === 'INR') && raw < 500) {
     return String(Math.round(raw * 100_000));
   }
   return null;
@@ -587,7 +604,7 @@ function convertPayUnit(entryQuestion: string, answer: string, target: ResolverF
 
 const CONDITIONAL_SERVING_NOTICE = /^if (?:you (?:are|re) )?(?:currently |presently )?(?:serving|on)(?: (?:your|a))? notice(?: period)?\b/;
 
-function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string): ResolvedAnswer | null {
+function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: string, profileCurrency?: string | null): ResolvedAnswer | null {
   const exact = qa.find((e) => questionIdentity(e.question, null) === n && e.answer?.trim());
   if (!exact && CONDITIONAL_SERVING_NOTICE.test(n)) {
     const serving = qa.find((e) => questionIdentity(e.question, null) === 'serving notice period');
@@ -623,7 +640,7 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
         const qNoUnit = nq.replace(/\b(?:lpa|lakhs?|inr|rupees?|rs)\b/g, '').replace(/\s+/g, ' ').trim();
         const nNoUnit = n.replace(/\b(?:lpa|lakhs?|inr|rupees?|rs)\b/g, '').replace(/\s+/g, ' ').trim();
         if (sameQualifiers(qNoUnit, nNoUnit) && qNoUnit === nNoUnit) {
-          converted = convertPayUnit(e.question, e.answer, f);
+          converted = convertPayUnit(e.question, e.answer, f, profileCurrency);
           if (converted) score = 0.85;
         }
       }
@@ -696,7 +713,7 @@ function findAnswer(
     }
   }
   // 3. The user's own earlier answers.
-  const own = fromQA(n, field, qaEntries, normalizeQuestion(ctx?.companyName ?? ''));
+  const own = fromQA(n, field, qaEntries, normalizeQuestion(ctx?.companyName ?? ''), profile.salaryCurrency);
   if (own) return inPlaceCurrency(own, field);
   // 4. What the app knows about how it found the job.
   const known = fallbackAnswer(field, n, ctx ?? {});

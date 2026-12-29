@@ -294,6 +294,85 @@ function techExperience(f: ResolverField, n: string, ctx: DerivedContext): Deriv
   return { answer: null, block: true };
 }
 
+const EXTRA_SKILLS_FOR_CHECK: { names: string[]; label: RegExp }[] = [
+  ...TECHS,
+  { names: ['aws', 'amazon web services'], label: /\bAWS\b|amazon web services/i },
+  { names: ['gcp', 'google cloud', 'google cloud platform'], label: /\bGCP\b|google cloud/i },
+  { names: ['azure', 'microsoft azure'], label: /\bAzure\b/i },
+  { names: ['docker'], label: /\bDocker\b/i },
+  { names: ['kubernetes', 'k8s'], label: /\bKubernetes\b|\bk8s\b/i },
+  { names: ['kafka', 'apache kafka'], label: /\bKafka\b/i },
+  { names: ['redis'], label: /\bRedis\b/i },
+  { names: ['postgresql', 'postgres'], label: /\bPostgres(?:QL)?\b/i },
+  { names: ['mysql'], label: /\bMySQL\b/i },
+  { names: ['mongodb', 'mongo'], label: /\bMongo(?:DB)?\b/i },
+  { names: ['graphql'], label: /\bGraphQL\b/i },
+  { names: ['react', 'react.js', 'reactjs'], label: /\bReact(?:\.?js)?\b/i },
+  { names: ['angular'], label: /\bAngular\b/i },
+  { names: ['vue', 'vue.js', 'vuejs'], label: /\bVue(?:\.?js)?\b/i },
+  { names: ['next.js', 'nextjs'], label: /\bNext\.?js\b/i },
+  { names: ['fastapi'], label: /\bFastAPI\b/i },
+  { names: ['django'], label: /\bDjango\b/i },
+  { names: ['flask'], label: /\bFlask\b/i },
+  { names: ['spring boot', 'spring'], label: /\bSpring(?: Boot)?\b/i },
+  { names: ['terraform'], label: /\bTerraform\b/i },
+  { names: ['jenkins'], label: /\bJenkins\b/i },
+  { names: ['ci/cd', 'cicd'], label: /\bCI\s*\/?\s*CD\b/i },
+  { names: ['linux', 'rhel'], label: /\bLinux\b|\bRHEL\b/i },
+  { names: ['llm', 'llms', 'large language model', 'large language models'], label: /\bLLMs?\b|large language models?/i },
+  { names: ['rag', 'retrieval augmented generation'], label: /\bRAG\b|retrieval[- ]augmented/i },
+  { names: ['langchain'], label: /\bLangChain\b/i },
+  { names: ['pytorch'], label: /\bPyTorch\b/i },
+  { names: ['tensorflow'], label: /\bTensorFlow\b/i },
+  { names: ['spark', 'apache spark'], label: /\bSpark\b/i },
+  { names: ['airflow'], label: /\bAirflow\b/i },
+  { names: ['snowflake'], label: /\bSnowflake\b/i },
+  { names: ['databricks'], label: /\bDatabricks\b/i },
+  { names: ['elasticsearch'], label: /\bElasticsearch\b/i },
+  { names: ['playwright'], label: /\bPlaywright\b/i },
+  { names: ['selenium'], label: /\bSelenium\b/i },
+  { names: ['cypress'], label: /\bCypress\b/i },
+  { names: ['grafana'], label: /\bGrafana\b/i },
+  { names: ['datadog'], label: /\bDatadog\b/i },
+];
+
+const HAS_EXP_YN_RE = /^(?:do|have) you (?:have )?(?:any )?(?:hands[- ]on |prior |previous |direct |practical |proven |strong |relevant |professional |production |real[- ]world )*(?:experience|proficiency|familiarity)\b|\b(?:experience|familiarity) (?:working |developing |building |deploying |using )?(?:with|in|on|using)\b/;
+const NOT_YN_EXP_RE = /\byears?\b|\byrs?\b|\bmonths?\b|\bminimum\b|\bat least\b|\bhow many\b|\bif (?:so|yes)\b|\bpeople management\b|\bmanaging a team\b|\bleading a team\b|\bdirect reports?\b|\bdescribe\b|\bexplain\b|\bplease (?:specify|list|share)\b/;
+
+/**
+ * "Do you have experience working with cloud platforms such as AWS, GCP, or Azure?" (Yes/No):
+ * answers "Yes" only when grounded in the user's resume text / skills list. Never invents "No"
+ * (candidates may know tools omitted from a short resume) or "Yes" for unlisted technologies.
+ */
+function hasTechExperience(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  if (!isChoiceOrButtons(f) || !HAS_EXP_YN_RE.test(n) || NOT_YN_EXP_RE.test(n)) return undefined;
+  if (!yesNo(true, f) || !yesNo(false, f)) return undefined;
+  const resume = ctx.resumeText ?? '';
+  const skills = (ctx.resumeSkills ?? []).map((s) => s.trim()).filter(Boolean);
+  if (!resume.trim() && !skills.length) return undefined;
+  const haystack = `${resume}\n${skills.join(', ')}`;
+
+  const named = EXTRA_SKILLS_FOR_CHECK.filter((t) => t.label.test(f.label));
+  // Also recognise any explicit resume skill named directly in the question.
+  const matchedResumeSkills = skills.filter((s) => s.length >= 3 && !named.some((t) => t.names.some((nm) => nm.toLowerCase() === s.toLowerCase())) && mentionsTech(f.label, [s]));
+  const totalNamed = named.length + matchedResumeSkills.length;
+  if (!totalNamed) return undefined;
+
+  const isOrList = /\bor\b|\bsuch as\b|\be\.?g\.?\b|\blike\b|\bfor example\b|\bincluding\b/i.test(f.label);
+  const hitNames: string[] = [];
+  let misses = 0;
+  for (const t of named) {
+    if (mentionsTech(haystack, t.names)) hitNames.push(t.names[0]);
+    else misses++;
+  }
+  for (const s of matchedResumeSkills) hitNames.push(s);
+
+  if (!hitNames.length) return undefined;
+  if (!isOrList && misses > 0) return undefined;
+  const yes = yesNo(true, f);
+  return yes ? { answer: yes, basis: `${hitNames.join(', ')} found on your resume` } : undefined;
+}
+
 /** "7+ years building software", "at least 5 years with AWS". */
 const MIN_YEARS = new RegExp(`(?:\\b(?:at least|minimum(?: of)?|more than|over)\\s+(\\d{1,2}|${NUMBER_WORDS.slice(1).join('|')})\\s*\\+?|\\b(\\d{1,2})\\s*\\+)\\s*(?:years?|yrs?)\\b`, 'gi');
 
@@ -568,7 +647,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, moreYearsThanWorked, techExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
+  const rules = [employment, workFrom, moreYearsThanWorked, techExperience, hasTechExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;
