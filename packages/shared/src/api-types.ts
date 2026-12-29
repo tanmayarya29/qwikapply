@@ -4489,6 +4489,10 @@ export interface components {
             company: string;
         };
         InboxQuestionGroupDto: {
+            /** @description Similarity percentage (0-100) across grouped wording variants, when more than one phrasing was merged. */
+            matchScore?: number;
+            /** @description Distinct wording variants merged into this group (present only when > 1). */
+            variants?: string[];
             id: string;
             question: components["schemas"]["InboxQuestionDto"];
             jobs: components["schemas"]["InboxQuestionJobDto"][];

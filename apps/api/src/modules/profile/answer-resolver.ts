@@ -290,8 +290,43 @@ const RE_MOVE_HELP = /\brelocation (?:assistance|support|package|allowance|bonus
 const RE_WOULD_MOVE = /\b(?:willing|open|able|ready|happy|comfortable|interested|planning|prepared|consider\w*)\b/;
 export const isRelocationQuestion = (n: string) =>
   /\brelocat/.test(n) && !RE_NEEDS_MOVE.test(n) && (!RE_MOVE_HELP.test(n) || RE_WOULD_MOVE.test(n));
+function whyCanon(n: string): string | null {
+  const m = /^(?:why (?:do you want to (?:work|join)|would you like to (?:work|join)|are you interested in(?: working)?|join)(?: (?:at|for|with))?|what (?:excites|interests|attracts|motivates|draws) you(?: most)? (?:about|to)(?: working)?(?: (?:at|for|with))?|why)\s+([a-z0-9][a-z0-9 &]{0,40})$/.exec(n);
+  const co = m?.[1]?.trim();
+  if (!co || co.split(' ').length > 3) return null;
+  if (/^(?:us|here|this|our|the|this company|this role|this job|this position|the company|the team)$/.test(co)) return null;
+  return `why ${co}`;
+}
+
+/**
+ * Symmetric 0..1 similarity between two questions for Inbox grouping and batch-settling.
+ * Honors canonical identities, qualifier safety (current vs expected, fixed vs total, etc.),
+ * and never merges questions naming different companies.
+ */
+export function questionSimilarity(a: string, b: string, companyA?: string | null, companyB?: string | null): number {
+  const na = questionIdentity(a, null);
+  const nb = questionIdentity(b, null);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  const wa = whyCanon(na);
+  const wb = whyCanon(nb);
+  if (wa && wb) return wa === wb ? 1 : 0;
+  const ca = normalizeQuestion(companyA ?? '');
+  const cb = normalizeQuestion(companyB ?? '');
+  if (ca && cb && ca !== cb && (` ${na} `.includes(` ${ca} `) || ` ${nb} `.includes(` ${cb} `))) return 0;
+  if (!sameQualifiers(na, nb)) return 0;
+  const raw = jaccard(na, nb);
+  const ta = contentTokens(na);
+  const tb = contentTokens(nb);
+  if (sharedCount(ta, tb) >= 2) {
+    const cs = setJaccard(ta, tb);
+    if (cs > raw) return cs;
+  }
+  return raw;
+}
+
 export const RE_SERVING_NOTICE = /\b(?:serving|serve)\b.*\bnotice\b|\bon (?:your )?notice period\b/;
-export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b/;
+export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b|\bwhen (?:can|could|would|will|are) you (?:\w+ ){0,3}(?:join|available to join)\b|\bjoining (?:time|availability|timeline)\b/;
 export const RE_START_DATE = /\b(start date|earliest start|available to start|when can you start|availability date|date available)\b/;
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
 const RE_LATE_B = /\b(us|u s|pst|pt|est|et|cst|pacific|eastern|central|time ?zones?|north america\w*|overseas|onshore|hours|shifts?)\b/;
@@ -516,6 +551,9 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
 
   if (RE_PAY.test(n) || RE_PAST_PAY.test(n)) return salary(n, f, p, isAbroad(ctx, p.country));
   if (RE_SERVING_NOTICE.test(n)) return undefined;
+  if (/^if (?:you (?:are|re) )?available immediately\b/.test(n) && p.noticePeriodDays !== null && p.noticePeriodDays !== undefined && p.noticePeriodDays > 0 && (f.fieldType === 'text' || f.fieldType === 'textarea')) {
+    return 'Not applicable';
+  }
   if (RE_NOTICE.test(n)) return noticePeriod(n, f, p.noticePeriodDays, extraFlag(p, 'noticePeriodDigitsOnly') === true);
   if (RE_START_DATE.test(n)) {
     // The saved date goes stale: nobody can start in the past, or before their notice period ends.
@@ -550,10 +588,10 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
 
   // Someone else's details ("their full name", "your referrer's email").
   if (/\b(?:their|referr\w*|manager s?|reference s?|emergency)\b/.test(n)) return undefined;
-  if (/\bfirst(?: name)?(?: and)? last\b/.test(n)) return full;
+  if (/\bfirst(?: name)?(?: and)? last\b|\bfull (?:legal )?name\b|\blegal name\b/.test(n)) return full;
   if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b|\bname (?:(?:would )?you|you (?:would|d)) (?:prefer|like)\b/.test(n)) return p.firstName ?? null;
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
-  if (/^(?:what is )?(?:your |full |legal |full legal |your legal |your full legal )?name$|\bfull (legal )?name\b|^your name$/.test(n)) return full;
+  if (/^(?:what is )?(?:your |full |legal |full legal |your legal |your full legal )?name$|^your name$/.test(n)) return full;
 
   // "Rank these roles: Associate Mobile Engineer..." and "Have you used GitHub Actions?" are not contact details.
   if (/\b(?:rank|experience|familiar|used|describe|built|roles)\b/.test(n) && !/\b(?:link|url|profile|number)\b/.test(n)) return undefined;
@@ -571,6 +609,10 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
   if (/\bcity\b/.test(n) && /\bstate\b/.test(n) && !isChoice(f)) return undefined; // the state is not on file
   if (/\bcity\b|\btown\b/.test(n)) return p.city ?? null;
   if (/\bcountry\b/.test(n)) return isChoice(f) ? countryOption(p.country, f.options!) : p.country ?? null;
+  if (/\b(?:state of residence|home state|residential state|current state)\b|^(?:your )?(?:state|province)$/.test(n)) {
+    const raw = p.extra && typeof p.extra === 'object' ? (p.extra as Record<string, unknown>).state : undefined;
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  }
   if (/\b(state|province|zip|postal|street|address)\b/.test(n)) return null;
   if (LIVES_WHERE.test(n) && isChoice(f)) return matchOption(p.city ?? '', f.options!) ?? countryOption(p.country, f.options!);
   if (LIVES_WHERE.test(n) || /\blocation\b|^where (?:do|will|would) you .*\bwork\w* from\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(n)) {
@@ -638,7 +680,11 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
       const rawScore = jaccard(nq, n);
       let score = rawScore;
       let converted: string | null = null;
-      if (sameQualifiers(nq, n)) {
+      const wq = whyCanon(nq);
+      const wn = whyCanon(n);
+      if (wq && wn && wq === wn) {
+        score = 0.95;
+      } else if (sameQualifiers(nq, n)) {
         const qContent = contentTokens(nq);
         const shared = sharedCount(qContent, nContent);
         if (shared >= 2) {

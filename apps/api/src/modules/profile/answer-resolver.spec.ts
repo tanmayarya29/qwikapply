@@ -281,4 +281,17 @@ describe('questions only the user may answer', () => {
     expect(r('How many years have you lived in India?', {}, withTotal).answer).toBeNull();
     expect(r('How many years of gap do you have?', {}, withTotal).answer).toBeNull();
   });
+  it('auto-answers stuck Inbox patterns safely (join timing, legal name with passport hint, immediate-only follow-up, optional state)', () => {
+    expect(r('When can you join?', { fieldType: 'radio', options: ['Immediately', 'Within 1 month', 'Within 2 months', 'More than 2 months'] }, { ...profile, noticePeriodDays: 30 }).answer).toBe('Within 1 month');
+    expect(r('Please provide your full legal name as it appears on your passport . Include your first, middle (if any), and last name with no abbreviations.').answer).toBe('Asha Rao');
+    expect(r('Passport number').answer).toBeNull();
+    expect(r('If available immediately, what was your last working day in the previous organisation?', { fieldType: 'text' }, { ...profile, noticePeriodDays: 30 }).answer).toBe('Not applicable');
+    expect(r('If available immediately, what was your last working day in the previous organisation?', { fieldType: 'text' }, { ...profile, noticePeriodDays: 0 }).answer).toBeNull();
+    expect(r('State of Residence', { fieldType: 'text' }, { ...profile, extra: { state: 'Karnataka' } }).answer).toBe('Karnataka');
+    expect(r('State of Residence', { fieldType: 'text' }, profile).answer).toBeNull();
+  });
+  it('canonicalizes and scores similar company motivation questions without cross-company merges', () => {
+    expect(r('Why ExampleCo?', {}, profile, [{ question: 'Why do you want to work at ExampleCo?', answer: 'Strong product focus and great engineering culture.' }]).answer).toBe('Strong product focus and great engineering culture.');
+    expect(r('Why OtherCo?', {}, profile, [{ question: 'Why do you want to work at ExampleCo?', answer: 'Strong product focus and great engineering culture.' }]).answer).toBeNull();
+  });
 });

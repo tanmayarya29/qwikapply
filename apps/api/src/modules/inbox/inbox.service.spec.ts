@@ -264,6 +264,18 @@ describe('InboxService', () => {
       const res = await svc.answer('u1', i1.id, { answers: { k1: '2 weeks' } });
       expect(res.resolvedApplicationIds).toEqual(['a1']);
     });
+    it('groups similar wordings (e.g. "Why ExampleCo?" and "Why do you want to work at ExampleCo?") with match percentage and settles both', async () => {
+      await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why ExampleCo?', { fieldType: 'textarea' })]);
+      await svc.createQuestionItem('u1', 'a2', [Q('k2', 'Why do you want to work at ExampleCo?', { fieldType: 'textarea' })]);
+      await svc.createQuestionItem('u1', 'a3', [Q('k3', 'Why OtherCo?', { fieldType: 'textarea' })]);
+      const gs = await svc.questions('u1');
+      expect(gs).toHaveLength(2);
+      const ex = gs.find((g) => g.question.label.includes('ExampleCo'))!;
+      expect(ex.matchScore).toBeGreaterThanOrEqual(78);
+      expect([...(ex.variants ?? [])].sort()).toEqual(['Why ExampleCo?', 'Why do you want to work at ExampleCo?']);
+      const res = await svc.answerQuestions('u1', { [ex.id]: 'Great engineering culture and products.' });
+      expect(res.resolvedApplicationIds.sort()).toEqual(['a1', 'a2']);
+    });
     it('batching never touches other users', async () => {
       const i1 = await svc.createQuestionItem('u1', 'a1', [Q('k1', 'Why?')]);
       db.items.push({ id: 'foreign', userId: 'u2', applicationId: 'x1', kind: 'question', status: 'open', payload: { questions: [Q('k1', 'Why?')] } });
