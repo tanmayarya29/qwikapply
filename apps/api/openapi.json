@@ -776,6 +776,16 @@
             }
           },
           {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Filter by source/platform (e.g. linkedin, greenhouse, remotive, arbeitnow).",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",

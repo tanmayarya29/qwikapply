@@ -6692,6 +6692,8 @@ export interface operations {
                 place?: "home";
                 /** @description home (the default): the user's own country, then remote from anywhere, then abroad with a visa; best score first in each. */
                 sort?: "home" | "best" | "newest";
+                /** @description Filter by source/platform (e.g. linkedin, greenhouse, remotive, arbeitnow). */
+                platform?: string;
                 cursor?: string;
                 limit?: number;
             };
