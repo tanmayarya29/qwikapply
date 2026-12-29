@@ -315,15 +315,38 @@ export async function closeSentNotice(doc: Document, sleep: (ms: number) => Prom
   for (let i = 0; i < 10 && findModal(doc); i++) await sleep(200);
 }
 
+const SAVE_PROMPT_RE = /save this application|discard (?:this )?application|application will be discarded/i;
+
+/** Finds LinkedIn's stacked "Save this application?" Discard button across all visible dialogs (topmost first). */
+function findDiscardButton(doc: Document): HTMLElement | null {
+  const dialogs = Array.from(
+    doc.querySelectorAll<HTMLElement>('[role="alertdialog"], [role="dialog"], [aria-modal="true"], dialog[open], .artdeco-modal'),
+  )
+    .filter(isVisible)
+    .reverse();
+  for (const d of dialogs) {
+    if (!SAVE_PROMPT_RE.test(norm(d.textContent))) continue;
+    const btn = findButton(d, /^discard(?:\s+application)?$/i);
+    if (btn) return btn;
+  }
+  return null;
+}
+
 /**
  * Dismisses an open Easy Apply dialog (or its sent notice) so auto-apply can move to the next job.
- * If LinkedIn asks whether to save the draft, clicks Discard. Never touches a blocker/captcha/warning dialog.
+ * If LinkedIn stacks "Save this application?" on top of the form, clicks Discard. Never touches a blocker/captcha/warning dialog.
  */
 export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => Promise<void> = realSleep): Promise<boolean> {
   if (detectBlocker(doc)) return false;
   if (detectConfirmation(doc)) {
     await closeSentNotice(doc, sleep);
     return !findModal(doc);
+  }
+  const alreadyPrompted = findDiscardButton(doc);
+  if (alreadyPrompted) {
+    alreadyPrompted.click();
+    for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+    return !findModal(doc) && !findDiscardButton(doc);
   }
   const modal = findModal(doc);
   if (!modal) return true;
@@ -332,16 +355,15 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
   dismiss.click();
   for (let i = 0; i < 10; i++) {
     await sleep(200);
-    const next = findModal(doc);
-    if (!next) return true;
-    const discard = findButton(next, /^discard$/i);
+    const discard = findDiscardButton(doc);
     if (discard) {
       discard.click();
-      for (let j = 0; j < 10 && findModal(doc); j++) await sleep(200);
-      return !findModal(doc);
+      for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+      return !findModal(doc) && !findDiscardButton(doc);
     }
+    if (!findModal(doc)) return true;
   }
-  return !findModal(doc);
+  return !findModal(doc) && !findDiscardButton(doc);
 }
 
 /**
