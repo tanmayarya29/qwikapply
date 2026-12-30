@@ -157,7 +157,7 @@ export class InsightsService {
 
   async getInsights(userId: string) {
     const rows = await this.prisma.application.findMany({
-      where: { userId },
+      where: { userId, archivedAt: null },
       include: {
         job: { select: { platform: true, company: { select: { name: true } } } },
         resume: { select: { name: true } },

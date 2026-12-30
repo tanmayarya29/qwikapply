@@ -19,7 +19,7 @@ export const AppStatus = {
 export const KEPT_FROM_LINKEDIN = { status: AppStatus.NEEDS_INPUT, lastError: 'requires_extension', matchSource: 'rules', matchScore: { gte: 60 } };
 
 /** Counted as "applied" in stats and analytics. */
-export const APPLIED_STATUSES = ['submitted', 'applied', 'interviewing', 'offered', 'rejected'];
+export const APPLIED_STATUSES = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected'];
 /** Counted as "in progress". */
 export const IN_PROGRESS_STATUSES: string[] = [AppStatus.QUEUED, AppStatus.APPLYING];
 /** Counted as "needs you". */
@@ -42,7 +42,7 @@ export function skippedUpdate(reason?: string | null) {
   };
 }
 /** A new apply run must never start from these. */
-export const NO_REAPPLY_STATUSES = ['submitted', 'applied', 'interviewing', 'offered', 'rejected', 'withdrawn'];
+export const NO_REAPPLY_STATUSES = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected', 'withdrawn'];
 /** The only statuses a user may set manually (post-apply outcomes). */
 export const MANUAL_STATUSES = ['submitted', 'interviewing', 'offered', 'rejected', 'withdrawn'];
 /** Statuses that can only be reached after a real submit, so `appliedAt` may be backfilled for them. */

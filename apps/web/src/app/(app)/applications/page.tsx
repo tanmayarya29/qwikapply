@@ -23,7 +23,7 @@ import { postedOn } from '@/components/app/job-detail';
 type Tab = Stage | 'all';
 const TABS: { id: Tab; label: string; hint: string }[] = [{ id: 'all', label: 'All', hint: 'Everything in one list' }, ...STAGES];
 const normPlatform = (p: string | null | undefined) => (p ?? '').trim().toLowerCase() || 'generic';
-const SUBMITTED_SET = new Set(['submitted', 'applied', 'interviewing', 'offered', 'rejected']);
+const SUBMITTED_SET = new Set(['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected']);
 
 function AppCard({ app, selected, onToggle, onOpen }: { app: Application; selected: boolean; onToggle: () => void; onOpen: () => void }) {
   const stage = stageOf(app.status);
