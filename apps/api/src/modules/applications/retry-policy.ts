@@ -3,13 +3,19 @@ import { AppStatus } from './statuses';
 /** Auto-retry limits for failed applications (driven by Application.retryCount / nextRetryAt). */
 export const MAX_AUTO_RETRIES = 3;
 
-/** Prisma `where` for the retry cron: failed, under the retry cap, and due (nextRetryAt null or past). */
+/** Errors that represent a permanently closed/removed posting and must never be auto-retried. */
+const TERMINAL_RETRY_ERRORS = ['closed', '404', 'expired', 'removed', 'not_found', 'no longer'];
+
+/** Prisma `where` for the retry cron: active non-archived failed apps, under the retry cap, and due. */
 export function retryCandidateWhere(now: Date = new Date()) {
   return {
     status: AppStatus.FAILED,
+    archivedAt: null,
     retryCount: { lt: MAX_AUTO_RETRIES },
     // A recorded-but-unconfirmed submit click must never be auto-retried (could double-submit).
     submitAttemptedAt: null,
+    job: { isActive: true },
+    NOT: TERMINAL_RETRY_ERRORS.map((term) => ({ lastError: { contains: term, mode: 'insensitive' as const } })),
     OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
   };
 }

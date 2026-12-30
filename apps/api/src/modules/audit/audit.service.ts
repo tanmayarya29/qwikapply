@@ -75,13 +75,19 @@ export interface AuditQuery {
 /** Meta keys that must never be persisted, even if a caller passes them by mistake. */
 const FORBIDDEN_META = /pass(word)?|secret|token|api[-_]?key|^key$|encrypted|authorization|cookie/i;
 
-export function sanitizeMeta(meta: Record<string, unknown> | undefined): Prisma.InputJsonObject {
+function sanitizeValue(v: unknown, depth = 0): unknown {
+  if (depth > 8 || v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map((item) => sanitizeValue(item, depth + 1));
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(meta ?? {})) {
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
     if (FORBIDDEN_META.test(k)) continue;
-    out[k] = v;
+    out[k] = sanitizeValue(val, depth + 1);
   }
-  return out as Prisma.InputJsonObject;
+  return out;
+}
+
+export function sanitizeMeta(meta: Record<string, unknown> | undefined): Prisma.InputJsonObject {
+  return sanitizeValue(meta ?? {}) as Prisma.InputJsonObject;
 }
 
 @Injectable()

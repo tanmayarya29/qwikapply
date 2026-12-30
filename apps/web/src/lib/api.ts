@@ -96,7 +96,7 @@ export type SiteAccountsStatus = Schemas['SiteAccountsStatusDto'];
 // profile
 export type ApplicationProfile = Schemas['ApplicationProfileDto'];
 export type ProfileUpdate = Partial<
-  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string }
+  Omit<ApplicationProfile, 'id' | 'earliestStartDate' | 'extra'> & { earliestStartDate: string | null }
 >;
 
 // government jobs

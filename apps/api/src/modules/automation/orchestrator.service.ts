@@ -9,10 +9,8 @@ import {
 } from "../agents/specialized/page-analyzer.agent";
 import { FormFillerAgent, looksLikeFinalSubmit } from "../agents/specialized/form-filler.agent";
 import { ResumeTailorAgent } from "../agents/specialized/resume-tailor.agent";
-import {
-  ApplicationStateMachine,
-  AppState,
-} from "../agents/core/state-machine";
+import { ApplicationStateMachine, AppState } from "../agents/core/state-machine";
+import { APPLICATION_INCLUDE, shapeApplication } from "../applications/applications.service";
 import { runBudgetMs } from "../agents/core/hitl";
 import {
   RunAbort,
@@ -721,17 +719,12 @@ export class OrchestratorService {
             const updatedApp = await this.prisma.application.update({
               where: { id: applicationId },
               data: { resumeId: tailorResult.savedId },
-              include: {
-                job: {
-                  include: { company: true },
-                },
-                resume: true,
-              },
+              include: APPLICATION_INCLUDE,
             });
             this.eventsGateway.sendToUser(
               userId,
               "applicationUpdated",
-              updatedApp,
+              shapeApplication(updatedApp),
             );
           }
           if (tailorResult.savedId) {
@@ -1650,10 +1643,10 @@ export class OrchestratorService {
       }
       const updated = await this.prisma.application.findUnique({
         where: { id: applicationId },
-        include: { job: { include: { company: true } }, resume: true },
+        include: APPLICATION_INCLUDE,
       });
       if (userId && updated)
-        this.eventsGateway.sendToUser(userId, "applicationUpdated", updated);
+        this.eventsGateway.sendToUser(userId, "applicationUpdated", shapeApplication(updated));
       return updated;
     } catch (err: any) {
       this.logger.warn(

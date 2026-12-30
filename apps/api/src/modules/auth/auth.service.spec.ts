@@ -7,6 +7,7 @@ function setup(user: any | null) {
   const prisma = {
     user: {
       findUnique: vi.fn(async () => user),
+      findFirst: vi.fn(async () => user),
       create: vi.fn(async ({ data }: any) => ({ id: 'new-user', role: 'user', ...data })),
     },
   };

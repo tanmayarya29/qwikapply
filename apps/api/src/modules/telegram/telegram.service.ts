@@ -314,10 +314,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
    * Send a status alert (no response needed).
    */
   async sendAlert(userId: string, message: string): Promise<void> {
-    const chatId = this.userChatIds.get(userId);
-    if (!chatId || !this.bot) return;
-
-    await this.bot.sendMessage(chatId, message, { parse_mode: "Markdown" });
+    if (!this.bot) return;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { telegramChatId: true } });
+    if (!user?.telegramChatId) return;
+    await this.bot.sendMessage(user.telegramChatId, message, { parse_mode: "Markdown" });
   }
 
   async check(userId: string): Promise<{ working: boolean; message: string }> {
@@ -426,12 +426,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async getUserIdByChatId(chatId: number): Promise<string | null> {
-    // Check cache first
-    for (const [userId, cid] of this.userChatIds) {
-      if (cid === chatId) return userId;
-    }
-
-    // Check DB
+    // Always read the DB so unlinks/relinks on another process (api vs worker) take effect immediately.
     const user = await this.prisma.user.findUnique({
       where: { telegramChatId: chatId.toString() },
       select: { id: true },

@@ -124,7 +124,7 @@ export class ScraperService {
 
   private async standBy(id: string): Promise<void> {
     const { count } = await this.prisma.application.updateMany({
-      where: { id, status: AppStatus.FAILED, submitAttemptedAt: null },
+      where: { id, status: AppStatus.FAILED, archivedAt: null, submitAttemptedAt: null },
       data: { status: AppStatus.MATCHED, stateMachineState: 'IDLE', lastError: null, nextRetryAt: null },
     });
     if (!count) return;
