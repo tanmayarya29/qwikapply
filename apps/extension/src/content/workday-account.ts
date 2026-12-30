@@ -486,10 +486,18 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     });
   }
 
-  async function decide() {
+  async function decide(resumed = false) {
     round++;
     const screen = readWorkdayState(doc);
-    if (screen.kind === 'application' || screen.kind === 'none') return o.done();
+    if (screen.kind === 'application' || screen.kind === 'none') {
+      if (resumed && screen.kind === 'application') {
+        const s = await api.state().catch(() => null);
+        if (s?.login?.state === 'trying' || s?.login?.state === 'new') {
+          await api.outcome(s.login.state === 'new' ? 'created' : 'signed_in').catch(() => undefined);
+        }
+      }
+      return o.done();
+    }
 
     if (screen.kind === 'chooser') {
       if (screen.applyManually) {
@@ -549,9 +557,9 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     return trySignIn(s.host, false);
   }
 
-  async function run(): Promise<void> {
+  async function run(resumed = false): Promise<void> {
     try {
-      await decide();
+      await decide(resumed);
     } catch (e) {
       say((e as Error).message, [cont]);
     }

@@ -234,11 +234,23 @@ export function hasValue(el: HTMLElement): boolean {
   return !!(el as HTMLInputElement).value?.trim();
 }
 
+const shadowIds = new WeakMap<Node, number>();
+let nextShadowId = 1;
+const shadowRootId = (node: Node) => {
+  let id = shadowIds.get(node);
+  if (!id) {
+    id = nextShadowId++;
+    shadowIds.set(node, id);
+  }
+  return id;
+};
+
 function selectOptions(el: HTMLSelectElement): string[] {
   return Array.from(el.options)
     .filter((o) => o.value !== '' && !o.disabled)
-    .map((o) => clean(o.textContent))
-    .filter(Boolean);
+    .map((o) => clean(o.textContent).slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 300);
 }
 
 export interface CollectOptions {
@@ -267,7 +279,8 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
     const type = fieldTypeOf(el);
     if (type === 'radio') {
       const r = el as HTMLInputElement;
-      const gid = `${(r.getRootNode() as any)?.host ? 'sr' : 'd'}:${r.form ? Array.from(r.ownerDocument.forms).indexOf(r.form) : -1}:${r.name || r.id}`;
+      const rootNode = r.getRootNode() as any;
+      const gid = `${rootNode?.host ? `sr${shadowRootId(rootNode)}` : 'd'}:${r.form ? Array.from(r.ownerDocument.forms).indexOf(r.form) : -1}:${r.name || r.id}`;
       const arr = radioGroups.get(gid) ?? [];
       arr.push(r);
       radioGroups.set(gid, arr);
@@ -368,7 +381,7 @@ export async function readComboboxOptions(el: HTMLInputElement): Promise<string[
   await openCombobox(el);
   const labels = comboOptions(el).map((o) => clean(o.textContent)).filter(Boolean);
   await closeCombobox(el);
-  return Array.from(new Set(labels));
+  return Array.from(new Set(labels.map((l) => l.slice(0, 300)))).slice(0, 300);
 }
 
 /** Selects the option matching `value`. Never leaves typed text behind: no match means the field stays empty. */

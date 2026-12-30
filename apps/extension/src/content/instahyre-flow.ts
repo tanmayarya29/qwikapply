@@ -114,7 +114,7 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
           return !!firstComp && jComp.includes(firstComp);
         };
         const job = await until(() => {
-          const j = readOpenJob(doc, { title: card.title, company: card.company });
+          const j = readOpenJob(doc, { title: card.title });
           if (!j || !j.apply) return null;
           return companyMatches(j.company) ? j : null;
         }, 14);

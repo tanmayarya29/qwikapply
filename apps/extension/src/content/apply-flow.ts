@@ -55,6 +55,7 @@ export function createFlow(o: FlowOptions) {
   const attached = new WeakSet<Element>();
   let items: FieldItem[] = [];
   let started: PageStarted | null = null;
+  let lastUrl = '';
   let problem = '';
   let phase: 'idle' | 'filling' | 'review' | 'sending' | 'over' = 'idle';
   let stopWatch: (() => void) | null = null;
@@ -66,7 +67,7 @@ export function createFlow(o: FlowOptions) {
 
   const opts: RunOptions = {
     seen,
-    url: url(),
+    get url() { return url(); },
     fetchAnswers: (u, fields) => api.answers(u, fields),
     onItem: (i) => items.push(i),
   };
@@ -222,7 +223,7 @@ export function createFlow(o: FlowOptions) {
     } catch (e) {
       problem = (e as Error).message;
       phase = 'review';
-      return;
+      return o.render(view());
     }
     send.click(); // once, and never again without the user
     let asked = false;
@@ -275,6 +276,12 @@ export function createFlow(o: FlowOptions) {
         return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
       }
     }
+    const curUrl = url();
+    if (started && lastUrl && lastUrl !== curUrl) {
+      started = null;
+      items = [];
+    }
+    lastUrl = curUrl;
     const before = phase;
     phase = 'filling';
     problem = '';

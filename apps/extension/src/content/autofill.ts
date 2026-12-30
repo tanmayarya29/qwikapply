@@ -30,14 +30,23 @@ export async function runAutofill(root: Root, opts: RunOptions): Promise<Autofil
   if (!targets.length) return summary;
 
   const askable = targets.filter((t) => t.descriptor.fieldType !== 'file');
-  for (const t of targets) t.elements.forEach((e) => opts.seen.add(e));
   // Comboboxes only render their options when opened: read them so the API answers with a real option.
   for (const t of askable) {
     const el = t.elements[0];
     if (isCombobox(el)) t.descriptor.options = await readComboboxOptions(el);
   }
 
-  const answers = askable.length ? await opts.fetchAnswers(opts.url, askable.map((t) => t.descriptor)) : [];
+  const clamp = (d: FieldDescriptor): FieldDescriptor => ({
+    ...d,
+    key: d.key.slice(0, 300),
+    label: d.label.slice(0, 1000),
+    ...(d.options ? { options: d.options.slice(0, 300).map((o) => o.slice(0, 300)) } : {}),
+  });
+  const answers = askable.length
+    ? await opts.fetchAnswers(opts.url, askable.slice(0, 200).map((t) => clamp(t.descriptor)))
+    : [];
+  // Only mark targets seen after fetchAnswers succeeds so transient errors don't permanently skip them.
+  for (const t of targets) t.elements.forEach((e) => opts.seen.add(e));
   const byKey = new Map(answers.map((a) => [a.key, a]));
 
   for (const t of targets) {
@@ -72,13 +81,19 @@ export async function runAutofill(root: Root, opts: RunOptions): Promise<Autofil
  * the ones not seen yet. Debounced; capped so a busy page cannot loop.
  */
 export function watchForNewFields(doc: Document, getRoot: () => Root, opts: RunOptions, { debounceMs = 700, maxRuns = 30 } = {}): () => void {
+  if (!doc.body) return () => {};
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let firstPending = 0;
   let runs = 0;
   let busy = false;
   const MO = (doc.defaultView as any)?.MutationObserver ?? MutationObserver;
   const obs = new MO(() => {
+    const now = Date.now();
+    if (!firstPending) firstPending = now;
     if (timer) clearTimeout(timer);
+    const delay = now - firstPending >= debounceMs * 3 ? 0 : debounceMs;
     timer = setTimeout(async () => {
+      firstPending = 0;
       if (busy || runs >= maxRuns) return;
       busy = true;
       try {
@@ -90,7 +105,7 @@ export function watchForNewFields(doc: Document, getRoot: () => Root, opts: RunO
       } finally {
         busy = false;
       }
-    }, debounceMs);
+    }, delay);
   });
   obs.observe(doc.body, { childList: true, subtree: true });
   return () => {

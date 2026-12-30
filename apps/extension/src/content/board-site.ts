@@ -37,13 +37,13 @@ export const BOARD_CONFIG: Record<BoardSiteId, BoardConfig> = {
     jobLinkRe: /\/job-listings-/i,
     loginPathRe: /^\/nlogin\b|^\/login\b/i,
     signedInSel: 'a[href*="/mnjuser/profile"], a[href*="/mnjuser/recommendedjobs"], .nI-gNb-drawer',
-    appliedRe: /\bapplied\b|application sent|successfully applied/i,
+    appliedRe: /application sent|successfully applied|you(?:'ve| have) applied|applied successfully/i,
   },
   foundit: {
     jobLinkRe: /\/job\/[a-z0-9-]+-\d+/i,
     loginPathRe: /^\/rio\/login\b|^\/login\b/i,
     signedInSel: 'a[href*="/seeker/profile"], a[href*="/seeker/dashboard"]',
-    appliedRe: /\bapplied\b|application sent|successfully applied/i,
+    appliedRe: /application sent|successfully applied|you(?:'ve| have) applied|applied successfully/i,
   },
 };
 
@@ -221,7 +221,7 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
   if (drawer) {
     await runAutofill(drawer, { seen: new WeakSet(), url: job.url, fetchAnswers: (_u, fields) => d.answers(fields) });
     const fields = collectFields(drawer);
-    const open = fields.filter((t) => !t.elements.some((e) => ((e as HTMLInputElement).type === 'radio' || (e as HTMLInputElement).type === 'checkbox' ? (e as HTMLInputElement).checked : hasValue(e))));
+    const open = fields.filter((t) => t.descriptor.required && !t.elements.some((e) => ((e as HTMLInputElement).type === 'radio' || (e as HTMLInputElement).type === 'checkbox' ? (e as HTMLInputElement).checked : hasValue(e))));
     const sendBtn = open.length ? null : boardSendButton(drawer);
     if (!sendBtn) {
       await d.report(id, { outcome: 'stopped', reason: open.length ? 'question_unanswered' : 'form_changed', questions: open.map((t) => t.descriptor) });
@@ -273,7 +273,13 @@ export function startBoardSite(site: BoardSiteId) {
     const task = await ask<{ profile: true } | { profile?: undefined; facts: SiteFacts; seen: string[] } | null>({ type: 'siteTask' });
     if (!task) return;
     if (!state) {
-      if (state === null && boardWall(document) === 'captcha') await ask({ type: 'siteHold', reason: 'captcha' });
+      if (state === null) {
+        if (boardWall(document) === 'captcha') {
+          await ask({ type: 'siteHold', reason: 'captcha' });
+          return void (await ask({ type: 'siteEnd', end: 'stopped' }));
+        }
+        return void (await ask({ type: 'siteEnd', end: 'empty' }));
+      }
       return void (await ask({ type: 'siteEnd', end: 'stopped' }));
     }
     if (task.profile) {
@@ -290,7 +296,7 @@ export function startBoardSite(site: BoardSiteId) {
         await ask({ type: 'siteProfile', ...mine });
         return void (await ask({ type: 'siteEnd', end: 'done' }));
       }
-      return void (await ask({ type: 'siteEnd', end: 'stopped' }));
+      return void (await ask({ type: 'siteEnd', end: 'empty' }));
     }
     try {
       const end = await workBoardSite(document, location.href, {
@@ -313,8 +319,8 @@ export function startBoardSite(site: BoardSiteId) {
       banner(`${name} asks for something only you can do, so QwikApply stopped here.`);
       await ask({ type: 'siteEnd', end: 'stopped' });
     } catch (e) {
-      banner(`QwikApply stopped: ${(e as Error).message}`);
-      await ask({ type: 'siteEnd', end: 'stopped' });
+      banner(`QwikApply paused briefly: ${(e as Error).message}`);
+      await ask({ type: 'siteEnd', end: 'empty' });
     }
   })().catch(() => undefined);
 }
