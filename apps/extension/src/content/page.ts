@@ -3,7 +3,7 @@
  * it went through. Everything read here is data about the page, never instructions. No chrome.* usage, so it runs under jsdom.
  */
 import type { FieldTarget, Root } from './dom';
-import { collectFields, fileContextText, isFillable, queryControls } from './dom';
+import { collectFields, extractLabel, fileContextText, isFillable, queryControls } from './dom';
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -19,9 +19,15 @@ export function isShown(el: Element): boolean {
 
 // ------------------------------------------------------------------ the form
 
-const isResumeInput = (el: HTMLElement) => (el as HTMLInputElement).type === 'file' && /resume|\bcv\b/i.test(fileContextText(el, el.getAttribute('aria-label') ?? el.getAttribute('name') ?? el.id));
-const isContactInput = (el: HTMLElement) =>
-  /e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute('name')} ${el.id} ${el.getAttribute('autocomplete')} ${el.getAttribute('aria-label')} ${(el as HTMLInputElement).labels?.[0]?.textContent ?? ''}`);
+const isResumeInput = (el: HTMLElement) =>
+  (el as HTMLInputElement).type === 'file' &&
+  /resume|\bcv\b/i.test(fileContextText(el, `${el.getAttribute('aria-label') ?? ''} ${el.getAttribute('data-testid') ?? ''} ${el.getAttribute('name') ?? ''} ${el.id}`));
+const isContactInput = (el: HTMLElement) => {
+  const type = ((el as HTMLInputElement).type || '').toLowerCase();
+  if (type === 'email' || type === 'tel') return true;
+  const meta = `${el.getAttribute('name')} ${el.id} ${el.getAttribute('data-testid')} ${el.getAttribute('autocomplete')} ${el.getAttribute('aria-label')} ${el.getAttribute('placeholder')} ${(el as HTMLInputElement).labels?.[0]?.textContent ?? ''}`;
+  return /e-?mail|first.?name|last.?name|full.?name|phone/i.test(meta) || /e-?mail|first.?name|last.?name|full.?name|phone/i.test(extractLabel(el));
+};
 
 /**
  * The part of the page that holds the application form, or null when there is none. A search box or a newsletter
@@ -38,7 +44,7 @@ export function findApplicationForm(doc: Document): Root | null {
   return looksRight(queryControls(doc).filter(isFillable)) ? doc : null;
 }
 
-const HOSTED_FORM = /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$/i;
+const HOSTED_FORM = /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$|^ats\.rippling\.com$/i;
 
 /** A form shown in a frame from a hiring site, which the browser does not let us read from here: its own address. */
 export function embeddedForm(doc: Document): string | null {
