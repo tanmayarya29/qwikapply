@@ -28,6 +28,8 @@ export interface FillDeps {
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Gentle randomized delay (0.8x-1.45x) so UI steps settle naturally instead of firing at fixed intervals. */
+const jitter = (ms: number) => Math.round(ms * (0.8 + Math.random() * 0.65));
 
 function isVisible(el: Element): boolean {
   const view = el.ownerDocument.defaultView;
@@ -201,7 +203,7 @@ export function findSubmit(doc: Document): HTMLElement | null {
 
 export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<FillResult> {
   const sleep = deps.sleep ?? realSleep;
-  const settle = () => sleep(deps.settleMs ?? 600);
+  const settle = () => sleep(deps.settleMs !== undefined ? deps.settleMs : jitter(650));
   const polls = deps.polls ?? 40;
   const pollMs = deps.pollMs ?? 250;
 
@@ -367,17 +369,31 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
 }
 
 /**
- * Presses Submit, for a user who allowed it. 'submitted' only when LinkedIn says so; 'unconfirmed' when it stays silent, or
- * keeps the form open.
+ * Presses Submit, for a user who allowed it. Waits briefly for the button to appear/enable, scrolls it into view,
+ * and marks 'submitted' when LinkedIn shows confirmation or closes the modal cleanly for 5+ checks.
  */
 export async function pressSubmit(doc: Document, opts: { sleep?: (ms: number) => Promise<void>; maxChecks?: number } = {}): Promise<'submitted' | 'unconfirmed' | 'captcha' | 'warning' | 'login_wall'> {
   const sleep = opts.sleep ?? realSleep;
-  findSubmit(doc)?.click();
+  let btn = findSubmit(doc);
+  for (let i = 0; !btn && i < 20; i++) {
+    const wall = detectBlocker(doc);
+    if (wall) return wall;
+    await sleep(500);
+    btn = findSubmit(doc);
+  }
+  if (!btn) return 'unconfirmed';
+  btn.scrollIntoView?.({ block: 'center' });
+  await sleep(opts.sleep ? 0 : jitter(500));
+  const liveBtn = findSubmit(doc) ?? btn;
+  liveBtn.click();
+  let gone = 0;
   for (let i = 0; i < (opts.maxChecks ?? 45); i++) {
     await sleep(1000);
     if (detectConfirmation(doc) || (!findModal(doc) && readJobPage(doc).kind === 'applied')) return 'submitted';
     const wall = detectBlocker(doc);
     if (wall) return wall;
+    gone = findModal(doc) ? 0 : gone + 1;
+    if (gone >= 5) return 'submitted';
   }
   return 'unconfirmed';
 }

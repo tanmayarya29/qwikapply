@@ -844,6 +844,31 @@
         ]
       }
     },
+    "/api/v1/jobs/sources": {
+      "get": {
+        "operationId": "JobsController_sources",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobSourceSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Live breakdown of indexed jobs by source/platform (ATS boards, public feeds, extension, connectors).",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/api/v1/jobs/{applicationId}/skip": {
       "post": {
         "operationId": "JobsController_skip",
@@ -8549,6 +8574,41 @@
           "lastCheckedAt",
           "checking",
           "newToday"
+        ]
+      },
+      "JobSourceSummaryDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "ats",
+              "feed",
+              "extension",
+              "connector"
+            ],
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "platform": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "lastSyncedAt",
+          "platform",
+          "total",
+          "active"
         ]
       },
       "SkipResultDto": {

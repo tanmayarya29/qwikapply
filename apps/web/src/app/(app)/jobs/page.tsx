@@ -2,10 +2,11 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ExternalLink, MapPin, Search } from 'lucide-react';
+import { Database, ExternalLink, MapPin, Search } from 'lucide-react';
 import { appliesAtSource, platformLabel, shortLocation } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
 import { Sheet } from '@/components/ui/sheet';
+import { onTabListKeyDown } from '@/components/ui/tablist';
 import { ApplyMany } from '@/components/app/apply-many';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { AlertLeads } from '@/components/app/alert-leads';
@@ -13,9 +14,10 @@ import { JobSearchLinks } from '@/components/app/job-search-links';
 import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
 import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { JobDetails, postedOn } from '@/components/app/job-detail';
-import { api, type FeedItem } from '@/lib/api';
+import { api, type FeedItem, type JobSourceSummary } from '@/lib/api';
 import { breaksRule, errorMessage, keys, useFollows } from '@/lib/queries';
 import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE, type WhereFilter } from '@/lib/match-view';
+import { cn, timeAgo } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
@@ -69,7 +71,7 @@ function JobCard({ item }: { item: FeedItem }) {
   );
 
   return (
-    <Card className="p-4">
+    <Card className="p-4 transition-colors hover:border-primary/40">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold leading-snug">{item.job.title}</h2>
@@ -155,7 +157,15 @@ const SOURCE_OPTIONS: [value: string, label: string][] = [
   ['themuse', 'The Muse'],
 ];
 
+const SOURCE_GROUP_META: { kind: JobSourceSummary['kind']; title: string; subtitle: string }[] = [
+  { kind: 'ats', title: 'Direct company career boards', subtitle: 'Synced every 3 hours — direct apply supported on Greenhouse, Lever, Ashby, SmartRecruiters, and Workable.' },
+  { kind: 'feed', title: 'Public job feeds & country portals', subtitle: 'Synced every 6 hours — remote boards, Europe/DACH, Sweden, Recruitee, and Personio.' },
+  { kind: 'extension', title: 'Browser extension portals', subtitle: 'Captured live from your signed-in Chrome sessions (LinkedIn, Instahyre, Naukri, Foundit).' },
+  { kind: 'connector', title: 'Optional keyed country connectors', subtitle: 'Activate by adding free official API keys (USAJOBS, Adzuna, The Muse) in .env.' },
+];
+
 export default function JobsPage() {
+  const [tab, setTab] = useState<'matches' | 'sources'>('matches');
   const [minScore, setMinScore] = useState(0);
   const [posted, setPosted] = useState<Posted>('any');
   const [where, setWhere] = useState<WhereFilter>('any');
@@ -168,10 +178,12 @@ export default function JobsPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const sources = useQuery({ queryKey: [...keys.jobs, 'sources'], queryFn: api.jobs.sources });
   const freshness = useQuery({ queryKey: [...keys.jobs, 'freshness'], queryFn: api.jobs.freshness });
   const prefs = useQuery({ queryKey: keys.preferences, queryFn: api.preferences.get });
   const empty = emptyJobsMessage({ minScore, posted, where, follows: follows.data?.length ?? 0, roles: prefs.data?.roles?.length ?? 0 });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const totalActive = (sources.data ?? []).reduce((sum, s) => sum + s.active, 0);
 
   const refresh = useMutation({
     mutationFn: api.matching.run,
@@ -190,7 +202,96 @@ export default function JobsPage() {
           </Button>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div role="tablist" aria-label="Jobs view" onKeyDown={onTabListKeyDown} className="mb-4 flex gap-2 border-b border-border pb-3">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'matches'}
+          tabIndex={tab === 'matches' ? 0 : -1}
+          onClick={() => setTab('matches')}
+          className={cn(
+            'inline-flex min-h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
+            tab === 'matches' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
+          )}
+        >
+          <Search className="size-4" aria-hidden /> Matches
+          {items.length > 0 && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === 'matches' ? 'bg-black/20' : 'bg-muted')}>{items.length}{q.hasNextPage ? '+' : ''}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'sources'}
+          tabIndex={tab === 'sources' ? 0 : -1}
+          onClick={() => setTab('sources')}
+          className={cn(
+            'inline-flex min-h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
+            tab === 'sources' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
+          )}
+        >
+          <Database className="size-4" aria-hidden /> Sources
+          {totalActive > 0 && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === 'sources' ? 'bg-black/20' : 'bg-muted')}>{totalActive.toLocaleString()}</span>}
+        </button>
+      </div>
+
+      {tab === 'sources' ? (
+        <div role="tabpanel" className="space-y-6">
+          {sources.isLoading ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+          ) : sources.isError ? (
+            <ErrorState message={errorMessage(sources.error)} onRetry={() => sources.refetch()} />
+          ) : (
+            SOURCE_GROUP_META.map((grp) => {
+              const rows = (sources.data ?? []).filter((s) => s.kind === grp.kind);
+              if (!rows.length && grp.kind === 'connector') {
+                return (
+                  <section key={grp.kind} className="space-y-2">
+                    <h2 className="text-sm font-semibold">{grp.title}</h2>
+                    <p className="text-sm text-muted-foreground">{grp.subtitle}</p>
+                  </section>
+                );
+              }
+              if (!rows.length) return null;
+              return (
+                <section key={grp.kind} className="space-y-3">
+                  <div>
+                    <h2 className="text-sm font-semibold">{grp.title}</h2>
+                    <p className="text-xs text-muted-foreground">{grp.subtitle}</p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {rows.map((s) => (
+                      <Card key={s.platform} className="flex flex-col justify-between gap-3 p-4 transition-colors hover:border-primary/40">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-medium">{platformLabel(s.platform)}</h3>
+                            <Badge tone={s.active > 0 ? 'success' : 'neutral'}>{s.active.toLocaleString()} active</Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {s.total.toLocaleString()} total{s.lastSyncedAt ? ` · synced ${timeAgo(s.lastSyncedAt)}` : ''}
+                          </p>
+                        </div>
+                        <div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setPlatform(s.platform);
+                              setTab('matches');
+                            }}
+                          >
+                            View matches
+                          </Button>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                </section>
+              );
+            })
+          )}
+        </div>
+      ) : (
+      <div role="tabpanel">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-3">
         <div className="flex items-center gap-2">
         <label htmlFor="minscore" className="text-sm font-medium">Show</label>
         <Select id="minscore" className="w-auto" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
@@ -253,7 +354,7 @@ export default function JobsPage() {
       ) : (
         <>
           <ApplyMany items={items} />
-          <ul className="space-y-3">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {items.map((it) => (
               <li key={it.id}>
                 <JobCard item={it} />
@@ -275,6 +376,8 @@ export default function JobsPage() {
       </p>
       <AlertLeads />
       {prefs.data && <JobSearchLinks roles={prefs.data.roles} places={prefs.data.locations} />}
+      </div>
+      )}
     </>
   );
 }

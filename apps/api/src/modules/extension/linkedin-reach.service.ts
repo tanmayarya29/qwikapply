@@ -126,14 +126,16 @@ export class LinkedInReachService {
       // A search that found nobody settles it for this company, too.
       done.set(k, (done.get(k) ?? 0) + (r.state === 'none' ? PER_COMPANY : 1));
     }
-    for (const kind of kinds) {
-      const app = apps.find(({ job }) => {
-        const name = job.company.name;
-        return !isExcludedCompany(settings.excludeCompanies, name) && !isStrictPlace(job.location ?? '', '') && (done.get(`${kind}:${keyOf(name)}`) ?? 0) < PER_COMPANY;
-      });
-      if (!app) continue;
-      const known = await this.prisma.linkedInReach.findMany({ where: { userId, kind, profileUrl: { not: null } }, orderBy: { createdAt: 'desc' }, take: 500, select: { profileUrl: true } });
-      return { kind, applicationId: app.id, company: app.job.company.name, searchUrl: peopleSearch(app.job.company.name, kind), skip: known.map((k) => k.profileUrl!) };
+    // Interleave connection requests and 1st-degree messages across top companies so empty 1st-degree
+    // searches never starve connection requests.
+    for (const { id, job } of apps) {
+      const name = job.company.name;
+      if (isExcludedCompany(settings.excludeCompanies, name) || isStrictPlace(job.location ?? '', '')) continue;
+      for (const kind of kinds) {
+        if ((done.get(`${kind}:${keyOf(name)}`) ?? 0) >= PER_COMPANY) continue;
+        const known = await this.prisma.linkedInReach.findMany({ where: { userId, kind, profileUrl: { not: null } }, orderBy: { createdAt: 'desc' }, take: 500, select: { profileUrl: true } });
+        return { kind, applicationId: id, company: name, searchUrl: peopleSearch(name, kind), skip: known.map((k) => k.profileUrl!) };
+      }
     }
     return null;
   }

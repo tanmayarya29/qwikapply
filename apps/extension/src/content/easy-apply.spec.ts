@@ -310,6 +310,26 @@ describe('pressSubmit', () => {
     form('<div role="dialog"><h2>Quick security check</h2><button>Start</button></div>');
     expect(await pressSubmit(document, quick)).toBe('captcha');
   });
+  it('waits briefly for a delayed Submit button and treats a cleanly closed modal as submitted', async () => {
+    document.body.innerHTML = '<div role="dialog"><h2>Review</h2></div>';
+    let ticks = 0;
+    const delayed = {
+      maxChecks: 10,
+      sleep: async () => {
+        ticks++;
+        if (ticks === 2) {
+          const dlg = document.querySelector('[role="dialog"]')!;
+          const b = document.createElement('button');
+          b.textContent = 'Submit application';
+          b.onclick = () => {
+            document.body.innerHTML = '<main><p>Engineer at Acme</p></main>';
+          };
+          dlg.appendChild(b);
+        }
+      },
+    };
+    expect(await pressSubmit(document, delayed)).toBe('submitted');
+  });
 });
 
 describe('detectBlocker', () => {

@@ -65,8 +65,8 @@ const FEED_SOURCES: FeedSource[] = READERS.map((r) => r.source);
 export class JobFeedsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(JobFeedsService.name);
 
-  /** Replaceable in tests. */
-  pause: () => Promise<void> = () => new Promise((r) => setTimeout(r, 1500));
+  /** Replaceable in tests. Gentle randomized spacing between feed requests. */
+  pause: () => Promise<void> = () => new Promise((r) => setTimeout(r, 1100 + Math.floor(Math.random() * 1300)));
 
   constructor(
     private readonly prisma: PrismaService,

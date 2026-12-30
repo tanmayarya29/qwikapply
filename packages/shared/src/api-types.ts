@@ -376,6 +376,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live breakdown of indexed jobs by source/platform (ATS boards, public feeds, extension, connectors). */
+        get: operations["JobsController_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{applicationId}/skip": {
         parameters: {
             query?: never;
@@ -3820,6 +3837,15 @@ export interface components {
             /** @description Matches the company posted in the last 24 hours. */
             newToday: number;
         };
+        JobSourceSummaryDto: {
+            /** @enum {string} */
+            kind: "ats" | "feed" | "extension" | "connector";
+            /** Format: date-time */
+            lastSyncedAt: string | null;
+            platform: string;
+            total: number;
+            active: number;
+        };
         SkipResultDto: {
             id: string;
             status: string;
@@ -6732,6 +6758,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobFreshnessDto"];
+                };
+            };
+        };
+    };
+    JobsController_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSourceSummaryDto"][];
                 };
             };
         };
