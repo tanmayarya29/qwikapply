@@ -196,7 +196,19 @@ function buttons(root: Root): HTMLElement[] {
   const out: HTMLElement[] = [];
   const walk = (r: ParentNode, depth: number) => {
     out.push(...Array.from(r.querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')));
-    if (depth < 6) r.querySelectorAll('*').forEach((e) => e.shadowRoot && walk(e.shadowRoot, depth + 1));
+    if (depth < 6) {
+      r.querySelectorAll('*').forEach((e) => {
+        if (e.shadowRoot) walk(e.shadowRoot, depth + 1);
+        if (e.tagName === 'IFRAME') {
+          try {
+            const doc = (e as HTMLIFrameElement).contentDocument;
+            if (doc) walk(doc, depth + 1);
+          } catch {
+            /* cross-origin: skip */
+          }
+        }
+      });
+    }
   };
   walk(root as ParentNode, 0);
   return out.filter((b) => isShown(b) && !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true');

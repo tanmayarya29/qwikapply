@@ -121,7 +121,7 @@ export function modalShowsApplied(doc: Document, priorNotices?: ReadonlySet<stri
   return actionBtns.some((b) => /^applied\b/i.test(norm(b.textContent)));
 }
 
-export function readOpenJob(doc: Document, fallback?: { title: string; company: string }): OpenJob | null {
+export function readOpenJob(doc: Document, fallback?: { title?: string; company?: string }): OpenJob | null {
   const modalSel = '.modal.in, .modal.show, .modal-dialog, .modal-content, .application-modal-wrap, [role="dialog"], [aria-modal="true"]';
   const modal =
     // Prefer a modal container holding BOTH the job description and the Apply button (handles footers outside .application-modal-wrap).

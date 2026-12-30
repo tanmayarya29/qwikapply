@@ -127,7 +127,8 @@ async function run() {
     const problem = pageProblem(status, names.title ?? '');
     if (problem) {
       banner(problem, nextJob);
-      return void (await end('done'));
+      if (alone) return void (await passOver(jobUrl));
+      return;
     }
 
     // The server has the last word on switches, limits and pauses.

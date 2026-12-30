@@ -169,6 +169,7 @@ async function look(url: string, wanted: boolean) {
       // Offer it again when the pause is over, if the user is still on this job.
       if (at) {
         setTimeout(() => {
+          if (linkedInJobUrl(location.href) !== url) return;
           window.__qwikapplyOffered = undefined;
           void offer(url, wanted);
         }, Math.max(0, at.getTime() - Date.now()) + 1000);
@@ -189,10 +190,14 @@ async function look(url: string, wanted: boolean) {
 }
 
 if (window.__qwikapplyMain !== location.href) {
-  window.__qwikapplyMain = location.href;
+  const mine = location.href;
+  window.__qwikapplyMain = mine;
+  const stale = () => window.__qwikapplyMain !== mine;
   void (async () => {
-    if (linkedInJobUrl(location.href) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
-    if (on404Page(location.href) && (await worksAlone().catch(() => false))) {
+    if (linkedInJobUrl(mine) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
+    if (stale()) return;
+    if (on404Page(mine) && (await worksAlone().catch(() => false))) {
+      if (stale()) return;
       const r = await send<{ recovered: boolean; failedUrl?: string }>({ type: 'linkedIn404' }).catch(() => ({ recovered: false, failedUrl: undefined }));
       if (!r.recovered) {
         banner(`LinkedIn returned 404${r.failedUrl ? ` for ${r.failedUrl}` : ''}. Auto-apply stopped instead of looping.`);
@@ -201,20 +206,25 @@ if (window.__qwikapplyMain !== location.href) {
       return;
     }
     // LinkedIn draws its menu after the page has loaded.
-    let state = signInState(document, location.href);
+    let state = signInState(document, mine);
     for (let i = 0; !state && i < 20; i++) {
       await sleep(500);
+      if (stale()) return;
       state = signInState(document, location.href, i >= 9);
     }
+    if (stale()) return;
     if (state) void send({ type: 'linkedInState', state }).catch(() => undefined);
     const wall = detectBlocker(document) ?? (state === 'signed_out' ? 'login_wall' : null);
-    if (wall && (await worksAlone())) return steppedIn(wall);
+    if (wall && (await worksAlone())) return stale() ? undefined : steppedIn(wall);
+    if (stale()) return;
     if (state !== 'signed_out' && (await readOwnProfile(steppedIn))) return;
+    if (stale()) return;
     if (state !== 'signed_out' && (await reachPeople(steppedIn))) return;
-    if (onJobsHome(location.href) && state !== 'signed_out' && (await worksAlone())) return toPicks();
+    if (stale()) return;
+    if (onJobsHome(location.href) && state !== 'signed_out' && (await worksAlone())) return stale() ? undefined : toPicks();
     const url = linkedInJobUrl(location.href);
-    if (url && state !== 'signed_out') await offer(url);
+    if (url && state !== 'signed_out' && !stale()) await offer(url);
   })().catch(() => {
-    if (window.__qwikapplyMain === location.href) window.__qwikapplyMain = undefined;
+    if (window.__qwikapplyMain === mine) window.__qwikapplyMain = undefined;
   }); // not linked, or the app is not running: the page stays as it is
 }
