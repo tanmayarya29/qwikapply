@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ExternalLink, Landmark, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ExternalLink, Landmark, Play, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, type GovJob, type GovLinkCheck, type GovStatus } from '@/lib/api';
 import { ageCheck, ageText, CATEGORY_LABELS, closesText, dayText, deadline, SECTOR_LABELS, type AboutMe, type Category } from '@/lib/gov-jobs';
 import { errorMessage, keys } from '@/lib/queries';
@@ -22,13 +22,63 @@ function OutLink({ href, children, primary, name }: { href: string; children: Re
   );
 }
 
+function GovAutoApplyBanner({ jobs }: { jobs: GovJob[] }) {
+  const qc = useQueryClient();
+  const saved = jobs.filter((j) => j.status === 'saved' || j.status === 'applying');
+  const open = jobs.filter((j) => deadline(j).text !== 'Closed' && j.status !== 'applied');
+  const queue = saved.length ? saved : open;
+  const target = queue[0];
+
+  const start = useMutation({
+    mutationFn: async (job: GovJob) => {
+      if (job.status !== 'applying') await api.gov.setStatus(job.id, 'applying');
+      return job;
+    },
+    onSuccess: (job) => {
+      qc.invalidateQueries({ queryKey: keys.govJobs });
+      window.open(job.applyUrl, '_blank', 'noopener,noreferrer');
+      toast.success(`Opened ${job.title}. Click QwikApply → Start gov auto-apply in Chrome to auto-fill every page (OTP, CAPTCHA, payment and Submit stay with you).`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  if (!queue.length) return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 border-primary/30 bg-accent/40 p-4">
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold">Government job auto-apply</h2>
+        <p className="text-sm text-muted-foreground">
+          {saved.length
+            ? `${saved.length} saved post${saved.length === 1 ? '' : 's'} ready. Opens the official portal and marks it Applying — then press QwikApply → Start gov auto-apply in Chrome.`
+            : `${open.length} open official post${open.length === 1 ? '' : 's'}. Starts with ${target.title}; OTP, CAPTCHA, payment and Submit always stay with you.`}
+        </p>
+      </div>
+      <Button loading={start.isPending} onClick={() => start.mutate(target)}>
+        <Play className="size-4" aria-hidden />
+        {saved.length ? 'Auto-apply saved jobs' : 'Auto-apply open jobs'}
+      </Button>
+    </Card>
+  );
+}
+
 function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
   const qc = useQueryClient();
   const set = useMutation({
     mutationFn: (status: GovStatus) => api.gov.setStatus(job.id, status),
     onSuccess: (_r, status) => {
-      toast.success(status === 'none' ? 'Removed.' : status === 'applied' ? 'Marked as applied.' : 'Saved. We’ll remind you 7 days, 3 days and 1 day before it closes.');
+      toast.success(status === 'none' ? 'Removed.' : status === 'applied' ? 'Marked as applied.' : status === 'applying' ? 'Queued for auto-apply.' : 'Saved. We’ll remind you 7 days, 3 days and 1 day before it closes.');
       qc.invalidateQueries({ queryKey: keys.govJobs });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const autoApply = useMutation({
+    mutationFn: async () => {
+      if (job.status !== 'applying' && job.status !== 'applied') await api.gov.setStatus(job.id, 'applying');
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.govJobs });
+      window.open(job.applyUrl, '_blank', 'noopener,noreferrer');
+      toast.success(`Opened ${job.title}. Press QwikApply → Fill this government form in Chrome.`);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -67,7 +117,12 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
       {age && <p className={`mt-3 text-sm ${age.ok ? 'text-success' : 'text-danger'}`}>{age.ok ? 'Within the age limit.' : 'Outside the age limit.'} {age.text}</p>}
       {job.departmental && <p className="mt-3 text-sm text-warning">Only for people who already work in government.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <OutLink href={job.noticeUrl} name={job.title} primary>{job.applyUrl === job.noticeUrl ? 'Official page' : 'Official notice'}</OutLink>
+        {job.status !== 'applied' && due.text !== 'Closed' && (
+          <Button loading={autoApply.isPending} onClick={() => autoApply.mutate()} aria-label={`Auto-apply for ${job.title}`}>
+            <Play className="size-4" aria-hidden />Auto-apply
+          </Button>
+        )}
+        <OutLink href={job.noticeUrl} name={job.title}>{job.applyUrl === job.noticeUrl ? 'Official page' : 'Official notice'}</OutLink>
         {job.applyUrl !== job.noticeUrl && <OutLink href={job.applyUrl} name={job.title}>Application site</OutLink>}
         {job.status ? (
           <>
@@ -195,6 +250,7 @@ export function GovFind() {
 
   return (
     <div className="space-y-5">
+      <GovAutoApplyBanner jobs={jobs.data.jobs} />
       <Card className="p-4">
         <h2 className="text-base font-semibold">Check my age limit</h2>
         <p className="mt-1 text-sm text-muted-foreground">Worked out in your browser. What you type here is not saved.</p>
@@ -271,6 +327,7 @@ export function GovMine() {
   if (!mine.length) return <EmptyState icon={Landmark} title="Nothing saved yet" description="Save an opening and we’ll remind you before it closes." />;
   return (
     <div className="space-y-5">
+      <GovAutoApplyBanner jobs={mine} />
       <Card variant="subtle" className="p-4">
         <h2 className="text-base font-semibold">How to apply</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">

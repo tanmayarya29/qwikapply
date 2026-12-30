@@ -5,7 +5,10 @@
 <title>QwikApply</title>
 <style>
   :root { color-scheme: light dark; --bd:#d1d5db; --mut:#6b7280; --pri:#2563eb; }
-  body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
+  body { width: 340px; max-height: 580px; overflow-y: auto; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
+  .scroll-list { max-height: 220px; overflow-y: auto; padding-right: 2px; }
+  .more-row { display: flex; gap: 6px; margin: 6px 0 8px; }
+  .more-row > button { flex: 1; padding: 5px 8px; font-size: 12px; }
   h1 { font-size: 15px; margin: 0 0 10px; }
   h2 { font-size: 13px; margin: 14px 0 6px; }
   button, input { font: inherit; }
@@ -79,7 +82,8 @@
           <button id="discoverGo">Discover jobs</button>
         </div>
         <p id="discoverText" style="margin:6px 0 8px"></p>
-        <div id="discoverJobs"></div>
+        <div id="discoverJobs" class="scroll-list" style="max-height:190px"></div>
+        <div id="discoverMore" class="more-row hidden"></div>
       </div>
       <p id="liOn" class="hidden" style="margin:0">Connected. <a id="liDisconnect">Disconnect</a></p>
     </div>
@@ -103,13 +107,14 @@
 
     <div class="row"><button id="save">Save this job for later</button></div>
 
-    <h2>To apply in your browser</h2>
+    <h2>To apply in your browser <span id="tasksCount" style="color:var(--mut);font-weight:400"></span></h2>
     <div id="auto" class="auto hidden">
       <p>QwikApply can start filling as soon as you open one of these. You still check and send each one.</p>
       <button id="autoOn">Fill these when I open them</button>
     </div>
     <p id="autoState" class="hidden" style="color:var(--mut);margin:0 0 8px">These fill by themselves when you open them. <a id="autoOff">Turn off</a></p>
-    <div id="tasks"></div>
+    <div id="tasks" class="scroll-list"></div>
+    <div id="tasksMore" class="more-row hidden"></div>
     <a id="refresh">Refresh</a> &nbsp; <a id="logins">My logins</a>
   </section>
 

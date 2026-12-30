@@ -19,6 +19,7 @@ describe('extractLabel', () => {
       <div><div>Current company</div><input id="e"></div>
       <input id="f" placeholder="LinkedIn URL">
       <input id="g" name="portfolioUrl">
+      <input id=":r8:" data-testid="current_location">
     `);
     expect(extractLabel(q('#a'))).toBe('First name');
     expect(extractLabel(q('#b'))).toBe('Email address');
@@ -27,6 +28,7 @@ describe('extractLabel', () => {
     expect(extractLabel(q('#e'))).toBe('Current company');
     expect(extractLabel(q('#f'))).toBe('LinkedIn URL');
     expect(extractLabel(q('#g'))).toBe('portfolio Url');
+    expect(extractLabel(q('[data-testid="current_location"]'))).toBe('current location');
   });
 
   it('does not leak select options into a wrapping label', () => {

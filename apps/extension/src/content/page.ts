@@ -44,7 +44,47 @@ export function findApplicationForm(doc: Document): Root | null {
   return looksRight(queryControls(doc).filter(isFillable)) ? doc : null;
 }
 
-const HOSTED_FORM = /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$|^ats\.rippling\.com$/i;
+const HOSTED_FORM =
+  /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$|^ats\.rippling\.com$|\.bamboohr\.com$|\.breezy\.hr$|\.recruitee\.com$|\.jobs\.personio\.(de|com)$|^jobs\.jobvite\.com$|\.myworkdayjobs\.com$|\.icims\.com$/i;
+
+const APPLY_PATH_RE = /\/(apply|application|careers?|jobs?|candidate|recruit)/i;
+const isNonSearchFillable = (el: HTMLElement) => {
+  if (!isFillable(el)) return false;
+  const type = ((el as HTMLInputElement).type || '').toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  return type !== 'search' && role !== 'searchbox';
+};
+
+/**
+ * Fallback form finder for explicit user clicks on "Fill this application": works on multi-step pages,
+ * custom React/Vue/Angular portals, and non-English sites that do not carry standard email/name/resume markers.
+ * Keeps `findApplicationForm()` strict so automatic checks (like `isSent()`) never false-negative.
+ */
+export function findUserForm(doc: Document): Root | null {
+  const strict = findApplicationForm(doc);
+  if (strict) return strict;
+  const qualifies = (els: HTMLElement[]) => {
+    if (els.length >= 2) return true;
+    if (els.length === 1) {
+      const el = els[0];
+      const tag = el.tagName;
+      const type = ((el as HTMLInputElement).type || '').toLowerCase();
+      if (type === 'file' || tag === 'TEXTAREA' || el.getAttribute('role') === 'combobox') return true;
+      try {
+        return APPLY_PATH_RE.test(new URL(doc.defaultView?.location.href ?? '').pathname);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+  const bestForm = Array.from(doc.forms)
+    .map((form) => ({ form, els: queryControls(form).filter(isNonSearchFillable) }))
+    .filter((f) => qualifies(f.els))
+    .sort((a, b) => b.els.length - a.els.length)[0];
+  if (bestForm) return bestForm.form;
+  return qualifies(queryControls(doc).filter(isNonSearchFillable)) ? doc : null;
+}
 
 /** A form shown in a frame from a hiring site, which the browser does not let us read from here: its own address. */
 export function embeddedForm(doc: Document): string | null {

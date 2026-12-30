@@ -136,7 +136,7 @@ export function extractLabel(el: HTMLElement): string {
   return (
     clean(el.getAttribute('placeholder')) ||
     clean(el.getAttribute('title')) ||
-    humanize(el.getAttribute('name') || el.id || '')
+    humanize(el.getAttribute('data-testid') || el.getAttribute('name') || el.id || '')
   );
 }
 
