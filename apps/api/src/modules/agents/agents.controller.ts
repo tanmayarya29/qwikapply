@@ -35,12 +35,12 @@ export class AgentsController {
     const dayAgo = new Date(now.getTime() - 86_400_000);
     const [settings, matchedCount, queuedAts, submittedToday, submittedLiToday, submittedSitesToday, needsBrowser, openGov, inboxWaiting, siteApplying] = await Promise.all([
       this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { paused: true, pausedAgents: true, linkedinApplyEnabled: true, linkedinHoldUntil: true } }),
-      this.prisma.application.count({ where: { userId, status: AppStatus.MATCHED } }),
-      this.prisma.application.count({ where: { userId, status: AppStatus.QUEUED } }),
-      this.prisma.application.count({ where: { userId, appliedAt: { gte: dayAgo } } }),
-      this.prisma.application.count({ where: { userId, appliedAt: { gte: dayAgo }, job: { platform: 'linkedin' } } }),
-      this.prisma.application.count({ where: { userId, appliedAt: { gte: dayAgo }, job: { platform: { in: ['instahyre', 'naukri', 'foundit'] } } } }),
-      this.prisma.application.count({ where: { userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, status: AppStatus.MATCHED } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, status: AppStatus.QUEUED } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, appliedAt: { gte: dayAgo } } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, appliedAt: { gte: dayAgo }, job: { platform: 'linkedin' } } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, appliedAt: { gte: dayAgo }, job: { platform: { in: ['instahyre', 'naukri', 'foundit'] } } } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, job: { platform: 'linkedin' } } }),
       this.prisma.govJob.count({ where: { closesAt: { gte: now }, OR: [{ ownerId: null }, { ownerId: userId }] } }),
       this.prisma.inboxItem.count({ where: { userId, status: 'open' } }),
       this.prisma.siteApplying.findMany({ where: { userId }, select: { onAt: true, holdUntil: true } }),
@@ -54,7 +54,7 @@ export class AgentsController {
       { id: 'finder', name: 'Job finder', agent: 'JobMatcherAgent', mode: 'parallel', state: settings?.paused || pausedAgents.includes('finder') ? 'paused' : 'active', queued: matchedCount, completedToday: 0, detail: `${matchedCount} matched job(s) ready to evaluate.` },
       { id: 'ats', name: 'ATS applier pool', agent: 'OrchestratorService', mode: 'parallel', state: settings?.paused || pausedAgents.includes('applier') ? 'paused' : queuedAts > 0 ? 'active' : 'idle', queued: queuedAts, completedToday: atsToday, detail: `${queuedAts} queued headless ATS job(s); ${atsToday} sent in last 24h.` },
       { id: 'browser_linkedin', name: 'LinkedIn Easy Apply', agent: 'PageAnalyzerAgent', mode: 'sequential_tab', state: liHeld ? 'held' : settings?.paused || !settings?.linkedinApplyEnabled || pausedAgents.includes('linkedin') ? 'paused' : 'active', queued: needsBrowser, completedToday: submittedLiToday, detail: liHeld ? 'Resting after a LinkedIn check or warning.' : `${submittedLiToday} sent in last 24h. One sequential tab per user.` },
-      { id: 'browser_sites', name: 'Job sites (Instahyre/Naukri/Foundit)', agent: 'PageAnalyzerAgent', mode: 'round_robin_tab', state: anySiteHeld && !anySiteOn ? 'held' : anySiteOn ? 'active' : 'idle', queued: 0, completedToday: submittedSitesToday, detail: anySiteOn ? `${submittedSitesToday} sent in last 24h. Round-robin across connected sites.` : 'Enable a site under Job sites to run.' },
+      { id: 'browser_sites', name: 'Job sites (Instahyre/Naukri/Foundit)', agent: 'PageAnalyzerAgent', mode: 'round_robin_tab', state: anySiteHeld ? 'held' : anySiteOn ? 'active' : 'idle', queued: 0, completedToday: submittedSitesToday, detail: anySiteHeld ? `Paused temporarily on at least one site; ${submittedSitesToday} sent in last 24h.` : anySiteOn ? `${submittedSitesToday} sent in last 24h. Round-robin across connected sites.` : 'Enable a site under Job sites to run.' },
       { id: 'gov_hitl', name: 'Government jobs (HITL)', agent: 'GovApplyAgent', mode: 'guided_hitl', state: openGov > 0 ? 'active' : 'idle', queued: openGov, completedToday: 0, detail: `${openGov} open official posting(s); OTP, payment, and submit stay with you.` },
       { id: 'status_checker', name: 'Status checker', agent: 'StatusCheckerAgent', mode: 'email_sync', state: settings?.paused || pausedAgents.includes('mail') ? 'paused' : 'active', queued: inboxWaiting, completedToday: 0, detail: `${inboxWaiting} open Inbox item(s) waiting for review or confirmation.` },
     ];

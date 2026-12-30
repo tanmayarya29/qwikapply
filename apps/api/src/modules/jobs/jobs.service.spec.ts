@@ -23,7 +23,7 @@ describe('JobsService.feed', () => {
     const { svc, prisma } = setup();
     await svc.feed('u1', { minScore: 70, sort: 'best' });
     const a = prisma.application.findMany.mock.calls[0][0];
-    expect(a.where).toEqual({ userId: 'u1', archivedAt: null, status: 'matched', matchScore: { gte: 70 } });
+    expect(a.where).toEqual({ userId: 'u1', archivedAt: null, status: 'matched', matchScore: { gte: 70 }, job: { isActive: true, AND: [] } });
     expect(a.orderBy).toEqual([{ matchScore: 'desc' }, { id: 'asc' }]);
     expect(a.take).toBe(21);
   });

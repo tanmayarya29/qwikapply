@@ -123,8 +123,8 @@ export class BillingService {
       customer: customerId,
       client_reference_id: userId,
       line_items: [{ price, quantity: 1 }],
-      success_url: `${this.webUrl()}/settings/billing?checkout=success`,
-      cancel_url: `${this.webUrl()}/settings/billing?checkout=cancelled`,
+      success_url: `${this.webUrl()}/settings?checkout=success`,
+      cancel_url: `${this.webUrl()}/settings?checkout=cancelled`,
       metadata: { userId, plan },
       subscription_data: { metadata: { userId, plan } },
     });
@@ -139,7 +139,7 @@ export class BillingService {
     if (!sub?.stripeCustomerId) throw new BadRequestException('No billing account yet. Start a checkout first.');
     const session = await stripe.billingPortal.sessions.create({
       customer: sub.stripeCustomerId,
-      return_url: `${this.webUrl()}/settings/billing`,
+      return_url: `${this.webUrl()}/settings`,
     });
     return { url: session.url };
   }

@@ -323,9 +323,18 @@ export default function JobsPage() {
         <div className="flex items-center gap-2">
           <label htmlFor="source" className="text-sm font-medium">Source</label>
           <Select id="source" className="w-auto" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-            {SOURCE_OPTIONS.map(([val, label]) => (
-              <option key={val || 'all'} value={val}>{label}</option>
-            ))}
+            {(() => {
+              const seen = new Set<string>();
+              const opts: [string, string][] = [];
+              for (const [val, label] of SOURCE_OPTIONS) {
+                if (!seen.has(val)) { seen.add(val); opts.push([val, label]); }
+              }
+              for (const s of sources.data ?? []) {
+                if (!seen.has(s.platform)) { seen.add(s.platform); opts.push([s.platform, platformLabel(s.platform)]); }
+              }
+              if (platform && !seen.has(platform)) opts.push([platform, platformLabel(platform)]);
+              return opts.map(([val, label]) => <option key={val || 'all'} value={val}>{label}</option>);
+            })()}
           </Select>
         </div>
         <div className="flex items-center gap-2">

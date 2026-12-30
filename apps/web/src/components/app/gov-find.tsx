@@ -22,10 +22,12 @@ function OutLink({ href, children, primary, name }: { href: string; children: Re
   );
 }
 
+const isQueueableGovUrl = (url: string) => /^https:\/\//i.test(url);
+
 function GovAutoApplyBanner({ jobs }: { jobs: GovJob[] }) {
   const qc = useQueryClient();
-  const saved = jobs.filter((j) => j.status === 'saved' || j.status === 'applying');
-  const open = jobs.filter((j) => deadline(j).text !== 'Closed' && j.status !== 'applied');
+  const saved = jobs.filter((j) => (j.status === 'saved' || j.status === 'applying') && isQueueableGovUrl(j.applyUrl));
+  const open = jobs.filter((j) => deadline(j).text !== 'Closed' && j.status !== 'applied' && isQueueableGovUrl(j.applyUrl));
   const queue = saved.length ? saved : open;
   const target = queue[0];
 
@@ -117,7 +119,7 @@ function GovJobCard({ job, me }: { job: GovJob; me: AboutMe }) {
       {age && <p className={`mt-3 text-sm ${age.ok ? 'text-success' : 'text-danger'}`}>{age.ok ? 'Within the age limit.' : 'Outside the age limit.'} {age.text}</p>}
       {job.departmental && <p className="mt-3 text-sm text-warning">Only for people who already work in government.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {job.status !== 'applied' && due.text !== 'Closed' && (
+        {job.status !== 'applied' && due.text !== 'Closed' && isQueueableGovUrl(job.applyUrl) && (
           <Button loading={autoApply.isPending} onClick={() => autoApply.mutate()} aria-label={`Auto-apply for ${job.title}`}>
             <Play className="size-4" aria-hidden />Auto-apply
           </Button>

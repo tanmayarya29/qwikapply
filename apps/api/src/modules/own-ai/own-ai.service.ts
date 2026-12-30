@@ -124,6 +124,7 @@ export class OwnAiService {
       try {
         models = await this.modelsOf(userId, id);
         if (id === 'ollama' && !models.length) problem = `No model is downloaded. In Terminal, run: ollama pull ${FIRST_MODEL.ollama}`;
+        else if (id !== 'ollama' && id !== 'gemini' && !models.length) problem = 'No models are available for this connection right now.';
         if (id === 'gemini' && !(await this.creds.runWithUser(userId, async () => this.provider(id).isConfigured()))) problem = 'No key is saved.';
       } catch (err) {
         this.logger.debug(`No list of models from ${id}: ${(err as Error).message}`);

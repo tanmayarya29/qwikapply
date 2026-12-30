@@ -126,6 +126,12 @@ export function applicationSkipReason(app: Pick<Application, 'status' | 'lastErr
 const TIMELINE_COPY: Record<string, string> = {
   MATCHED: 'Found as a match for you',
   QUEUED: 'Lined up to apply',
+  STARTING: 'Starting the application',
+  WAITING: 'Waiting for the page',
+  TAILORING: 'Tailoring your resume',
+  FILLING: 'Filling out the form',
+  RETRYING: 'Retrying the application',
+  ERROR: 'Ran into an error',
   NAVIGATING: 'Opened the application page',
   FORM_FILLING: 'Filling out the form',
   RESUME_TAILORED: 'Tailored your resume for this role',

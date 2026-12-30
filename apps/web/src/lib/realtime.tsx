@@ -17,8 +17,9 @@ const emitLive = () => liveListeners.forEach((l) => l());
 export function recordLiveStep(e: { applicationId?: string; status?: string; message?: string; timestamp?: string }) {
   if (!e?.applicationId) return;
   const next = { ...live };
-  if (e.status === 'SUCCESS' || e.status === 'FAILED') delete next[e.applicationId];
-  else next[e.applicationId] = { status: e.status ?? '', message: e.message ?? '', at: e.timestamp ?? new Date().toISOString() };
+  if (e.status === 'SUCCESS' || e.status === 'FAILED' || e.status === 'NEEDS_INPUT' || e.status === 'PAUSED' || e.status === 'CAPTCHA' || e.status === 'RATE_LIMITED' || e.status === 'SKIPPED') {
+    delete next[e.applicationId];
+  } else next[e.applicationId] = { status: e.status ?? '', message: e.message ?? '', at: e.timestamp ?? new Date().toISOString() };
   live = next;
   emitLive();
 }
@@ -50,6 +51,9 @@ export function useRealtime(enabled = true) {
       qc.invalidateQueries({ queryKey: keys.applications });
       qc.invalidateQueries({ queryKey: keys.stats });
       qc.invalidateQueries({ queryKey: keys.jobs });
+      qc.invalidateQueries({ queryKey: ['insights'] });
+      qc.invalidateQueries({ queryKey: keys.team });
+      qc.invalidateQueries({ queryKey: keys.autopilot });
     };
 
     (async () => {
@@ -63,10 +67,11 @@ export function useRealtime(enabled = true) {
           if (n?.title) toast(n.title, { description: n.body ?? undefined });
         });
         socket.on('applicationUpdated', refreshAll);
+        socket.on('applicationDeleted', refreshAll);
         socket.on('agent:status', (e: Parameters<typeof recordLiveStep>[0]) => {
           recordLiveStep(e);
-          // Status text changes constantly; only the lists need a refresh when a run ends.
-          if (e?.status === 'SUCCESS' || e?.status === 'FAILED' || e?.status === 'PAUSED' || e?.status === 'CAPTCHA') refreshAll();
+          // Status text changes constantly; only the lists need a refresh when a run ends or parks.
+          if (e?.status === 'SUCCESS' || e?.status === 'FAILED' || e?.status === 'PAUSED' || e?.status === 'CAPTCHA' || e?.status === 'NEEDS_INPUT' || e?.status === 'RATE_LIMITED' || e?.status === 'SKIPPED') refreshAll();
         });
       } catch {
         /* live updates are a nicety; pages still refresh on focus */

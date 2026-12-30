@@ -60,10 +60,10 @@ export class JobsService {
       // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
       matchScore: { gte: q.minScore ?? 0 },
       // The company's own date. A posting without one is left out: we can't say it is new.
-      ...(q.postedWithin || q.visa || q.remote || q.place || q.platform || allowed
+      ...(q.postedWithin || q.visa || q.remote || q.place || q.platform || allowed || (q.status ?? 'matched') === 'matched'
         ? {
             job: {
-              ...(q.postedWithin || q.visa || q.remote ? { isActive: true } : {}),
+              ...(q.postedWithin || q.visa || q.remote || (q.status ?? 'matched') === 'matched' ? { isActive: true } : {}),
               ...(q.platform ? { platform: q.platform.trim().toLowerCase() } : {}),
               ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
               AND: [...(q.place ? [{ countries: { hasSome: home } }] : []), ...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : []), ...(allowed ? [allowed] : [])],
