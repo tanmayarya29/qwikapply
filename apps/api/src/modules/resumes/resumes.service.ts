@@ -261,7 +261,7 @@ FIELDS:
   async cloneResume(userId: string, id: string, customName?: string) {
     const resume = await this.findOwned(userId, id);
 
-    return this.prisma.resume.create({
+    const cloned = await this.prisma.resume.create({
       data: {
         userId,
         type: 'master', // Save as master to show in primary list
@@ -272,10 +272,21 @@ FIELDS:
         deviationPct: resume.deviationPct,
       },
     });
+    if (cloned.contentJson) {
+      await this.renderer.request(userId, cloned.id);
+    }
+    return this.findOwned(userId, cloned.id);
   }
 
   async delete(userId: string, id: string) {
-    await this.findOwned(userId, id);
-    return this.prisma.resume.delete({ where: { id } });
+    const resume = await this.findOwned(userId, id);
+    const deleted = await this.prisma.resume.delete({ where: { id } });
+    const keys = [resume.fileUrl, resume.renderedFileKey].filter((k): k is string => !!k && !/^https?:/i.test(k));
+    if (keys.length) {
+      await this.storage.deleteObjects(keys).catch((err: any) => {
+        this.logger.warn(`Could not clean up stored files for deleted resume ${id}: ${err?.message ?? err}`);
+      });
+    }
+    return deleted;
   }
 }

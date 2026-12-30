@@ -230,7 +230,17 @@ function ApplicationsView() {
             variant="danger"
             disabled={removable.length === 0}
             loading={archive.isPending}
-            onClick={() => archive.mutate({ ids: removable.map((a) => a.id), archived: true }, { onSuccess: () => setSelected(new Set()) })}
+            onClick={() =>
+              archive.mutate(
+                { ids: removable.map((a) => a.id), archived: true },
+                {
+                  onSuccess: (res) => {
+                    const done = new Set(res.results.filter((r) => r.success).map((r) => r.id));
+                    setSelected((prev) => new Set([...prev].filter((id) => !done.has(id))));
+                  },
+                },
+              )
+            }
           >
             <Trash2 className="size-4" aria-hidden />Remove{removable.length ? ` ${removable.length}` : ''}
           </Button>

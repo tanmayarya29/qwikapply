@@ -167,15 +167,27 @@ export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValu
   const save = useMutation({
     mutationFn: async () => {
       const prefs = await api.preferences.update(toUpdate(v));
-      // New preferences can change which jobs fit, so look again. Matching may be rate limited; that's fine.
-      let rematch: 'started' | 'recent' = 'started';
-      try { await api.matching.run(); } catch (e) { if (e instanceof ApiError && e.status === 429) rematch = 'recent'; else throw e; }
+      // New preferences can change which jobs fit, so look again. Matching may fail or be rate limited; keep the save itself successful.
+      let rematch: 'started' | 'recent' | 'failed' = 'started';
+      try {
+        await api.matching.run();
+      } catch (e) {
+        rematch = e instanceof ApiError && e.status === 429 ? 'recent' : 'failed';
+      }
       return { prefs, rematch };
     },
     onSuccess: ({ prefs, rematch }) => {
       qc.setQueryData(keys.preferences, prefs);
+      qc.invalidateQueries({ queryKey: keys.jobs });
+      qc.invalidateQueries({ queryKey: keys.feedTop });
       setSaved(v);
-      toast.success(rematch === 'started' ? 'Saved. We’re looking for new matches now.' : 'Saved. Matches were refreshed a moment ago, so new ones will show up soon.');
+      toast.success(
+        rematch === 'started'
+          ? 'Saved. We’re looking for new matches now.'
+          : rematch === 'recent'
+            ? 'Saved. Matches were refreshed a moment ago, so new ones will show up soon.'
+            : 'Saved. Could not start rematching right now—try again shortly.',
+      );
       onSaved?.(v);
     },
     onError: (e) => toast.error(errorMessage(e)),

@@ -175,6 +175,7 @@ export class RecruiterEmailSender {
   /** Reads the mailbox for an answer and acts on it. */
   private async stillUnanswered(email: any, now: Date): Promise<boolean> {
     const sent = email.sends.filter((s: any) => s.state === 'sent');
+    if (!sent.length) return false;
     const answers = await this.gmail.answersTo(email.userId, {
       address: email.toEmail,
       messageIds: sent.map((s: any) => s.messageId),
