@@ -310,7 +310,23 @@ export class AutopilotSchedulerService {
           return true;
         } catch (err) {
           if (err instanceof ConflictException || err instanceof NotFoundException) {
-            this.logger.log(`Autopilot skipped enqueue of ${a.applicationId}: ${(err as Error).message}`);
+            const msg = (err as Error).message ?? '';
+            if (err instanceof ConflictException && /already applied|lists it more than once/i.test(msg)) {
+              const res = await this.prisma.application.updateMany({
+                where: { id: a.applicationId, userId, status: AppStatus.MATCHED },
+                data: skippedUpdate('duplicate_role'),
+              });
+              if (res.count > 0) {
+                await this.prisma.applicationTimeline
+                  .create({
+                    data: { applicationId: a.applicationId, status: 'SKIPPED', details: `Skipped: ${msg}`.slice(0, 300), automated: true },
+                  })
+                  .catch(() => undefined);
+                this.logger.log(`Autopilot skipped duplicate ${a.applicationId}: ${msg}`);
+                return false;
+              }
+            }
+            this.logger.log(`Autopilot skipped enqueue of ${a.applicationId}: ${msg}`);
             return false;
           }
           throw err;
