@@ -31,7 +31,7 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
   const step = useLiveSteps()[app.id]?.message;
   const company = app.job.company.name;
   return (
-    <Card className={cn('flex gap-2 p-3 transition-colors', selected && 'ring-2 ring-primary')}>
+    <Card className={cn('flex gap-2.5 p-3.5 transition-colors hover:border-primary/40', selected && 'ring-2 ring-primary')}>
       <input
         type="checkbox"
         checked={selected}
@@ -137,6 +137,22 @@ function ApplicationsView() {
           </p>
         ) : undefined}
       />
+      {(q.data?.length ?? 0) > 0 && (
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {[
+            { label: 'Total', value: filteredByPlatform.length },
+            { label: 'Submitted', value: filteredByPlatform.filter((a) => SUBMITTED_SET.has(a.status)).length },
+            { label: 'Needs you', value: groups.needs_you.length },
+            { label: 'In progress', value: groups.in_progress.length },
+            { label: 'Failed', value: groups.failed.length },
+          ].map((stat) => (
+            <div key={stat.label} className="rounded-xl border border-border bg-card px-3 py-2">
+              <p className="text-xs text-muted-foreground">{stat.label}</p>
+              <p className="text-lg font-semibold tabular-nums">{stat.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
       {platformSummary.length > 0 && (
         <div role="group" aria-label="Filter by source" className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
           <button

@@ -310,7 +310,10 @@ export class DiscoveryService implements OnApplicationBootstrap {
         } catch (err: any) {
           this.logger.error(`Sync failed for ${c.name}: ${err.message}`);
         }
-        if (i < companies.length - 1) await this.sleep(this.interCompanyDelayMs);
+        if (i < companies.length - 1) {
+          const jitter = Math.round(this.interCompanyDelayMs * (0.75 + Math.random() * 0.75));
+          await this.sleep(jitter);
+        }
       }
       if (affected.size) await this.matching.matchForUsers([...affected]);
     }

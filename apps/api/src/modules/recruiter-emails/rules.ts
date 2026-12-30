@@ -38,8 +38,9 @@ const STRICT_PLACE = /\b(germany|deutschland|berlin|munich|münchen|hamburg|fran
 /** place: the job's location, or the whole posting when it gives none. */
 export const isStrictPlace = (place: string, email: string) => STRICT_PLACE.test(place) || /\.(de|ae)$/i.test(email);
 
-/** Follow-ups go out in the user's working hours, Monday to Friday. */
+/** Follow-ups go out in the user's working hours, Monday to Friday (unless OUTREACH_EMAIL_24X7=true). */
 export function isWorkingTime(now: Date, timezone: string): boolean {
+  if (process.env.OUTREACH_EMAIL_24X7 === 'true') return true;
   const read = (timeZone: string) => new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', hourCycle: 'h23', timeZone }).formatToParts(now);
   let parts: Intl.DateTimeFormatPart[];
   try {

@@ -170,6 +170,7 @@ export type SiteProfile = Schemas['SiteProfileDto'];
 export type ProfileCheckResult = Schemas['ProfileCheckResultDto'];
 export type LinkedInDiscover = Schemas['LinkedInDiscoverDto'];
 export type JobFreshness = Schemas['JobFreshnessDto'];
+export type JobSourceSummary = Schemas['JobSourceSummaryDto'];
 
 // notifications
 export type AppNotification = Schemas['AppNotificationDto'];
@@ -388,6 +389,7 @@ export const api = {
   jobs: {
     feed: (p: { status?: 'matched' | 'skipped'; minScore?: number; postedWithin?: 'day' | 'week'; visa?: 'stated' | 'likely'; remote?: 'open'; place?: 'home'; platform?: string; sort?: 'home' | 'best' | 'newest'; cursor?: string; limit?: number } = {}) =>
       request<Page<FeedItem>>(`jobs/feed${qs(p)}`),
+    sources: () => request<JobSourceSummary[]>('jobs/sources'),
     freshness: () => request<JobFreshness>('jobs/freshness'),
     apply: (applicationId: string, anyway = false) => request<unknown>(`jobs/${applicationId}/apply`, { method: 'POST', json: { anyway } }),
     applyMany: (applicationIds: string[], anyway = false) => request<ApplyManyResult>('jobs/apply', { method: 'POST', json: { applicationIds, anyway } }),

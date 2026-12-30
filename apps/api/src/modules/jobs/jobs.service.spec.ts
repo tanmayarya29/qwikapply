@@ -237,3 +237,33 @@ describe('JobsService.searchJobs', () => {
     expect(await svc.searchJobs(undefined)).toEqual([]);
   });
 });
+
+describe('JobsService.sources', () => {
+  it('groups job listings by platform with kind, active count, total count, and latest sync', async () => {
+    const { prisma, svc } = setup();
+    const t1 = new Date('2026-12-30T06:00:00Z');
+    const t2 = new Date('2026-12-30T05:00:00Z');
+    prisma.jobListing = {
+      groupBy: vi
+        .fn()
+        .mockResolvedValueOnce([
+          { platform: 'greenhouse', _count: { _all: 120 }, _max: { scrapedAt: t1 } },
+          { platform: 'remotive', _count: { _all: 15 }, _max: { scrapedAt: t2 } },
+          { platform: 'linkedin', _count: { _all: 40 }, _max: { scrapedAt: null } },
+          { platform: 'adzuna', _count: { _all: 10 }, _max: { scrapedAt: t2 } },
+        ])
+        .mockResolvedValueOnce([
+          { platform: 'greenhouse', _count: { _all: 100 } },
+          { platform: 'remotive', _count: { _all: 10 } },
+          { platform: 'linkedin', _count: { _all: 35 } },
+        ]),
+    };
+    const res = await svc.sources();
+    expect(res).toEqual([
+      { platform: 'greenhouse', kind: 'ats', total: 120, active: 100, lastSyncedAt: t1 },
+      { platform: 'linkedin', kind: 'extension', total: 40, active: 35, lastSyncedAt: null },
+      { platform: 'remotive', kind: 'feed', total: 15, active: 10, lastSyncedAt: t2 },
+      { platform: 'adzuna', kind: 'connector', total: 10, active: 0, lastSyncedAt: t2 },
+    ]);
+  });
+});

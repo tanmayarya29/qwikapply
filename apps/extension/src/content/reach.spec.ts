@@ -27,7 +27,21 @@ describe('whom to write to', () => {
     [['Engineer at Beta | Ex-SDE at Acme'], false],
     [['Engineer at Acme', 'Pune', 'Current: Engineer at Beta'], false],
     [['Acme fan'], false],
+    [['Software Engineer | Acme'], true],
+    [['Current: Engineer - Acme'], true],
+    [['Former Engineer | Acme'], false],
   ])('%j works at Acme: %s', (lines, yes) => expect(worksAt(lines, 'Acme Inc.')).toBe(yes));
+  it('falls back to entity-result subtitle markup when <p> lines are absent', () => {
+    document.body.innerHTML = `<main><div role="list"><div role="listitem">
+      <a href="https://www.linkedin.com/in/dev-one/"><span aria-hidden="true">Dev One</span> • 2nd</a>
+      <div class="entity-result__primary-subtitle">Senior Engineer | Acme</div>
+      <div class="entity-result__secondary-subtitle">Bengaluru, India</div>
+      <button type="button" aria-label="Connect with Dev One">Connect</button>
+    </div></div></main>`;
+    const people = readPeople(document, 'request');
+    expect(people).toMatchObject([{ name: 'Dev One', profileUrl: 'https://www.linkedin.com/in/dev-one/' }]);
+    expect(worksAt(people[0].works, 'Acme')).toBe(true);
+  });
   it('leaves out people written to before, and prefers those who build or hire', () => {
     page(person('Asha Rao', '1st', 'Engineer at Acme'), person('Cy Ode', '1st', 'Cook at Acme'), person('Mei Lin', '1st', 'Recruiter at Acme'));
     const all = readPeople(document, 'message');
