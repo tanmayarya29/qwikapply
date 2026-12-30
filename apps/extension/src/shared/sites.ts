@@ -67,4 +67,5 @@ export type SiteRequest =
   | { type: 'siteFacts' }
   | { type: 'siteRunNow'; site: SiteId };
 
-export const isSiteRequest = (m: { type: string }): m is SiteRequest => /^site[A-Z]/.test(m.type);
+export const isSiteRequest = (m: { type?: unknown } | null | undefined): m is SiteRequest =>
+  typeof m?.type === 'string' && /^site[A-Z]/.test(m.type);

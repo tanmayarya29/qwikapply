@@ -30,7 +30,13 @@ export class LlmController {
         out.push({ provider: p.id, isConfigured: false, models: [] });
         continue;
       }
-      const models = await p.listModels();
+      let models: Awaited<ReturnType<LlmProvider['listModels']>> = [];
+      try {
+        models = await p.listModels();
+      } catch {
+        out.push({ provider: p.id, isConfigured: true, models: [] });
+        continue;
+      }
       out.push({
         provider: p.id,
         isConfigured: true,

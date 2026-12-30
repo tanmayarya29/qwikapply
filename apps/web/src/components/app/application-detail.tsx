@@ -79,7 +79,12 @@ function MaybeSent({ id }: { id: string }) {
   const qc = useQueryClient();
   const mark = useMutation({
     mutationFn: () => api.applications.setStatus(id, 'submitted'),
-    onSuccess: () => { toast.success('Marked as sent.'); qc.invalidateQueries({ queryKey: keys.applications }); },
+    onSuccess: () => {
+      toast.success('Marked as sent.');
+      for (const queryKey of [keys.applications, keys.stats, keys.inbox, ['insights'] as const]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
@@ -133,7 +138,20 @@ export function ApplicationDetail({ id, onClose, initialTab = 'timeline' }: { id
           <Button onClick={() => run.mutate({ id, kind: 'resume', company })} loading={run.isPending}>Resume</Button>
         )}
         {canRemove(app) && (
-          <Button variant="ghost" onClick={() => { archive.mutate({ ids: [id], archived: true }, { onSuccess: onClose }); }} loading={archive.isPending}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              archive.mutate(
+                { ids: [id], archived: true },
+                {
+                  onSuccess: (res) => {
+                    if (res.results.some((r) => r.id === id && r.success)) onClose();
+                  },
+                },
+              );
+            }}
+            loading={archive.isPending}
+          >
             <Trash2 className="size-4" aria-hidden />Remove
           </Button>
         )}

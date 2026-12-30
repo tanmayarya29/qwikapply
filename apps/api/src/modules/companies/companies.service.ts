@@ -18,7 +18,7 @@ export class CompaniesService {
       orderBy: { stabilityScore: 'desc' },
       include: {
         _count: {
-          select: { jobListings: true },
+          select: { jobListings: { where: { isActive: true } } },
         },
         careerMonitors: {
           select: { lastChecked: true },
@@ -29,7 +29,7 @@ export class CompaniesService {
   }
 
   async getCompany(id: string) {
-    return this.prisma.company.findUnique({
+    const company = await this.prisma.company.findUnique({
       where: { id },
       include: {
         jobListings: {
@@ -38,6 +38,8 @@ export class CompaniesService {
         },
       },
     });
+    if (!company) throw new NotFoundException('Company not found');
+    return company;
   }
 
   async createCompany(data: CreateCompanyDto) {

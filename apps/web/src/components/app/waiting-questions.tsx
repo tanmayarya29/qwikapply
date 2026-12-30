@@ -144,7 +144,7 @@ export function WaitingQuestions() {
             group={g}
             onSaved={() => {
               setAnswered((ids) => [...ids, g.id]);
-              for (const queryKey of [keys.inbox, keys.applications, keys.stats, keys.personalAnswers]) void qc.invalidateQueries({ queryKey });
+              for (const queryKey of [keys.inbox, keys.applications, keys.stats, keys.personalAnswers, keys.profile, keys.qa]) void qc.invalidateQueries({ queryKey });
             }}
           />
         ))}

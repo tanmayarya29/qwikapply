@@ -104,8 +104,8 @@ export function AiKeysSection() {
           <Select id="ai-provider" value={provider} onChange={(e) => setProvider(e.target.value)}>
             {BYOK_PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_NAME[p]}</option>)}
           </Select>
-          <label htmlFor="ai-key" className="block text-sm font-medium">Key</label>
-          <Input id="ai-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+          <label htmlFor="ai-key-input" className="block text-sm font-medium">Key</label>
+          <Input id="ai-key-input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
           <Button type="submit" loading={save.isPending}>Save key</Button>
         </form>
       </Card>

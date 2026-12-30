@@ -138,7 +138,19 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     if (how === 'done' || how === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
   }
 
-  async function tick() {
+  let opening: Promise<void> | null = null;
+  let ticking: Promise<void> | null = null;
+
+  async function tick(): Promise<void> {
+    if (ticking) return ticking;
+    ticking = tickInner().finally(() => {
+      ticking = null;
+    });
+    return ticking;
+  }
+
+  async function tickInner() {
+    if (opening) return;
     const run = await current();
     if (run) return nextStep(run as never, undefined, Date.now()) === 'replace' ? end('empty') : undefined;
     const sites: SiteId[] = [];
@@ -159,16 +171,22 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
     await open(site, false);
   }
 
-  async function open(site: SiteId, profile: boolean) {
-    const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-    await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now(), ...(profile ? { profile } : {}) } satisfies SiteRun });
-    try {
-      await chrome.tabs.update(tab.id, { url: profile ? SITES[site].profile : SITES[site].start });
-    } catch (e) {
-      await session.remove(RUN);
-      await chrome.tabs.remove(tab.id).catch(() => undefined);
-      throw e;
-    }
+  async function open(site: SiteId, profile: boolean): Promise<void> {
+    if (opening) return opening;
+    opening = (async () => {
+      const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+      await session.set({ [RUN]: { site, tabId: tab.id, at: Date.now(), ...(profile ? { profile } : {}) } satisfies SiteRun });
+      try {
+        await chrome.tabs.update(tab.id, { url: profile ? SITES[site].profile : SITES[site].start });
+      } catch (e) {
+        await session.remove(RUN);
+        await chrome.tabs.remove(tab.id).catch(() => undefined);
+        throw e;
+      }
+    })().finally(() => {
+      opening = null;
+    });
+    return opening;
   }
 
   async function closed(tabId: number) {
@@ -190,6 +208,7 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
   }
 
   async function runNow(site: SiteId): Promise<{ started: boolean; reason?: string }> {
+    if (opening) return { started: false, reason: 'Already starting a job-site tab.' };
     if (!(await may(site))) return { started: false, reason: `Connect ${SITES[site].name} first.` };
     const run = await current();
     if (run && nextStep(run as never, undefined, Date.now()) !== 'replace') {
