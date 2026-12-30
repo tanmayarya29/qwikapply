@@ -98,7 +98,7 @@ export function createFlow(o: FlowOptions) {
     for (const el of queryControls(form)) {
       const input = el as HTMLInputElement;
       if (input.type !== 'file' || input.disabled || attached.has(input) || input.files?.length) continue;
-      const label = `${input.getAttribute('aria-label') ?? ''} ${input.labels?.[0]?.textContent ?? ''} ${input.name} ${input.id}`;
+      const label = `${input.getAttribute('aria-label') ?? ''} ${input.getAttribute('data-testid') ?? ''} ${input.labels?.[0]?.textContent ?? ''} ${input.name} ${input.id}`;
       const about = /resume|\bcv\b|cover/i.test(label) ? label : fileContextText(input, '');
       if (!/resume|\bcv\b/i.test(about) || /cover.?letter/i.test(label)) continue;
       const file = await api.resume(started!.applicationId).catch(() => null);

@@ -305,12 +305,12 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
   return targets;
 }
 
-/** Label plus the text of a few enclosing blocks: upload inputs are often labelled just "Attach". */
+/** Label plus the text of a few enclosing blocks: upload inputs are often labelled just "Attach" or deeply nested inside a dropzone. */
 export function fileContextText(el: HTMLElement, label: string): string {
-  let text = label;
+  let text = `${label} ${el.getAttribute('data-testid') ?? ''}`.trim();
   let node: HTMLElement | null = el.parentElement;
-  for (let i = 0; node && i < 3; i++, node = node.parentElement) {
-    text += ' ' + clean(node.textContent).slice(0, 200);
+  for (let i = 0; node && i < 5; i++, node = node.parentElement) {
+    text += ' ' + clean(node.textContent).slice(0, 300);
     if (/resume|cv|cover/i.test(text)) break;
   }
   return text;
@@ -330,7 +330,7 @@ function mouse(el: HTMLElement, type: string) {
   el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
 }
 
-/** Options currently rendered for this combobox: its aria-controls listbox, else the nearest ancestor holding options. */
+/** Options currently rendered for this combobox: its aria-controls listbox, else the nearest ancestor holding options, else a single open portal listbox on body. */
 function comboOptions(el: HTMLInputElement): HTMLElement[] {
   const doc = el.ownerDocument;
   const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
@@ -343,7 +343,11 @@ function comboOptions(el: HTMLInputElement): HTMLElement[] {
     const found = pick(node);
     if (found.length) return found;
   }
-  return [];
+  const portals = Array.from(doc.querySelectorAll<HTMLElement>('[role="listbox"]')).filter((box) => {
+    const cs = doc.defaultView?.getComputedStyle(box);
+    return (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) && pick(box).length > 0;
+  });
+  return portals.length === 1 ? pick(portals[0]) : [];
 }
 
 async function openCombobox(el: HTMLInputElement) {
