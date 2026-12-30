@@ -8,7 +8,7 @@
 import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
 import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofill';
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
-import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
+import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, findUserForm, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
 import type { PanelItem, PanelView } from './panel';
 import { AccountApi, createAccountFlow } from './account-flow';
 import { createWorkdayAccountFlow, isWorkdayHost } from './workday-account';
@@ -260,13 +260,20 @@ export function createFlow(o: FlowOptions) {
       say('Sign in or create the account on this page yourself. QwikApply then carries on.', { actions: [again] });
       return void afterSignIn();
     }
-    const form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
+    let form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
     if (!form) {
       const framed = embeddedForm(doc);
       if (framed && o.openTab) {
         return say('The form on this page belongs to a hiring site. Open it in its own tab, then fill it there.', { actions: [{ label: 'Open the form', primary: true, run: () => o.openTab!(framed) }] });
       }
-      return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
+      form = findUserForm(doc);
+      if (!form && !o.sleep) {
+        await sleep(400);
+        form = findApplicationForm(doc) ?? findUserForm(doc);
+      }
+      if (!form) {
+        return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
+      }
     }
     const before = phase;
     phase = 'filling';

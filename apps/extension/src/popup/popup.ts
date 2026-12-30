@@ -64,7 +64,32 @@ async function renderEasy(tabUrl: string | undefined) {
 }
 
 const MAX_SHOWN = 3;
+const TASKS_INITIAL = 5;
+const PAGE_STEP = 10;
 const VISA: Record<string, string> = { may_sponsor: 'may sponsor a visa', unknown: 'abroad, no visa sponsor known' };
+
+let discoverShown = MAX_SHOWN;
+let tasksShown = TASKS_INITIAL;
+
+function renderPager(containerId: string, total: number, shown: number, initial: number, onChange: (next: number) => void) {
+  const row = $(containerId);
+  const buttons: HTMLButtonElement[] = [];
+  if (shown < total) {
+    const more = document.createElement('button');
+    const left = total - shown;
+    more.textContent = `View more (${Math.min(PAGE_STEP, left)} of ${left} left)`;
+    more.onclick = () => onChange(Math.min(total, shown + PAGE_STEP));
+    buttons.push(more);
+  }
+  if (shown > initial) {
+    const less = document.createElement('button');
+    less.textContent = 'Show less';
+    less.onclick = () => onChange(initial);
+    buttons.push(less);
+  }
+  row.replaceChildren(...buttons);
+  show(containerId, buttons.length > 0);
+}
 
 /** One button for LinkedIn's own search, and the best jobs from the user's alert emails. */
 async function renderDiscover() {
@@ -77,26 +102,34 @@ async function renderDiscover() {
     await chrome.tabs.create({ url: off ? q.setupUrl : q.searchUrl });
     window.close();
   });
-  $('discoverJobs').replaceChildren(
-    ...(off ? [] : q.jobs.slice(0, MAX_SHOWN)).map((j) => {
-      const div = document.createElement('div');
-      div.className = 'task';
-      const b = document.createElement('b');
-      b.textContent = j.title;
-      const s = document.createElement('span');
-      s.textContent = [j.company, j.location, j.visa && VISA[j.visa]].filter(Boolean).join(', ');
-      const open = document.createElement('button');
-      open.textContent = 'Open';
-      open.setAttribute('aria-label', `Open ${j.title}`);
-      open.style.marginTop = '6px';
-      open.onclick = guard(async () => {
-        await chrome.tabs.create({ url: j.url });
-        window.close();
-      });
-      div.append(b, s, open);
-      return div;
-    }),
-  );
+  const paintDiscover = () => {
+    const jobs = off ? [] : q.jobs;
+    $('discoverJobs').replaceChildren(
+      ...jobs.slice(0, discoverShown).map((j) => {
+        const div = document.createElement('div');
+        div.className = 'task';
+        const b = document.createElement('b');
+        b.textContent = j.title;
+        const s = document.createElement('span');
+        s.textContent = [j.company, j.location, j.visa && VISA[j.visa]].filter(Boolean).join(', ');
+        const open = document.createElement('button');
+        open.textContent = 'Open';
+        open.setAttribute('aria-label', `Open ${j.title}`);
+        open.style.marginTop = '6px';
+        open.onclick = guard(async () => {
+          await chrome.tabs.create({ url: j.url });
+          window.close();
+        });
+        div.append(b, s, open);
+        return div;
+      }),
+    );
+    renderPager('discoverMore', jobs.length, discoverShown, MAX_SHOWN, (next) => {
+      discoverShown = next;
+      paintDiscover();
+    });
+  };
+  paintDiscover();
   show('discover', true);
 }
 
@@ -286,26 +319,38 @@ async function render() {
   show('autoState', on);
 
   const list = $('tasks');
-  list.textContent = '';
-  if (!tasks.length) list.textContent = 'Nothing waiting. Jobs that need your login show up here.';
-  for (const t of tasks) {
-    const div = document.createElement('div');
-    div.className = 'task';
-    const b = document.createElement('b');
-    b.textContent = t.jobTitle;
-    const s = document.createElement('span');
-    s.textContent = `${t.company} (${t.platform})`;
-    const open = document.createElement('button');
-    open.textContent = 'Open';
-    open.style.marginTop = '6px';
-    open.onclick = guard(async () => {
-      await chrome.storage.local.set({ activeTask: t });
-      await chrome.tabs.create({ url: t.url });
-      window.close();
+  $('tasksCount').textContent = tasks.length ? `(${tasks.length})` : '';
+  const paintTasks = () => {
+    list.textContent = '';
+    if (!tasks.length) {
+      list.textContent = 'Nothing waiting. Jobs that need your login show up here.';
+      show('tasksMore', false);
+      return;
+    }
+    for (const t of tasks.slice(0, tasksShown)) {
+      const div = document.createElement('div');
+      div.className = 'task';
+      const b = document.createElement('b');
+      b.textContent = t.jobTitle;
+      const s = document.createElement('span');
+      s.textContent = `${t.company} (${t.platform})`;
+      const open = document.createElement('button');
+      open.textContent = 'Open';
+      open.style.marginTop = '6px';
+      open.onclick = guard(async () => {
+        await chrome.storage.local.set({ activeTask: t });
+        await chrome.tabs.create({ url: t.url });
+        window.close();
+      });
+      div.append(b, s, open);
+      list.append(div);
+    }
+    renderPager('tasksMore', tasks.length, tasksShown, TASKS_INITIAL, (next) => {
+      tasksShown = next;
+      paintTasks();
     });
-    div.append(b, s, open);
-    list.append(div);
-  }
+  };
+  paintTasks();
 }
 
 $('reload').onclick = () => chrome.runtime.reload();
