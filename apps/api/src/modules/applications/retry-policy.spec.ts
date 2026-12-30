@@ -7,12 +7,15 @@ const future = new Date('2026-01-01T13:00:00Z');
 
 describe('retry cron selection', () => {
   it('builds the DB filter: failed, under the cap, nextRetryAt null or due', () => {
-    expect(retryCandidateWhere(now)).toEqual({
+    expect(retryCandidateWhere(now)).toMatchObject({
       status: 'failed',
+      archivedAt: null,
       retryCount: { lt: MAX_AUTO_RETRIES },
       submitAttemptedAt: null,
+      job: { isActive: true },
       OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
     });
+    expect(retryCandidateWhere(now).NOT.length).toBeGreaterThanOrEqual(4);
   });
 
   it.each([

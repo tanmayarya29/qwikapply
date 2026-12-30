@@ -31,20 +31,21 @@ export class AuthService {
     if (data.acceptTerms !== true) {
       throw new BadRequestException('You must accept the Terms of Service to create an account');
     }
-    if (!mayRegister(data.email)) {
+    const email = data.email.trim().toLowerCase();
+    if (!mayRegister(email)) {
       throw new ForbiddenException('QwikApply is in a private test. Sign-up isn’t open yet.');
     }
-    const existing = await this.prisma.user.findUnique({ where: { email: data.email } });
+    const existing = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
     if (existing) {
       throw new ConflictException('User with this email already exists');
     }
 
-    const referredById = await this.resolveReferrer(data.referralCode, data.email);
+    const referredById = await this.resolveReferrer(data.referralCode, email);
     const hashedPassword = await bcrypt.hash(data.password, 12);
     const termsVersion = currentTermsVersion();
     const user = await this.prisma.user.create({
       data: {
-        email: data.email,
+        email,
         name: data.name,
         password: hashedPassword,
         termsAcceptedAt: new Date(),
@@ -80,7 +81,7 @@ export class AuthService {
   }
 
   async login(email: string, password: string, ip?: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await this.prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } } });
     if (!user || !user.password) {
       await this.audit.record({
         userId: user?.id ?? null,
@@ -131,12 +132,16 @@ export class AuthService {
   }
 
   async validateGoogleUser(profile: { email: string; name: string; avatarUrl?: string }) {
-    let user = await this.prisma.user.findUnique({ where: { email: profile.email } });
+    const email = profile.email.trim().toLowerCase();
+    let user = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
 
     if (!user) {
+      if (!mayRegister(email)) {
+        throw new ForbiddenException('QwikApply is in a private test. Sign-up isn’t open yet.');
+      }
       user = await this.prisma.user.create({
         data: {
-          email: profile.email,
+          email,
           name: profile.name,
           avatarUrl: profile.avatarUrl,
         },

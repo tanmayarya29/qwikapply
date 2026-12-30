@@ -191,7 +191,7 @@ function usPerson(f: PersonalField, saved: SavedPersonal): string | null {
 }
 
 const OPTION_SPONSOR = /\b(?:requir\w+|need)\b.*\bsponsor\w*|\bsponsor\w* required\b/;
-const OPTION_NO_SPONSOR = /\b(?:not|dont|no|never|without)(?: \w+){0,3} (?:requir\w+|need|sponsor\w*)\b/;
+const OPTION_NO_SPONSOR = /\b(?:not|dont|no|never)\s+(?:currently\s+)?(?:requir\w+|need)\s+(?:visa\s+)?sponsor\w*|\bwithout\s+(?:requiring\s+|needing\s+)?(?:visa\s+)?sponsor\w*\b/;
 /** Describes a permit the user would already hold, or a need that only comes later. */
 const OPTION_HOLDS_PERMIT = /\b(?:valid|current|holder|hold|future|later|renewal|extend|extension)\b/;
 const OPTION_FREE = /\b(?:authori[sz]ed|eligible|entitled|permitted) to work\b|\b(?:unlimited|unrestricted) right to work\b/;
@@ -239,6 +239,8 @@ function byNationality(f: PersonalField, text: string, right: WorkRight, ctx: Pe
 /** What an option states about sponsorship in words, whatever "Yes" or "No" it starts with. */
 function saysOf(option: string): 'free' | 'sponsored' | null {
   const t = plain(option).replace(/^(?:yes|no) /, '');
+  // Guard against phrases like "not eligible without sponsorship" where "without sponsorship" is negated.
+  if (/\bnot\s+(?:eligible|authorized|permitted)\s+without\s+sponsor/.test(t)) return 'sponsored';
   return OPTION_NO_SPONSOR.test(t) ? 'free' : OPTION_SPONSOR.test(t) ? 'sponsored' : null;
 }
 const truthOf = (right: WorkRight) => (right.sponsorship ? 'sponsored' : 'free');
@@ -562,7 +564,10 @@ export function answerPersonal(f: PersonalField, ctx: PersonalContext): string |
   if (!mayUse(f, ctx.use)) return null;
   const own = exactAnswer(f, ctx);
   if (own) return own;
-  const standing = standingAnswer(f, standingOf(ctx.saved));
+  const loc = plain(ctx.jobLocation ?? '');
+  const home = plain(ctx.homeCountry ?? '');
+  const livesThere = !!home && !!loc && (loc.includes(home) || (ctx.jobCountries ?? []).some((c) => plain(c) === home));
+  const standing = standingAnswer(f, standingOf(ctx.saved), livesThere);
   if (standing) return standing;
   const none = ctx.use.legal ? sanctionsList(f, ctx.saved) : null;
   if (none) return none;

@@ -562,7 +562,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       const run = await getGovRun();
       if (!run) return { done: true, message: 'No active government job queue.' };
       if (tabId !== undefined && tabId !== run.tabId) throw new Error('This tab is not the active government job tab.');
-      const skippedIds = req.outcome === 'skipped' ? [...new Set([...run.skippedIds, run.job.id])] : run.skippedIds;
+      const skippedIds = [...new Set([...run.skippedIds, run.job.id])];
       if (req.outcome === 'applied') {
         await api(`/extension/gov/jobs/${encodeURIComponent(run.job.id)}/status`, { method: 'PUT', body: { status: 'applied' } });
       }

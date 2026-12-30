@@ -30,7 +30,7 @@ type State = 'open' | 'soon' | 'saving' | 'saved';
 /** One question that saves itself: a choice a moment after it is made, typed text a moment after the user leaves it. */
 function WaitingQuestion({ group: g, onSaved }: { group: InboxQuestionGroup; onSaved: () => void }) {
   const q = g.question;
-  const typed = !choicesOf(q);
+  const typed = !choicesOf(q) || !!q.multiple;
   const [value, setValue] = useState(q.draft ?? '');
   const [state, setState] = useState<State>('open');
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; answer: string } | null>(null);

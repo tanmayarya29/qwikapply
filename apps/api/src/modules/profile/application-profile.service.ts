@@ -113,7 +113,7 @@ export class ApplicationProfileService {
   async update(userId: string, dto: UpdateApplicationProfileDto) {
     const { earliestStartDate, ...rest } = dto;
     const data: Record<string, unknown> = { ...rest };
-    if (earliestStartDate !== undefined) data.earliestStartDate = new Date(earliestStartDate);
+    if (earliestStartDate !== undefined) data.earliestStartDate = earliestStartDate ? new Date(earliestStartDate) : null;
     if (dto.extra !== undefined) {
       // `extra` also holds boolean flags (such as lateHoursOk) that a string map must not wipe.
       const current = await this.prisma.applicationProfile.findUnique({ where: { userId }, select: { extra: true } });

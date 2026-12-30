@@ -66,8 +66,8 @@ export function profileToForm(p: ApplicationProfile | undefined): ProfileFormVal
 
 export function formToUpdate(v: ProfileFormValues): ProfileUpdate {
   const update: ProfileUpdate = {
-    firstName: v.firstName.trim() || undefined,
-    lastName: v.lastName.trim() || undefined,
+    firstName: v.firstName.trim() || null,
+    lastName: v.lastName.trim() || null,
     email: str(v.email) as string | undefined,
     phone: str(v.phone) as string | undefined,
     city: str(v.city) as string | undefined,
@@ -77,12 +77,12 @@ export function formToUpdate(v: ProfileFormValues): ProfileUpdate {
     portfolioUrl: str(v.portfolioUrl) as string | undefined,
     yearsExperience: num(v.yearsExperience) as number | undefined,
     willingToRelocate: toTri(v.willingToRelocate) as boolean | undefined,
-    remotePreference: (v.remotePreference || undefined) as ProfileUpdate['remotePreference'],
+    remotePreference: (v.remotePreference || null) as ProfileUpdate['remotePreference'],
     salaryExpectation: num(v.salaryExpectation) as number | undefined,
     salaryCurrency: v.salaryCurrency.toUpperCase(),
     salaryPeriod: v.salaryPeriod,
     noticePeriodDays: num(v.noticePeriodDays) as number | undefined,
-    earliestStartDate: v.earliestStartDate || undefined,
+    earliestStartDate: v.earliestStartDate || null,
   };
   return update;
 }

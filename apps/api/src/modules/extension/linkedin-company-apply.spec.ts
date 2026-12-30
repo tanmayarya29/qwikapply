@@ -13,10 +13,11 @@ function setup(o: { posting?: { id: string } | null; settings?: object; mine?: n
     jobListing: { findUniqueOrThrow: vi.fn(async () => ({ title: 'Backend Engineer', description: 'Python' })) },
     resume: { findFirst: vi.fn(async () => ({ contentJson: { skills: ['Python'] }, rawText: '' })) },
     jobPreference: { findUnique: vi.fn(async () => ({ keywords: ['Backend Engineer'] })) },
+    featureSwitch: { findUnique: vi.fn(async () => ({ enabled: true })) },
   };
   const discovery: any = { addPosting: vi.fn(async () => (o.posting === undefined ? { id: 'j1' } : o.posting)) };
   const jobs: any = { apply: vi.fn(async () => ({})) };
-  const settings = { linkedinApplyEnabled: true, linkedinAutoAt: new Date(), paused: false, pausedAgents: [] as string[], linkedinHoldUntil: null as Date | null, activeHoursStart: 0, activeHoursEnd: 24, timezone: 'UTC', excludeCompanies: ['BadCo'], companyCooldownDays: 30, ...o.settings };
+  const settings = { linkedinApplyEnabled: true, linkedinConsentAt: new Date(), linkedinAutoAt: new Date(), paused: false, pausedAgents: [] as string[], linkedinHoldUntil: null as Date | null, activeHoursStart: 0, activeHoursEnd: 24, timezone: 'UTC', excludeCompanies: ['BadCo'], companyCooldownDays: 30, ...o.settings };
   const tasks: any = { saveJob: vi.fn(async () => ({ applicationId: 'k1', created: true })) };
   const inbox: any = { createItem: vi.fn(async () => ({})) };
   return { prisma, discovery, jobs, tasks, inbox, svc: new LinkedInCompanyApplyService(prisma, new AtsRegistry(), discovery, jobs, { get: vi.fn(async () => settings) } as any, tasks, inbox) };

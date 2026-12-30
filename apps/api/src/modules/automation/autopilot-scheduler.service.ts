@@ -105,10 +105,13 @@ export class AutopilotSchedulerService {
       where: {
         ...inPlace,
         userId,
+        archivedAt: null,
         status: AppStatus.MATCHED,
         matchScore: { not: null },
         submitAttemptedAt: null,
         ...(room ? {} : { needsYouCheckedAt: null }),
+        // Exclude already-dismissed or open approval items in SQL so they never starve rows beyond the take window.
+        inboxItems: { none: { kind: 'approval', status: { in: ['open', 'dismissed'] } } },
         job: { isActive: true, platform: { notIn: MANUAL_APPLY_PLATFORMS }, ...(waiting.length ? { companyId: { notIn: waiting } } : {}), ...allowed },
         OR: [{ matchSource: 'ai' }, { matchScore: { gte: settings.minMatchScore } }],
       },
@@ -142,7 +145,8 @@ export class AutopilotSchedulerService {
       placeRank: placeRank(r.job, home),
       dismissed: r.inboxItems.some((i) => i.status === 'dismissed'),
       approvalPending: r.inboxItems.some((i) => i.status === 'open'),
-      awaitingAi: hasAi && r.matchSource !== 'ai' && now.getTime() - r.updatedAt.getTime() < AI_SCORE_WAIT_MS,
+      // Use createdAt (not updatedAt) so periodic rules re-scoring cannot extend awaitingAi indefinitely.
+      awaitingAi: hasAi && r.matchSource !== 'ai' && now.getTime() - (r.createdAt ?? r.updatedAt).getTime() < AI_SCORE_WAIT_MS,
       approved: r.inboxItems.some((i) => i.status === 'answered' && (i.response as any)?.approved === true),
     }));
 
@@ -215,7 +219,16 @@ export class AutopilotSchedulerService {
    */
   private async resumeParked(userId: string, settings: PolicySettings & { serverApplyEnabled?: boolean }, counters: PolicyCounters, now: Date, noSponsor: (job: PlacedJob) => boolean, needsCountry: boolean, resting: string[], home: string[]): Promise<number> {
     const rows = await this.homeFirst(home, 50, (inPlace, take) => this.prisma.application.findMany({
-      where: { ...inPlace, userId, status: AppStatus.NEEDS_INPUT, submitAttemptedAt: null, matchScore: { not: null }, job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) } },
+      where: {
+        ...inPlace,
+        userId,
+        archivedAt: null,
+        status: AppStatus.NEEDS_INPUT,
+        submitAttemptedAt: null,
+        matchScore: { not: null },
+        job: { isActive: true, ...(needsCountry ? { countries: { isEmpty: false } } : {}) },
+        inboxItems: { none: { status: 'open' }, some: { status: 'answered', kind: { in: ['question', 'approval'] } } },
+      },
       orderBy: { matchScore: 'desc' },
       take,
       include: {

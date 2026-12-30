@@ -304,7 +304,7 @@ export class InboxService {
       await this.markResolved(userId, id, response);
       const ended = await this.endRefused(userId, questions, answers, item.applicationId);
       if (item.applicationId && !ended) resolvedApplicationIds.add(item.applicationId);
-      for (const appId of await this.settleOthers(userId, questions, answers, id)) resolvedApplicationIds.add(appId);
+      for (const appId of await this.settleOthers(userId, questions, answers, id, (item as any).application?.job?.company?.name ?? null)) resolvedApplicationIds.add(appId);
       for (const appId of await this.settleMore(userId)) resolvedApplicationIds.add(appId);
     } else if (item.kind === 'approval') {
       if (typeof dto.approved !== 'boolean') throw new BadRequestException('"approved" (boolean) is required');
@@ -412,7 +412,7 @@ export class InboxService {
    * Fills the same question on every other waiting application. One with nothing required left goes on; the others keep
    * only what is still missing.
    */
-  private async settleOthers(userId: string, questions: InboxQuestion[], answers: Record<string, string>, answeredId?: string) {
+  private async settleOthers(userId: string, questions: InboxQuestion[], answers: Record<string, string>, answeredId?: string, sourceCompany?: string | null) {
     const known = new Map<string, string>();
     const answeredEntries: { q: InboxQuestion; norm: string; answer: string }[] = [];
     for (const q of questions) {
@@ -433,14 +433,19 @@ export class InboxService {
       // It also waits on a question we may not ask, so an answer here cannot let it go on.
       if (oq.length !== ((other.payload as any)?.questions ?? []).length) continue;
       const otherCompany = other.application?.job?.company?.name ?? null;
+      const companyNames = otherCompany ? otherCompany.toLowerCase().split(/\s+/).filter((w) => w.length >= 3) : [];
       const mapped: Record<string, string> = {};
       const left = oq.filter((q) => {
         let a = known.get(questionNorm(q));
         if (!a && !q.personal && !q.terms) {
+          const mentionsCompany = otherCompany ? q.label.toLowerCase().includes(otherCompany.toLowerCase()) || (companyNames.length > 0 && companyNames[0].length >= 4 && q.label.toLowerCase().includes(companyNames[0])) : false;
           let bestScore = 0;
           for (const entry of answeredEntries) {
             if (entry.q.personal || entry.q.terms) continue;
-            const sim = questionSimilarity(q.label, entry.q.label, otherCompany, null);
+            // Never fuzzy-match a company-specific question to an answer written for a different company.
+            if (mentionsCompany && (!sourceCompany || sourceCompany.toLowerCase() !== otherCompany?.toLowerCase())) continue;
+            if (sourceCompany && (!otherCompany || sourceCompany.toLowerCase() !== otherCompany.toLowerCase()) && entry.q.label.toLowerCase().includes(sourceCompany.toLowerCase())) continue;
+            const sim = questionSimilarity(q.label, entry.q.label, otherCompany, sourceCompany ?? null);
             if (sim >= 0.78 && sim > bestScore && fits(q, entry.answer)) {
               bestScore = sim;
               a = entry.answer;
@@ -621,8 +626,8 @@ export class InboxService {
   private openQuestionItems(userId: string) {
     return this.prisma.inboxItem.findMany({
       where: { userId, kind: 'question', status: 'open' },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 500,
       include: { application: { select: { job: { select: { title: true, company: { select: { name: true } } } } } } },
     });
   }

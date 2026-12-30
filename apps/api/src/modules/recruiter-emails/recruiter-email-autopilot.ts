@@ -86,7 +86,7 @@ export class RecruiterEmailAutopilot {
       if (left <= 0) break;
       const company = app.job.company.name;
       if (isExcludedCompany(autopilot?.excludeCompanies, company)) continue;
-      const mayUse = (email: string) => !isPersonalAddress(email) && !isStrictPlace(app.job.location ?? app.job.description, email);
+      const mayUse = (email: string) => !isPersonalAddress(email) && !isStrictPlace(`${app.job.location ?? ''} ${app.job.description ?? ''}`, email);
       const inPosting = publishedAddresses(app.job.description).find((a) => mayUse(a.email))?.email;
       const onSite = app.job.company.hiringEmail;
       const to = inPosting ?? (onSite && mayUse(onSite) ? onSite : undefined);
