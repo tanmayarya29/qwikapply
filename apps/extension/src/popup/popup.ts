@@ -58,7 +58,7 @@ async function renderEasy(tabUrl: string | undefined) {
   const s = await bg<EasyApplyStatus>({ type: 'easyStatus' });
   const at = s.nextAllowedAt && new Date(s.nextAllowedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   $('easyText').textContent = s.allowed
-    ? `You check the form and press Submit. ${s.startedToday} of ${s.dailyLimit} used today.`
+    ? `${s.auto ? 'Applying by itself is on, so Submit is pressed for you.' : 'You check the form and press Submit.'} ${s.startedToday} of ${s.dailyLimit} used today.`
     : `${s.reason}${at ? ` You can use it again ${at}.` : ''}`;
   $<HTMLButtonElement>('easyFill').disabled = !s.allowed;
 }

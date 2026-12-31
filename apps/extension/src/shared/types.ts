@@ -320,4 +320,4 @@ export type BgRequest =
 export type BgResponse<T = any> = { ok: true; data: T } | { ok: false; error: string };
 
 export const CONSENT_TEXT =
-  'Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one.';
+  'Allow QwikApply to fill application forms in this browser using my profile. Until I turn on applying by itself, which has its own warning, nothing is sent unless I press Submit on the site or tell QwikApply to submit that one.';

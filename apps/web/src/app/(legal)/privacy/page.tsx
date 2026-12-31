@@ -30,7 +30,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           To fill in forms in your own browser when you use the extension. It acts in your own browser session, on the
-          page you ask it to fill. Nothing is sent until you press Submit or tell us to submit that application.
+          page you ask it to fill. Nothing is sent until you press Submit or tell us to submit that application, unless you
+          turn on a setting that applies by itself. It then opens job pages in a tab of its own and presses Submit.
         </li>
         <li>
           To sign in to job sites and create accounts there, if you turn that on. Your site passwords are encrypted in

@@ -3,9 +3,10 @@
 Chrome MV3 extension that lets you apply to login-walled jobs (LinkedIn Easy Apply, Workday, Indeed, ...)
 in your OWN logged-in browser, with autofill from your QwikApply profile and Q&A bank.
 
-**The extension fills, you decide.** Nothing is sent unless you press Submit on the site, or read through what was filled
-and tell the extension to submit that one application. It works on the page you have open, when you ask it to; it never
-searches or reads other pages.
+**The extension fills, you decide.** By default, nothing is sent unless you press Submit on the site, or read through what
+was filled and tell the extension to submit that one application, and it works on the page you have open, when you ask it
+to. Settings you turn on yourself, each with a warning, let it apply by itself (see below). It then opens and reads job
+pages in a tab of its own and presses Submit.
 
 ## Build and load
 
@@ -22,7 +23,7 @@ Default API URL is `http://localhost:3001/api/v1` (the dev API; the Docker image
 ## Link your browser
 
 1. In the web app (or `POST /api/v1/extension/link-code` with your JWT) generate a link code (8 chars, valid 10 minutes, single use).
-2. Open the extension popup, paste the code, tick the consent box ("Allow QwikApply to fill application forms in this browser using my profile. I check every application, and nothing is sent unless I press Submit on the site or tell QwikApply to submit that one."), click Link. Linking is refused without consent (`consent: true` is sent to the API). A per-device token is stored in `chrome.storage.local`
+2. Open the extension popup, paste the code, tick the consent box ("Allow QwikApply to fill application forms in this browser using my profile. Until I turn on applying by itself, which has its own warning, nothing is sent unless I press Submit on the site or tell QwikApply to submit that one."), click Link. Linking is refused without consent (`consent: true` is sent to the API). A per-device token is stored in `chrome.storage.local`
    (the server keeps only its hash). Revoke it any time with `DELETE /api/v1/extension/devices/:id`.
 
 ## Use

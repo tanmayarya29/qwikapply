@@ -180,7 +180,7 @@ async function look(url: string, wanted: boolean) {
     if (autoHere && (!facts.excluded && !needsVisa(facts, description)) && (!fit || fit.score >= GOOD_FIT)) return fill();
     if (starts) return fill();
     banner(
-      say(`You check the form and press Submit. ${status.startedToday} of ${status.dailyLimit} used today.`),
+      say(`${status.auto ? 'Applying by itself is on, so Submit is pressed for you.' : 'You check the form and press Submit.'} ${status.startedToday} of ${status.dailyLimit} used today.`),
       { label: 'Fill this form', run: fill },
       next,
     );
