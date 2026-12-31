@@ -6,7 +6,8 @@ const emitFn = vi.fn();
 const disconnectFn = vi.fn();
 const toFn = vi.fn(() => ({ emit: emitFn }));
 const inFn = vi.fn(() => ({ disconnectSockets: disconnectFn }));
-vi.mock('@socket.io/redis-emitter', () => ({ Emitter: vi.fn(() => ({ to: toFn, in: inFn })) }));
+// A plain function, not an arrow: the code calls `new Emitter()`.
+vi.mock('@socket.io/redis-emitter', () => ({ Emitter: vi.fn(function () { return { to: toFn, in: inFn }; }) }));
 vi.mock('./realtime', async (orig) => {
   const actual = await orig<typeof import('./realtime')>();
   return { ...actual, createRealtimeRedis: vi.fn(() => ({ disconnect: vi.fn() })) };
