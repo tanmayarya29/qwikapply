@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "QwikApply",
   "description": "Fill job application forms from your QwikApply profile, in your own browser. You check each one before it is sent.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "action": {
     "default_title": "QwikApply",
     "default_popup": "popup.html"
