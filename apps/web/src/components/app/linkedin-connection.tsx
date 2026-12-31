@@ -68,7 +68,7 @@ export function LinkedInConnection() {
         </Part>
         <Part title="Easy Apply" on={!!easyApply.data?.enabled} state={easyApply.data ? (easyApply.data.enabled ? 'On' : 'Off') : null}>
           <p className="text-sm">
-            {easyApply.data?.enabled ? 'Open a job on LinkedIn and press “Fill this form”. You check it and press Submit. ' : 'Off until you read the warning and turn it on. '}
+            {easyApply.data?.enabled ? (easyApply.data.auto ? 'Applying by itself is on, so Easy Apply forms are sent without you pressing Submit. ' : 'Open a job on LinkedIn and press “Fill this form”. You check it and press Submit. ') : 'Off until you read the warning and turn it on. '}
             <Link href="/linkedin?tab=easy-apply" className={link}>{easyApply.data?.enabled ? 'Change the limits' : 'Turn on Easy Apply'}</Link>
           </p>
         </Part>

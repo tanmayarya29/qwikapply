@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: { absolute: title }, description, alt
 const PLACES = [
   { site: 'Greenhouse, Lever, Ashby, Workable', fills: 'The whole form, with your resume attached', sends: 'QwikApply, if you allow it' },
   { site: 'Other company sites', fills: 'The fields the extension recognises', sends: 'You' },
-  { site: 'LinkedIn Easy Apply', fills: 'The form, in your own browser', sends: 'You' },
+  { site: 'LinkedIn Easy Apply', fills: 'The form, in your own browser', sends: 'You, unless you turn on applying by itself' },
 ];
 
 export default function AutofillPage() {

@@ -32,7 +32,7 @@ export default function SafePage() {
             <h2>What LinkedIn’s rules say</h2>
             <p>LinkedIn doesn’t allow bots, browser extensions or AI agents that automate activity on its site, and says accounts that use them can be restricted. Its help page on <a href="https://www.linkedin.com/help/linkedin/answer/a1341387">prohibited software</a> doesn’t make an exception for job applications.</p>
             <p>Easy Apply also has <a href="https://www.linkedin.com/help/linkedin/answer/a8068422">its own limits</a>. There is a daily cap, and sending many applications quickly pauses Easy Apply for a while.</p>
-            <p>These rules cover our own extension too. It can fill in an Easy Apply form in your browser, so it stays off until you’ve read the warning and turned it on, and you press Submit.</p>
+            <p>These rules cover our own extension too. It can fill in an Easy Apply form in your browser, so it stays off until you’ve read the warning and turned it on, and you press Submit. A second setting, also off until you accept its warning, lets it press Submit by itself.</p>
           </section>
           <section className="space-y-3">
             <h2>What about company career pages?</h2>
@@ -46,7 +46,7 @@ export default function SafePage() {
           <section className="space-y-3">
             <h2>What to check before you use one</h2>
             <ul className="list-disc space-y-2 pl-5">{CHECKS.map((c) => <li key={c}>{c}</li>)}</ul>
-            <p>We built QwikApply around this list. See <Link href="/autofill-job-applications">what it fills in and what it leaves to you</Link>.</p>
+            <p>We built QwikApply around this list. Turning on applying by itself for LinkedIn or a job site gives up the first point, so it stays off until you choose it. See <Link href="/autofill-job-applications">what it fills in and what it leaves to you</Link>.</p>
           </section>
           <p className="text-sm text-muted-foreground">LinkedIn’s help pages were read on 25 December 2026. Rules change, so check them before you decide.</p>
         </div>

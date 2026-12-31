@@ -15,8 +15,9 @@ export default function TermsPage() {
         </li>
         <li>It stores your resumes, profile details and answers so it can fill in application forms for you.</li>
         <li>
-          The browser extension works inside your own browser session. It fills forms using your profile. You check each
-          application, and it is sent only when you press Submit or tell the extension to submit that one.
+          The browser extension works inside your own browser session. It fills forms using your profile. By default you check
+          each application, and it is sent only when you press Submit or tell the extension to submit that one. If you turn
+          on a setting that applies by itself, it sends applications without that check.
         </li>
       </ul>
       <h2>Your responsibilities</h2>

@@ -181,7 +181,7 @@ export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; 
     <Card className="space-y-4 p-4">
       <SwitchRow
         title="Fill LinkedIn Easy Apply forms"
-        description={s.auto ? 'On jobs you open yourself, press “Fill this form”.' : 'You open a job and ask the extension to fill the form. You check it and press Submit.'}
+        description={s.auto ? 'On jobs you open yourself, “Fill this form” also presses Submit when every answer is known.' : 'You open a job and ask the extension to fill the form. You check it and press Submit.'}
         checked={s.enabled}
         disabled={set.isPending || (!s.enabled && !s.available)}
         onCheckedChange={(on) => (on ? setAsking(true) : set.mutate(false))}
