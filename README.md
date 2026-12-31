@@ -1,12 +1,12 @@
-# QwikApply
-
-**Open source, self-hosted auto apply tool for software jobs.** Autofills job applications on Greenhouse, Lever, Ashby and Workable from your resume and saved answers.
-
-[Website](https://qwikapply.vercel.app) · [Run it yourself](https://qwikapply.vercel.app/open-source-auto-apply) · [Is auto-apply safe?](https://qwikapply.vercel.app/is-auto-apply-safe) · [Free UPSC and IBPS photo resizer](https://qwikapply.vercel.app/photo-signature-resizer)
-
-<a href="https://github.com/tanmayarya29/qwikapply/actions/workflows/ci.yml"><img src="https://github.com/tanmayarya29/qwikapply/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-0b7a77" alt="AGPL 3.0"></a>
-<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
+<p align="center"><img src="apps/web/public/icon.svg" width="96" alt=""></p>
+<h1 align="center">QwikApply</h1>
+<p align="center"><b>Open source, self-hosted auto apply tool for software jobs.</b> Autofills job applications on Greenhouse, Lever, Ashby and Workable from your resume and saved answers.</p>
+<p align="center"><a href="https://qwikapply.vercel.app">Website</a> · <a href="https://github.com/tanmayarya29/qwikapply/releases/latest">Download</a> · <a href="https://qwikapply.vercel.app/open-source-auto-apply">Run it yourself</a> · <a href="https://qwikapply.vercel.app/is-auto-apply-safe">Is auto-apply safe?</a> · <a href="https://qwikapply.vercel.app/photo-signature-resizer">Free UPSC and IBPS photo resizer</a></p>
+<p align="center">
+  <a href="https://github.com/tanmayarya29/qwikapply/actions/workflows/ci.yml"><img src="https://github.com/tanmayarya29/qwikapply/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-0b7a77" alt="AGPL 3.0"></a>
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
+</p>
 
 ![A short tour of QwikApply: the home page, matched jobs, a new question being answered and the list of applications](apps/web/public/shots/demo.gif)
 
