@@ -2,6 +2,26 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## 0.1.1
+
+- More places to find jobs: Remotive, We Work Remotely, Arbeitnow, Recruitee, Personio, USAJOBS, Adzuna, The Muse and more company job boards, with a filter by source.
+- The extension fills more kinds of forms, including Rippling-style ones, and LinkedIn and Instahyre runs get stuck less.
+- Government jobs: buttons to start on saved or open posts. You still sign in, declare, pay and submit.
+- Better answers about current and expected pay, notice period and skills. Similar waiting questions are grouped.
+- Fixes for stuck queues, sign-up checks and private details in the audit log.
+- Libraries with known security problems are updated. Email to a badly formed address is now refused.
+
+**Downloads**
+
+- `qwikapply-docker-0.1.1.zip`: run it from ready-made images (Intel/AMD and Arm). Unzip and run `./start.sh`.
+- `qwikapply-extension-0.1.1.zip`: the Chrome extension, loaded unpacked. Saved site logins work on test pages only.
+- `SHA256SUMS`: check a download with `sha256sum -c SHA256SUMS --ignore-missing` (`shasum -a 256 -c` on a Mac).
+
+**Updating from 0.1.0:** back up `.env` and the database, copy your `.env` into the new folder and run `./start.sh`.
+
+**Before you use it:** some job sites, including LinkedIn, Naukri, Instahyre and Indeed, ban automation and may restrict
+or close your account. LinkedIn features are off until you turn them on. There is no self-service password reset yet.
+
 ## 0.1.0
 
 First release. QwikApply is early software that you run yourself, with your own AI keys. There is no hosted service.
