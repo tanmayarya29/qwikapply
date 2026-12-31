@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## 0.1.1
 
-- More places to find jobs: Remotive, We Work Remotely, Arbeitnow, Recruitee, Personio, USAJOBS, Adzuna, The Muse and more company job boards, with a filter by source.
+- More places to find jobs: Remotive, We Work Remotely, Arbeitnow, Recruitee, Personio and more company job boards, with a filter by source. USAJOBS, Adzuna and The Muse work once you add their API keys to `.env`.
 - The extension fills more kinds of forms, including Rippling-style ones, and LinkedIn and Instahyre runs get stuck less.
 - Government jobs: buttons to start on saved or open posts. You still sign in, declare, pay and submit.
 - Better answers about current and expected pay, notice period and skills. Similar waiting questions are grouped.
