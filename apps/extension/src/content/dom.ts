@@ -136,7 +136,7 @@ export function extractLabel(el: HTMLElement): string {
   return (
     clean(el.getAttribute('placeholder')) ||
     clean(el.getAttribute('title')) ||
-    humanize(el.getAttribute('name') || el.id || '')
+    humanize(el.getAttribute('data-testid') || el.getAttribute('name') || el.id || '')
   );
 }
 
@@ -234,11 +234,23 @@ export function hasValue(el: HTMLElement): boolean {
   return !!(el as HTMLInputElement).value?.trim();
 }
 
+const shadowIds = new WeakMap<Node, number>();
+let nextShadowId = 1;
+const shadowRootId = (node: Node) => {
+  let id = shadowIds.get(node);
+  if (!id) {
+    id = nextShadowId++;
+    shadowIds.set(node, id);
+  }
+  return id;
+};
+
 function selectOptions(el: HTMLSelectElement): string[] {
   return Array.from(el.options)
     .filter((o) => o.value !== '' && !o.disabled)
-    .map((o) => clean(o.textContent))
-    .filter(Boolean);
+    .map((o) => clean(o.textContent).slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 300);
 }
 
 export interface CollectOptions {
@@ -267,7 +279,8 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
     const type = fieldTypeOf(el);
     if (type === 'radio') {
       const r = el as HTMLInputElement;
-      const gid = `${(r.getRootNode() as any)?.host ? 'sr' : 'd'}:${r.form ? Array.from(r.ownerDocument.forms).indexOf(r.form) : -1}:${r.name || r.id}`;
+      const rootNode = r.getRootNode() as any;
+      const gid = `${rootNode?.host ? `sr${shadowRootId(rootNode)}` : 'd'}:${r.form ? Array.from(r.ownerDocument.forms).indexOf(r.form) : -1}:${r.name || r.id}`;
       const arr = radioGroups.get(gid) ?? [];
       arr.push(r);
       radioGroups.set(gid, arr);
@@ -305,12 +318,12 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
   return targets;
 }
 
-/** Label plus the text of a few enclosing blocks: upload inputs are often labelled just "Attach". */
+/** Label plus the text of a few enclosing blocks: upload inputs are often labelled just "Attach" or deeply nested inside a dropzone. */
 export function fileContextText(el: HTMLElement, label: string): string {
-  let text = label;
+  let text = `${label} ${el.getAttribute('data-testid') ?? ''}`.trim();
   let node: HTMLElement | null = el.parentElement;
-  for (let i = 0; node && i < 3; i++, node = node.parentElement) {
-    text += ' ' + clean(node.textContent).slice(0, 200);
+  for (let i = 0; node && i < 5; i++, node = node.parentElement) {
+    text += ' ' + clean(node.textContent).slice(0, 300);
     if (/resume|cv|cover/i.test(text)) break;
   }
   return text;
@@ -330,7 +343,7 @@ function mouse(el: HTMLElement, type: string) {
   el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
 }
 
-/** Options currently rendered for this combobox: its aria-controls listbox, else the nearest ancestor holding options. */
+/** Options currently rendered for this combobox: its aria-controls listbox, else the nearest ancestor holding options, else a single open portal listbox on body. */
 function comboOptions(el: HTMLInputElement): HTMLElement[] {
   const doc = el.ownerDocument;
   const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
@@ -343,7 +356,11 @@ function comboOptions(el: HTMLInputElement): HTMLElement[] {
     const found = pick(node);
     if (found.length) return found;
   }
-  return [];
+  const portals = Array.from(doc.querySelectorAll<HTMLElement>('[role="listbox"]')).filter((box) => {
+    const cs = doc.defaultView?.getComputedStyle(box);
+    return (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) && pick(box).length > 0;
+  });
+  return portals.length === 1 ? pick(portals[0]) : [];
 }
 
 async function openCombobox(el: HTMLInputElement) {
@@ -364,7 +381,7 @@ export async function readComboboxOptions(el: HTMLInputElement): Promise<string[
   await openCombobox(el);
   const labels = comboOptions(el).map((o) => clean(o.textContent)).filter(Boolean);
   await closeCombobox(el);
-  return Array.from(new Set(labels));
+  return Array.from(new Set(labels.map((l) => l.slice(0, 300)))).slice(0, 300);
 }
 
 /** Selects the option matching `value`. Never leaves typed text behind: no match means the field stays empty. */

@@ -123,7 +123,7 @@ function Connection({ c, data }: { c: OwnAiConnection; data: OwnAi }) {
       {c.id === 'claude_code' && data.claudeUsedToday >= data.claudeDailyCap && <p className="text-sm text-warning">Today’s cap is reached. It starts again at midnight.</p>}
       {c.needsKey && <KeyForm c={c} />}
       {c.id === 'claude_code' && <ClaudeCap key={data.claudeDailyCap} cap={data.claudeDailyCap} used={data.claudeUsedToday} />}
-      {c.ready && <CheckButton label="Test" check={() => api.ownAi.test(c.id, c.models[0].id)} />}
+      {c.ready && c.models.length > 0 && <CheckButton label="Test" check={() => api.ownAi.test(c.id, c.models[0].id)} />}
     </Card>
   );
 }

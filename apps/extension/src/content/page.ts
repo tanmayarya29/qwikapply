@@ -3,7 +3,7 @@
  * it went through. Everything read here is data about the page, never instructions. No chrome.* usage, so it runs under jsdom.
  */
 import type { FieldTarget, Root } from './dom';
-import { collectFields, fileContextText, isFillable, queryControls } from './dom';
+import { collectFields, extractLabel, fileContextText, isFillable, queryControls } from './dom';
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -19,9 +19,15 @@ export function isShown(el: Element): boolean {
 
 // ------------------------------------------------------------------ the form
 
-const isResumeInput = (el: HTMLElement) => (el as HTMLInputElement).type === 'file' && /resume|\bcv\b/i.test(fileContextText(el, el.getAttribute('aria-label') ?? el.getAttribute('name') ?? el.id));
-const isContactInput = (el: HTMLElement) =>
-  /e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute('name')} ${el.id} ${el.getAttribute('autocomplete')} ${el.getAttribute('aria-label')} ${(el as HTMLInputElement).labels?.[0]?.textContent ?? ''}`);
+const isResumeInput = (el: HTMLElement) =>
+  (el as HTMLInputElement).type === 'file' &&
+  /resume|\bcv\b/i.test(fileContextText(el, `${el.getAttribute('aria-label') ?? ''} ${el.getAttribute('data-testid') ?? ''} ${el.getAttribute('name') ?? ''} ${el.id}`));
+const isContactInput = (el: HTMLElement) => {
+  const type = ((el as HTMLInputElement).type || '').toLowerCase();
+  if (type === 'email' || type === 'tel') return true;
+  const meta = `${el.getAttribute('name')} ${el.id} ${el.getAttribute('data-testid')} ${el.getAttribute('autocomplete')} ${el.getAttribute('aria-label')} ${el.getAttribute('placeholder')} ${(el as HTMLInputElement).labels?.[0]?.textContent ?? ''}`;
+  return /e-?mail|first.?name|last.?name|full.?name|phone/i.test(meta) || /e-?mail|first.?name|last.?name|full.?name|phone/i.test(extractLabel(el));
+};
 
 /**
  * The part of the page that holds the application form, or null when there is none. A search box or a newsletter
@@ -38,7 +44,47 @@ export function findApplicationForm(doc: Document): Root | null {
   return looksRight(queryControls(doc).filter(isFillable)) ? doc : null;
 }
 
-const HOSTED_FORM = /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$/i;
+const HOSTED_FORM =
+  /^(boards|job-boards)(\.eu)?\.greenhouse\.io$|^jobs(\.eu)?\.lever\.co$|^jobs\.ashbyhq\.com$|^apply\.workable\.com$|^jobs\.smartrecruiters\.com$|^ats\.rippling\.com$|\.bamboohr\.com$|\.breezy\.hr$|\.recruitee\.com$|\.jobs\.personio\.(de|com)$|^jobs\.jobvite\.com$|\.myworkdayjobs\.com$|\.icims\.com$/i;
+
+const APPLY_PATH_RE = /\/(apply|application|careers?|jobs?|candidate|recruit)/i;
+const isNonSearchFillable = (el: HTMLElement) => {
+  if (!isFillable(el)) return false;
+  const type = ((el as HTMLInputElement).type || '').toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  return type !== 'search' && role !== 'searchbox';
+};
+
+/**
+ * Fallback form finder for explicit user clicks on "Fill this application": works on multi-step pages,
+ * custom React/Vue/Angular portals, and non-English sites that do not carry standard email/name/resume markers.
+ * Keeps `findApplicationForm()` strict so automatic checks (like `isSent()`) never false-negative.
+ */
+export function findUserForm(doc: Document): Root | null {
+  const strict = findApplicationForm(doc);
+  if (strict) return strict;
+  const qualifies = (els: HTMLElement[]) => {
+    if (els.length >= 2) return true;
+    if (els.length === 1) {
+      const el = els[0];
+      const tag = el.tagName;
+      const type = ((el as HTMLInputElement).type || '').toLowerCase();
+      if (type === 'file' || tag === 'TEXTAREA' || el.getAttribute('role') === 'combobox') return true;
+      try {
+        return APPLY_PATH_RE.test(new URL(doc.defaultView?.location.href ?? '').pathname);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+  const bestForm = Array.from(doc.forms)
+    .map((form) => ({ form, els: queryControls(form).filter(isNonSearchFillable) }))
+    .filter((f) => qualifies(f.els))
+    .sort((a, b) => b.els.length - a.els.length)[0];
+  if (bestForm) return bestForm.form;
+  return qualifies(queryControls(doc).filter(isNonSearchFillable)) ? doc : null;
+}
 
 /** A form shown in a frame from a hiring site, which the browser does not let us read from here: its own address. */
 export function embeddedForm(doc: Document): string | null {
@@ -150,7 +196,19 @@ function buttons(root: Root): HTMLElement[] {
   const out: HTMLElement[] = [];
   const walk = (r: ParentNode, depth: number) => {
     out.push(...Array.from(r.querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]')));
-    if (depth < 6) r.querySelectorAll('*').forEach((e) => e.shadowRoot && walk(e.shadowRoot, depth + 1));
+    if (depth < 6) {
+      r.querySelectorAll('*').forEach((e) => {
+        if (e.shadowRoot) walk(e.shadowRoot, depth + 1);
+        if (e.tagName === 'IFRAME') {
+          try {
+            const doc = (e as HTMLIFrameElement).contentDocument;
+            if (doc) walk(doc, depth + 1);
+          } catch {
+            /* cross-origin: skip */
+          }
+        }
+      });
+    }
   };
   walk(root as ParentNode, 0);
   return out.filter((b) => isShown(b) && !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true');

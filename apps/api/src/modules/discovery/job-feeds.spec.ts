@@ -1,10 +1,27 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { JobFeedsService } from './job-feeds.service';
-import { mapHimalayas, mapJobicy, mapPlatsbanken, mapRemoteOk } from './job-feeds';
+import {
+  mapAdzuna,
+  mapArbeitnow,
+  mapHimalayas,
+  mapJobicy,
+  mapPersonioXml,
+  mapPlatsbanken,
+  mapRecruitee,
+  mapRemoteOk,
+  mapRemotive,
+  mapTheMuse,
+  mapUsaJobs,
+  mapWwrRss,
+} from './job-feeds';
 
 const fetchJson = vi.hoisted(() => vi.fn());
-vi.mock('../ats/ats-http', () => ({ atsFetchJson: fetchJson }));
-afterEach(() => fetchJson.mockReset());
+const fetchText = vi.hoisted(() => vi.fn());
+vi.mock('../ats/ats-http', () => ({ atsFetchJson: fetchJson, atsFetchText: fetchText }));
+afterEach(() => {
+  fetchJson.mockReset();
+  fetchText.mockReset();
+});
 
 const NOW = Date.parse('2026-12-24T00:00:00Z');
 const hima = (over: any = {}) => ({
@@ -49,15 +66,27 @@ function setup(existing: { title: string }[] = []) {
   return { svc, prisma };
 }
 
-const serve = (himaJobs: any[] | Error) =>
+const hostOf = (url: string) => new URL(url).hostname;
+const serve = (himaJobs: any[] | Error) => {
+  fetchText.mockImplementation(async (url: string) => {
+    const h = hostOf(url);
+    if (h === 'weworkremotely.com') return '<rss><channel></channel></rss>';
+    if (h.endsWith('.jobs.personio.de')) return '<workzag-jobs></workzag-jobs>';
+    return '';
+  });
   fetchJson.mockImplementation(async (url: string) => {
+    const h = hostOf(url);
     if (url.includes('/status?')) return { jobs: [{ id: 7, status: 'active' }, { id: 8, status: 'closed' }, { id: 9, status: 'unknown' }] };
-    if (url.includes('jobicy.com')) return { jobs: [jobicy()], hasMore: false };
-    if (url.includes('remoteok.com')) return [];
-    if (url.includes('jobtechdev.se')) return { hits: [] };
+    if (h === 'jobicy.com') return { jobs: [jobicy()], hasMore: false };
+    if (h === 'remoteok.com') return [];
+    if (h === 'jobsearch.api.jobtechdev.se') return { hits: [] };
+    if (h === 'remotive.com') return { jobs: [] };
+    if (h === 'www.arbeitnow.com') return { data: [], links: {} };
+    if (h.endsWith('.recruitee.com')) return { offers: [] };
     if (himaJobs instanceof Error) throw himaJobs;
     return { jobs: url.includes('country=India') && url.endsWith('page=1') ? himaJobs : [] };
   });
+};
 
 const EN = 'You will work with the team and own our platform. The role is for you if you like the cloud and our tools. '.repeat(3);
 const swedish = (over: any = {}) => ({
@@ -80,6 +109,67 @@ describe('Remote OK and Platsbanken', () => {
   });
 });
 
+describe('new public feeds and keyed country connectors', () => {
+  it('maps Remotive, We Work Remotely RSS, and Arbeitnow safely', () => {
+    expect(mapRemotive({
+      id: 42, url: 'https://remotive.com/remote-jobs/software-dev/dev-42', title: 'Backend Engineer',
+      company_name: 'Example Co', candidate_required_location: 'Worldwide', job_type: 'full_time',
+    })).toMatchObject({ source: 'remotive', location: 'Remote, Worldwide', jobType: 'full time' });
+    expect(mapRemotive({ id: 1, url: 'https://evil.test/x', title: 'Dev', company_name: 'A' })).toBeNull();
+
+    const wwr = mapWwrRss(`<rss><channel><item>
+      <title>Acme: Senior Platform Engineer</title>
+      <link>https://weworkremotely.com/remote-jobs/acme-senior</link>
+      <guid>g-1</guid><region>Anywhere in the World</region><type>Full-Time</type>
+      <description>&lt;p&gt;Build APIs&lt;/p&gt;</description>
+    </item><item>
+      <title>Bad: Host</title><link>https://evil.test/x</link><guid>g-2</guid>
+    </item></channel></rss>`);
+    expect(wwr).toHaveLength(1);
+    expect(wwr[0]).toMatchObject({ source: 'weworkremotely', companyName: 'Acme', title: 'Senior Platform Engineer', location: 'Remote, Worldwide' });
+
+    expect(mapArbeitnow({
+      slug: 'se-1', company_name: 'BerlinCo', title: 'Software Engineer', remote: true,
+      url: 'https://www.arbeitnow.com/jobs/se-1', location: 'Berlin', created_at: 1700000000,
+    })).toMatchObject({ source: 'arbeitnow', location: 'Remote, Berlin' });
+    expect(mapArbeitnow({ slug: 'x', company_name: 'A', title: 'Dev', url: 'https://evil.test/x' })).toBeNull();
+  });
+
+  it('maps Recruitee JSON and Personio XML public boards', () => {
+    expect(mapRecruitee({ name: 'ExampleNL', slug: 'examplenl' }, {
+      id: 9, title: 'Data Engineer', status: 'published', city: 'Amsterdam', country: 'Netherlands',
+      careers_url: 'https://careers.examplenl.test/o/data-engineer',
+    })).toMatchObject({ source: 'recruitee', externalId: 'examplenl:9', location: 'Amsterdam, Netherlands' });
+    expect(mapRecruitee({ name: 'ExampleNL', slug: 'examplenl' }, { id: 10, title: 'Draft', status: 'draft', careers_url: 'https://x.test' })).toBeNull();
+
+    const per = mapPersonioXml({ name: 'ExampleDE', slug: 'examplede' }, `<workzag-jobs><position>
+      <id>55</id><name>Backend Engineer</name><office>Munich</office><employmentType>permanent</employmentType>
+      <applyUrl>https://examplede.jobs.personio.de/job/55</applyUrl>
+      <jobDescriptions><jobDescription><name>Role</name><value>&lt;p&gt;Go services&lt;/p&gt;</value></jobDescription></jobDescriptions>
+    </position></workzag-jobs>`);
+    expect(per).toHaveLength(1);
+    expect(per[0]).toMatchObject({ source: 'personio', externalId: 'examplede:55', location: 'Munich, Germany', companyName: 'ExampleDE' });
+  });
+
+  it('maps USAJOBS, Adzuna, and The Muse with host guards', () => {
+    expect(mapUsaJobs({
+      MatchedObjectId: 'u1',
+      MatchedObjectDescriptor: {
+        PositionTitle: 'IT Specialist', OrganizationName: 'Agency', PositionURI: 'https://www.usajobs.gov/job/1',
+        PositionLocationDisplay: 'Remote', PositionRemuneration: [{ MinimumRange: '100000', MaximumRange: '140000', RateIntervalCode: 'Per Year' }],
+      },
+    })).toMatchObject({ source: 'usajobs', salary: 'USD 100,000 to 140,000 a year' });
+    expect(mapAdzuna('gb', {
+      id: 'a1', title: 'Software Engineer', redirect_url: 'https://www.adzuna.co.uk/jobs/land/ad/1',
+      company: { display_name: 'UKCo' }, location: { display_name: 'London' }, salary_min: 70000, salary_max: 90000,
+    })).toMatchObject({ source: 'adzuna', externalId: 'gb:a1', location: 'London, United Kingdom', salary: 'GBP 70,000 to 90,000 a year' });
+    expect(mapTheMuse({
+      id: 7, name: 'Full Stack Engineer', company: { name: 'MuseCo' },
+      refs: { landing_page: 'https://www.themuse.com/jobs/museco/full-stack' }, locations: [{ name: 'New York, NY' }],
+    })).toMatchObject({ source: 'themuse', location: 'New York, NY' });
+  });
+});
+
 describe('JobFeedsService.syncAll', () => {
   it('stores technical jobs under their source and closes the ones Jobicy says are closed', async () => {
     serve([hima(), hima({ guid: 'g2', title: 'Account Manager' })]);
@@ -92,7 +182,10 @@ describe('JobFeedsService.syncAll', () => {
     expect(prisma.jobListing.upsert.mock.calls[0][0].create).toMatchObject({ remote: true, countries: ['india', 'singapore'], sponsorship: null });
     const updates = prisma.jobListing.updateMany.mock.calls.map((c: any) => c[0]);
     expect(updates).toContainEqual({ where: { platform: 'jobicy', externalId: { in: ['8'] } }, data: { isActive: false } });
-    expect(updates.filter((u: any) => u.where.scrapedAt?.lt).map((u: any) => u.where.platform)).toEqual(['himalayas', 'jobicy', 'remoteok', 'platsbanken']);
+    // Keyed sources (usajobs, adzuna, themuse) are skipped when no API keys are configured.
+    expect(updates.filter((u: any) => u.where.scrapedAt?.lt).map((u: any) => u.where.platform)).toEqual([
+      'himalayas', 'jobicy', 'remoteok', 'platsbanken', 'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio',
+    ]);
   });
 
   it('skips a job the company’s own board already lists', async () => {

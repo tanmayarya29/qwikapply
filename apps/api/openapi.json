@@ -776,6 +776,16 @@
             }
           },
           {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Filter by source/platform (e.g. linkedin, greenhouse, remotive, arbeitnow).",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -829,6 +839,31 @@
             }
           }
         },
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/sources": {
+      "get": {
+        "operationId": "JobsController_sources",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobSourceSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Live breakdown of indexed jobs by source/platform (ATS boards, public feeds, extension, connectors).",
         "tags": [
           "Jobs"
         ]
@@ -8541,6 +8576,41 @@
           "newToday"
         ]
       },
+      "JobSourceSummaryDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "ats",
+              "feed",
+              "extension",
+              "connector"
+            ],
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "platform": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "lastSyncedAt",
+          "platform",
+          "total",
+          "active"
+        ]
+      },
       "SkipResultDto": {
         "type": "object",
         "properties": {
@@ -10992,6 +11062,17 @@
       "InboxQuestionGroupDto": {
         "type": "object",
         "properties": {
+          "matchScore": {
+            "type": "number",
+            "description": "Similarity percentage (0-100) across grouped wording variants, when more than one phrasing was merged."
+          },
+          "variants": {
+            "description": "Distinct wording variants merged into this group (present only when > 1).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },

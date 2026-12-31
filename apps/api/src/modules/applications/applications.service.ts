@@ -24,7 +24,7 @@ const USER_FORCEABLE_PARKS = [SUBMIT_REJECTED, SUBMIT_UNCONFIRMED];
 /** lastError set on a matched row the user removed, so undo can restore it. */
 const ARCHIVED_BY_USER = 'archived_by_user';
 
-const APPLICATION_INCLUDE = {
+export const APPLICATION_INCLUDE = {
   job: { include: { company: true } },
   // Only what the UI needs: never ship the parsed resume body.
   resume: { select: { id: true, name: true, type: true, atsScore: true } },

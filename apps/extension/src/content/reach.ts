@@ -46,33 +46,48 @@ export const nobodyFound = (doc: Document) => /no results found|no matching peop
 export function readPeople(doc: Document, kind: ReachKind): Person[] {
   const degree = kind === 'message' ? '1st' : '2nd';
   return cards(doc).flatMap((card) => {
-    const lines = Array.from(card.querySelectorAll('p')).map((p) => norm(p.textContent)).filter(Boolean);
+    const pLines = Array.from(card.querySelectorAll('p')).map((p) => norm(p.textContent)).filter(Boolean);
+    const subLines = Array.from(
+      card.querySelectorAll('.entity-result__primary-subtitle, .entity-result__secondary-subtitle, .entity-result__summary'),
+    ).map((el) => norm(el.textContent)).filter(Boolean);
+    const lines = pLines.length >= 2 ? pLines : [...pLines, ...subLines];
     const head = /^(.+?)\s*•\s*(1st|2nd|3rd)/.exec(lines[0] ?? '');
-    const url = profileUrl(card.querySelector('a[href*="/in/"]')?.getAttribute('href') ?? null);
+    const titleLink = card.querySelector('a[href*="/in/"]');
+    const fallbackName = norm(titleLink?.querySelector('span[aria-hidden="true"]')?.textContent ?? titleLink?.textContent).split(/\s*•\s*/)[0] || '';
+    const fallbackDeg = /\b(1st|2nd|3rd)\b/.exec(norm(card.textContent))?.[1] ?? '';
+    const name = head?.[1] || fallbackName;
+    const deg = head?.[2] || fallbackDeg;
+    const url = profileUrl(titleLink?.getAttribute('href') ?? null);
     const button = Array.from(card.querySelectorAll<HTMLElement>('button')).find((b) => {
       const label = b.getAttribute('aria-label') ?? '';
-      return kind === 'message' ? /^message$/i.test(norm(b.textContent)) : /^connect$/i.test(norm(b.textContent)) && /^invite .+ to connect$/i.test(label);
+      return kind === 'message'
+        ? /^message$/i.test(norm(b.textContent))
+        : /^connect$/i.test(norm(b.textContent)) && (!label || /^invite .+ to connect$/i.test(label) || /^connect with /i.test(label));
     });
-    if (!head || head[2] !== degree || !url || !button) return [];
-    return [{ name: head[1], profileUrl: url, button, works: lines.slice(1) }];
+    if (!name || deg !== degree || !url || !button) return [];
+    return [{ name, profileUrl: url, button, works: lines.slice(head ? 1 : 0) }];
   });
 }
 
 const placeless = (name: string) => companyKeys(name)?.key.replace(/ india$/, '') ?? null;
+const PAST_ROLE = /\b(ex|former|formerly|previously|past|incoming|intern)\b/i;
 /** "Current: …" is LinkedIn's own line about the job; without it, the person's headline has to say it. Past jobs don't count. */
 export function worksAt(lines: string[], company: string): boolean {
   const want = placeless(company);
+  if (!want) return false;
   const current = lines.find((l) => /^current:/i.test(l));
-  return (
-    !!want &&
-    (current ?? lines[0] ?? '')
-      .split(/[|,·•;–—]|\s-\s/)
-      .filter((part) => !/\b(ex|former|formerly|previously|past|incoming|intern)\b/i.test(part))
-      .some((part) => {
-        const at = /(?:\bat\s|@)\s*(.+)$/i.exec(part)?.[1];
-        return !!at && placeless(at) === want;
-      })
-  );
+  const check = current ?? lines[0] ?? '';
+  const parts = check.split(/[|,·•;–—]|\s-\s/).map((p) => p.trim()).filter(Boolean);
+  return parts.some((part, i) => {
+    if (PAST_ROLE.test(part)) return false;
+    const at = /(?:\bat\s|@)\s*(.+)$/i.exec(part)?.[1];
+    if (at && placeless(at) === want) return true;
+    // Also match "Software Engineer | Acme" or "Current: Engineer - Acme" where the company sits alone in a segment,
+    // unless the preceding role segment marks it as a past/ex/former/incoming/intern role.
+    if (i > 0 && PAST_ROLE.test(parts[i - 1])) return false;
+    const trimmed = part.replace(/^current:\s*/i, '').trim();
+    return lines.length > 0 && placeless(trimmed) === want;
+  });
 }
 
 /** People who build things or hire come first, then LinkedIn's own order. */

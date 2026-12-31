@@ -45,7 +45,14 @@ async function main() {
   const task = await ask<{ profile: true } | { profile?: undefined; facts: SiteFacts; seen: string[] } | null>({ type: 'siteTask' });
   if (!task) return;
   if (!state) {
-    if (state === null && siteWall(document) === 'captcha') await ask({ type: 'siteHold', reason: 'captcha' });
+    if (state === null) {
+      if (siteWall(document) === 'captcha') {
+        await ask({ type: 'siteHold', reason: 'captcha' });
+        return void (await ask({ type: 'siteEnd', end: 'stopped' }));
+      }
+      // Transient load/selector miss retries in 10 minutes instead of a 3-hour lockout.
+      return void (await ask({ type: 'siteEnd', end: 'empty' }));
+    }
     return void (await ask({ type: 'siteEnd', end: 'stopped' }));
   }
   if (task.profile) return readProfile().catch(() => void ask({ type: 'siteEnd', end: 'empty' }));

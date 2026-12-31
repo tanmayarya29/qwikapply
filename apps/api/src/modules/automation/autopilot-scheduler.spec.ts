@@ -132,7 +132,7 @@ describe('AutopilotSchedulerService', () => {
     await t.svc.runOnce(WED);
     const where = t.prisma.application.findMany.mock.calls.map((c: any[]) => c[0].where).find((w: any) => w.status === 'matched');
     expect(where).toMatchObject({ userId: 'u1', status: 'matched', matchScore: { not: null }, submitAttemptedAt: null });
-    expect(where.job).toEqual({ isActive: true, platform: { notIn: ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'linkedin_post', 'job_alert'] } });
+    expect(where.job).toEqual({ isActive: true, platform: { notIn: ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio', 'usajobs', 'adzuna', 'themuse', 'linkedin_post', 'job_alert'] } });
   });
 
   it('leaves out companies applied to within the cooldown, and only those', async () => {
@@ -279,6 +279,23 @@ describe('AutopilotSchedulerService', () => {
     t.applications.enqueueApply.mockRejectedValueOnce(new ConflictException('in progress'));
     const s = await t.svc.runOnce(WED);
     expect(s.applied).toBe(1);
+    expect(t.prisma.application.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('marks duplicate-role conflicts as skipped so autopilot stops retrying them every tick', async () => {
+    const t = build([row('dup', 95), row('b', 90)]);
+    t.applications.enqueueApply.mockRejectedValueOnce(
+      new ConflictException('You already applied for this role. The company lists it more than once.'),
+    );
+    const s = await t.svc.runOnce(WED);
+    expect(s.applied).toBe(1);
+    expect(t.prisma.application.updateMany).toHaveBeenCalledWith({
+      where: { id: 'dup', userId: 'u1', status: 'matched' },
+      data: expect.objectContaining({ status: 'skipped', lastError: 'duplicate_role' }),
+    });
+    expect(t.prisma.applicationTimeline.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ applicationId: 'dup', status: 'SKIPPED', automated: true }),
+    });
   });
 
   it('the cron takes the lock first and does nothing when another instance holds it', async () => {

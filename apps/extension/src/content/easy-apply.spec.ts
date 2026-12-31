@@ -310,6 +310,26 @@ describe('pressSubmit', () => {
     form('<div role="dialog"><h2>Quick security check</h2><button>Start</button></div>');
     expect(await pressSubmit(document, quick)).toBe('captcha');
   });
+  it('waits briefly for a delayed Submit button and treats a cleanly closed modal as submitted', async () => {
+    document.body.innerHTML = '<div role="dialog"><h2>Review</h2></div>';
+    let ticks = 0;
+    const delayed = {
+      maxChecks: 10,
+      sleep: async () => {
+        ticks++;
+        if (ticks === 2) {
+          const dlg = document.querySelector('[role="dialog"]')!;
+          const b = document.createElement('button');
+          b.textContent = 'Submit application';
+          b.onclick = () => {
+            document.body.innerHTML = '<main><p>Engineer at Acme</p></main>';
+          };
+          dlg.appendChild(b);
+        }
+      },
+    };
+    expect(await pressSubmit(document, delayed)).toBe('submitted');
+  });
 });
 
 describe('detectBlocker', () => {
@@ -366,6 +386,32 @@ describe('closeEasyApplyModal', () => {
       document.getElementById('discard')!.onclick = () => {
         document.body.innerHTML = '';
       };
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
+  it('clicks Discard when LinkedIn stacks "Save this application?" on top of the open Easy Apply dialog', async () => {
+    document.body.innerHTML = '<div role="dialog" id="apply"><h2>Apply to iMerit</h2><button aria-label="Dismiss"></button></div>';
+    document.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.onclick = () => {
+      const prompt = document.createElement('div');
+      prompt.setAttribute('role', 'alertdialog');
+      prompt.innerHTML = '<h2>Save this application?</h2><p>Your application will be discarded.</p><button id="discard">Discard</button><button>Save</button>';
+      prompt.querySelector<HTMLButtonElement>('#discard')!.onclick = () => {
+        document.body.innerHTML = '';
+      };
+      document.body.append(prompt);
+    };
+    expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
+    expect(document.body.innerHTML).toBe('');
+  });
+
+  it('clicks Discard immediately if "Save this application?" is already stacked open', async () => {
+    document.body.innerHTML = `
+      <div role="dialog"><h2>Apply to iMerit</h2><button aria-label="Dismiss"></button></div>
+      <div role="alertdialog"><h2>Save this application?</h2><p>Your application will be discarded.</p><button id="discard">Discard</button><button>Save</button></div>`;
+    document.getElementById('discard')!.onclick = () => {
+      document.body.innerHTML = '';
     };
     expect(await closeEasyApplyModal(document, fastSleep)).toBe(true);
     expect(document.body.innerHTML).toBe('');

@@ -82,9 +82,21 @@ describe('what comes next', () => {
   it('goes on to requests at the message limit, and to the next company after two people or an empty search', async () => {
     expect(await setup({ rows: Array(DAILY.message).fill({}) }).svc.next('u1', NOW)).toMatchObject({ kind: 'request' });
     const apps = [app('a1', 'Acme Inc.'), app('a2', 'Beta'), app('a3', 'Gamma')];
-    const rows = [{ company: 'Acme' }, { company: 'Acme' }, { company: 'Beta', state: 'none', profileUrl: null }];
+    const rows = [
+      { company: 'Acme' },
+      { company: 'Acme' },
+      { company: 'Acme', kind: 'request', state: 'none', profileUrl: null },
+      { company: 'Beta', state: 'none', profileUrl: null },
+      { company: 'Beta', kind: 'request', state: 'none', profileUrl: null },
+    ];
     const task = await setup({ apps, rows }).svc.next('u1', NOW);
-    expect(task).toMatchObject({ applicationId: 'a3', skip: ['https://www.linkedin.com/in/p0/', 'https://www.linkedin.com/in/p1/'] });
+    expect(task).toMatchObject({ kind: 'message', applicationId: 'a3', skip: ['https://www.linkedin.com/in/p0/', 'https://www.linkedin.com/in/p1/'] });
+  });
+  it('interleaves requests and messages per company so empty 1st-degree searches do not starve requests', async () => {
+    const apps = [app('a1', 'Acme'), app('a2', 'Beta')];
+    const rows = [{ company: 'Acme', kind: 'message', state: 'none', profileUrl: null }];
+    const task = await setup({ apps, rows }).svc.next('u1', NOW);
+    expect(task).toMatchObject({ kind: 'request', applicationId: 'a1', company: 'Acme' });
   });
 });
 

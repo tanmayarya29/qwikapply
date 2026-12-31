@@ -60,10 +60,11 @@ export class JobsService {
       // Also excludes legacy rows without a score (Postgres sorts NULLs first on desc).
       matchScore: { gte: q.minScore ?? 0 },
       // The company's own date. A posting without one is left out: we can't say it is new.
-      ...(q.postedWithin || q.visa || q.remote || q.place || allowed
+      ...(q.postedWithin || q.visa || q.remote || q.place || q.platform || allowed || (q.status ?? 'matched') === 'matched'
         ? {
             job: {
-              ...(q.postedWithin || q.visa || q.remote ? { isActive: true } : {}),
+              ...(q.postedWithin || q.visa || q.remote || (q.status ?? 'matched') === 'matched' ? { isActive: true } : {}),
+              ...(q.platform ? { platform: q.platform.trim().toLowerCase() } : {}),
               ...(q.postedWithin ? { postedAt: { gte: new Date(Date.now() - WINDOW[q.postedWithin]) } } : {}),
               AND: [...(q.place ? [{ countries: { hasSome: home } }] : []), ...(q.visa ? [visaWhere(q.visa, home)] : []), ...(q.remote ? [remoteWhere(home)] : []), ...(allowed ? [allowed] : [])],
             },
@@ -191,6 +192,40 @@ export class JobsService {
       }
     }
     return result;
+  }
+
+  /** Counts of indexed jobs grouped by source/platform for the /jobs Sources tab. */
+  async sources() {
+    const ATS = new Set(['greenhouse', 'ashby', 'lever', 'smartrecruiters', 'workable', 'workday', 'icims']);
+    const FEED = new Set(['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio']);
+    const CONNECTOR = new Set(['usajobs', 'adzuna', 'themuse']);
+    const EXT = new Set(['linkedin', 'instahyre', 'naukri', 'foundit']);
+    const kindOf = (p: string): 'ats' | 'feed' | 'extension' | 'connector' =>
+      ATS.has(p) ? 'ats' : FEED.has(p) ? 'feed' : CONNECTOR.has(p) ? 'connector' : EXT.has(p) ? 'extension' : 'ats';
+
+    const [totals, actives] = await Promise.all([
+      this.prisma.jobListing.groupBy({
+        by: ['platform'],
+        where: { platform: { not: POST_PLATFORM } },
+        _count: { _all: true },
+        _max: { scrapedAt: true },
+      }),
+      this.prisma.jobListing.groupBy({
+        by: ['platform'],
+        where: { isActive: true, platform: { not: POST_PLATFORM } },
+        _count: { _all: true },
+      }),
+    ]);
+    const activeMap = new Map(actives.map((a) => [a.platform, a._count._all]));
+    return totals
+      .map((t) => ({
+        platform: t.platform,
+        kind: kindOf(t.platform),
+        total: t._count._all,
+        active: activeMap.get(t.platform) ?? 0,
+        lastSyncedAt: t._max.scrapedAt ?? null,
+      }))
+      .sort((a, b) => b.active - a.active || b.total - a.total || a.platform.localeCompare(b.platform));
   }
 
   /** The rule this one application breaks, if any. */

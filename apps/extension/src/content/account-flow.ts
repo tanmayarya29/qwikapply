@@ -233,7 +233,11 @@ export function createAccountFlow(o: AccountFlowOptions) {
     };
     form.button?.addEventListener('click', press);
     (form.root as Element).addEventListener('submit', press);
-    void watchSignUp(host, before, ++round, () => pressed);
+    const cleanup = () => {
+      form.button?.removeEventListener('click', press);
+      (form.root as Element).removeEventListener('submit', press);
+    };
+    void watchSignUp(host, before, ++round, () => pressed, cleanup);
   }
 
   const alreadyThere = (host: string): void => {
@@ -242,23 +246,29 @@ export function createAccountFlow(o: AccountFlowOptions) {
   };
 
   /** The user reads the terms, does any human check and presses the site's button. That press is their acceptance. */
-  async function watchSignUp(host: string, before: string[], mine: number, pressed: () => boolean) {
-    for (let i = 0; i < 900 && mine === round; i++) {
-      const reply = readReply(siteMessages(doc).filter((m) => !before.includes(m)));
-      if (reply === 'exists') {
-        await api.outcome('exists');
-        return alreadyThere(host);
+  async function watchSignUp(host: string, before: string[], mine: number, pressed: () => boolean, cleanup: () => void) {
+    try {
+      for (let i = 0; i < 900 && mine === round; i++) {
+        const reply = readReply(siteMessages(doc).filter((m) => !before.includes(m)));
+        if (reply === 'exists') {
+          await api.outcome('exists');
+          return alreadyThere(host);
+        }
+        const form = readAccountPage(doc).signUp;
+        if (!form) return pressed() ? created() : askCreated(host);
+        const boxes = boxesToTick(form).length;
+        const check = humanCheckOpen(doc);
+        say(
+          `The sign-up form is filled. Complete anything still empty, ${boxes ? 'read the site’s terms and tick what you agree to' : 'read the site’s terms'}${check ? ', do the human check' : ''}, then press the site’s own button to create the account.`,
+          [again],
+          'QwikApply never accepts terms for you. The password is already in your logins.',
+        );
+        await o.sleep(1000);
       }
-      const form = readAccountPage(doc).signUp;
-      if (!form) return pressed() ? created() : askCreated(host);
-      const boxes = boxesToTick(form).length;
-      const check = humanCheckOpen(doc);
-      say(
-        `The sign-up form is filled. Complete anything still empty, ${boxes ? 'read the site’s terms and tick what you agree to' : 'read the site’s terms'}${check ? ', do the human check' : ''}, then press the site’s own button to create the account.`,
-        [again],
-        'QwikApply never accepts terms for you. The password is already in your logins.',
-      );
-      await o.sleep(1000);
+    } catch (e) {
+      say((e as Error).message, [again]);
+    } finally {
+      cleanup();
     }
   }
 

@@ -19,6 +19,7 @@ describe('extractLabel', () => {
       <div><div>Current company</div><input id="e"></div>
       <input id="f" placeholder="LinkedIn URL">
       <input id="g" name="portfolioUrl">
+      <input id=":r8:" data-testid="current_location">
     `);
     expect(extractLabel(q('#a'))).toBe('First name');
     expect(extractLabel(q('#b'))).toBe('Email address');
@@ -27,6 +28,7 @@ describe('extractLabel', () => {
     expect(extractLabel(q('#e'))).toBe('Current company');
     expect(extractLabel(q('#f'))).toBe('LinkedIn URL');
     expect(extractLabel(q('#g'))).toBe('portfolio Url');
+    expect(extractLabel(q('[data-testid="current_location"]'))).toBe('current location');
   });
 
   it('does not leak select options into a wrapping label', () => {
@@ -212,5 +214,29 @@ describe('ARIA comboboxes (react-select style)', () => {
     expect(await applyValue(t, '8')).toBe(false);
     expect(shown.textContent).toBe('');
     expect(input.value).toBe('');
+  });
+
+  it('reads and selects options from a single portal listbox attached to document.body', async () => {
+    document.body.innerHTML = '<div class="field"><input role="combobox" aria-label="Country"></div>';
+    const input = q<HTMLInputElement>('input');
+    const portal = document.createElement('div');
+    portal.setAttribute('role', 'listbox');
+    document.body.appendChild(portal);
+    input.addEventListener('click', () => {
+      portal.innerHTML = '<div role="option">India</div><div role="option">Germany</div>';
+      portal.querySelectorAll('[role="option"]').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          input.value = opt.textContent ?? '';
+          portal.innerHTML = '';
+        });
+      });
+    });
+    input.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Escape') portal.innerHTML = '';
+    });
+    expect(await readComboboxOptions(input)).toEqual(['India', 'Germany']);
+    const [t] = collectFields(document);
+    expect(await applyValue(t, 'India')).toBe(true);
+    expect(input.value).toBe('India');
   });
 });

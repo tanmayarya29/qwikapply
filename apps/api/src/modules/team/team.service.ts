@@ -72,7 +72,7 @@ export class TeamService {
 
   private async finder(userId: string, since: Date): Promise<Report> {
     const [matched, scoring, resume] = await Promise.all([
-      this.prisma.application.count({ where: { userId, createdAt: { gte: since } } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, createdAt: { gte: since } } }),
       this.prisma.application.count({ where: { userId, status: AppStatus.MATCHED, archivedAt: null, job: { isActive: true }, matchSource: { not: 'ai' } } }),
       this.prisma.resume.count({ where: { userId, type: 'master' } }),
     ]);
@@ -87,7 +87,7 @@ export class TeamService {
   private async applier(userId: string, since: Date, settings: Settings, now: Date): Promise<Report> {
     const [running, sent, waiting, ready] = await Promise.all([
       this.prisma.application.findMany({ where: { userId, status: AppStatus.APPLYING }, take: 5, select: { job: { select: { company: { select: { name: true } } } } } }),
-      this.prisma.application.findMany({ where: { userId, appliedAt: { gte: since } }, orderBy: { appliedAt: 'desc' }, select: { job: { select: { company: { select: { name: true } } } } } }),
+      this.prisma.application.findMany({ where: { userId, archivedAt: null, appliedAt: { gte: since } }, orderBy: { appliedAt: 'desc' }, select: { job: { select: { company: { select: { name: true } } } } } }),
       this.prisma.inboxItem.findMany({ where: { userId, status: 'open', kind: { in: ['question', 'login', 'captcha', 'approval'] }, applicationId: { not: null } }, distinct: ['applicationId'], select: { id: true } }),
       this.prisma.application.count({ where: { userId, status: { in: [AppStatus.MATCHED, AppStatus.QUEUED] }, matchSource: 'ai', matchScore: { gte: settings.autoApplyThreshold }, archivedAt: null, job: { isActive: true } } }),
     ]);

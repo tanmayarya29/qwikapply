@@ -28,6 +28,8 @@ export interface FillDeps {
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Gentle randomized delay (0.8x-1.45x) so UI steps settle naturally instead of firing at fixed intervals. */
+const jitter = (ms: number) => Math.round(ms * (0.8 + Math.random() * 0.65));
 
 function isVisible(el: Element): boolean {
   const view = el.ownerDocument.defaultView;
@@ -201,7 +203,7 @@ export function findSubmit(doc: Document): HTMLElement | null {
 
 export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<FillResult> {
   const sleep = deps.sleep ?? realSleep;
-  const settle = () => sleep(deps.settleMs ?? 600);
+  const settle = () => sleep(deps.settleMs !== undefined ? deps.settleMs : jitter(650));
   const polls = deps.polls ?? 40;
   const pollMs = deps.pollMs ?? 250;
 
@@ -315,15 +317,38 @@ export async function closeSentNotice(doc: Document, sleep: (ms: number) => Prom
   for (let i = 0; i < 10 && findModal(doc); i++) await sleep(200);
 }
 
+const SAVE_PROMPT_RE = /save this application|discard (?:this )?application|application will be discarded/i;
+
+/** Finds LinkedIn's stacked "Save this application?" Discard button across all visible dialogs (topmost first). */
+function findDiscardButton(doc: Document): HTMLElement | null {
+  const dialogs = Array.from(
+    doc.querySelectorAll<HTMLElement>('[role="alertdialog"], [role="dialog"], [aria-modal="true"], dialog[open], .artdeco-modal'),
+  )
+    .filter(isVisible)
+    .reverse();
+  for (const d of dialogs) {
+    if (!SAVE_PROMPT_RE.test(norm(d.textContent))) continue;
+    const btn = findButton(d, /^discard(?:\s+application)?$/i);
+    if (btn) return btn;
+  }
+  return null;
+}
+
 /**
  * Dismisses an open Easy Apply dialog (or its sent notice) so auto-apply can move to the next job.
- * If LinkedIn asks whether to save the draft, clicks Discard. Never touches a blocker/captcha/warning dialog.
+ * If LinkedIn stacks "Save this application?" on top of the form, clicks Discard. Never touches a blocker/captcha/warning dialog.
  */
 export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => Promise<void> = realSleep): Promise<boolean> {
   if (detectBlocker(doc)) return false;
   if (detectConfirmation(doc)) {
     await closeSentNotice(doc, sleep);
     return !findModal(doc);
+  }
+  const alreadyPrompted = findDiscardButton(doc);
+  if (alreadyPrompted) {
+    alreadyPrompted.click();
+    for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+    return !findModal(doc) && !findDiscardButton(doc);
   }
   const modal = findModal(doc);
   if (!modal) return true;
@@ -332,30 +357,43 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
   dismiss.click();
   for (let i = 0; i < 10; i++) {
     await sleep(200);
-    const next = findModal(doc);
-    if (!next) return true;
-    const discard = findButton(next, /^discard$/i);
+    const discard = findDiscardButton(doc);
     if (discard) {
       discard.click();
-      for (let j = 0; j < 10 && findModal(doc); j++) await sleep(200);
-      return !findModal(doc);
+      for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+      return !findModal(doc) && !findDiscardButton(doc);
     }
+    if (!findModal(doc)) return true;
   }
-  return !findModal(doc);
+  return !findModal(doc) && !findDiscardButton(doc);
 }
 
 /**
- * Presses Submit, for a user who allowed it. 'submitted' only when LinkedIn says so; 'unconfirmed' when it stays silent, or
- * keeps the form open.
+ * Presses Submit, for a user who allowed it. Waits briefly for the button to appear/enable, scrolls it into view,
+ * and marks 'submitted' when LinkedIn shows confirmation or closes the modal cleanly for 5+ checks.
  */
 export async function pressSubmit(doc: Document, opts: { sleep?: (ms: number) => Promise<void>; maxChecks?: number } = {}): Promise<'submitted' | 'unconfirmed' | 'captcha' | 'warning' | 'login_wall'> {
   const sleep = opts.sleep ?? realSleep;
-  findSubmit(doc)?.click();
+  let btn = findSubmit(doc);
+  for (let i = 0; !btn && i < 20; i++) {
+    const wall = detectBlocker(doc);
+    if (wall) return wall;
+    await sleep(500);
+    btn = findSubmit(doc);
+  }
+  if (!btn) return 'unconfirmed';
+  btn.scrollIntoView?.({ block: 'center' });
+  await sleep(opts.sleep ? 0 : jitter(500));
+  const liveBtn = findSubmit(doc) ?? btn;
+  liveBtn.click();
+  let gone = 0;
   for (let i = 0; i < (opts.maxChecks ?? 45); i++) {
     await sleep(1000);
     if (detectConfirmation(doc) || (!findModal(doc) && readJobPage(doc).kind === 'applied')) return 'submitted';
     const wall = detectBlocker(doc);
     if (wall) return wall;
+    gone = findModal(doc) ? 0 : gone + 1;
+    if (gone >= 5) return 'submitted';
   }
   return 'unconfirmed';
 }

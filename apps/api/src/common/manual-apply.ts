@@ -14,6 +14,21 @@ export function publicJobUrl(job: { url: string; platform: string }): string {
  * Job feeds whose jobs the user applies to on the feed's own page. Their terms require the apply link to go there, and
  * Himalayas bans automated use of its site, so neither the server nor autopilot may ever run on these.
  */
-export const MANUAL_APPLY_SOURCES: Record<string, string> = { himalayas: 'Himalayas', jobicy: 'Jobicy', remoteok: 'Remote OK', platsbanken: 'Platsbanken', [POST_PLATFORM]: 'a LinkedIn post', [ALERT_PLATFORM]: 'a job alert email' };
+export const MANUAL_APPLY_SOURCES: Record<string, string> = {
+  himalayas: 'Himalayas',
+  jobicy: 'Jobicy',
+  remoteok: 'Remote OK',
+  platsbanken: 'Platsbanken',
+  remotive: 'Remotive',
+  weworkremotely: 'We Work Remotely',
+  arbeitnow: 'Arbeitnow',
+  recruitee: 'Recruitee',
+  personio: 'Personio',
+  usajobs: 'USAJOBS',
+  adzuna: 'Adzuna',
+  themuse: 'The Muse',
+  [POST_PLATFORM]: 'a LinkedIn post',
+  [ALERT_PLATFORM]: 'a job alert email',
+};
 
 export const MANUAL_APPLY_PLATFORMS = Object.keys(MANUAL_APPLY_SOURCES);

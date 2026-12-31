@@ -1,6 +1,7 @@
 import { BarChart3 } from 'lucide-react';
 import type { Insights } from '@/lib/api';
 import { Card, EmptyState } from '@/components/ui/card';
+import { platformLabel } from '@/lib/application-view';
 import { bestBy, MIN_FOR_BEST, share } from '@/lib/stats';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`; // rate is a 0..1 ratio
@@ -127,7 +128,7 @@ export function InsightsView({ data }: { data: Insights }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Stat label="Response rate" value={pct(data.responseRate)} />
         <Stat label="Median days to a response" value={data.medianDaysToResponse == null ? '—' : String(data.medianDaysToResponse)} />
-        <Stat label="Best platform" small value={bestPlatform?.platform ?? '—'} note={bestPlatform ? `${pct(bestPlatform.rate)} replied, from ${bestPlatform.applied} applications` : `Shows once a platform has ${MIN_FOR_BEST} applications`} />
+        <Stat label="Best platform" small value={bestPlatform ? platformLabel(bestPlatform.platform) : '—'} note={bestPlatform ? `${pct(bestPlatform.rate)} replied, from ${bestPlatform.applied} applications` : `Shows once a platform has ${MIN_FOR_BEST} applications`} />
         <Stat label="Top resume" small value={topResume?.name ?? '—'} note={topResume ? `${pct(topResume.rate)} replied, from ${topResume.applied} applications` : `Shows once a resume has ${MIN_FOR_BEST} applications`} />
       </div>
       <Card className="space-y-3 p-4"><h2 className="font-semibold">Funnel</h2><Funnel f={f} /></Card>
@@ -139,7 +140,7 @@ export function InsightsView({ data }: { data: Insights }) {
           <DataTable caption="Results by resume" first="Resume" rows={data.byResume.map((r) => ({ key: r.resumeId, name: r.name, applied: r.applied, responses: r.responses, rate: r.rate }))} />
         </Card>
         <Card className="space-y-3 p-4"><h2 className="font-semibold">By platform</h2>
-          <DataTable caption="Results by platform" first="Platform" rows={data.byPlatform.map((r) => ({ key: r.platform, name: r.platform, applied: r.applied, responses: r.responses, rate: r.rate }))} />
+          <DataTable caption="Results by platform" first="Platform" rows={data.byPlatform.map((r) => ({ key: r.platform, name: platformLabel(r.platform), applied: r.applied, responses: r.responses, rate: r.rate }))} />
         </Card>
       </div>
       <Card className="space-y-3 p-4"><h2 className="font-semibold">Top companies</h2>

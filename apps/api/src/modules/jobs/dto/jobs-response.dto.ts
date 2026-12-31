@@ -97,3 +97,13 @@ export class JobFreshnessDto {
   /** Matches the company posted in the last 24 hours. */
   newToday: number;
 }
+
+export class JobSourceSummaryDto {
+  platform: string;
+  @ApiProperty({ enum: ['ats', 'feed', 'extension', 'connector'] })
+  kind: 'ats' | 'feed' | 'extension' | 'connector';
+  total: number;
+  active: number;
+  @ApiProperty({ type: Date, nullable: true })
+  lastSyncedAt: Date | null;
+}

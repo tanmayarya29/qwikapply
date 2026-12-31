@@ -21,6 +21,10 @@ const plain = (s: string) =>
 const OFFICE_DAYS = /\b(?:in|from) (?:the |our |an )?office\b|\bhybrid (?:schedule|role|work)|\bon ?site\b/;
 const ABOUT_DATA = /\bconsent\b|\bprivacy\b|\bpersonal (?:data|information)\b|\bterms (?:and|of)\b|\bpolicy\b|\bagreement\b/;
 const isOfficeDays = (t: string) => OFFICE_DAYS.test(t) && !ABOUT_DATA.test(t);
+/** "Full legal name as it appears on your passport" asks for a name, not passport details or work eligibility. */
+const isLegalNameHint = (t: string) =>
+  /\b(?:full )?legal name\b/.test(t)
+  && !/\bpassport (?:number|no|num|id|copy|scan|photo|expiry|expiration|issue|issuing|country)\b|\b(?:visa|sponsor|citizen|immigration|nationality|work authori[sz]ation|work permit|eligib\w* to work)\b/.test(t);
 
 /** "I agree", "Acknowledge/Confirm", "I have read ...": the only possible answers are a promise, so whatever the label says, it is a term. */
 const PROMISE = /^(?:yes )?(?:i )?(?:have read|have reviewed|will read|agree|accept|acknowledged?|consent|confirm(?:ed)?|understand|certify|attest)\b/;
@@ -33,7 +37,7 @@ export function onlyPromises(options: string[] | null | undefined, label?: strin
 
 export function userOnlyKind(label: string | null | undefined, key?: string | null): UserOnlyKind | null {
   const texts = [plain(cleanQuestionText(label)), plain((key ?? '').replace(/([a-z])([A-Z])/g, '$1 $2'))].filter(Boolean);
-  for (const [kind, re] of RULES) if (texts.some((t) => re.test(t) && !(kind === 'terms' && isOfficeDays(t)))) return kind;
+  for (const [kind, re] of RULES) if (texts.some((t) => re.test(t) && !(kind === 'terms' && isOfficeDays(t)) && !(kind === 'work_eligibility' && isLegalNameHint(t)))) return kind;
   return null;
 }
 

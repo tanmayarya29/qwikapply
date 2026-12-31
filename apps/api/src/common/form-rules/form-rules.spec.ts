@@ -74,6 +74,8 @@ describe('matchOption', () => {
     expect(matchNumberOption(0, ['Intern / Fresher', 'Less than 3 years'])).toBeNull();
     expect(matchNumberOption(8, ['4-6 Years', 'Above 7+ Years'])).toBe('Above 7+ Years');
     expect(matchNumberOption(30, ['Immediate', '15 days', '30 days'])).toBe('30 days');
+    expect(matchNumberOption(4_000_000, ['3,000,000 - 4,000,000 INR', '4,000,000 - 5,000,000 INR'])).toBeNull();
+    expect(matchNumberOption(4_000_000, ['3,000,000 - 4,000,000 INR', '4,000,000 - 5,000,000 INR'], { preferUpperOnBoundary: true })).toBe('4,000,000 - 5,000,000 INR');
   });
 });
 

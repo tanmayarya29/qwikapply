@@ -158,9 +158,9 @@ describe('sending', () => {
     expect(v.row).toMatchObject({ status: 'stopped', stopReason: 'application_over' });
   });
   it('nothing goes to a company the user keeps out, not even a follow-up', async () => {
-    for (const [name, toEmail] of [['Visa Inc.', 'hr@agency.example'], ['Agency', 'hr@visa.com']]) {
+    for (const [name, toEmail] of [['Globex Inc.', 'hr@agency.example'], ['Agency', 'hr@globex.com']]) {
       const w = world(waiting());
-      w.prisma.autopilotSettings.findUnique.mockResolvedValue({ timezone: 'UTC', excludeCompanies: ['visa'] });
+      w.prisma.autopilotSettings.findUnique.mockResolvedValue({ timezone: 'UTC', excludeCompanies: ['globex'] });
       w.row.application.job.company = { name };
       w.row.toEmail = toEmail;
       await w.sender.runOnce(NOW);

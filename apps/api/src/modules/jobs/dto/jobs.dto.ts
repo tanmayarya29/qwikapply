@@ -55,6 +55,12 @@ export class FeedQueryDto {
   @IsIn(['home', 'best', 'newest'])
   sort?: 'home' | 'best' | 'newest';
 
+  /** Filter by source/platform (e.g. linkedin, greenhouse, remotive, arbeitnow). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  platform?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)

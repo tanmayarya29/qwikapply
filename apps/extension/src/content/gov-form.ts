@@ -45,7 +45,12 @@ async function put(t: FieldTarget, value: string): Promise<boolean> {
   const { fieldType } = t.descriptor;
   if (fieldType === 'checkbox') return false; // on these forms a tick box is a declaration or a choice
   const day = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-  if (fieldType === 'date') return day ? !!(await applyValue(t, `${day[3]}-${day[2]}-${day[1]}`)) : false;
+  const isoDay = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (fieldType === 'date') {
+    if (day) return !!(await applyValue(t, `${day[3]}-${day[2]}-${day[1]}`));
+    if (isoDay) return !!(await applyValue(t, `${isoDay[1]}-${isoDay[2]}-${isoDay[3]}`));
+    return false;
+  }
   const el = t.elements[0] as HTMLInputElement;
   if (el.maxLength > 0 && value.length > el.maxLength && fieldType !== 'select' && fieldType !== 'radio') return false; // cut short would be wrong
   const tries = fieldType === 'select' || fieldType === 'radio' ? [value, ...(CATEGORY_WORDS[value] ?? [])] : [value];
@@ -99,7 +104,7 @@ export async function fillGovForm(doc: Document, send: Send, again: () => void, 
     }).catch(() => null),
   ]);
 
-  const answers = new Map(help.answers.map((a) => [a.key, a.value]));
+  const answers = new Map(help.answers.filter((a) => !a.userOnly).map((a) => [a.key, a.value]));
   const filled: PanelItem[] = [];
   const yours: PanelItem[] = [];
   const left = (t: FieldTarget, why?: string) => {

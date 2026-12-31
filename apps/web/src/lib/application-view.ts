@@ -119,11 +119,19 @@ const PLATFORM_NAMES: Record<string, string> = {
   greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', workday: 'Workday', linkedin: 'LinkedIn',
   instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit',
   smartrecruiters: 'SmartRecruiters', workable: 'Workable', icims: 'iCIMS', indeed: 'Indeed',
-  remoteok: 'Remote OK', platsbanken: 'Platsbanken (Sweden)',
+  himalayas: 'Himalayas', jobicy: 'Jobicy', remoteok: 'Remote OK', platsbanken: 'Platsbanken (Sweden)',
+  remotive: 'Remotive', weworkremotely: 'We Work Remotely', arbeitnow: 'Arbeitnow',
+  recruitee: 'Recruitee', personio: 'Personio',
+  usajobs: 'USAJOBS', adzuna: 'Adzuna', themuse: 'The Muse',
 };
 
 /** Job feeds where people apply on the feed's own page. */
-export const appliesAtSource = (platform: string | null | undefined) => ['himalayas', 'jobicy', 'remoteok', 'platsbanken', 'linkedin_post', 'job_alert'].includes(platform ?? '');
+export const appliesAtSource = (platform: string | null | undefined) => [
+  'himalayas', 'jobicy', 'remoteok', 'platsbanken',
+  'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio',
+  'usajobs', 'adzuna', 'themuse',
+  'linkedin_post', 'job_alert',
+].includes(platform ?? '');
 
 /** Friendly ATS name, e.g. "greenhouse" -> "Greenhouse". Unknown values are title-cased. */
 export function platformLabel(platform: string | null | undefined): string {

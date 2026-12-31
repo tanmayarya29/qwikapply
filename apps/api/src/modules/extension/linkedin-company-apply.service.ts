@@ -15,6 +15,7 @@ import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { PrismaService } from '../prisma/prisma.service';
 import type { LinkedInCompanyApplyDto, LinkedInKeepDto } from './dto/extension.dto';
 import { ExtensionTasksService, REQUIRES_EXTENSION } from './extension-tasks.service';
+import { EASY_APPLY_SWITCH } from './easy-apply.service';
 
 /** Below this the extension passes a job by (GOOD_FIT there). */
 export const MIN_KEEP_SCORE = 60;
@@ -90,8 +91,12 @@ export class LinkedInCompanyApplyService {
 
   /** The extension may take jobs by itself only while the user has that on, within active hours, and never at a company they keep out. */
   private async mayActAlone(userId: string, company?: string, now = new Date()) {
-    const settings = await this.autopilot.get(userId);
-    if (!settings.linkedinApplyEnabled || !settings.linkedinAutoAt || settings.paused) throw new ForbiddenException('Applying by itself is off.');
+    const [settings, sw] = await Promise.all([
+      this.autopilot.get(userId),
+      this.prisma.featureSwitch.findUnique({ where: { key: EASY_APPLY_SWITCH }, select: { enabled: true } }),
+    ]);
+    if (sw && !sw.enabled) throw new ForbiddenException('LinkedIn Easy Apply is switched off right now.');
+    if (!settings.linkedinApplyEnabled || !settings.linkedinConsentAt || !settings.linkedinAutoAt || settings.paused) throw new ForbiddenException('Applying by itself is off.');
     if (settings.pausedAgents?.includes('linkedin')) throw new ForbiddenException('You paused the LinkedIn agent.');
     if (settings.linkedinHoldUntil && settings.linkedinHoldUntil > now) throw new ForbiddenException('LinkedIn is resting after a human check or warning.');
     if (!isWithinActiveWindow(settings, now)) throw new ForbiddenException('It is outside your active hours.');

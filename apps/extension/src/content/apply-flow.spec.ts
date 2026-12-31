@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFlow } from './apply-flow';
-import { embeddedForm, findApplicationForm, findSend, humanCheckOpen, isSent, readJob } from './page';
+import { embeddedForm, findApplicationForm, findSend, findUserForm, humanCheckOpen, isSent, readJob } from './page';
 import type { PanelView } from './panel';
 
 const FORM = `
@@ -218,5 +218,36 @@ describe('reading the page', () => {
     expect(f('https://www.google.com/recaptcha/api2/anchor?k=1&size=normal')).toBe(true);
     expect(f('https://www.google.com/recaptcha/api2/anchor?k=1&size=invisible')).toBe(false);
     expect(f('https://www.google.com/recaptcha/api2/bframe?k=1')).toBe(false); // hidden puzzles are small or off screen
+  });
+
+  it('detects Rippling-style React forms with generated ids, placeholder/data-testid/email type, and nested resume dropzones', () => {
+    document.body.innerHTML = `<form>
+      <div><div>First name</div><input id=":r1:" placeholder="First name"></div>
+      <div><input id=":r2:" type="email"></div>
+      <div><input id=":r3:" data-testid="input-location"></div>
+    </form>`;
+    expect(findApplicationForm(document)).not.toBeNull();
+
+    document.body.innerHTML = `<form>
+      <section><span>Resume</span><div><div><div><div><input type="file" id=":r9:"></div></div></div></div></section>
+    </form>`;
+    expect(findApplicationForm(document)).not.toBeNull();
+  });
+
+  it('recognizes embedded Rippling ATS iframes', () => {
+    document.body.innerHTML = '<iframe src="https://ats.rippling.com/acme/jobs/123/apply"></iframe>';
+    expect(embeddedForm(document)).toBe('https://ats.rippling.com/acme/jobs/123/apply');
+    document.body.innerHTML = '<iframe src="https://acme.myworkdayjobs.com/en-US/careers/job/123"></iframe>';
+    expect(embeddedForm(document)).toBe('https://acme.myworkdayjobs.com/en-US/careers/job/123');
+    document.body.innerHTML = '<iframe src="https://acme.bamboohr.com/careers/42"></iframe>';
+    expect(embeddedForm(document)).toBe('https://acme.bamboohr.com/careers/42');
+  });
+
+  it('findUserForm catches multi-step and custom forms while ignoring standalone search boxes', () => {
+    document.body.innerHTML = '<form><input type="search" placeholder="Search jobs"></form>';
+    expect(findUserForm(document)).toBeNull();
+    document.body.innerHTML = '<form><input id="years" placeholder="Years of Go"><input id="city" placeholder="City"></form>';
+    expect(findApplicationForm(document)).toBeNull();
+    expect(findUserForm(document)).not.toBeNull();
   });
 });

@@ -19,8 +19,18 @@ const TOKEN_KEY = 'deviceToken';
 const BASE_KEY = 'apiBase';
 const GOV_RUN_KEY = 'govRun';
 type StoredGovRun = { tabId: number; job: GovQueueJob; queue: GovQueueJob[]; skippedIds: string[] };
-const getGovRun = async (): Promise<StoredGovRun | null> =>
-  ((await chrome.storage.session.get(GOV_RUN_KEY))[GOV_RUN_KEY] as StoredGovRun | undefined) ?? null;
+const getGovRun = async (): Promise<StoredGovRun | null> => {
+  const run = ((await chrome.storage.session.get(GOV_RUN_KEY))[GOV_RUN_KEY] as StoredGovRun | undefined) ?? null;
+  if (!run) return null;
+  if (typeof chrome.tabs.get === 'function') {
+    const exists = await chrome.tabs.get(run.tabId).then(() => true, () => false);
+    if (!exists) {
+      await chrome.storage.session.remove(GOV_RUN_KEY);
+      return null;
+    }
+  }
+  return run;
+};
 const setGovRun = (run: StoredGovRun) => chrome.storage.session.set({ [GOV_RUN_KEY]: run });
 const clearGovRun = () => chrome.storage.session.remove(GOV_RUN_KEY);
 
@@ -37,6 +47,33 @@ async function store() {
   return { token: (s[TOKEN_KEY] as string | undefined) ?? null, apiBase: ((s[BASE_KEY] as string | undefined) ?? DEFAULT_API_BASE).replace(/\/+$/, '') };
 }
 
+async function clearAccountState() {
+  const session = await chrome.storage.session.get(null);
+  const sessionKeys = Object.keys(session).filter(
+    (k) =>
+      k === RUN_KEY ||
+      k === REST_KEY ||
+      k === REACH_REST_KEY ||
+      k === PROFILE_REST_KEY ||
+      k === RETRIED_KEY ||
+      k === OPENED_KEY ||
+      k === GOING_KEY ||
+      k === GOV_RUN_KEY ||
+      k === CONNECTING_KEY ||
+      k === GOV_STARTING_KEY ||
+      k === 'siteRun' ||
+      k === 'siteCursor' ||
+      k.startsWith('pending:') ||
+      k.startsWith('started:') ||
+      k.startsWith('siteRest:') ||
+      k.startsWith('siteState:'),
+  );
+  if (sessionKeys.length) await chrome.storage.session.remove(sessionKeys);
+  const local = await chrome.storage.local.get(null);
+  const localKeys = Object.keys(local).filter((k) => k === LINKEDIN_KEY || k.startsWith('siteSeen:'));
+  if (localKeys.length) await chrome.storage.local.remove(localKeys);
+}
+
 async function apiRaw(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<Response> {
   const { token, apiBase } = await store();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -49,6 +86,7 @@ async function apiRaw(path: string, init: { method?: string; body?: unknown; aut
   const res = await reach(() => fetch(`${apiBase}${path}`, { method, headers, body }), mayRepeat(method, path));
   if (res.status === 401 && init.auth !== false) {
     await chrome.storage.local.remove(TOKEN_KEY); // revoked from the web app
+    await clearAccountState();
     throw new Error('This browser was unlinked. Link it again from QwikApply.');
   }
   return res;
@@ -57,7 +95,14 @@ async function apiRaw(path: string, init: { method?: string; body?: unknown; aut
 async function api(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}) {
   const res = await apiRaw(path, init);
   const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
+  let json: any = null;
+  if (text) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+  }
   if (!res.ok) {
     const m = json?.message;
     throw new Error(Array.isArray(m) ? m.join(', ') : m || `Request failed (${res.status})`);
@@ -181,12 +226,25 @@ async function syncLinkedIn() {
 }
 chrome.runtime.onInstalled.addListener(() => void syncLinkedIn().catch(() => undefined));
 /** Chrome's question closes the popup, so what follows the user's yes happens here. */
-chrome.permissions.onAdded.addListener(() => {
+const GOV_STARTING_TTL_MS = 2 * 60_000;
+function matchesAnyOrigin(added: string[] | undefined, required: string[]): boolean {
+  if (!added?.length) return false;
+  return added.some((a) => required.some((r) => a === r || a === '<all_urls>' || a.startsWith(r.replace(/\*$/, ''))));
+}
+chrome.permissions.onAdded.addListener((added?: { origins?: string[] }) => {
   void (async () => {
-    if ((await chrome.storage.session.get(GOV_STARTING_KEY))[GOV_STARTING_KEY]) {
-      await chrome.storage.session.remove(GOV_STARTING_KEY);
-      await startGovRun().catch(() => undefined);
+    const origins = added?.origins;
+    const govStart = (await chrome.storage.session.get(GOV_STARTING_KEY))[GOV_STARTING_KEY] as boolean | { at: number } | undefined;
+    if (govStart) {
+      const fresh = govStart === true || Date.now() - govStart.at < GOV_STARTING_TTL_MS;
+      if (!fresh) {
+        await chrome.storage.session.remove(GOV_STARTING_KEY);
+      } else if (!origins || origins.some((o) => /^https:\/\/[^/]+\//.test(o))) {
+        await chrome.storage.session.remove(GOV_STARTING_KEY);
+        await startGovRun().catch(() => undefined);
+      }
     }
+    if (!matchesAnyOrigin(origins, LINKEDIN_ORIGINS)) return;
     if (!(await chrome.storage.session.get(CONNECTING_KEY))[CONNECTING_KEY] || !(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return;
     await chrome.storage.session.remove(CONNECTING_KEY);
     await chrome.tabs.create({ url: 'https://www.linkedin.com/jobs/' });
@@ -214,7 +272,15 @@ async function endRun(end: RunEnd) {
 }
 
 /** The user allowed it in Settings: opens the next job in a tab of its own, when the server says one may start. */
+let autoStarting: Promise<{ started: boolean; reason?: string }> | null = null;
 async function autoStart(force = false): Promise<{ started: boolean; reason?: string }> {
+  if (autoStarting) return autoStarting;
+  autoStarting = autoStartInner(force).finally(() => {
+    autoStarting = null;
+  });
+  return autoStarting;
+}
+async function autoStartInner(force = false): Promise<{ started: boolean; reason?: string }> {
   if (!(await store()).token) return { started: false, reason: 'Link this browser first.' };
   if (!(await chrome.permissions.contains({ origins: LINKEDIN_ORIGINS }))) return { started: false, reason: 'Connect LinkedIn first.' };
   const run = await autoRun();
@@ -278,6 +344,7 @@ async function openRun(url: string, job: string | null, task: Pick<AutoRun, 'rea
     await chrome.tabs.update(tab.id, { url });
   } catch (e) {
     await chrome.storage.session.remove(RUN_KEY);
+    await chrome.tabs.remove(tab.id).catch(() => undefined);
     throw e;
   }
 }
@@ -356,13 +423,14 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return { reloading: true };
     case 'link': {
       const r = await api('/extension/devices', { method: 'POST', auth: false, body: buildLinkBody(req.code, req.consent) });
+      await clearAccountState();
       await chrome.storage.local.set({ [TOKEN_KEY]: r.deviceToken });
-      await chrome.storage.local.remove(LINKEDIN_KEY);
       await syncLinkedIn().catch(() => undefined);
       return { linked: true };
     }
     case 'unlink':
-      await chrome.storage.local.remove([TOKEN_KEY, 'activeTask', LINKEDIN_KEY]);
+      await chrome.storage.local.remove([TOKEN_KEY, 'activeTask']);
+      await clearAccountState();
       return { linked: false };
     case 'setApiBase':
       await chrome.storage.local.set({ [BASE_KEY]: normalizeApiBase(req.apiBase) });
@@ -379,12 +447,14 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       if (tabId !== undefined) await setPending(tabId, { applicationId: req.applicationId, pressed: true, at: Date.now() });
       return r;
     }
-    case 'pageResult':
+    case 'pageResult': {
+      const result = await reportPage(req.applicationId, req.outcome, req.pageUrl);
       if (tabId !== undefined) {
         if (req.outcome === 'not_sent') await setPending(tabId, { applicationId: req.applicationId, pressed: false, at: Date.now() });
         else await clearPending(tabId);
       }
-      return reportPage(req.applicationId, req.outcome, req.pageUrl);
+      return result;
+    }
     case 'linkedInConnecting':
       await chrome.storage.session.set({ [CONNECTING_KEY]: true });
       return { ok: true };
@@ -412,7 +482,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       const run = await autoRun();
       if (tabId === undefined || run?.tabId !== tabId) throw new Error('This tab has no such task.');
       const turn = await nextTurn(PICK_KEY);
-      const url = req.urls.filter(isLinkedIn)[turn % Math.max(1, req.urls.length)];
+      const valid = req.urls.filter(isLinkedIn);
+      const url = valid.length ? valid[turn % valid.length] : undefined;
       if (!url) throw new Error('That address is not on LinkedIn.');
       await chrome.storage.session.set({ [RUN_KEY]: { ...run, lastNavUrl: url } satisfies AutoRun });
       await setGoing(tabId, null);
@@ -562,7 +633,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       const run = await getGovRun();
       if (!run) return { done: true, message: 'No active government job queue.' };
       if (tabId !== undefined && tabId !== run.tabId) throw new Error('This tab is not the active government job tab.');
-      const skippedIds = req.outcome === 'skipped' ? [...new Set([...run.skippedIds, run.job.id])] : run.skippedIds;
+      const skippedIds = [...new Set([...run.skippedIds, run.job.id])];
       if (req.outcome === 'applied') {
         await api(`/extension/gov/jobs/${encodeURIComponent(run.job.id)}/status`, { method: 'PUT', body: { status: 'applied' } });
       }

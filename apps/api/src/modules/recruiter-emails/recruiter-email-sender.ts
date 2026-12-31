@@ -52,19 +52,30 @@ export class RecruiterEmailSender {
     const [silent, deaf] = await Promise.all([usersWhoPaused(this.prisma, 'referrals'), usersWhoPaused(this.prisma, 'mail')]);
     let sent = 0;
     for (const { userId, dailyCap, realSendingAt } of on) {
-      const due = await this.prisma.recruiterEmail.findMany({
-        where: {
-          userId,
-          OR: [
-            { status: 'approved' },
-            { status: 'active', nextSendAt: { lte: now } },
-            { status: 'active', OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lte: new Date(now.getTime() - HOUR) } }] },
-          ],
-        },
-        orderBy: { approvedAt: 'asc' },
-        take: 50,
-        include: WITH_CONTEXT,
-      });
+      const [approvedDue, activeDue] = await Promise.all([
+        this.prisma.recruiterEmail.findMany({
+          where: { userId, status: 'approved', nextSendAt: { lte: now } },
+          orderBy: { approvedAt: 'asc' },
+          take: 50,
+          include: WITH_CONTEXT,
+        }),
+        this.prisma.recruiterEmail.findMany({
+          where: {
+            userId,
+            status: 'active',
+            OR: [
+              { nextSendAt: { lte: now } },
+              { lastCheckedAt: null },
+              { lastCheckedAt: { lte: new Date(now.getTime() - HOUR) } },
+            ],
+          },
+          orderBy: { approvedAt: 'asc' },
+          take: 50,
+          include: WITH_CONTEXT,
+        }),
+      ]);
+      const seen = new Set<string>();
+      const due = [...activeDue, ...approvedDue].filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
       if (!due.length) continue;
       const autopilot = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true, paused: true, excludeCompanies: true } });
       const working = isWorkingTime(now, autopilot?.timezone || 'UTC');
@@ -164,6 +175,7 @@ export class RecruiterEmailSender {
   /** Reads the mailbox for an answer and acts on it. */
   private async stillUnanswered(email: any, now: Date): Promise<boolean> {
     const sent = email.sends.filter((s: any) => s.state === 'sent');
+    if (!sent.length) return false;
     const answers = await this.gmail.answersTo(email.userId, {
       address: email.toEmail,
       messageIds: sent.map((s: any) => s.messageId),

@@ -25,7 +25,7 @@ describe('InsightsView', () => {
     const resume = screen.getByRole('table', { name: 'Results by resume' });
     expect(within(resume).getByText('Backend CV')).toBeInTheDocument();
     expect(within(resume).getByText('53%')).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Results by platform' })).toHaveTextContent('greenhouse');
+    expect(screen.getByRole('table', { name: 'Results by platform' })).toHaveTextContent('Greenhouse');
     expect(screen.getByRole('table', { name: 'Top companies' })).toHaveTextContent('Acme');
     expect(screen.getByRole('img', { name: /Weekly applications/ })).toBeInTheDocument();
   });

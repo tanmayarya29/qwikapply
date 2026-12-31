@@ -8,7 +8,7 @@
 import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
 import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofill';
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
-import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
+import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, findUserForm, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
 import type { PanelItem, PanelView } from './panel';
 import { AccountApi, createAccountFlow } from './account-flow';
 import { createWorkdayAccountFlow, isWorkdayHost } from './workday-account';
@@ -55,6 +55,7 @@ export function createFlow(o: FlowOptions) {
   const attached = new WeakSet<Element>();
   let items: FieldItem[] = [];
   let started: PageStarted | null = null;
+  let lastUrl = '';
   let problem = '';
   let phase: 'idle' | 'filling' | 'review' | 'sending' | 'over' = 'idle';
   let stopWatch: (() => void) | null = null;
@@ -66,7 +67,7 @@ export function createFlow(o: FlowOptions) {
 
   const opts: RunOptions = {
     seen,
-    url: url(),
+    get url() { return url(); },
     fetchAnswers: (u, fields) => api.answers(u, fields),
     onItem: (i) => items.push(i),
   };
@@ -98,7 +99,7 @@ export function createFlow(o: FlowOptions) {
     for (const el of queryControls(form)) {
       const input = el as HTMLInputElement;
       if (input.type !== 'file' || input.disabled || attached.has(input) || input.files?.length) continue;
-      const label = `${input.getAttribute('aria-label') ?? ''} ${input.labels?.[0]?.textContent ?? ''} ${input.name} ${input.id}`;
+      const label = `${input.getAttribute('aria-label') ?? ''} ${input.getAttribute('data-testid') ?? ''} ${input.labels?.[0]?.textContent ?? ''} ${input.name} ${input.id}`;
       const about = /resume|\bcv\b|cover/i.test(label) ? label : fileContextText(input, '');
       if (!/resume|\bcv\b/i.test(about) || /cover.?letter/i.test(label)) continue;
       const file = await api.resume(started!.applicationId).catch(() => null);
@@ -222,7 +223,7 @@ export function createFlow(o: FlowOptions) {
     } catch (e) {
       problem = (e as Error).message;
       phase = 'review';
-      return;
+      return o.render(view());
     }
     send.click(); // once, and never again without the user
     let asked = false;
@@ -260,14 +261,27 @@ export function createFlow(o: FlowOptions) {
       say('Sign in or create the account on this page yourself. QwikApply then carries on.', { actions: [again] });
       return void afterSignIn();
     }
-    const form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
+    let form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
     if (!form) {
       const framed = embeddedForm(doc);
       if (framed && o.openTab) {
         return say('The form on this page belongs to a hiring site. Open it in its own tab, then fill it there.', { actions: [{ label: 'Open the form', primary: true, run: () => o.openTab!(framed) }] });
       }
-      return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
+      form = findUserForm(doc);
+      if (!form && !o.sleep) {
+        await sleep(400);
+        form = findApplicationForm(doc) ?? findUserForm(doc);
+      }
+      if (!form) {
+        return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
+      }
     }
+    const curUrl = url();
+    if (started && lastUrl && lastUrl !== curUrl) {
+      started = null;
+      items = [];
+    }
+    lastUrl = curUrl;
     const before = phase;
     phase = 'filling';
     problem = '';

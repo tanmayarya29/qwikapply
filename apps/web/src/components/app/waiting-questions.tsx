@@ -15,7 +15,12 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function whoAsks(g: InboxQuestionGroup): string {
   const companies = [...new Set(g.jobs.map((j) => j.company))];
   const names = companies.length > 3 ? `${companies.slice(0, 3).join(', ')} and ${companies.length - 3} more` : companies.join(', ');
-  return g.jobs.length === 1 ? `Asked by ${names}` : `Asked by ${plural(g.jobs.length, 'job')}: ${names}`;
+  const base = g.jobs.length === 1 ? `Asked by ${names}` : `Asked by ${plural(g.jobs.length, 'job')}: ${names}`;
+  if (g.variants && g.variants.length > 1) {
+    const pct = g.matchScore ?? 100;
+    return `${base} · Grouped ${g.variants.length} similar wordings (${pct}% match)`;
+  }
+  return base;
 }
 
 /** Long enough to take back a slip, since a saved answer can send an application. */
@@ -82,6 +87,11 @@ function WaitingQuestion({ group: g, onSaved }: { group: InboxQuestionGroup; onS
         // A draft is used only when the user says so.
         onBlur={typed && !q.draft && state === 'open' ? () => saveSoon(value) : undefined}
       />
+      {g.variants && g.variants.length > 1 && (
+        <p className="text-xs text-muted-foreground">
+          Also matches: {g.variants.filter((v) => v !== q.label).join(' · ')}
+        </p>
+      )}
       <div className="flex min-h-10 flex-wrap items-center gap-2 text-sm" aria-live="polite">
         {state === 'soon' && (
           <>
@@ -134,7 +144,7 @@ export function WaitingQuestions() {
             group={g}
             onSaved={() => {
               setAnswered((ids) => [...ids, g.id]);
-              for (const queryKey of [keys.inbox, keys.applications, keys.stats, keys.personalAnswers]) void qc.invalidateQueries({ queryKey });
+              for (const queryKey of [keys.inbox, keys.applications, keys.stats, keys.personalAnswers, keys.profile, keys.qa]) void qc.invalidateQueries({ queryKey });
             }}
           />
         ))}

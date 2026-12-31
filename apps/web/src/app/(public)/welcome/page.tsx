@@ -10,7 +10,7 @@ import { ALL, PAINS, SETUP, THEN, TOP, YOURS } from './features';
 const description = 'Free, open source auto apply tool for software jobs. Upload your resume once: it finds openings, fills each application and asks you only what is new.';
 
 export const metadata: Metadata = {
-  title: { absolute: 'QwikApply: auto apply to software jobs, filled from your resume' },
+  title: { absolute: 'QwikApply: auto apply to software jobs from your resume' },
   description,
   alternates: { canonical: '/' },
   openGraph: shareCard('Job applications, filled in and sent for you', description, '/'),
@@ -42,7 +42,7 @@ const QUESTIONS = [
   { q: 'Does it send applications without asking me?', a: 'Only if you choose that. You start by approving each one. You can later let it send strong matches, or everything that passes your filters, up to a daily limit you set. You can pause it at any time.' },
   { q: 'Does it apply to government jobs by itself?', a: 'No. It finds open posts and fills the official form from your saved details, one post after another. You sign in, press Next, make the declarations, pay any fee and submit.' },
   { q: 'Does it agree to terms or sign for me?', a: 'Not unless you ask. A setting called “Answer, agree and sign for me” is off to start with. With it on, it can agree to an employer’s terms and type your name where a form wants a signature, and each application lists what was agreed.' },
-  { q: 'What happens with a question it can’t answer?', a: 'It stops and asks you. Your answer is saved, so the same question is filled in next time. It never makes up experience that isn’t on your resume.' },
+  { q: 'What happens with a question it can’t answer?', a: 'It stops and asks you. Your answer is saved, so the same question is filled in next time. It never makes up experience that isn’t on your resume, unless you set an option that counts your total years for any single skill.' },
   { q: 'Does it get past CAPTCHAs?', a: 'No. When a site checks that you’re human, the application waits for you. You finish it yourself, or answer the picture it sends to your Telegram.' },
   { q: 'Can it apply on LinkedIn?', a: 'The browser extension can fill in Easy Apply forms in your own browser. You check and submit them, unless you switch on a second setting that submits by itself. It is off until you turn it on, because LinkedIn doesn’t allow extensions that automate activity and may restrict accounts that use them. We never ask for your LinkedIn password.' },
   { q: 'Which job sites does it send to by itself?', a: 'By default, career pages that run on Greenhouse, Lever, Ashby and Workable. LinkedIn Easy Apply, Instahyre, Naukri and Foundit work only after you switch them on and accept the warning. For other sites it gets your answers ready and you send the form.' },
@@ -52,10 +52,13 @@ export default function WelcomePage() {
   const url = siteUrl();
   return (
     <>
-      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL] }} />}
+      {url && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'QwikApply', url, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', license: 'https://www.gnu.org/licenses/agpl-3.0.html', sameAs: [REPO_URL], screenshot: `${url}/shots/jobs.webp`, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }} />}
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
         <div>
-          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Stop filling the same job form again and again.</h1>
+          <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+            <span className="mb-4 block text-sm font-semibold tracking-normal text-muted-foreground">Auto apply for software jobs</span>{' '}
+            Stop filling the same job form again and again.
+          </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
             Set up once: your resume, your answers, your documents. QwikApply then finds jobs that fit, fills the forms and applies within the limits you set. Open source and free to run on your own computer.
           </p>
