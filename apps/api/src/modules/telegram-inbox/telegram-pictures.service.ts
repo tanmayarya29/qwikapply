@@ -80,6 +80,11 @@ export class TelegramPicturesService {
     if (before) await this.telegram.deleteMessage(chat.chatId, before.messageId);
   }
 
+  /** True while a picture waits for the user. */
+  async asking(userId: string): Promise<boolean> {
+    return !!(await this.live(userId));
+  }
+
   /** What the user answered, once. */
   async take(applicationId: string): Promise<PictureAnswer | null> {
     const raw = await this.ephemeral.consume(answerKey(applicationId));

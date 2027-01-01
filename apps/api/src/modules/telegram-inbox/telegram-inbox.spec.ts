@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { matchTyped, questionMessage } from './question-message';
+import { TelegramCaptchaRoundService } from './telegram-captcha-round.service';
 import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramCodesService } from './telegram-codes.service';
 import { TelegramPicturesService } from './telegram-pictures.service';
@@ -21,7 +22,7 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
   const prisma: any = {
     user: {
       findMany: vi.fn(async () => [{ id: 'u1', telegramChatId: '7', notificationSettings: settings, autopilotSettings: { timezone: 'Asia/Kolkata' } }]),
-      findUnique: vi.fn(async () => ({ telegramChatId: '7' })),
+      findUnique: vi.fn(async () => ({ telegramChatId: '7', notificationSettings: { telegram: true, ...settings }, autopilotSettings: { timezone: 'Asia/Kolkata' } })),
     },
     telegramMessage: {
       findMany: vi.fn(async ({ where }: any) => rows.filter((r) => match(r, where))),
@@ -31,7 +32,7 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const hit = rows.find((r) => match(r, where.userId_kind_ref));
         if (hit) return Object.assign(hit, update);
-        rows.push({ id: `r${rows.length}`, state: 'waiting', ...create });
+        rows.push({ id: `r${rows.length}`, state: 'waiting', updatedAt: new Date(NOON), ...create });
       }),
     },
   };
@@ -41,7 +42,12 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     findFirst: vi.fn(async ({ where }: any) => items.find((i) => i.id === where.id && i.status === where.status) ?? null),
     updateMany: vi.fn(async ({ where, data }: any) => items.filter((i) => i.id === where.id).forEach((i) => Object.assign(i, data))),
   };
-  prisma.application = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  const status: Record<string, string> = {};
+  prisma.application = {
+    updateMany: vi.fn(async () => ({ count: 1 })),
+    findUnique: vi.fn(async ({ where }: any) => ({ status: status[where.id], inboxItems: items.filter((i) => i.applicationId === where.id && i.status === 'open') })),
+  };
+  prisma.autopilotSettings = { findUnique: vi.fn(async () => ({ excludeCompanies: ['Keepout'] })) };
   prisma.applicationTimeline = { create: vi.fn(async () => undefined) };
   const applications: any = { updateStatus: vi.fn(async () => undefined), enqueueApply: vi.fn(async () => ({})) };
   const ephemeral: any = {
@@ -50,6 +56,7 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
     del: async (k: string) => { store.delete(k); },
     consume: async (k: string) => { const v = store.get(k) ?? null; store.delete(k); return v; },
     acquireLock: async (k: string) => !store.has(k) && !!store.set(k, '1'),
+    releaseLock: async (k: string) => { store.delete(k); },
   };
   const telegram: any = {
     onReply: (h: any) => { handler = h; },
@@ -69,10 +76,12 @@ function build(groups: any[], settings: any = { quietStart: null, quietEnd: null
   const limits: any = { checkRate: vi.fn(async () => ({ allowed: true, nextAllowedAt: null })) };
   const codes = new TelegramCodesService(prisma, telegram, ephemeral);
   const pictures = new TelegramPicturesService(prisma, telegram, ephemeral);
-  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, new TelegramCaptchasService(prisma, telegram, applications, limits), pictures, ephemeral);
+  const captchas = new TelegramCaptchasService(prisma, telegram, applications, limits);
+  const round = new TelegramCaptchaRoundService(prisma, telegram, captchas, pictures, ephemeral);
+  const svc = new TelegramQuestionsService(prisma, inbox, telegram, codes, captchas, round, pictures, ephemeral);
   svc.onModuleInit();
   const say = (r: any) => handler({ userId: 'u1', chatId: '7', messageId: 900, ...r });
-  return { items, applications, limits, pictures, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
+  return { round, status, items, applications, limits, pictures, svc, codes, say, rows, telegram, inbox, prisma, store, setOpen: (g: any[]) => { open = g; } };
 }
 
 const NOON = new Date('2026-12-25T06:30:00Z'); // 12:00 in India
@@ -240,7 +249,22 @@ describe('CAPTCHAs on Telegram', () => {
     expect(buttons.slice(0, 2)).toEqual([{ text: 'Try again', data: 'ca:a' }, { text: 'Open the form', url: 'https://jobs.lever.co/acme/a' }]);
     await t.svc.run(NOON);
     await t.svc.run(NOON);
-    expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(4);
+    const sent = t.telegram.sendWithButtons.mock.calls;
+    expect(sent.filter((c: any) => c[1].includes('Engineer at Acme'))).toHaveLength(4);
+    // Then one button for all of them.
+    expect(sent).toHaveLength(5);
+    expect(sent[4][1]).toContain('4 applications wait');
+    await t.svc.run(NOON);
+    expect(sent).toHaveLength(5);
+  });
+
+  it('warns when an earlier Submit was never confirmed', async () => {
+    const t = build([]);
+    const a: any = item('a');
+    a.application.timeline = [{ id: 't' }];
+    t.items.push(a);
+    await t.svc.run(NOON);
+    expect(t.telegram.sendWithButtons.mock.calls[0][1]).toContain('could send it twice');
   });
 
   it('opens the form again when asked, and says why it closed', async () => {
@@ -313,6 +337,76 @@ describe('CAPTCHAs on Telegram', () => {
     t.items[0].status = 'dismissed';
     await t.svc.run(NOON);
     expect(t.telegram.editMessage).toHaveBeenCalledWith('7', 100, expect.stringContaining('settled'));
+  });
+});
+
+describe('all waiting CAPTCHAs in one go', () => {
+  const item = (id: string, over: any = {}) => ({
+    id, status: 'open', applicationId: `app-${id}`, payload: { why: over.why ?? 'busy' },
+    application: { timeline: over.timeline ?? [], job: { title: `Job ${id}`, platform: 'lever', url: `https://jobs.lever.co/acme/${id}`, company: { name: over.company ?? 'Acme', atsBoardToken: 'acme' } } },
+  });
+  const opened = (t: any) => t.applications.enqueueApply.mock.calls.map((c: any) => c[0]);
+  const start = async (t: any) => { await t.say({ pressed: 'cg:start', messageId: 500 }); };
+
+  it('opens the next form only when the one before is finished, and counts what was sent', async () => {
+    const t = build([]);
+    t.items.push(item('a'), item('b'));
+    await start(t);
+    expect(opened(t)).toEqual(['app-a']);
+    t.status['app-a'] = 'applying';
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-a']);
+    t.status['app-a'] = 'submitted';
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-a', 'app-b']);
+    t.status['app-b'] = 'submitted';
+    await t.round.tick();
+    expect(t.telegram.sendWithButtons.mock.calls.at(-1)[1]).toContain('2 applications sent');
+    await t.round.tick();
+    expect(t.telegram.sendWithButtons).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops once a check goes unanswered, and goes on after one left for later', async () => {
+    const t = build([]);
+    t.items.push(item('a'), item('b'), item('c'));
+    await start(t);
+    t.status['app-a'] = 'needs_input';
+    t.items.push({ ...item('a', { why: 'stopped' }), id: 'a2' });
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-a', 'app-b']);
+    t.status['app-b'] = 'needs_input';
+    t.items.push({ ...item('b', { why: 'timed_out' }), id: 'b2' });
+    await t.round.tick();
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-a', 'app-b']);
+    const last = t.telegram.sendWithButtons.mock.calls.at(-1);
+    expect(last[1]).toContain('wasn’t answered in time');
+    expect(last[1]).toContain('3 applications still wait');
+    expect(buttonsOf(last)).toEqual([{ text: 'Start', data: 'cg:start' }]);
+  });
+
+  it('leaves out forms that may have been sent, have no picture, or belong to a company kept out', async () => {
+    const t = build([]);
+    t.items.push(item('a', { timeline: [{ id: 't' }] }), item('b', { why: 'no_picture' }), item('c', { company: 'Keepout Inc.' }), item('d'));
+    await start(t);
+    expect(opened(t)).toEqual(['app-d']);
+  });
+
+  it('passes over a company at its limit, waits for another picture, and stops when asked', async () => {
+    const t = build([]);
+    t.items.push(item('a'), item('b'), item('c'));
+    t.limits.checkRate.mockResolvedValueOnce({ allowed: false, nextAllowedAt: null });
+    await start(t);
+    expect(opened(t)).toEqual(['app-b']);
+    t.status['app-b'] = 'submitted';
+    t.store.set('captcha-live:u1', JSON.stringify({ applicationId: 'other' }));
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-b']);
+    await t.say({ pressed: 'cg:stop', messageId: 500 });
+    t.store.delete('captcha-live:u1');
+    await t.round.tick();
+    expect(opened(t)).toEqual(['app-b']);
+    expect(t.telegram.sendWithButtons.mock.calls.at(-1)[1]).toContain('1 application sent');
   });
 });
 
