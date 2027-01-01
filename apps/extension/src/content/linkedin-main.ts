@@ -15,7 +15,7 @@ import { updateWaiting } from './finish-update';
 import { pageProblem } from './job-fit';
 import { readJobDescription } from './job-text';
 import { GOOD_FIT, jobFit, jobVerdict, needsVisa } from './job-verdict';
-import { chooseOnArrival, nextJob, passOver, send, sleep, worksAlone } from './next-job';
+import { chooseOnArrival, nextJob, passOver, runJob, send, sleep, worksAlone } from './next-job';
 import { readOwnProfile } from './own-profile-main';
 import { reachPeople } from './reach-main';
 import { jobUrl, pickLists, readCards } from './search-list';
@@ -36,10 +36,16 @@ const fill = () => {
   send({ type: 'easyRun' }).catch((e: Error) => banner(e.message, { label: 'Fill this form', run: fill }, nextJob));
 };
 
+const WALL_NOTE = {
+  login_wall: 'LinkedIn asked you to sign in.',
+  captcha: 'LinkedIn asked for a check that only you can do.',
+  warning: 'LinkedIn showed a warning.',
+};
+
 /** LinkedIn asks for something only the user can do. Everything rests, and the tab stays open for them. */
 async function steppedIn(wall: 'login_wall' | 'captcha' | 'warning') {
   if (wall !== 'login_wall') await send({ type: 'linkedInHold', reason: wall });
-  await send({ type: 'autoEnd', end: 'stopped' });
+  await send({ type: 'autoEnd', end: 'stopped', note: WALL_NOTE[wall] });
 }
 
 const onJobsHome = (href: string) => /^\/jobs\/?$/.test(new URL(href).pathname) && !linkedInJobUrl(href);
@@ -51,7 +57,7 @@ async function toPicks() {
   for (let i = 0; i < 20 && !pickLists(document).length; i++) await sleep(500);
   await sleep(1000); // the second list
   const urls = pickLists(document);
-  await send(urls.length ? { type: 'linkedInPicks', urls } : { type: 'autoEnd', end: 'done' });
+  await send(urls.length ? { type: 'linkedInPicks', urls } : { type: 'autoEnd', end: 'done', note: 'LinkedIn showed no list of jobs for you.' });
 }
 
 const READING = 'Reading this job…';
@@ -66,7 +72,7 @@ async function offer(url: string, wanted = false): Promise<void> {
     await look(url, wanted);
   } catch (e) {
     if (wanted && (await worksAlone().catch(() => false))) {
-      await passOver(url).catch(() => undefined);
+      await passOver(url, runJob({}, (e as Error).message)).catch(() => undefined);
       return;
     }
     const again = () => {
@@ -80,6 +86,9 @@ async function offer(url: string, wanted = false): Promise<void> {
   }
 }
 
+const unfit = (fit: { score: number } | null | undefined) =>
+  !fit ? 'We could not read what the job asks for.' : fit.score < GOOD_FIT ? `Fit ${Math.round(fit.score)}%, below ${GOOD_FIT}%.` : 'LinkedIn did not show the company or the title.';
+
 async function look(url: string, wanted: boolean) {
   if (window.__qwikapplyOffered === url) return;
   window.__qwikapplyOffered = url;
@@ -92,6 +101,9 @@ async function look(url: string, wanted: boolean) {
     wanted = !!ask;
   }
   const alone = wanted && (await worksAlone());
+  const card = () => readCards(document).find((c) => jobUrl(c.id) === url);
+  const pass = (why: string, job: { title?: string; company?: string } = {}) =>
+    passOver(url, runJob({ title: job.title ?? card()?.title, company: job.company ?? card()?.company }, why));
   if (window.__qwikapplyBanner) banner(READING);
   // The job's own part of the page shows up after the address changes.
   for (let i = 0; i < 20; i++) {
@@ -99,7 +111,7 @@ async function look(url: string, wanted: boolean) {
     if (linkedInJobUrl(location.href) !== url) return;
     const wall = detectBlocker(document);
     if (wall && alone) return steppedIn(wall);
-    if (findModal(document) && alone) return void (await send({ type: 'autoEnd', end: 'stopped' }));
+    if (findModal(document) && alone) return void (await send({ type: 'autoEnd', end: 'stopped', note: 'LinkedIn showed a window over the job.' }));
     if (wall || findModal(document)) return;
     const page = readJobPage(document);
     if (page.kind === 'none') continue;
@@ -108,7 +120,7 @@ async function look(url: string, wanted: boolean) {
     if (i < 12 && (!description || (read && read.url !== url && read.text === description))) continue;
     window.__qwikapplyRead = { url, text: description };
     const next = nextJob;
-    if (alone && page.kind !== 'ready' && page.kind !== 'external') return passOver(url);
+    if (alone && page.kind !== 'ready' && page.kind !== 'external') return pass(page.kind === 'applied' ? 'You have already applied to it.' : 'It takes no applications.');
     if (page.kind === 'applied') return banner('LinkedIn says you have already applied to this job.', next);
     const names = jobNames(page.kind === 'ready' ? page.label : '', document.title);
     const applyUrl = page.kind === 'external' ? companyApplyUrl(page.href) : null;
@@ -116,26 +128,32 @@ async function look(url: string, wanted: boolean) {
     const autoHere = alone || (status.auto && status.autoNow);
     // Easy Apply being off says nothing about applying on a company's own site.
     if (page.kind === 'ready' && (!status.enabled || !status.available)) {
-      if (alone) await send({ type: 'autoEnd', end: 'done' });
+      if (alone) await send({ type: 'autoEnd', end: 'done', note: status.reason });
       return;
     }
-    if (alone && page.kind === 'external' && !applyUrl) return passOver(url);
-    const card = readCards(document).find((c) => jobUrl(c.id) === url);
-    const facts = await send<LinkedInJobFacts>({ type: 'linkedInJob', url, company: names.company ?? card?.company, ...(applyUrl ? { applyUrl } : {}), ...(card?.location ? { location: card.location } : {}) });
+    if (alone && page.kind === 'external' && !applyUrl) return pass('LinkedIn did not show where the company takes applications.', names);
+    const place = card()?.location;
+    const facts = await send<LinkedInJobFacts>({ type: 'linkedInJob', url, company: names.company ?? card()?.company, ...(applyUrl ? { applyUrl } : {}), ...(place ? { location: place } : {}) });
     // LinkedIn's own lists hold jobs abroad as well. Where the place does not say which country, nobody is there to look.
-    if (alone && (facts.excluded || needsVisa(facts, description) || (card && facts.home.length && !facts.countries.length))) return passOver(url);
+    if (alone && facts.excluded) return pass('The company is on your list to leave out.', names);
+    if (alone && needsVisa(facts, description)) return pass('It is abroad, and nothing shows that the employer sponsors a visa.', names);
+    if (alone && card() && facts.home.length && !facts.countries.length) return pass(place ? `We could not tell which country “${place}” is in.` : 'LinkedIn did not show which country it is in.', names);
     const about = jobVerdict(facts, names.title ?? '', description);
     const say = (rest: string) => [about, rest].filter(Boolean).join('\n');
     if (autoHere && applyUrl && !facts.excluded && !needsVisa(facts, description)) {
       const fit = jobFit(facts, names.title ?? '', description);
-      const company = names.company ?? card?.company;
-      if (fit && fit.score >= GOOD_FIT && names.title && company && !pageProblem(status, names.title)) {
+      const company = names.company ?? card()?.company;
+      const against = pageProblem(status, names.title ?? '');
+      if (fit && fit.score >= GOOD_FIT && names.title && company && !against) {
         const job = { url, applyUrl, company };
-        const kept = { type: 'linkedInKeep' as const, ...job, title: names.title, location: card?.location, score: Math.round(fit.score), reason: fit.reason };
+        const kept = { type: 'linkedInKeep' as const, ...job, title: names.title, location: place, score: Math.round(fit.score), reason: fit.reason };
         // A refusal means one of the user's rules is against it, or the company closed the job.
-        const sent = await send(facts.canApply ? { type: 'linkedInCompanyApply', ...job, auto: true } : kept).then(() => true, () => false);
-        if (alone) return passOver(url);
-        if (sent) {
+        const refused = await send(facts.canApply ? { type: 'linkedInCompanyApply', ...job, auto: true } : kept).then(
+          () => null,
+          (e: Error) => e.message,
+        );
+        if (alone) return pass(refused ?? (facts.canApply ? 'QwikApply applies on the company’s own site.' : 'Saved to your list to finish on the company’s own site.'), names);
+        if (!refused) {
           const open = { label: 'Open the form', run: () => void window.open(applyUrl, '_blank', 'noopener') };
           return banner(
             say(facts.canApply ? 'QwikApply is applying on the company’s own site. If it needs an answer from you, it shows up in your Inbox.' : 'Saved to your list to finish on the company’s own site.'),
@@ -143,7 +161,7 @@ async function look(url: string, wanted: boolean) {
           );
         }
       } else if (alone) {
-        return passOver(url);
+        return pass(against ?? unfit(fit), names);
       }
     }
     if (page.kind === 'external') {
@@ -162,7 +180,7 @@ async function look(url: string, wanted: boolean) {
     const fit = jobFit(facts, names.title ?? '', description);
     const starts = wanted && (!fit || fit.score >= GOOD_FIT);
     const problem = pageProblem(status, names.title ?? '') ?? (status.allowed ? null : status.reason);
-    if (problem && alone) return status.allowed ? passOver(url) : void (await send({ type: 'autoEnd', end: 'done' }));
+    if (problem && alone) return status.allowed ? pass(problem, names) : void (await send({ type: 'autoEnd', end: 'done', note: problem }));
     if (problem) {
       const at = status.code === 'too_soon' && status.nextAllowedAt ? new Date(status.nextAllowedAt) : null;
       banner(say(at ? `${problem} ${starts ? 'This form starts by itself' : 'You can fill this one'} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : problem), next);
@@ -176,7 +194,7 @@ async function look(url: string, wanted: boolean) {
       }
       return;
     }
-    if (alone) return fit && fit.score >= GOOD_FIT ? fill() : passOver(url);
+    if (alone) return fit && fit.score >= GOOD_FIT ? fill() : pass(unfit(fit), names);
     if (autoHere && (!facts.excluded && !needsVisa(facts, description)) && (!fit || fit.score >= GOOD_FIT)) return fill();
     if (starts) return fill();
     banner(
@@ -186,7 +204,7 @@ async function look(url: string, wanted: boolean) {
     );
     return;
   }
-  if (alone && linkedInJobUrl(location.href) === url) return passOver(url);
+  if (alone && linkedInJobUrl(location.href) === url) return pass('LinkedIn did not show the job.');
 }
 
 if (window.__qwikapplyMain !== location.href) {
@@ -201,7 +219,7 @@ if (window.__qwikapplyMain !== location.href) {
       const r = await send<{ recovered: boolean; failedUrl?: string }>({ type: 'linkedIn404' }).catch(() => ({ recovered: false, failedUrl: undefined }));
       if (!r.recovered) {
         banner(`LinkedIn returned 404${r.failedUrl ? ` for ${r.failedUrl}` : ''}. Auto-apply stopped instead of looping.`);
-        await send({ type: 'autoEnd', end: 'empty' }).catch(() => undefined);
+        await send({ type: 'autoEnd', end: 'empty', note: 'LinkedIn said the page does not exist.' }).catch(() => undefined);
       }
       return;
     }

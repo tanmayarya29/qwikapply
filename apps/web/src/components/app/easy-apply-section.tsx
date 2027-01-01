@@ -3,9 +3,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api } from '@/lib/api';
+import { api, type EasyApplyStatus } from '@/lib/api';
 import { gapRange, rangeError, toEasyApplyUpdate, toEasyApplyValues, type EasyApplyValues } from '@/lib/automation-controls';
 import { errorMessage, keys, useAutopilot } from '@/lib/queries';
+import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, ErrorState, Skeleton } from '@/components/ui/card';
 import { SwitchRow } from '@/components/ui/form';
@@ -112,6 +113,26 @@ function ByItself({ on }: { on: boolean }) {
   );
 }
 
+/** What it did while nobody was looking. */
+function LastRun({ run }: { run: NonNullable<EasyApplyStatus['lastRun']> }) {
+  return (
+    <section aria-labelledby="linkedin-last-run" className="text-sm">
+      <h3 id="linkedin-last-run" className="font-semibold">Last look through LinkedIn, {timeAgo(run.at)}</h3>
+      {run.jobs.length > 0 && (
+        <ul className="mt-2 max-w-prose space-y-2">
+          {run.jobs.map((j, i) => (
+            <li key={i}>
+              {j.title}{j.company && ` at ${j.company}`}
+              <span className="block text-muted-foreground">{j.why}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {run.note && <p className="mt-2 max-w-prose text-muted-foreground">{run.note}</p>}
+    </section>
+  );
+}
+
 /** Connection requests, and referral messages to people the user knows. */
 function WriteToPeople() {
   const qc = useQueryClient();
@@ -161,7 +182,7 @@ function WriteToPeople() {
 /** `ask` opens with the warning showing. `onTurnedOn` runs once the user has accepted it. */
 export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; onTurnedOn?: () => void } = {}) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: keys.easyApply, queryFn: api.easyApply.get });
+  const q = useQuery({ queryKey: keys.easyApply, queryFn: api.easyApply.get, refetchInterval: 60_000 });
   const [asking, setAsking] = useState(ask);
   const set = useMutation({
     mutationFn: (on: boolean) => api.easyApply.set(on),
@@ -196,6 +217,7 @@ export function EasyApplySettings({ ask = false, onTurnedOn }: { ask?: boolean; 
         </p>
       )}
       {s.enabled && s.available && <ByItself on={s.auto} />}
+      {s.auto && s.lastRun && <LastRun run={s.lastRun} />}
       {s.enabled && s.available && <WriteToPeople />}
       <Limits enabled={s.enabled} />
     </Card>

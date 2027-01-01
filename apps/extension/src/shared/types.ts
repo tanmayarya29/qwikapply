@@ -74,6 +74,13 @@ export interface ProfileRunState {
   from?: number;
 }
 
+/** A job the extension looked at by itself, and what came of it, in words for the user. */
+export interface RunJob {
+  title: string;
+  company?: string;
+  why: string;
+}
+
 export interface LinkedInQueueJob {
   title: string;
   company: string | null;
@@ -289,10 +296,10 @@ export type BgRequest =
   | { type: 'autoRun?' }
   | { type: 'autoStartNow' }
   /** From that tab: this job was not suitable. Answers whether to look at another. */
-  | { type: 'autoPassed'; url?: string }
+  | { type: 'autoPassed'; url?: string; job?: RunJob }
   /** From that tab: this job was submitted, so mark it opened and move on without counting as passed over. */
-  | { type: 'autoAdvance'; url?: string }
-  | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped' }
+  | { type: 'autoAdvance'; url?: string; job?: RunJob }
+  | { type: 'autoEnd'; end: 'done' | 'empty' | 'stopped'; job?: RunJob; note?: string }
   | { type: 'linkedInHold'; reason: 'captcha' | 'warning' }
   /** From that tab: is its task to write to someone? */
   | { type: 'reachTask' }

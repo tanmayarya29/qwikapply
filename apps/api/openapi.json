@@ -4597,6 +4597,37 @@
         ]
       }
     },
+    "/api/v1/extension/linkedin/run": {
+      "post": {
+        "operationId": "ExtensionController_linkedInRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedInRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/linkedin/hold": {
       "post": {
         "operationId": "ExtensionController_linkedInHold",
@@ -13085,6 +13116,52 @@
           "text"
         ]
       },
+      "LinkedInRunJobDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "why": {
+            "type": "string",
+            "description": "What came of it, in words for the user.",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "title",
+          "why"
+        ]
+      },
+      "LinkedInLastRunDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "jobs": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInRunJobDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "How it ended, when no job says so.",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "at",
+          "jobs"
+        ]
+      },
       "EasyApplyStateDto": {
         "type": "object",
         "properties": {
@@ -13129,6 +13206,16 @@
             "type": "string",
             "nullable": true,
             "description": "A job it stopped at whose questions the user has answered since: that one first."
+          },
+          "lastRun": {
+            "nullable": true,
+            "description": "What the extension did the last time it worked by itself.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedInLastRunDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13142,7 +13229,8 @@
           "dailyLimit",
           "auto",
           "autoNow",
-          "retryUrl"
+          "retryUrl",
+          "lastRun"
         ]
       },
       "CompanyPostingDto": {
@@ -13552,6 +13640,16 @@
             "nullable": true,
             "description": "A job it stopped at whose questions the user has answered since: that one first."
           },
+          "lastRun": {
+            "nullable": true,
+            "description": "What the extension did the last time it worked by itself.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedInLastRunDto"
+              }
+            ]
+          },
           "rules": {
             "nullable": true,
             "description": "null: the user turned \"only jobs that fit\" off.",
@@ -13575,6 +13673,7 @@
           "auto",
           "autoNow",
           "retryUrl",
+          "lastRun",
           "rules"
         ]
       },
@@ -13733,6 +13832,26 @@
         },
         "required": [
           "outcome"
+        ]
+      },
+      "LinkedInRunDto": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInRunJobDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "How it ended, when no job says so.",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "jobs"
         ]
       },
       "LinkedInHoldDto": {

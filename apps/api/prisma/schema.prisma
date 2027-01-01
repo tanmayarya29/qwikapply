@@ -587,6 +587,8 @@ model AutopilotSettings {
   linkedinReachAt       DateTime?
   /// Set for a day when LinkedIn shows a human check or a warning
   linkedinHoldUntil     DateTime?
+  /// What the extension did there the last time it worked by itself, for the user to see (LinkedInRunDto)
+  linkedinLastRun       Json?
   linkedinDailyCap      Int           @default(10)
   linkedinMinGapSeconds Int           @default(240)
   /// Only fill jobs that pass the user's job preferences and keyword and company lists

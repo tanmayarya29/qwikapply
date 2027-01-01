@@ -11,8 +11,8 @@ import { InboxService } from '../inbox/inbox.service';
 import { canonicalJobUrl } from '../job-leads/alert-email';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { EasyApplyResultDto, EasyApplyStartDto } from './dto/extension.dto';
-import type { EasyApplyStatusDto } from './dto/extension-response.dto';
+import type { EasyApplyResultDto, EasyApplyStartDto, LinkedInRunDto } from './dto/extension.dto';
+import type { EasyApplyStatusDto, LinkedInLastRunDto } from './dto/extension-response.dto';
 import { ExtensionTasksService, REQUIRES_EXTENSION, SUBMITTABLE_STATUSES } from './extension-tasks.service';
 
 export const EASY_APPLY_SWITCH = 'linkedin_easy_apply';
@@ -104,6 +104,7 @@ export class EasyApplyService {
       auto,
       autoNow,
       retryUrl: autoNow ? await this.answeredSince(userId) : null,
+      lastRun: (settings.linkedinLastRun as unknown as LinkedInLastRunDto | null) ?? null,
       rules: resolveControls(settings).linkedinOnlyMatching
         ? {
             excludeKeywords: strings(settings.excludeKeywords),
@@ -141,7 +142,7 @@ export class EasyApplyService {
     settings: Awaited<ReturnType<AutopilotService['get']>>,
     now: Date,
     exceptId?: string,
-  ): Promise<Omit<EasyApplyStatusDto, 'rules' | 'auto' | 'autoNow' | 'retryUrl'>> {
+  ): Promise<Omit<EasyApplyStatusDto, 'rules' | 'lastRun' | 'auto' | 'autoNow' | 'retryUrl'>> {
     const controls = resolveControls(settings);
     const dailyLimit = Math.min(controls.linkedinDailyCap, settings.dailyCap);
     const others = { userId, ...(exceptId ? { id: { not: exceptId } } : {}) };
@@ -261,6 +262,12 @@ export class EasyApplyService {
   }
 
   /** LinkedIn showed a human check or a warning: everything on LinkedIn rests for a day, and the user hears about it. */
+  /** Kept for the user to see what the extension did while they were not looking. */
+  async lastRun(userId: string, dto: LinkedInRunDto, now = new Date()) {
+    const run = { at: now.toISOString(), note: dto.note, jobs: dto.jobs.map(({ title, company, why }) => ({ title, company, why })) };
+    await this.prisma.autopilotSettings.update({ where: { userId }, data: { linkedinLastRun: run } });
+  }
+
   async hold(userId: string, reason: 'captcha' | 'warning', applicationId?: string, now = new Date()) {
     await this.prisma.autopilotSettings.update({ where: { userId }, data: { linkedinHoldUntil: new Date(now.getTime() + HOLD_MS) } });
     await this.audit.record({ userId, actor: userId, action: AuditAction.EasyApplyHeld, target: applicationId, meta: { reason } });

@@ -2253,6 +2253,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/linkedin/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_linkedInRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/linkedin/hold": {
         parameters: {
             query?: never;
@@ -5046,6 +5062,18 @@ export interface components {
             /** @description The site showed only the start of the skills. */
             partial?: boolean;
         };
+        LinkedInRunJobDto: {
+            title: string;
+            company?: string;
+            /** @description What came of it, in words for the user. */
+            why: string;
+        };
+        LinkedInLastRunDto: {
+            at: string;
+            jobs: components["schemas"]["LinkedInRunJobDto"][];
+            /** @description How it ended, when no job says so. */
+            note?: string;
+        };
         EasyApplyStateDto: {
             /** @description false when an admin has stopped Easy Apply for everyone. */
             available: boolean;
@@ -5065,6 +5093,8 @@ export interface components {
             autoNow: boolean;
             /** @description A job it stopped at whose questions the user has answered since: that one first. */
             retryUrl: string | null;
+            /** @description What the extension did the last time it worked by itself. */
+            lastRun: components["schemas"]["LinkedInLastRunDto"] | null;
         };
         CompanyPostingDto: {
             title: string;
@@ -5185,6 +5215,8 @@ export interface components {
             autoNow: boolean;
             /** @description A job it stopped at whose questions the user has answered since: that one first. */
             retryUrl: string | null;
+            /** @description What the extension did the last time it worked by itself. */
+            lastRun: components["schemas"]["LinkedInLastRunDto"] | null;
             /** @description null: the user turned "only jobs that fit" off. */
             rules: components["schemas"]["EasyApplyRulesDto"] | null;
         };
@@ -5231,6 +5263,11 @@ export interface components {
              * @enum {string}
              */
             outcome: "sent" | "unconfirmed" | "skipped";
+        };
+        LinkedInRunDto: {
+            jobs: components["schemas"]["LinkedInRunJobDto"][];
+            /** @description How it ended, when no job says so. */
+            note?: string;
         };
         LinkedInHoldDto: {
             /** @enum {string} */
@@ -9565,6 +9602,29 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReachResultDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_linkedInRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInRunDto"];
             };
         };
         responses: {

@@ -1,7 +1,7 @@
 import { linkedInJobUrl } from '../shared/linkedin';
-import type { BgRequest, BgResponse, NextJobRules } from '../shared/types';
+import type { BgRequest, BgResponse, NextJobRules, RunJob } from '../shared/types';
 import { banner } from './banner';
-import { closeSentNotice, findModal } from './easy-apply';
+import { closeSentNotice, detectConfirmation, findModal } from './easy-apply';
 import { jobUrl, nextCard, nextPage, readCards } from './search-list';
 
 export async function send<T>(msg: BgRequest): Promise<T> {
@@ -25,7 +25,7 @@ async function go(arrived = false): Promise<boolean> {
   await closeSentNotice(document, sleep);
   if (findModal(document)) {
     if (await worksAlone()) {
-      await send({ type: 'autoEnd', end: 'stopped' });
+      await send({ type: 'autoEnd', end: 'stopped', note: 'A window was open over the list.' });
       return false;
     }
     return stay('Finish or close the open form first.', true);
@@ -66,19 +66,29 @@ export const worksAlone = async () => (await send<{ auto: boolean }>({ type: 'au
 /** Between two jobs, so that the tab goes through a list at an easy pace. */
 const PAUSE_MS = 4000;
 
+/** One line about a job for the list the user sees on the LinkedIn page. */
+export const runJob = (job: { title?: string | null; company?: string | null }, why: string): RunJob => ({
+  title: (job.title || 'A job on LinkedIn').slice(0, 200),
+  company: job.company?.slice(0, 200) || undefined,
+  why: why.slice(0, 300),
+});
+
 /** In that tab: this job is not one to apply to, so look at the next, or end when enough were passed over. */
-export async function passOver(url?: string): Promise<void> {
+export async function passOver(url?: string, job?: RunJob): Promise<void> {
   await sleep(PAUSE_MS);
-  if (!(await send<{ more: boolean }>({ type: 'autoPassed', url })).more) return void (await send({ type: 'autoEnd', end: 'empty' }));
+  if (!(await send<{ more: boolean }>({ type: 'autoPassed', url, job })).more) return void (await send({ type: 'autoEnd', end: 'empty' }));
   // A page with only this job on it has no list to go on with.
   if (!readCards(document).length) return void (await send({ type: 'autoEnd', end: 'done' }));
   await go();
 }
 
 /** In that tab: this job was submitted, so mark it opened and move on without counting it as passed over. */
-export async function advanceAfterSubmit(url?: string): Promise<void> {
+export async function advanceAfterSubmit(url?: string, job?: RunJob): Promise<void> {
   await sleep(PAUSE_MS);
-  await send({ type: 'autoAdvance', url });
+  await send({ type: 'autoAdvance', url, job });
+  await closeSentNotice(document, sleep);
+  // LinkedIn's thank-you would not close. Nothing is wrong: a fresh tab takes the next job.
+  if (detectConfirmation(document)) return void (await send({ type: 'autoEnd', end: 'done' }));
   if (!readCards(document).length) return void (await send({ type: 'autoEnd', end: 'done' }));
   await go();
 }
