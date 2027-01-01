@@ -3,6 +3,7 @@
  * can be unit-tested with jsdom. NOTHING in this file ever clicks a button: only checkbox/radio inputs
  * are clicked (to toggle them the way a user would).
  */
+import { wait } from '../shared/wait';
 import type { FieldDescriptor, FieldType } from '../shared/types';
 
 export type Root = Document | ShadowRoot | Element;
@@ -331,7 +332,7 @@ export function fileContextText(el: HTMLElement, label: string): string {
 
 // ------------------------------------------------------------------ comboboxes
 
-const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+const tick = (ms = 60) => wait(ms);
 
 function key(el: HTMLElement, k: string) {
   const view: any = el.ownerDocument.defaultView ?? window;

@@ -5,6 +5,7 @@
  * empty required field, and stops at any login wall, human check or warning. The waits only let the page render.
  * Written against generic dialog patterns (role=dialog, buttons by accessible name). No chrome.* usage, so it runs under jsdom.
  */
+import { wait } from '../shared/wait';
 import type { FieldDescriptor, FillResult, ResumeFile } from '../shared/types';
 import { FetchAnswers, FieldItem, runAutofill } from './autofill';
 import { collectFields, extractLabel, fileContextText, fillText } from './dom';
@@ -27,7 +28,7 @@ export interface FillDeps {
 }
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const realSleep = wait;
 /** Gentle randomized delay (0.8x-1.45x) so UI steps settle naturally instead of firing at fixed intervals. */
 const jitter = (ms: number) => Math.round(ms * (0.8 + Math.random() * 0.65));
 

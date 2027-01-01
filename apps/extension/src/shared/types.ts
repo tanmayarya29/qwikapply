@@ -296,6 +296,8 @@ export type BgRequest =
   | { type: 'autoRun?' }
   | { type: 'autoStartNow' }
   /** From that tab: this job was not suitable. Answers whether to look at another. */
+  /** From a tab nobody looks at, where Chrome holds timers back: answers after this time. */
+  | { type: 'wait'; ms: number }
   | { type: 'autoPassed'; url?: string; job?: RunJob }
   /** From that tab: this job was submitted, so mark it opened and move on without counting as passed over. */
   | { type: 'autoAdvance'; url?: string; job?: RunJob }
