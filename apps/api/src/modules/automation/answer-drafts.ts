@@ -117,7 +117,7 @@ function numbersShown(draft: string, corpus: string): boolean {
   const inWords = [...draft.toLowerCase().matchAll(NUMBER_WORDS)].map((m) => m[0]);
   if (!inWords.every((w) => known.includes(w) || new RegExp(`(?<![\\d.,])${WORD_VALUE[w]}(?!\\d)`).test(corpus))) return false;
   const numbers = draft.match(/\d+(?:[.,]\d+)*/g) ?? [];
-  return numbers.every((n) => new RegExp(`(?<![\\d.,])${n.replace(/[.,]/g, '\\$&')}(?!\\d)`).test(corpus));
+  return numbers.every((n) => new RegExp(`(?<![\\d.,])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).test(corpus));
 }
 
 export type Draft = { key: string; draft: string | null; evidence: string[] };
