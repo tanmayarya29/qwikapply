@@ -120,7 +120,7 @@ jobs:
       - name: Logs, if it did not work
         if: failure()
         run: cd "$RUNNER_TEMP/try" && QWIKAPPLY_VERSION="$V" docker compose logs --tail 100 migrate api worker web
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: github.ref_type == 'tag'
         with:
           registry: ghcr.io
@@ -150,7 +150,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: files
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
