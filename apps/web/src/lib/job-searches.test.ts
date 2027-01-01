@@ -33,6 +33,6 @@ describe('jobSearches', () => {
     expect(jobSearches([], ['Pune'])).toEqual({ jobs: [], posts: [], companySites: [] });
   });
   it('encodes company names', () => {
-    expect(new URL(peopleSearchUrl('AT&T', 'Data Engineer')).searchParams.get('keywords')).toBe('AT&T Data Engineer');
+    expect(new URL(peopleSearchUrl('AT&T', 'Data Engineer')).searchParams.get('keywords')).toBe('"AT&T" Data Engineer');
   });
 });

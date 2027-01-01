@@ -267,9 +267,17 @@ async function endRun(end: RunEnd, last: { job?: RunJob; note?: string } = {}) {
   await chrome.storage.session.remove(RUN_KEY); // first: closing the tab below is not the user's doing
   const rest = restUntil(end, Date.now());
   await chrome.storage.session.set(Object.fromEntries(restsAfter(end, run).map((key) => [key, rest])));
-  if (!run.reach && !run.profile) {
+  const other = run.reach ? 'looked for people to write to' : run.profile ? 'read your profile' : null;
+  const upset = end === 'closed' || end === 'stopped';
+  // Everything rests after those two, so the user should know, whatever the tab was there for.
+  if (!other || upset) {
     const jobs = [...(run.jobs ?? []), ...(last.job ? [last.job] : [])].slice(-20);
-    await api('/extension/linkedin/run', { method: 'POST', body: { jobs, note: last.note ?? (end === 'closed' ? 'The tab was closed.' : undefined) } }).catch(() => undefined);
+    const how = last.note ?? (end === 'closed' ? 'The tab was closed.' : undefined);
+    const note = other ? `${how ?? 'LinkedIn stepped in.'} That was while QwikApply ${other}.` : how;
+    // A check or a warning rests for a day, which the page says already.
+    const held = /\b(check|warning)\b/i.test(`${last.note ?? ''} ${last.job?.why ?? ''}`);
+    const rests = upset && !held ? `LinkedIn work rests for ${end === 'closed' ? 'an hour' : 'three hours'} now.` : undefined;
+    await api('/extension/linkedin/run', { method: 'POST', body: { jobs, note: [note, rests].filter(Boolean).join(' ') || undefined } }).catch(() => undefined);
   }
   // Where LinkedIn stepped in, the user should see it.
   if (end === 'done' || end === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);

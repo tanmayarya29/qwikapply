@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { connectionNote } from '../outreach/outreach-text';
-import { DAILY, LinkedInReachService, peopleSearch } from './linkedin-reach.service';
+import { DAILY, DAILY_SEARCHES, LinkedInReachService, peopleSearch } from './linkedin-reach.service';
 
 const NOW = new Date('2026-12-24T10:00:00Z');
 const MIN = 60_000;
@@ -77,8 +77,12 @@ describe('what comes next', () => {
     ['it is stopped for everyone', { switchOn: false }],
     ['someone was written to a moment ago', { rows: [{ createdAt: new Date(NOW.getTime() - 5 * MIN) }] }],
     ['both limits are reached', { rows: [...Array(DAILY.message).fill({}), ...Array(DAILY.request).fill({ kind: 'request' })] }],
+    ['the searches of the day are used up', { rows: Array(DAILY_SEARCHES).fill({ state: 'none', profileUrl: null }) }],
     ['only excluded companies and strict countries are left', { apps: [app('a1', 'BadCo'), app('a2', 'Beta', 'Berlin, Germany')] }],
   ])('nothing when %s', async (_n, o) => expect(await setup(o).svc.next('u1', NOW)).toBeNull());
+  it('searches for the company by its exact name', () => {
+    expect(new URL(peopleSearch('Acmé, Inc.', 'request')).searchParams.get('keywords')).toBe('"acme"');
+  });
   it('goes on to requests at the message limit, and to the next company after two people or an empty search', async () => {
     expect(await setup({ rows: Array(DAILY.message).fill({}) }).svc.next('u1', NOW)).toMatchObject({ kind: 'request' });
     const apps = [app('a1', 'Acme Inc.'), app('a2', 'Beta'), app('a3', 'Gamma')];

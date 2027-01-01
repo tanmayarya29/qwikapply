@@ -18,6 +18,8 @@ import { EasyApplyService } from './easy-apply.service';
 export type ReachKind = 'request' | 'message';
 /** A few a day, far below LinkedIn's own limits: it notices accounts that write to many people. */
 export const DAILY: Record<ReachKind, number> = { request: 5, message: 5 };
+/** Searches a day. A free LinkedIn account gets a monthly number of them, and the user wants some for themselves. */
+export const DAILY_SEARCHES = 8;
 const GAP_MS = 20 * 60_000;
 /** People per company, so that one team does not hear from the user again and again. */
 const PER_COMPANY = 2;
@@ -26,13 +28,18 @@ const MIN_SCORE = 70;
 const APPLIED: string[] = ['submitted', 'applied', 'screening'];
 /** Rows that stand for a person who was, or may have been, written to. */
 const WRITTEN = ['sending', 'sent', 'unconfirmed'];
+/** Rows that each took a search. */
+const SEARCHED = [...WRITTEN, 'skipped', 'none'];
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const keyOf = (company: string) => companyKeys(company)?.key ?? company.toLowerCase();
 
-/** LinkedIn's own people search: F are the user's connections, S are the people their connections know. */
+/**
+ * LinkedIn's own people search: F are the user's connections, S are the people their connections know. In quotes, because
+ * LinkedIn otherwise "corrects" a name it does not know, and without "Inc.", which few people write in their profile.
+ */
 export const peopleSearch = (company: string, kind: ReachKind) =>
-  `https://www.linkedin.com/search/results/people/?${new URLSearchParams({ keywords: company, network: JSON.stringify([kind === 'message' ? 'F' : 'S']) })}`;
+  `https://www.linkedin.com/search/results/people/?${new URLSearchParams({ keywords: `"${keyOf(company)}"`, network: JSON.stringify([kind === 'message' ? 'F' : 'S']) })}`;
 
 /**
  * Connection requests, and referral messages to people the user is connected to, sent by the extension in the user's own
@@ -93,7 +100,9 @@ export class LinkedInReachService {
     if (settings.linkedinHoldUntil && settings.linkedinHoldUntil > now) return [];
     if (!(await this.easyApply.getSwitch()).enabled) return [];
     if (await db.linkedInReach.count({ where: { userId, state: { in: WRITTEN }, createdAt: { gte: new Date(now.getTime() - GAP_MS) } } })) return [];
-    const sent = await this.sentSince(userId, startOfLocalDay(now, settings.timezone), db);
+    const today = startOfLocalDay(now, settings.timezone);
+    if (await db.linkedInReach.count({ where: { userId, state: { in: SEARCHED }, createdAt: { gte: today } } }).then((n) => n >= DAILY_SEARCHES)) return [];
+    const sent = await this.sentSince(userId, today, db);
     // Someone the user knows is likelier to answer than a stranger.
     return (['message', 'request'] as const).filter((k) => sent[k] < DAILY[k]);
   }
@@ -116,7 +125,7 @@ export class LinkedInReachService {
         select: { id: true, job: { select: { title: true, location: true, description: true, company: { select: { name: true } } } } },
       }),
       this.prisma.linkedInReach.findMany({
-        where: { userId, createdAt: { gte: new Date(now.getTime() - COMPANY_REST_MS) } },
+        where: { userId, state: { in: SEARCHED }, createdAt: { gte: new Date(now.getTime() - COMPANY_REST_MS) } },
         select: { kind: true, state: true, application: { select: { job: { select: { company: { select: { name: true } } } } } } },
       }),
     ]);
