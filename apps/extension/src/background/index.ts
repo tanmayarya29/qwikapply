@@ -432,6 +432,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return { linked: !!token, apiBase, build: __QWIKAPPLY_BUILD__ };
     }
     case 'finishUpdate':
+      // Chrome forgets the run when the extension restarts, so its tab has to go now.
+      if (tabId !== undefined && (await autoRun())?.tabId === tabId) await endRun('done', { note: 'QwikApply was updated. The next look starts in a few minutes.' });
       setTimeout(() => chrome.runtime.reload(), 300); // after the answer has gone out
       return { reloading: true };
     case 'link': {

@@ -6,8 +6,12 @@ export function wait(ms: number): Promise<void> {
   return new Promise((done) => {
     setTimeout(done, ms);
     if (typeof document === 'undefined' || !document.hidden) return;
-    const runtime = (globalThis as { chrome?: { runtime?: { id?: string; sendMessage(m: unknown): Promise<unknown> } } }).chrome?.runtime;
-    if (runtime?.id) runtime.sendMessage({ type: 'wait', ms }).then(() => done(), () => undefined); // without an answer, the timer above is left
+    const runtime = (globalThis as { chrome?: { runtime?: { id?: string; sendMessage(m: unknown): Promise<{ data?: { ok?: boolean } } | undefined> } } }).chrome?.runtime;
+    if (runtime?.id) runtime.sendMessage({ type: 'wait', ms }).then(
+      // An older background script answers at once, with nothing: then the timer above is left.
+      (r) => r?.data?.ok && done(),
+      () => undefined,
+    );
   });
 }
 /** The longest the background script waits at once: Chrome may stop it after 30 quiet seconds. */

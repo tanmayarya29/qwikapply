@@ -212,7 +212,7 @@ if (window.__qwikapplyMain !== location.href) {
   window.__qwikapplyMain = mine;
   const stale = () => window.__qwikapplyMain !== mine;
   void (async () => {
-    if (linkedInJobUrl(mine) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
+    if ((linkedInJobUrl(mine) || (await worksAlone())) && (await updateWaiting(__QWIKAPPLY_BUILD__))) return;
     if (stale()) return;
     if (on404Page(mine) && (await worksAlone().catch(() => false))) {
       if (stale()) return;
