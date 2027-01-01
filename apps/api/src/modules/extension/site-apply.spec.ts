@@ -5,7 +5,7 @@ import { SiteApplyService, toSite } from './site-apply.service';
 const NOW = new Date('2026-12-26T10:00:00Z');
 const JOB = { url: 'https://www.instahyre.com/job-12-dev-at-acme/', title: 'Backend Engineer', company: 'Acme', location: 'Work From Home' };
 
-function setup(o: { settings?: object; mayUse?: boolean; row?: object | null; startedToday?: number; lastStart?: Date; app?: object; created?: boolean; concern?: string } = {}) {
+function setup(o: { settings?: object; mayUse?: boolean; row?: object | null; startedToday?: number; lastStart?: Date; app?: object; created?: boolean; concern?: string; why?: string } = {}) {
   const settings = {
     timezone: 'UTC', dailyCap: 20, paused: false, companyCooldownDays: 30, activeHoursStart: 9, activeHoursEnd: 18, activeDays: [], mode: 'full_auto', perPlatformDailyCap: {},
     includeCompanies: [], excludeCompanies: ['BadCo'], includeKeywords: ['rust'], excludeKeywords: ['sales'], minMatchScore: 60, ...o.settings,
@@ -27,7 +27,7 @@ function setup(o: { settings?: object; mayUse?: boolean; row?: object | null; st
   };
   prisma.$transaction = vi.fn(async (fn: any) => fn(prisma));
   const tasks: any = { saveJob: vi.fn(async () => ({ applicationId: 'a1', created: o.created ?? true })), reportResult: vi.fn(async () => ({ ok: true })) };
-  const jobs: any = { concern: vi.fn(async () => (o.concern ? { reason: 'company', message: o.concern } : null)) };
+  const jobs: any = { concern: vi.fn(async () => (o.concern ? { reason: o.why ?? 'company', message: o.concern } : null)) };
   const audit: any = { record: vi.fn(async () => undefined) };
   const inbox: any = { createQuestionItem: vi.fn(async () => ({})) };
   const notifications: any = { notify: vi.fn(async () => undefined) };
@@ -85,11 +85,19 @@ describe('start', () => {
     expect(prisma.jobListing.updateMany.mock.calls[0][0].data).toMatchObject({ location: 'Work From Home', countries: ['india'] });
     expect(prisma.application.update.mock.calls[0][0].data).toMatchObject({ siteApplyStartedAt: NOW });
   });
-  it('takes that site’s pages only, keeps excluded companies blocked on Instahyre, and skips keyword/concern blocks on Instahyre', async () => {
+  it('takes that site’s pages only, keeps excluded companies blocked on Instahyre, and skips keyword blocks on Instahyre', async () => {
     const { svc } = setup();
     await expect(svc.start('u1', 'instahyre', { ...JOB, url: 'https://example.com/job-12/' }, NOW)).rejects.toBeInstanceOf(BadRequestException);
     await expect(svc.start('u1', 'instahyre', { ...JOB, company: 'BadCo' }, NOW)).rejects.toThrow(/excluded companies/);
     expect(await svc.start('u1', 'instahyre', { ...JOB, title: 'Sales Engineer' }, NOW)).toEqual({ applicationId: 'a1' });
+  });
+  it('never sends the same role twice, past the company limit, or abroad without a sponsor, on Instahyre either', async () => {
+    for (const why of ['same_job', 'company', 'visa']) {
+      const { svc, prisma } = setup({ concern: 'not this one', why });
+      await expect(svc.start('u1', 'instahyre', JOB, NOW)).rejects.toThrow('not this one');
+      expect(prisma.application.update).not.toHaveBeenCalled();
+    }
+    expect(await setup({ concern: 'no country', why: 'country' }).svc.start('u1', 'instahyre', JOB, NOW)).toEqual({ applicationId: 'a1' });
   });
   it('still enforces one-per-company concern on Naukri and Foundit', async () => {
     const naukriJob = { url: 'https://www.naukri.com/job-listings-backend-12', title: 'Backend Engineer', company: 'Acme', location: 'Pune' };

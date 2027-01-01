@@ -191,7 +191,15 @@ function usPerson(f: PersonalField, saved: SavedPersonal): string | null {
 }
 
 const OPTION_SPONSOR = /\b(?:requir\w+|need)\b.*\bsponsor\w*|\bsponsor\w* required\b/;
-const OPTION_NO_SPONSOR = /\b(?:not|dont|no|never)\s+(?:currently\s+)?(?:requir\w+|need)\s+(?:visa\s+)?sponsor\w*|\bwithout\s+(?:requiring\s+|needing\s+)?(?:visa\s+)?sponsor\w*\b/;
+/** "I do not need any visa sponsorship", "will not now or in the future require a sponsor", "no need for sponsorship". */
+const OPTION_NO_SPONSOR = new RegExp([
+  '\\b(?:not|dont|wont|never)(?: (?:now|currently|presently|ever|or|and|will|not|in|the|future))* (?:requir\\w+|need)(?: (?!but\\b|and\\b)\\w+){0,5} sponsor\\w*',
+  '\\bno(?: (?:need|requirement) (?:for|of))?(?: (?:any|a|visa|employer|employment|immigration|company|work))* sponsor\\w*',
+  '\\bwithout(?: \\w+){0,3} sponsor\\w*',
+].join('|'));
+/** "I am not eligible to work without sponsorship" says the opposite of "without sponsorship". */
+const OPTION_ONLY_SPONSORED = /\b(?:not|cannot|cant|unable)(?: (?!and\b|but\b)\w+){0,5} without(?: \w+){0,3} sponsor\w*/;
+const optionSaysFree = (t: string) => OPTION_NO_SPONSOR.test(t) && !OPTION_ONLY_SPONSORED.test(t);
 /** Describes a permit the user would already hold, or a need that only comes later. */
 const OPTION_HOLDS_PERMIT = /\b(?:valid|current|holder|hold|future|later|renewal|extend|extension)\b/;
 const OPTION_FREE = /\b(?:authori[sz]ed|eligible|entitled|permitted) to work\b|\b(?:unlimited|unrestricted) right to work\b/;
@@ -208,7 +216,7 @@ function workOption(f: PersonalField, text: string, right: WorkRight): string | 
   }
   const hits = right.authorized
     ? options.filter(({ t }) => OPTION_FREE.test(t) && !OPTION_REASON.test(t))
-    : options.filter(({ t }) => !OPTION_NO_SPONSOR.test(t) && !OPTION_HOLDS_PERMIT.test(t)
+    : options.filter(({ t }) => !optionSaysFree(t) && !OPTION_HOLDS_PERMIT.test(t)
       && (OPTION_SPONSOR.test(t) || (NEEDS_SPONSOR.test(text) && /^yes\b.*\bnow\b/.test(t))));
   return hits.length === 1 ? hits[0].o : null;
 }
@@ -239,9 +247,8 @@ function byNationality(f: PersonalField, text: string, right: WorkRight, ctx: Pe
 /** What an option states about sponsorship in words, whatever "Yes" or "No" it starts with. */
 function saysOf(option: string): 'free' | 'sponsored' | null {
   const t = plain(option).replace(/^(?:yes|no) /, '');
-  // Guard against phrases like "not eligible without sponsorship" where "without sponsorship" is negated.
-  if (/\bnot\s+(?:eligible|authorized|permitted)\s+without\s+sponsor/.test(t)) return 'sponsored';
-  return OPTION_NO_SPONSOR.test(t) ? 'free' : OPTION_SPONSOR.test(t) ? 'sponsored' : null;
+  if (OPTION_ONLY_SPONSORED.test(t)) return 'sponsored';
+  return optionSaysFree(t) ? 'free' : OPTION_SPONSOR.test(t) ? 'sponsored' : null;
 }
 const truthOf = (right: WorkRight) => (right.sponsorship ? 'sponsored' : 'free');
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeQuestion, resolveAnswer, ResolverField, ResolverProfile } from './answer-resolver';
+import { normalizeQuestion, questionSimilarity, resolveAnswer, ResolverField, ResolverProfile } from './answer-resolver';
 
 const f = (label: string, o: Partial<ResolverField> = {}): ResolverField => ({
   key: 'q',
@@ -289,6 +289,20 @@ describe('questions only the user may answer', () => {
     expect(r('If available immediately, what was your last working day in the previous organisation?', { fieldType: 'text' }, { ...profile, noticePeriodDays: 0 }).answer).toBeNull();
     expect(r('State of Residence', { fieldType: 'text' }, { ...profile, extra: { state: 'Karnataka' } }).answer).toBe('Karnataka');
     expect(r('State of Residence', { fieldType: 'text' }, profile).answer).toBeNull();
+  });
+  it.each([
+    ['How many years of professional experience do you have with Java?', 'How many years of professional experience do you have with Python?'],
+    ['Are you willing to relocate to Berlin for this role?', 'Are you willing to relocate to Dubai for this role?'],
+    ['Are you comfortable commuting to our Pune office 3 days every week?', 'Are you comfortable commuting to our Pune office five days every week?'],
+    ['Describe a time you led a project with authority', 'Describe a time you led a project without authority'],
+  ])('never gives the answer to "%s" to "%s"', (a, b) => {
+    expect(questionSimilarity(a, b)).toBe(0);
+    expect(resolveAnswer(f(b), {}, [{ question: a, answer: 'My answer to the first one only' }]).answer).toBeNull();
+  });
+  it('does not put the user’s name where an employer’s goes', () => {
+    const me = { firstName: 'Asha', lastName: 'Rao' };
+    for (const l of ['Legal name of your current employer', 'Full legal name of the company']) expect(resolveAnswer(f(l), me, []).answer).toBeNull();
+    expect(resolveAnswer(f('Full legal name'), me, []).answer).toBe('Asha Rao');
   });
   it('canonicalizes and scores similar company motivation questions without cross-company merges', () => {
     expect(r('Why ExampleCo?', {}, profile, [{ question: 'Why do you want to work at ExampleCo?', answer: 'Strong product focus and great engineering culture.' }]).answer).toBe('Strong product focus and great engineering culture.');

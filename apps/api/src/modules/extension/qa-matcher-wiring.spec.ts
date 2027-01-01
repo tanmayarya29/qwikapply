@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { expandRoleKeywords } from '../agents/specialized/job-matcher.agent';
 import { ExtensionTasksService } from './extension-tasks.service';
 
+/** The resume the answers are checked against, and the "Answer, agree and sign for me" switch. */
+const RESUME = { rawText: 'Built Kafka pipelines at Initech in 2024.', contentJson: null };
+const personal = (handsFree = true): any => ({ context: vi.fn(async () => ({ saved: {}, use: { handsFree } })) });
+
 describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
   it('expands role synonyms and experience levels deterministically', () => {
     const out = expandRoleKeywords(['SDE'], 4);
@@ -16,28 +20,47 @@ describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
       applicationProfile: { findUnique: vi.fn(async () => ({})) },
       qAEntry: { findMany: vi.fn(async () => []) },
       application: { findFirst: vi.fn(async () => ({ job: { location: null, countries: [], company: { name: 'Acme' } } })) },
-      resume: { findFirst: vi.fn(async () => null) },
+      resume: { findFirst: vi.fn(async () => RESUME) },
     };
     const qaLearner: any = {
       answerQuestion: vi.fn(async (_u: string, q: string) => {
-        if (q.includes('distributed systems')) return { answer: 'Built Kafka pipelines', confidence: 0.82, source: 'resume', questionCategory: 'TECHNICAL' };
+        if (q.includes('distributed systems')) return { answer: 'I built Kafka pipelines at Initech.', confidence: 0.82, source: 'resume', questionCategory: 'TECHNICAL' };
         return { answer: 'Not sure', confidence: 0.4, source: 'ai_generated', questionCategory: 'CUSTOM' };
       }),
     };
-    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, undefined, qaLearner);
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, personal(), qaLearner);
     const res = await svc.answers('u1', 'https://jobs.lever.co/acme/1', [
       { key: 'q1', label: 'Describe your experience with distributed systems', fieldType: 'textarea', required: true },
       { key: 'q2', label: 'Do you require visa sponsorship?', fieldType: 'text', required: true },
-      { key: 'q3', label: 'What is your favorite side project?', fieldType: 'text', required: true },
+      { key: 'q3', label: 'Which project are you most proud of?', fieldType: 'text', required: true },
       { key: 'q4', label: 'Optional note about anything else', fieldType: 'text', required: false },
       { key: 'q5', label: 'What is your current salary expectation?', fieldType: 'text', required: true },
     ]);
     expect(qaLearner.answerQuestion).toHaveBeenCalledTimes(2);
-    expect(res.answers[0]).toMatchObject({ key: 'q1', value: 'Built Kafka pipelines', source: 'ai', userOnly: false });
+    expect(res.answers[0]).toMatchObject({ key: 'q1', value: 'I built Kafka pipelines at Initech.', source: 'ai', userOnly: false });
     expect(res.answers[1]).toMatchObject({ key: 'q2', value: null, userOnly: true });
     expect(res.answers[2]).toMatchObject({ key: 'q3', value: null, source: null });
     expect(res.answers[3]).toMatchObject({ key: 'q4', value: null });
     expect(res.answers[4]).toMatchObject({ key: 'q5', value: null });
+  });
+
+  it.each([
+    ['the switch is off', false, 'I built Kafka pipelines at Initech.'],
+    ['it names a tool the resume does not', true, 'I built Kafka and Kubernetes platforms for years.'],
+    ['it gives a number the resume does not', true, 'I built Kafka pipelines for 12 teams.'],
+    ['it only says yes', true, 'Yes, I have done this many times.'],
+  ])('leaves the question to the user when %s', async (_why, on, answer) => {
+    const prisma: any = {
+      applicationProfile: { findUnique: vi.fn(async () => ({})) },
+      qAEntry: { findMany: vi.fn(async () => []) },
+      application: { findFirst: vi.fn(async () => ({ job: { title: 'Engineer', location: null, countries: [], company: { name: 'Acme' } } })) },
+      resume: { findFirst: vi.fn(async () => RESUME) },
+    };
+    const qaLearner: any = { answerQuestion: vi.fn(async () => ({ answer, confidence: 0.95, source: 'ai_generated', questionCategory: 'TECHNICAL' })) };
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, personal(on), qaLearner);
+    const res = await svc.answers('u1', 'https://jobs.lever.co/acme/1', [{ key: 'q1', label: 'Describe your experience with distributed systems', fieldType: 'textarea', required: true }]);
+    expect(res.answers[0]).toMatchObject({ value: null, source: null });
+    expect(qaLearner.answerQuestion).toHaveBeenCalledTimes(on ? 1 : 0);
   });
 
   it('skips QALearnerAgent when there is no matching application for the URL', async () => {
@@ -79,13 +102,14 @@ describe('JobMatcherAgent + QALearnerAgent runtime wiring', () => {
       applicationProfile: { findUnique: vi.fn(async () => ({})) },
       qAEntry: { findMany: vi.fn(async () => []) },
       application: { findFirst: vi.fn(async () => ({ job: { location: null, countries: [], company: { name: 'Acme' } } })) },
-      resume: { findFirst: vi.fn(async () => null) },
+      resume: { findFirst: vi.fn(async () => RESUME) },
     };
     const qaLearner: any = { answerQuestion: vi.fn(async () => { throw new Error('LLM down'); }) };
-    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, undefined, qaLearner);
+    const svc = new ExtensionTasksService(prisma, {} as any, undefined, undefined, personal(), qaLearner);
     const res = await svc.answers('u1', 'https://jobs.lever.co/acme/1', [
       { key: 'q1', label: 'Why are you excited about this engineering role?', fieldType: 'textarea', required: true },
     ]);
+    expect(qaLearner.answerQuestion).toHaveBeenCalled();
     expect(res.answers[0]).toMatchObject({ key: 'q1', value: null, source: null });
   });
 });

@@ -4,6 +4,7 @@ import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { AppState } from '../agents/core/state-machine';
 import { QALearnerAgent } from '../agents/specialized/qa-learner.agent';
 import { SUBMITTED_FAMILY_STATUSES, buildTerminalUpdate } from '../automation/run-outcome';
+import { isShownAnswer, mayWrite } from '../automation/answer-drafts';
 import { parseLocations, pickResumeFile, resumeCompanies, resumeFileName } from '../automation/ats-runner.service';
 import { StorageService } from '../storage/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -120,7 +121,7 @@ export class ExtensionTasksService {
       this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, orderBy: { updatedAt: 'desc' }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
         where: { userId, job: { url } },
-        select: { job: { select: { location: true, countries: true, company: { select: { name: true } } } } },
+        select: { job: { select: { title: true, location: true, countries: true, company: { select: { name: true } } } } },
       }),
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { rawText: true, contentJson: true } }),
       this.prisma.jobPreference?.findUnique ? this.prisma.jobPreference.findUnique({ where: { userId }, select: { locations: true } }) : Promise.resolve(null),
@@ -140,6 +141,7 @@ export class ExtensionTasksService {
 
     // Only on a form of the user's own application: another page could ask just to collect them. Promises stay with the user.
     const personal = app && this.personal ? await this.personal.context(userId, app.job, profile?.country) : null;
+    const mayAnswerAlone = !!personal?.use.handsFree;
     if (personal) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false };
 
     const answers: { key: string; value: string | null; source: string | null; userOnly: boolean }[] = fields.map((f) => {
@@ -156,13 +158,16 @@ export class ExtensionTasksService {
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
 
-    // Non-blocking QALearnerAgent assist for up to 3 unanswered, required, non-user-only text/textarea questions
-    // on the user's own application only (never on arbitrary pages).
-    if (this.qaLearner && app) {
+    // Up to 3 required open questions nobody answered yet, on the user's own application only. The form can be sent
+    // without anyone reading it, so this needs the user's "Answer, agree and sign for me" switch, and an answer is
+    // dropped when it names a tool, employer or number that is not in the resume or in the user's own answers.
+    if (this.qaLearner && app && mayAnswerAlone && resumeText) {
+      const corpus = { resume: resumeText, answers: qa.map((e) => `${e.question}\n${e.answer}`).join('\n') };
+      const job = { title: app.job.title, company: app.job.company?.name ?? '' };
       const profileFactRe = /\b(?:name|email|phone|mobile|cell|address|city|state|zip|postal|country|linkedin|github|portfolio|website|salary|compensation|ctc|pay|notice|start date|years? of experience|current (?:company|title|role))\b/i;
       const pending = fields
         .map((f, idx) => ({ f, idx }))
-        .filter(({ f, idx }) => !answers[idx].value && !answers[idx].userOnly && f.required && (f.fieldType === 'text' || f.fieldType === 'textarea') && f.label.trim().length >= 8 && !profileFactRe.test(f.label))
+        .filter(({ f, idx }) => !answers[idx].value && !answers[idx].userOnly && f.required && (f.fieldType === 'text' || f.fieldType === 'textarea') && f.label.trim().length >= 8 && !profileFactRe.test(f.label) && mayWrite(f))
         .slice(0, 3);
       await Promise.all(
         pending.map(async ({ f, idx }) => {
@@ -173,7 +178,7 @@ export class ExtensionTasksService {
             });
             const lookup = this.qaLearner!.answerQuestion(userId, f.label, f.fieldType).catch(() => null);
             const learned = await Promise.race([lookup, timeout]);
-            if (learned && learned.source !== 'needs_human' && learned.confidence >= 0.7 && learned.answer?.trim()) {
+            if (learned && learned.source !== 'needs_human' && learned.confidence >= 0.7 && learned.answer?.trim() && isShownAnswer(learned.answer.trim(), f, corpus, job)) {
               answers[idx] = { key: f.key, value: learned.answer.trim(), source: 'ai', userOnly: false };
             }
           } catch {
