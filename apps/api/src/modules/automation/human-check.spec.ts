@@ -56,6 +56,18 @@ describe('a check answered from its picture', () => {
     expect(t.pictures.show).toHaveBeenCalledTimes(3);
   });
 
+  it('stops after a few answers when the site only ever asks for more', async () => {
+    const t = build(Array.from({ length: 20 }, () => ({ do: 'answer', squares: [1] })));
+    vi.mocked(checks.detectCaptchaChallenge).mockResolvedValue(true);
+    expect(await t.svc.ask(t.page, WHO)).toBe('refused');
+    expect(captcha.enterCaptchaAnswer).toHaveBeenCalledTimes(3);
+    // The pictures that replace pressed squares are not new rounds, but they end too.
+    const faded = build(Array.from({ length: 20 }, () => ({ do: 'answer', squares: [1] })));
+    vi.mocked(captcha.enterCaptchaAnswer).mockResolvedValue(false);
+    expect(await faded.svc.ask(faded.page, WHO)).toBe('refused');
+    expect(faded.pictures.show).toHaveBeenCalledTimes(8);
+  });
+
   it('stops when the user says not now, or the site closes the check', async () => {
     expect(await build([{ do: 'stop' }]).svc.ask({} as any, WHO)).toBe('stopped');
     const t = build([]);

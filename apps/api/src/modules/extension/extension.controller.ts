@@ -77,7 +77,7 @@ export class ExtensionController {
   @UseGuards(ExtensionDeviceGuard)
   @Post('answers')
   answers(@CurrentUser('sub') userId: string, @Body() dto: AnswersRequestDto) {
-    return this.tasks.answers(userId, dto.url, dto.fields);
+    return this.tasks.answers(userId, dto.url, dto.fields, { applicationId: dto.applicationId, round: dto.round });
   }
 
   /** The user asked to keep what they typed. Visa, legal and personal answers are dropped here too. */
@@ -128,7 +128,7 @@ export class ExtensionController {
   @Post('page/:applicationId/submit')
   @ApiCreatedResponse({ type: OkDto })
   pageSubmit(@CurrentUser('sub') userId: string, @Param('applicationId') applicationId: string, @Body() dto: PageSubmitDto) {
-    return this.page.claimSubmit(userId, applicationId, dto.url);
+    return this.page.claimSubmit(userId, applicationId, dto.url, dto.round);
   }
 
   @Public()

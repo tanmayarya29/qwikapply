@@ -12872,6 +12872,15 @@
             "items": {
               "$ref": "#/components/schemas/AnswerFieldDto"
             }
+          },
+          "applicationId": {
+            "type": "string",
+            "description": "The application the form was opened for; its page can have another address than the job.",
+            "maxLength": 64
+          },
+          "round": {
+            "type": "boolean",
+            "description": "The user started their waiting checks, so the form is filled and sent as autopilot would."
           }
         },
         "required": [
@@ -13018,6 +13027,9 @@
             "type": "string",
             "maxLength": 2048,
             "format": "uri"
+          },
+          "round": {
+            "type": "boolean"
           }
         },
         "required": [

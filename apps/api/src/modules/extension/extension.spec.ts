@@ -128,6 +128,7 @@ describe('ExtensionTasksService', () => {
       application: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
       applicationProfile: { findUnique: vi.fn(async () => ({ firstName: 'Ada', lastName: 'L', email: 'ada@x.io', phone: '123' })) },
       resume: { findFirst: vi.fn(async () => null) },
+      autopilotSettings: { findUnique: vi.fn(async () => ({ excludeCompanies: ['Own Employer'] })) },
       qAEntry: { findMany: vi.fn(async () => [{ question: 'Favorite language?', answer: 'TypeScript' }]) },
       inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })) },
       applicationTimeline: { create: vi.fn(async () => ({})) },
@@ -148,7 +149,45 @@ describe('ExtensionTasksService', () => {
       lastError: { in: ['requires_extension', 'captcha', 'fill_failed', 'question_unanswered', 'user_only_questions'] },
       submitAttemptedAt: null,
     });
-    expect(r.tasks[0]).toEqual({ applicationId: 'a1', jobTitle: 'SWE', company: 'Acme', url: 'https://linkedin.com/jobs/1', platform: 'linkedin' });
+    expect(r.tasks[0]).toEqual({ applicationId: 'a1', jobTitle: 'SWE', company: 'Acme', url: 'https://linkedin.com/jobs/1', platform: 'linkedin', checkUrl: null });
+  });
+
+  it('offers a form for a waiting check only where Submit may be pressed and it was never pressed before', async () => {
+    const row = (id: string, over: any = {}, job: any = {}) => ({ id, inboxItems: [{ id: 'i' }], timeline: [], ...over, job: { title: 'SWE', url: 'https://jobs.lever.co/acme/1-2', platform: 'lever', externalId: '1-2', company: { name: 'Acme', atsBoardToken: 'acme' }, ...job } });
+    prisma.application.findMany.mockResolvedValue([
+      row('ok'),
+      row('no-check', { inboxItems: [] }),
+      row('maybe-sent', { timeline: [{ id: 't' }] }),
+      row('left-out', {}, { company: { name: 'Own Employer', atsBoardToken: 'own' } }),
+      row('other-site', {}, { url: 'https://acme.wd1.myworkdayjobs.com/1', platform: 'workday' }),
+    ]);
+    const { tasks } = await svc.listTasks('u1');
+    expect(tasks.map((t) => [t.applicationId, t.checkUrl])).toEqual([['ok', 'https://jobs.lever.co/acme/1-2/apply'], ['no-check', null], ['maybe-sent', null], ['left-out', null], ['other-site', null]]);
+  });
+
+  it('in a round, agrees to terms and reuses written answers as autopilot would, on that form only', async () => {
+    const use = { privacyNotices: true, truthful: true, askTerms: true, handsFree: true };
+    const personal = { context: vi.fn(async () => ({ use: { ...use }, saved: {}, signAs: 'Ada L', jobLocation: null, jobCountries: [], homeCountry: null, company: 'Acme' })) };
+    svc = new ExtensionTasksService(prisma, notifications, undefined, undefined, personal as any);
+    prisma.application.findFirst.mockResolvedValue({
+      inboxItems: [{ payload: { kept: [{ key: 'x', label: 'Why us?', value: 'Because of the maps' }] } }],
+      timeline: [{ id: 't' }],
+      job: { title: 'SWE', url: 'https://jobs.lever.co/acme/1-2', platform: 'lever', externalId: '1-2', company: { name: 'Acme', atsBoardToken: 'acme' } },
+    });
+    const fields = [
+      { key: 'why', label: 'Why us?', fieldType: 'textarea', required: true },
+      { key: 't', label: 'I agree to the terms and conditions', fieldType: 'checkbox', required: true },
+      { key: 'n', label: 'I agree to a non-compete agreement', fieldType: 'checkbox', required: true },
+    ];
+    const ask = async (url: string, from: any) => (await svc.answers('u1', url, fields as any, from)).answers.map((a) => a.value);
+    const round = { applicationId: 'a1', round: true };
+    const [why, terms, binding] = await ask('https://jobs.lever.co/acme/1-2/apply', round);
+    expect(why).toBe('Because of the maps');
+    expect(terms).toBeTruthy();
+    expect(binding).toBeNull();
+    // Another site that names the application gets nothing of this, and neither does an ordinary fill.
+    expect(await ask('https://evil.example/apply', round)).toEqual([null, null, null]);
+    expect(await ask('https://jobs.lever.co/acme/1-2', {})).toEqual([null, null, null]);
   });
 
   it('answers use the resolver (profile, Q&A, null, never signing)', async () => {
@@ -176,7 +215,7 @@ describe('ExtensionTasksService', () => {
     expect(call.data).toMatchObject({ status: 'submitted', stateMachineState: 'submitted', lastError: null });
     expect(call.data.appliedAt).toBeInstanceOf(Date);
     expect(prisma.applicationTimeline.create.mock.calls[0][0].data.details).toContain('Submitted from your browser');
-    expect(prisma.inboxItem.updateMany.mock.calls[0][0].where).toMatchObject({ applicationId: 'a1', kind: 'login', status: 'open' });
+    expect(prisma.inboxItem.updateMany.mock.calls[0][0].where).toMatchObject({ applicationId: 'a1', kind: { in: ['login', 'captcha'] }, status: 'open' });
     expect(notifications.notify).toHaveBeenCalledWith('u1', expect.objectContaining({ kind: 'applied' }));
     expect(r.status).toBe('submitted');
   });

@@ -10,6 +10,7 @@ import { AccountRequest, CodeReply, VaultRequest, isAccountRequest, isVaultReque
 import { Sender, ServerCheck, createAccountService } from '../vault/service';
 import { Vault } from '../vault/vault';
 import { Pending, afterLoad } from './after-submit';
+import { createCheckRound } from './check-round';
 import { LIST_KEY, MAX_PASSED, PICK_KEY, PROFILE_REST_KEY, REACH_REST_KEY, REST_KEY, RETRIED_KEY, RUN_KEY, TRY_EVERY_MIN, listToOpen, nextStep, restUntil, restsAfter, type AutoRun, type RunEnd } from './auto-run';
 import { keepAlarm } from './alarms';
 import { mayRepeat, reach } from './reach';
@@ -53,6 +54,7 @@ async function clearAccountState() {
   const sessionKeys = Object.keys(session).filter(
     (k) =>
       k === RUN_KEY ||
+      k === 'checkRound' ||
       k === REST_KEY ||
       k === REACH_REST_KEY ||
       k === PROFILE_REST_KEY ||
@@ -144,6 +146,20 @@ const clearPending = (tabId: number) => chrome.storage.session.remove(pendingKey
 
 const reportPage = (applicationId: string, outcome: PageOutcome, pageUrl?: string) =>
   api(`/extension/page/${encodeURIComponent(applicationId)}/result`, { method: 'POST', body: { outcome, pageUrl } });
+
+const checks = createCheckRound({
+  memory: chrome.storage.session,
+  tasks: async () => (await api('/extension/tasks')).tasks as Task[],
+  openTab: async (url) => (await chrome.tabs.create({ url })).id,
+  goTo: (tabId, url) => chrome.tabs.update(tabId, { url }),
+  fill: async (tabId, round) => {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.tabs.sendMessage(tabId, { type: 'qwik:fill', round }, { frameId: 0 });
+  },
+  say: (tabId, text) => chrome.tabs.sendMessage(tabId, { type: 'qwik:notice', text }, { frameId: 0 }).catch(() => undefined),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+});
+chrome.tabs.onRemoved.addListener((tabId: number) => void checks.stop(tabId).catch(() => undefined));
 
 // Content scripts must never read the open vault key, even if Chrome changes its default.
 void chrome.storage.session.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -458,7 +474,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       return r;
     }
     case 'pageSubmit': {
-      const r = await api(`/extension/page/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST', body: { url: req.url } });
+      const r = await api(`/extension/page/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST', body: { url: req.url, round: req.round } });
       if (tabId !== undefined) await setPending(tabId, { applicationId: req.applicationId, pressed: true, at: Date.now() });
       return r;
     }
@@ -466,10 +482,22 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       const result = await reportPage(req.applicationId, req.outcome, req.pageUrl);
       if (tabId !== undefined) {
         if (req.outcome === 'not_sent') await setPending(tabId, { applicationId: req.applicationId, pressed: false, at: Date.now() });
-        else await clearPending(tabId);
+        else {
+          await clearPending(tabId);
+          void checks.next(tabId, req.applicationId, req.outcome === 'submitted').catch(() => undefined);
+        }
       }
       return result;
     }
+    case 'checksStart':
+      return checks.start();
+    case 'checksSkip':
+      if (tabId !== undefined && (await checks.has(tabId))) await clearPending(tabId);
+      await checks.next(tabId, req.applicationId, false);
+      return { ok: true };
+    case 'checksStop':
+      if (tabId !== undefined) await checks.stop(tabId);
+      return { ok: true };
     case 'linkedInConnecting':
       await chrome.storage.session.set({ [CONNECTING_KEY]: true });
       return { ok: true };
@@ -672,7 +700,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     case 'analyzePage':
       return api('/extension/analyze', { method: 'POST', body: req.snapshot });
     case 'answers':
-      return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields } });
+      return api('/extension/answers', { method: 'POST', body: { url: req.url, fields: req.fields, applicationId: req.applicationId, round: req.round } });
     case 'saveAnswers':
       return api('/extension/answers/save', { method: 'POST', body: { answers: req.answers } });
     case 'saveJob':
@@ -699,7 +727,7 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
   if (change.status !== 'complete') return;
   void (async () => {
     const pending = await pendingFor(tabId);
-    if (!pending) return;
+    if (!pending) return checks.loaded(tabId);
     let page: { sent: boolean } | null = null;
     try {
       await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
@@ -709,10 +737,11 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }) =
     }
     const { report, forget } = afterLoad(pending, page);
     if (forget) await clearPending(tabId);
-    if (!report) return;
+    if (!report) return checks.loaded(tabId); // the same form again, or its next page
     await reportPage(pending.applicationId, report);
     const text = report === 'submitted' ? 'Sent, and recorded in QwikApply.' : 'Submit was pressed, but the site showed no confirmation. Check your email or the company’s site before trying again.';
     await chrome.tabs.sendMessage(tabId, { type: 'qwik:notice', text }).catch(() => undefined);
+    await checks.next(tabId, pending.applicationId, report === 'submitted');
   })().catch(() => undefined);
 });
 /** Each tab starts by itself once for a job; after that the panel's own button fills again. */
@@ -721,7 +750,7 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { status?: string }, t
   if (change.status !== 'complete' || !tab.url) return;
   const url = tab.url;
   void (async () => {
-    if ((await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] !== true || !(await store()).token) return;
+    if ((await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] !== true || !(await store()).token || (await checks.has(tabId))) return;
     // Asked before our server is: only sites the user allowed.
     if (!/^https:/.test(url) || !(await chrome.permissions.contains({ origins: [`${new URL(url).origin}/*`] }))) return;
     const task = taskFor((await api('/extension/tasks')).tasks as Task[], url);

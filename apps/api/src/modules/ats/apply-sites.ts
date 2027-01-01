@@ -41,6 +41,20 @@ export function noToolsOn(url: string): boolean {
   }
 }
 
+/** Where the form of a posting is, for the sites above: a job page often shows it only after another press. */
+export function formUrlOf(job: { url: string; platform: string; externalId?: string | null; boardToken?: string | null }): string | null {
+  const [board, id] = [job.boardToken, job.externalId].map((v) => (v ? encodeURIComponent(v) : ''));
+  const made: Partial<Record<string, string>> = board && id ? {
+    lever: `https://jobs.lever.co/${board}/${id}/apply`,
+    ashby: `https://jobs.ashbyhq.com/${board}/${id}/application`,
+    workable: `https://apply.workable.com/${board}/j/${id}/apply/`,
+    greenhouse: `https://job-boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`,
+  } : {};
+  if (/^https:\/\/[^/]+\.eu\./i.test(job.url)) return null;
+  const url = made[job.platform] ?? job.url;
+  return maySubmitOn(url) ? url : null;
+}
+
 /** A posting's address without what only says where the visitor came from, so that one job keeps one address. */
 export function withoutTracking(url: string): string {
   const u = new URL(url);

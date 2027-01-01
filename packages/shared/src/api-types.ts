@@ -4996,6 +4996,10 @@ export interface components {
         AnswersRequestDto: {
             url: string;
             fields: components["schemas"]["AnswerFieldDto"][];
+            /** @description The application the form was opened for; its page can have another address than the job. */
+            applicationId?: string;
+            /** @description The user started their waiting checks, so the form is filled and sent as autopilot would. */
+            round?: boolean;
         };
         NewAnswerDto: {
             key: string;
@@ -5038,6 +5042,7 @@ export interface components {
         PageSubmitDto: {
             /** Format: uri */
             url: string;
+            round?: boolean;
         };
         PageResultDto: {
             /**

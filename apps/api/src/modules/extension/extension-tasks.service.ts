@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
 import { AppState } from '../agents/core/state-machine';
 import { QALearnerAgent } from '../agents/specialized/qa-learner.agent';
-import { SUBMITTED_FAMILY_STATUSES, buildTerminalUpdate } from '../automation/run-outcome';
+import { SUBMITTED_FAMILY_STATUSES, SUBMIT_UNCONFIRMED, buildTerminalUpdate } from '../automation/run-outcome';
 import { isShownAnswer, mayWrite } from '../automation/answer-drafts';
 import { parseLocations, pickResumeFile, resumeCompanies, resumeFileName } from '../automation/ats-runner.service';
 import { StorageService } from '../storage/storage.service';
@@ -14,8 +14,10 @@ import { AppStatus } from '../applications/statuses';
 import { type NewAnswer, saveAnswers } from '../profile/saved-answers';
 import { isUserOnly, onlyPromises } from '../../common/form-rules/user-only';
 import { resumeFacts, resumeSkills } from '../profile/resume-facts';
-import { answerPersonal } from '../personal-answers/personal-answers';
+import { answerPersonal, handsFreeTerms } from '../personal-answers/personal-answers';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
+import { isExcludedCompany } from '../linkedin-connections/excluded-company';
+import { formUrlOf } from '../ats/apply-sites';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
 import { AnswerFieldDto } from './dto/extension.dto';
@@ -44,6 +46,14 @@ export interface SavedJob {
 /** Statuses an extension "submitted" report may move to submitted. */
 export const SUBMITTABLE_STATUSES: string[] = [AppStatus.NEEDS_INPUT, AppStatus.MATCHED, AppStatus.QUEUED];
 
+const originOf = (url: string): string | null => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+};
+
 @Injectable()
 export class ExtensionTasksService {
   private readonly logger = new Logger(ExtensionTasksService.name);
@@ -63,9 +73,15 @@ export class ExtensionTasksService {
       // A recorded submit attempt is never offered again: it may already have gone through.
       where: { userId, status: AppStatus.NEEDS_INPUT, lastError: { in: AUTOFILLABLE_NEEDS_INPUT }, submitAttemptedAt: null },
       orderBy: { updatedAt: 'desc' },
-      take: 100,
-      select: { id: true, job: { select: { title: true, url: true, platform: true, company: { select: { name: true } } } } },
+      take: 300,
+      select: {
+        id: true,
+        inboxItems: { where: { kind: 'captcha', status: 'open' }, take: 1, select: { id: true } },
+        timeline: { where: { status: 'NEEDS_INPUT', details: { contains: SUBMIT_UNCONFIRMED } }, take: 1, select: { id: true } },
+        job: { select: { title: true, url: true, platform: true, externalId: true, company: { select: { name: true, atsBoardToken: true } } } },
+      },
     });
+    const settings = rows.some((a) => a.inboxItems?.length) ? await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { excludeCompanies: true } }) : null;
     return {
       tasks: rows.map((a) => ({
         applicationId: a.id,
@@ -73,6 +89,9 @@ export class ExtensionTasksService {
         company: a.job.company?.name ?? '',
         url: a.job.url,
         platform: a.job.platform,
+        // Waits only for a human check, on a site where Submit may be pressed: the form to open for it. One whose
+        // earlier Submit was never confirmed is left out, because it may have arrived.
+        checkUrl: a.inboxItems?.length && !a.timeline?.length && !isExcludedCompany(settings?.excludeCompanies, a.job.company?.name ?? '') ? formUrlOf({ ...a.job, boardToken: a.job.company?.atsBoardToken }) : null,
       })),
     };
   }
@@ -115,17 +134,24 @@ export class ExtensionTasksService {
     return { saved: await saveAnswers(this.prisma, userId, answers) };
   }
 
-  async answers(userId: string, url: string, fields: AnswerFieldDto[]) {
-    const [profile, qa, app, resume, prefs] = await Promise.all([
+  async answers(userId: string, url: string, fields: AnswerFieldDto[], from: { applicationId?: string; round?: boolean } = {}) {
+    const [profile, qa, found, resume, prefs] = await Promise.all([
       this.prisma.applicationProfile.findUnique({ where: { userId } }),
       this.prisma.qAEntry.findMany({ where: { userId, source: { in: ['user', 'resume'] } }, orderBy: { updatedAt: 'desc' }, select: { question: true, answer: true } }),
       this.prisma.application.findFirst({
-        where: { userId, job: { url } },
-        select: { job: { select: { title: true, location: true, countries: true, company: { select: { name: true } } } } },
+        where: from.applicationId ? { userId, id: from.applicationId } : { userId, job: { url } },
+        select: {
+          // What the server worked out before it stopped at the check, and that it got as far as filling the form.
+          ...(from.round ? { inboxItems: { where: { kind: 'captcha' }, orderBy: { createdAt: 'desc' as const }, take: 1, select: { payload: true } }, timeline: { where: { status: 'FILLING' }, take: 1, select: { id: true } } } : {}),
+          job: { select: { title: true, url: true, platform: true, externalId: true, location: true, countries: true, company: { select: { name: true, atsBoardToken: true } } } },
+        },
       }),
       this.prisma.resume.findFirst({ where: { userId, type: 'master' }, orderBy: { updatedAt: 'desc' }, select: { rawText: true, contentJson: true } }),
       this.prisma.jobPreference?.findUnique ? this.prisma.jobPreference.findUnique({ where: { userId }, select: { locations: true } }) : Promise.resolve(null),
     ]);
+    // A page that names an application has to be on the site of that job's form.
+    const formUrl = found && from.applicationId ? formUrlOf({ ...found.job, boardToken: found.job.company?.atsBoardToken }) : null;
+    const app = from.applicationId && (!formUrl || new URL(formUrl).origin !== originOf(url)) ? null : found;
     const rp: ResolverProfile = (profile ?? {}) as ResolverProfile;
     const resumeText = resume ? (resume.rawText?.trim() ? `${resume.rawText}\n${JSON.stringify(resume.contentJson ?? {})}` : JSON.stringify(resume.contentJson ?? {})) : '';
     const ctx = {
@@ -140,9 +166,15 @@ export class ExtensionTasksService {
     };
 
     // Only on a form of the user's own application: another page could ask just to collect them. Promises stay with the user.
-    const personal = app && this.personal ? await this.personal.context(userId, app.job, profile?.country) : null;
+    const personal = app && this.personal ? await this.personal.context(userId, app.job, profile?.country, [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')) : null;
     const mayAnswerAlone = !!personal?.use.handsFree;
-    if (personal) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false };
+    // A form autopilot had filled already, all of its terms read, and that the user now sends from their own browser.
+    const seen = app as { inboxItems?: { payload: unknown }[]; timeline?: unknown[] } | null;
+    const asAutopilot = !!from.round && mayAnswerAlone && !!seen?.inboxItems?.length && !!seen.timeline?.length;
+    const keptRows = asAutopilot ? (seen!.inboxItems![0].payload as { kept?: unknown } | null)?.kept : null;
+    const kept = (Array.isArray(keptRows) ? keptRows : []) as { label: string; value: string }[];
+    const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (personal && !asAutopilot) personal.use = { ...personal.use, privacyNotices: false, surveyConsent: false, jobContact: false, noAiInterviews: false, truthful: false, askTerms: false, handsFree: false };
 
     const answers: { key: string; value: string | null; source: string | null; userOnly: boolean }[] = fields.map((f) => {
       const field: ResolverField = {
@@ -154,6 +186,10 @@ export class ExtensionTasksService {
       };
       const own = personal ? answerPersonal(field, personal) : null;
       if (own) return { key: f.key, value: own, source: 'qa' as const, userOnly: false };
+      const terms = asAutopilot && f.required ? handsFreeTerms(field, personal!) : null;
+      if (terms && terms.do !== 'skip') return { key: f.key, value: terms.value, source: 'qa' as const, userOnly: false };
+      const had = isUserOnly(f.label, f.key) ? undefined : kept.find((k) => plain(k.label) === plain(f.label));
+      if (had && (!f.options?.length || f.options.includes(had.value))) return { key: f.key, value: had.value, source: 'qa' as const, userOnly: false };
       const r = resolveAnswer(field, rp, qa, ctx);
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
@@ -243,7 +279,7 @@ export class ExtensionTasksService {
 
     await this.timeline(applicationId, 'SUBMITTED', 'Submitted from your browser' + (pageUrl ? ` (${pageUrl.slice(0, 200)})` : ''));
     await this.prisma.inboxItem.updateMany({
-      where: { applicationId, userId, kind: 'login', status: 'open' },
+      where: { applicationId, userId, kind: { in: ['login', 'captcha'] }, status: 'open' },
       data: { status: 'answered', resolvedAt: new Date(), response: { acknowledged: true, via: 'extension' } as any },
     });
     await this.notifications.notify(userId, {

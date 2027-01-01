@@ -57,7 +57,7 @@ export class PageApplyService {
    * Taken once, right before the extension presses Submit for the user. The mark stays until the result is known, so a
    * second tab, a reload or our own servers cannot send the application twice.
    */
-  async claimSubmit(userId: string, applicationId: string, url: string) {
+  async claimSubmit(userId: string, applicationId: string, url: string, round = false) {
     const why = await this.cannotSubmit(userId, url);
     if (why) throw new ForbiddenException(why);
     const res = await this.prisma.application.updateMany({
@@ -65,7 +65,7 @@ export class PageApplyService {
       data: { submitAttemptedAt: new Date() },
     });
     if (!res.count) throw new ConflictException('This application was already sent, or may have been. Check before sending it again.');
-    await this.note(applicationId, 'You checked the form and asked QwikApply to press Submit');
+    await this.note(applicationId, round ? 'You started your waiting checks, and QwikApply pressed Submit in your browser' : 'You checked the form and asked QwikApply to press Submit');
     return { ok: true };
   }
 

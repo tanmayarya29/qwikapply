@@ -28,6 +28,15 @@ export interface Task {
   company: string;
   url: string;
   platform: string;
+  /** The form to open for a job that waits only for a human check, on a site where Submit may be pressed. */
+  checkUrl?: string | null;
+}
+
+/** The user's waiting checks, one form after another in one tab. */
+export interface CheckRound {
+  applicationId: string;
+  /** How many more wait after this one. */
+  left: number;
 }
 
 /** From GET /extension/easy-apply. */
@@ -250,13 +259,17 @@ export type BgRequest =
   | { type: 'unlink' }
   | { type: 'tasks' }
   | { type: 'analyzePage'; snapshot: DomSnapshot }
-  | { type: 'answers'; url: string; fields: FieldDescriptor[] }
+  | { type: 'answers'; url: string; fields: FieldDescriptor[]; applicationId?: string; round?: boolean }
   | { type: 'saveAnswers'; answers: SavedAnswer[] }
   | { type: 'saveJob'; url: string; title?: string; company?: string }
   | { type: 'result'; applicationId: string; outcome: 'submitted' | 'abandoned'; pageUrl?: string }
   | { type: 'pageStart'; url: string; title?: string; company?: string }
   /** The user pressed "Submit for me": takes the one allowed attempt. */
-  | { type: 'pageSubmit'; applicationId: string; url: string }
+  | { type: 'pageSubmit'; applicationId: string; url: string; round?: boolean }
+  /** The user starts their waiting checks (popup), goes on without one of them, or stops (the form's tab). */
+  | { type: 'checksStart' }
+  | { type: 'checksSkip'; applicationId: string }
+  | { type: 'checksStop' }
   | { type: 'pageResult'; applicationId: string; outcome: PageOutcome; pageUrl?: string }
   /** From the popup: LinkedIn was connected or disconnected. From a LinkedIn page: signed in or out. */
   | { type: 'linkedInState'; state: 'connected' | 'signed_in' | 'signed_out' | 'off' }

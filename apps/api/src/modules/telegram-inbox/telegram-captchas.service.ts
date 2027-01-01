@@ -12,7 +12,9 @@ const KIND = 'captcha';
 const AT_ONCE = 3;
 
 const TRY_AGAIN = 'Press Try again when you have a minute: we fill in the form again and send you its new check here as a picture.';
-const BY_HAND = 'Open the form in Chrome, do the check and press Submit. The QwikApply extension can fill it in for you first.';
+const BY_HAND = 'Do it in your own Chrome: open the QwikApply extension and press Do the waiting checks. It fills in each form, and you do the check on the page.';
+/** Another try from here would end the same way. */
+const ONLY_BY_HAND = ['no_picture', 'refused'];
 const MAYBE_SENT = 'We pressed Submit on this form before and saw no confirmation. Check your email first, because another try could send it twice.';
 /** Set when an earlier Submit was never confirmed. A later check on the same form clears the application's own marker. */
 const UNCONFIRMED = { where: { status: 'NEEDS_INPUT', details: { contains: SUBMIT_UNCONFIRMED } }, take: 1, select: { id: true } } as const;
@@ -22,6 +24,7 @@ const WHY: Record<string, string> = {
   stopped: 'You left the site’s check that you’re human for later.',
   busy: 'The site asks for a check that you’re human. It came while another one was waiting for you.',
   no_picture: 'The site asks for a check that you’re human, and this one can’t be answered from a picture.',
+  refused: 'The site kept asking for another check after your answers, so we stopped. It may not trust the browser we fill forms in.',
   other: 'The site asks for a check that you’re human.',
 };
 
@@ -79,7 +82,7 @@ export class TelegramCaptchasService {
       const { title, url, company } = application.job;
       const why = String((payload as { why?: unknown } | null)?.why ?? '');
       const maybeSent = !!application.timeline?.length;
-      const byHand = why === 'no_picture';
+      const byHand = ONLY_BY_HAND.includes(why);
       const buttons: TelegramButton[][] = [[{ text: 'Open the form', url }]];
       // Another program reads this bot's messages, so a press would not reach us.
       if (!this.telegram.isUsedElsewhere()) buttons.unshift([{ text: 'Try again', data: `ca:${id}` }]);
@@ -123,7 +126,7 @@ export class TelegramCaptchasService {
       if (!applicationId || !application || seen.has(applicationId)) return [];
       seen.add(applicationId);
       const { title, platform, company } = application.job;
-      if ((payload as { why?: unknown } | null)?.why === 'no_picture' || application.timeline?.length || isExcludedCompany(settings?.excludeCompanies, company.name)) return [];
+      if (ONLY_BY_HAND.includes(String((payload as { why?: unknown } | null)?.why ?? '')) || application.timeline?.length || isExcludedCompany(settings?.excludeCompanies, company.name)) return [];
       return [{ id, applicationId, label: `${title} at ${company.name}`, platform, boardToken: company.atsBoardToken }];
     });
   }

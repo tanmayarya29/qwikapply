@@ -32,7 +32,7 @@ const tick = async (n = 1) => {
 };
 const settle = async () => { for (let k = 0; k < 60; k++) await Promise.resolve(); };
 
-function flow(maySubmit = true, html = FORM) {
+function flow(maySubmit = true, html = FORM, round?: any) {
   document.body.innerHTML = html;
   views = [];
   wake = [];
@@ -46,7 +46,7 @@ function flow(maySubmit = true, html = FORM) {
     saveAnswers: vi.fn(async (a: unknown[]) => ({ saved: a.length })),
   };
   const openTab = vi.fn();
-  const f = createFlow({ doc: document, api, render: (v) => views.push(v), openTab, replySeconds: 5, sleep: () => new Promise<void>((r) => wake.push(r)) });
+  const f = createFlow({ doc: document, api, render: (v) => views.push(v), openTab, round, replySeconds: 5, sleep: () => new Promise<void>((r) => wake.push(r)) });
   return { ...f, openTab };
 }
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -249,5 +249,73 @@ describe('reading the page', () => {
     document.body.innerHTML = '<form><input id="years" placeholder="Years of Go"><input id="city" placeholder="City"></form>';
     expect(findApplicationForm(document)).toBeNull();
     expect(findUserForm(document)).not.toBeNull();
+  });
+});
+
+describe('a round of waiting checks', () => {
+  const DONE = FORM.replace(/<label for="visa">[\s\S]*<\/textarea>/, '<label for="ph">Phone</label><input id="ph" name="phone" type="tel"><label for="cv">Resume</label><input id="cv" type="file" name="resume">');
+  const CHECK = '<iframe id="c" src="https://www.google.com/recaptcha/api2/anchor?k=1"></iframe>';
+  const round = () => ({ applicationId: 'a1', left: 2, skip: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) });
+  const openCheck = () => {
+    const c = $('#c');
+    c.getBoundingClientRect = () => ({ width: 300, height: 74, bottom: 100, right: 300, top: 1, left: 1 }) as DOMRect;
+    c.getClientRects = () => [{}] as any;
+    Object.defineProperty(c, 'offsetParent', { value: document.body });
+  };
+  const run = async (f: { fill: () => Promise<unknown> }) => { void f.fill(); await settle(); };
+
+  it('waits for the user to do the check, then sends the complete form by itself, once', async () => {
+    const f = flow(true, DONE.replace('</form>', `<textarea name="g-recaptcha-response" hidden></textarea></form>${CHECK}`), round());
+    openCheck();
+    const clicked = vi.fn();
+    $('#send').addEventListener('click', clicked);
+    await run(f);
+    await tick(8);
+    expect(last().status).toMatch(/Please do it yourself. QwikApply then sends the form/);
+    expect(clicked).not.toHaveBeenCalled();
+    $<HTMLTextAreaElement>('[name="g-recaptcha-response"]').value = 'done by the user';
+    await tick(20);
+    expect(api.claimSubmit).toHaveBeenCalledTimes(1);
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Submit to the user when a question was open', async () => {
+    const f = flow(true, DONE.replace('<button', '<label for="np">Notice period? *</label><input id="np" name="np" required><button'), round());
+    await run(f);
+    await tick(2);
+    $<HTMLInputElement>('#np').value = '30 days';
+    await tick(8);
+    expect(api.claimSubmit).not.toHaveBeenCalled();
+    expect(act('Submit for me')!.disabled).toBe(false);
+  });
+
+  it('goes on without a job whose form is gone, or that is not the one that waited', async () => {
+    const gone = round();
+    await run(flow(true, '<p>No longer open</p>', gone));
+    await tick(20);
+    expect(gone.skip).toHaveBeenCalledTimes(1);
+    const other = { ...round(), applicationId: 'a2' };
+    await run(flow(true, DONE, other));
+    await tick(5);
+    expect(other.skip).toHaveBeenCalledTimes(1);
+    expect(api.claimSubmit).not.toHaveBeenCalled();
+  });
+
+  it('a check left open after Submit can be skipped, and nothing counts as sent', async () => {
+    const r = round();
+    const f = flow(true, DONE, r);
+    $('#send').addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', CHECK);
+      openCheck();
+    });
+    await run(f);
+    await tick(8);
+    expect(last().status).toMatch(/asks for a human check/);
+    act('Skip this one (2 more)')!.run();
+    await settle();
+    await tick(3);
+    expect(api.report).toHaveBeenCalledWith('a1', 'not_sent', expect.any(String));
+    expect(api.report).toHaveBeenCalledTimes(1);
+    expect(r.skip).toHaveBeenCalledTimes(1);
   });
 });
