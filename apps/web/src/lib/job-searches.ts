@@ -41,4 +41,4 @@ export function jobSearches(roles: string[], places: string[]): { jobs: JobSearc
 
 /** People at a company, for the user to pick who to write to. */
 export const peopleSearchUrl = (company: string, role?: string) =>
-  link('https://www.linkedin.com/search/results/people/', { keywords: [company, role].filter(Boolean).join(' ') });
+  link('https://www.linkedin.com/search/results/people/', { keywords: [`"${company}"`, role].filter(Boolean).join(' ') });

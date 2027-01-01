@@ -982,6 +982,7 @@ model LinkedInReach {
   /// request (connection request) | message (referral message to a connection)
   kind          String
   /// sending | sent | unconfirmed | skipped (nothing was sent) | none (the search showed nobody; profileUrl is null)
+  /// | none_unquoted (the same, from before the search quoted the company's name; counts for nothing)
   state         String
   profileUrl    String?
   name          String?
