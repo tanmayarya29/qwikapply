@@ -157,8 +157,9 @@ export class SiteApplyService {
         data: { location, ...whoCanApply({ title: dto.title, location: place, description: '' }) },
       });
     }
-    const concern = site === 'instahyre' ? null : await this.jobs.concern(userId, applicationId);
-    if (concern) {
+    const concern = await this.jobs.concern(userId, applicationId);
+    // Instahyre lists jobs in India and often names no place, so a job whose country is not known still goes on there.
+    if (concern && !(site === 'instahyre' && concern.reason === 'country')) {
       if (created) await this.prisma.application.deleteMany({ where: { id: applicationId, userId, status: AppStatus.MATCHED, submitAttemptedAt: null } });
       throw new ConflictException(concern.message);
     }

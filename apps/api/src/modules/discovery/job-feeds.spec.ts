@@ -148,7 +148,7 @@ describe('new public feeds and keyed country connectors', () => {
       <jobDescriptions><jobDescription><name>Role</name><value>&lt;p&gt;Go services&lt;/p&gt;</value></jobDescription></jobDescriptions>
     </position></workzag-jobs>`);
     expect(per).toHaveLength(1);
-    expect(per[0]).toMatchObject({ source: 'personio', externalId: 'examplede:55', location: 'Munich, Germany', companyName: 'ExampleDE' });
+    expect(per[0]).toMatchObject({ source: 'personio', externalId: 'examplede:55', location: 'Munich', companyName: 'ExampleDE' });
   });
 
   it('maps USAJOBS, Adzuna, and The Muse with host guards', () => {

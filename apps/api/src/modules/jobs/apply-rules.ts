@@ -55,11 +55,12 @@ export async function applyConcerns(
       if ((listed && !listed.has(r.id)) || noSponsor(r.job)) {
         return { reason: 'visa', message: `This job is abroad, and nothing shows that ${company} sponsors a visa for it.` };
       }
-      if (listed && !r.job.countries.length) {
-        return { reason: 'country', message: 'We don’t know which country this job is in yet, so we can’t check your visa rule.' };
-      }
       if (days > 0 && (earlier.some(recent) || chosen.some((o) => o.job.companyId === r.job.companyId))) {
         return { reason: 'company', message: `You already have an application at ${company} from the last ${days} days.` };
+      }
+      // Last, because one caller lets it pass and the rules above have to hold there too.
+      if (listed && !r.job.countries.length) {
+        return { reason: 'country', message: 'We don’t know which country this job is in yet, so we can’t check your visa rule.' };
       }
       return null;
     })();

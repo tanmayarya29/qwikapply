@@ -212,6 +212,20 @@ function sameQualifiers(a: string, b: string): boolean {
   return true;
 }
 
+const NEGATION = /\b(?:not|never|without|cannot)\b/;
+const numbersIn = (s: string) => s.split(' ').map((w) => (NUMBER_WORDS.indexOf(w) > 0 ? String(NUMBER_WORDS.indexOf(w)) : w)).filter((w) => /^\d/.test(w)).sort().join(' ');
+
+/**
+ * Nearly the same words, but another question: "3 days a week" and "5 days a week", "with Java" and "with Python",
+ * "relocate to Berlin" and "relocate to Dubai". An answer to one is no answer to the other, however alike they look.
+ */
+function asksAnother(a: string, b: string): boolean {
+  if (numbersIn(a) !== numbersIn(b) || NEGATION.test(a) !== NEGATION.test(b)) return true;
+  const ta = contentTokens(a);
+  const tb = contentTokens(b);
+  return [...ta].some((t) => !tb.has(t)) && [...tb].some((t) => !ta.has(t));
+}
+
 export const YES_RE = /^(yes|true|y)\b/i;
 export const NO_RE = /^(no|false|n)\b/i;
 const NA_RE = /^n\/?a$/i;
@@ -314,7 +328,7 @@ export function questionSimilarity(a: string, b: string, companyA?: string | nul
   const ca = normalizeQuestion(companyA ?? '');
   const cb = normalizeQuestion(companyB ?? '');
   if (ca && cb && ca !== cb && (` ${na} `.includes(` ${ca} `) || ` ${nb} `.includes(` ${cb} `))) return 0;
-  if (!sameQualifiers(na, nb)) return 0;
+  if (!sameQualifiers(na, nb) || asksAnother(na, nb)) return 0;
   const raw = jaccard(na, nb);
   const ta = contentTokens(na);
   const tb = contentTokens(nb);
@@ -326,7 +340,7 @@ export function questionSimilarity(a: string, b: string, companyA?: string | nul
 }
 
 export const RE_SERVING_NOTICE = /\b(?:serving|serve)\b.*\bnotice\b|\bon (?:your )?notice period\b/;
-export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b|\bwhen (?:can|could|would|will|are) you (?:\w+ ){0,3}(?:join|available to join)\b|\bjoining (?:time|availability|timeline)\b/;
+export const RE_NOTICE = /\bnotice period\b|\bnotice\b.*\b(?:days?|weeks?|months?|give|serve|required)\b|\b(?:how much|your|current) notice\b|^notice$|\bhow (?:soon|quickly) (?:are|can|could|would|will) you (?:\w+ ){0,3}(?:join|start)\b|\bwhen (?:can|could|would|will|are) you (?:\w+ ){0,3}(?:join|available to join)\b(?! (?:a|an|the|our|us for) (?:\w+ )?(?:call|meeting|interview))|\bjoining (?:time|availability|timeline)\b/;
 export const RE_START_DATE = /\b(start date|earliest start|available to start|when can you start|availability date|date available)\b/;
 const RE_LATE_A = /\boverlap\w*|\b(night|evening|late|overnight) (shifts?|hours)\b|\bshifts?\b|\bwork(ing)? (late|nights?|evenings?)\b|\b(us|north american|pst|est|pacific|eastern) (business |working |office )?hours\b|\boff hours\b/;
 const RE_LATE_B = /\b(us|u s|pst|pt|est|et|cst|pacific|eastern|central|time ?zones?|north america\w*|overseas|onshore|hours|shifts?)\b/;
@@ -586,8 +600,8 @@ function fromProfile(n: string, f: ResolverField, p: ResolverProfile, ctx: Omit<
     return String(years);
   }
 
-  // Someone else's details ("their full name", "your referrer's email").
-  if (/\b(?:their|referr\w*|manager s?|reference s?|emergency)\b/.test(n)) return undefined;
+  // Someone else's details ("their full name", "your referrer's email", "legal name of your employer").
+  if (/\b(?:their|referr\w*|manager s?|reference s?|emergency)\b/.test(n) || /\bname of (?:the |your )?(?:\w+ )?(?:employer|company|organi[sz]ation|business|university|college|school|institution)\b/.test(n)) return undefined;
   if (/\bfirst(?: name)?(?: and)? last\b|\bfull (?:legal )?name\b|\blegal name\b/.test(n)) return full;
   if (/\bfirst name\b|\bgiven name\b|^first$|\bpreferred (first )?name\b|\bname (?:(?:would )?you|you (?:would|d)) (?:prefer|like)\b/.test(n)) return p.firstName ?? null;
   if (/\blast name\b|\bsurname\b|\bfamily name\b|^last$/.test(n)) return p.lastName ?? null;
@@ -677,14 +691,14 @@ function fromQA(n: string, f: ResolverField, qa: ResolverQAEntry[], company: str
       const otherCompany = !!company && ` ${n} `.includes(` ${company} `) && !` ${nq} `.includes(` ${company} `);
       if (nq === n) return { e, score: 1, converted: null as string | null };
       if (otherCompany && (!isChoice(f) || asksWorkedThere(n))) return { e, score: 0, converted: null as string | null };
-      const rawScore = jaccard(nq, n);
-      let score = rawScore;
+      const another = asksAnother(nq, n);
+      let score = another ? 0 : jaccard(nq, n);
       let converted: string | null = null;
       const wq = whyCanon(nq);
       const wn = whyCanon(n);
       if (wq && wn && wq === wn) {
         score = 0.95;
-      } else if (sameQualifiers(nq, n)) {
+      } else if (!another && sameQualifiers(nq, n)) {
         const qContent = contentTokens(nq);
         const shared = sharedCount(qContent, nContent);
         if (shared >= 2) {

@@ -463,7 +463,8 @@ export function mapPersonioXml(board: BoardEntry, xml: string): FeedJob[] {
       title,
       url,
       companyName: $(el).find('subcompany').first().text().trim() || board.name,
-      location: office ? `${office}, Germany` : 'Germany',
+      // The feed names an office, not a country, and these companies hire in several: one is never guessed.
+      location: office,
       descriptionHtml: descParts.join('\n') || combined || '',
       jobType: emp || undefined,
       postedAt: createdAt ? validDate(new Date(createdAt)) : undefined,

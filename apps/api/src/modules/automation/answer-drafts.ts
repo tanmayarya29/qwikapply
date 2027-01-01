@@ -108,11 +108,16 @@ export function checkedDraft(d: { draft?: string | null; evidence?: string[] } |
   const text = normalizeQuestion(resume);
   const quotes = (d!.evidence ?? []).map(normalizeQuestion).filter((e) => e.length >= 8);
   if (!quotes.length || !quotes.every((e) => text.includes(e))) return null;
-  if (/^yes\b/i.test(draft)) return null;
+  return !/^yes\b/i.test(draft) && numbersShown(draft, resume) ? draft : null;
+}
+
+/** Every number in the text, in digits or in words, is in the resume or the earlier answers too. */
+function numbersShown(draft: string, corpus: string): boolean {
+  const known = normalizeQuestion(corpus).split(' ');
   const inWords = [...draft.toLowerCase().matchAll(NUMBER_WORDS)].map((m) => m[0]);
-  if (!inWords.every((w) => text.split(' ').includes(w) || new RegExp(`(?<![\\d.,])${WORD_VALUE[w]}(?!\\d)`).test(resume))) return null;
+  if (!inWords.every((w) => known.includes(w) || new RegExp(`(?<![\\d.,])${WORD_VALUE[w]}(?!\\d)`).test(corpus))) return false;
   const numbers = draft.match(/\d+(?:[.,]\d+)*/g) ?? [];
-  return numbers.every((n) => new RegExp(`(?<![\\d.,])${n.replace(/[.,]/g, '\\$&')}(?!\\d)`).test(resume)) ? draft : null;
+  return numbers.every((n) => new RegExp(`(?<![\\d.,])${n.replace(/[.,]/g, '\\$&')}(?!\\d)`).test(corpus));
 }
 
 export type Draft = { key: string; draft: string | null; evidence: string[] };
@@ -126,3 +131,7 @@ export function checkedAnswer(d: Draft | undefined, q: InboxQuestion, corpus: { 
 
 export const isSafeAnswer = (text: string, q: InboxQuestion, corpus: { resume: string; answers: string }, job?: { title: string; company: string }): boolean =>
   !saysTooLittle(q.label, text) && !namesUnshown(text, `${corpus.resume}\n${corpus.answers}`, `${q.label} ${q.description ?? ''}`, job);
+
+/** The same checks for an answer that came without quotes to compare. */
+export const isShownAnswer = (text: string, q: InboxQuestion, corpus: { resume: string; answers: string }, job?: { title: string; company: string }): boolean =>
+  text.length <= 2000 && !/^yes\b/i.test(text) && numbersShown(text, `${corpus.resume}\n${corpus.answers}`) && isSafeAnswer(text, q, corpus, job);

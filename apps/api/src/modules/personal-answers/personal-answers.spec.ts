@@ -54,6 +54,23 @@ describe('work permit and sponsorship', () => {
     }
   });
 
+  it.each([
+    ['I need sponsorship', 'I do not need a sponsor'],
+    ['Yes, I will require sponsorship', 'No, I will not require any sponsorship'],
+    ['I require employer sponsorship', 'I do not require employer sponsorship'],
+    ['I need visa sponsorship', 'I don’t need any visa sponsorship'],
+    ['I require sponsorship to work here', 'I do not now or currently require any visa sponsorship'],
+    ['I require sponsorship to work here', 'I can work here with no need for sponsorship'],
+    ['I am not eligible to work here without visa sponsorship', 'I am eligible to work here without needing any sponsorship'],
+  ])('tells "%s" from "%s"', (needs, free) => {
+    const f = q('Are you authorized to work in this country without sponsorship?', [`Yes, ${free}`, `No, ${needs}`]);
+    expect(ask(f)).toBe(f.options![0]);
+    expect(ask(f, abroad)).toBe(f.options![1]);
+    const text = q('Will you require sponsorship?', []);
+    expect([clashesWithSaved(text, free, ctx()), clashesWithSaved(text, needs, ctx())]).toEqual([false, true]);
+    expect([clashesWithSaved(text, free, ctx(abroad)), clashesWithSaved(text, needs, ctx(abroad))]).toEqual([true, false]);
+  });
+
   it('picks the sentence that says the same as the saved answer', () => {
     const status = q('Work Authorization', ['I am authorized to work for any employer in this country.', "I require Example's sponsorship to work here (e.g. H-1B)", 'My status is unknown.']);
     expect(ask(status)).toBe(status.options![0]);
