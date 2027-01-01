@@ -3,7 +3,7 @@ import { AnalyzePageResponseDto, EasyApplyStartedDto, EasyApplyStatusDto, Extens
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { AnalyzePageDto, AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInJobDto, LinkedInKeepDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
+import { AnalyzePageDto, AnswersRequestDto, CreateDeviceDto, EasyApplyResultDto, EasyApplyStartDto, EasyApplyStatusQueryDto, LinkedInCompanyApplyDto, LinkedInHoldDto, LinkedInRunDto, LinkedInJobDto, LinkedInKeepDto, LinkedInStateDto, PageResultDto, PageStartDto, PageSubmitDto, ReachClaimDto, ReachNoneDto, ReachResultDto, SaveAnswersDto, SaveJobDto, TaskResultDto } from './dto/extension.dto';
 import { PageAnalyzerAgent } from '../agents/specialized/page-analyzer.agent';
 import { DueSitesDto } from '../profile/dto/profile-response.dto';
 import { ReadSiteProfileDto } from '../profile/dto/profile.dto';
@@ -258,6 +258,15 @@ export class ExtensionController {
   @ApiCreatedResponse({ type: OkDto })
   reachResult(@CurrentUser('sub') userId: string, @Param('id') id: string, @Body() dto: ReachResultDto) {
     return this.reach.report(userId, id, dto);
+  }
+
+  @Public()
+  @UseGuards(ExtensionDeviceGuard)
+  @Post('linkedin/run')
+  @ApiCreatedResponse({ type: OkDto })
+  async linkedInRun(@CurrentUser('sub') userId: string, @Body() dto: LinkedInRunDto) {
+    await this.easyApply.lastRun(userId, dto);
+    return { ok: true };
   }
 
   @Public()

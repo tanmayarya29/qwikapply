@@ -10,7 +10,7 @@ import type { FieldItem } from './autofill';
 import { banner } from './banner';
 import { closeEasyApplyModal, closeSentNotice, detectBlocker, fillEasyApply, findModal, findSubmit, pressSubmit, readJobPage, waitForUser } from './easy-apply';
 import { pageProblem } from './job-fit';
-import { advanceAfterSubmit, advanceJob, nextJob, passOver, send, sleep } from './next-job';
+import { advanceAfterSubmit, advanceJob, nextJob, passOver, runJob, send, sleep } from './next-job';
 import { buildPageSnapshot } from './page-snapshot';
 import type { PageSnapshotAnalysis } from '../shared/types';
 import { currentValue } from './page';
@@ -68,21 +68,22 @@ async function run() {
   let autoContinue = false;
   let jobUrl: string | undefined;
   /** In the tab that works by itself, this job is over. */
-  const end = (how: 'done' | 'stopped') => (alone ? send({ type: 'autoEnd', end: how }) : Promise.resolve());
-  const moveOn = async (note: string) => {
+  let names: { title?: string; company?: string } = {};
+  const end = (how: 'done' | 'stopped', why: string) => (alone ? send({ type: 'autoEnd', end: how, job: runJob(names, why) }) : Promise.resolve());
+  const moveOn = async (note: string, why = note) => {
     banner(`${note} Moving to the next job…`, nextJob);
     const closed = await closeEasyApplyModal(document, sleep);
     if (!closed) {
       const blocker = detectBlocker(document);
       if (alone) {
         if (blocker && blocker !== 'login_wall') await send({ type: 'linkedInHold', reason: blocker }).catch(() => undefined);
-        await end('stopped');
+        await end('stopped', blocker ? STOP_TEXT[blocker] : `${why} Its form could not be closed.`);
       } else {
         banner(blocker ? 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself.' : 'Close the open form before moving to the next job.', nextJob);
       }
       return;
     }
-    if (alone) return passOver(jobUrl);
+    if (alone) return passOver(jobUrl, runJob(names, why));
     await sleep(1500);
     await advanceJob().catch((e: Error) => banner(e.message, nextJob));
   };
@@ -91,7 +92,7 @@ async function run() {
     const url = linkedInJobUrl(location.href);
     if (!url) {
       banner('Open a LinkedIn job first.');
-      if (alone) await end('done');
+      if (alone) await end('done', 'The job was no longer open.');
       return;
     }
     jobUrl = url;
@@ -100,34 +101,34 @@ async function run() {
       banner(wall === 'login_wall' ? STOP_TEXT.login_wall : 'LinkedIn is asking for a check or showing a warning. Please deal with it yourself first.');
       if (alone) {
         if (wall !== 'login_wall') await send({ type: 'linkedInHold', reason: wall }).catch(() => undefined);
-        await end('stopped');
+        await end('stopped', STOP_TEXT[wall]);
       }
       return;
     }
     const page = readJobPage(document);
     if (page.kind === 'external') {
       banner('This job takes applications on the company’s own site. Open it there and use Autofill.', nextJob);
-      if (alone) await passOver(jobUrl);
+      if (alone) await passOver(jobUrl, runJob(names, 'It takes applications on the company’s own site.'));
       return;
     }
     if (page.kind === 'applied') {
       banner('LinkedIn says you have already applied to this job.', nextJob);
-      if (alone) await passOver(jobUrl);
+      if (alone) await passOver(jobUrl, runJob(names, 'You have already applied to it.'));
       return;
     }
     if (page.kind === 'none') {
       banner('There is no Easy Apply button on this page.', nextJob);
-      if (alone) await passOver(jobUrl);
+      if (alone) await passOver(jobUrl, runJob(names, 'It has no Easy Apply button.'));
       return;
     }
 
     const status = await send<EasyApplyStatus>({ type: 'easyStatus', url });
     autoContinue = status.auto && (alone || status.autoNow);
-    const names = jobNames(page.label, document.title);
+    names = jobNames(page.label, document.title);
     const problem = pageProblem(status, names.title ?? '');
     if (problem) {
       banner(problem, nextJob);
-      if (alone) return void (await passOver(jobUrl));
+      if (alone) return void (await passOver(jobUrl, runJob(names, problem)));
       return;
     }
 
@@ -159,13 +160,13 @@ async function run() {
           banner(analysis.reasoning, nextJob);
           await report('stopped', analysis.blocker);
           if (analysis.blocker !== 'login_wall') await send({ type: 'linkedInHold', reason: analysis.blocker }).catch(() => undefined);
-          if (alone) await end('stopped');
+          if (alone) await end('stopped', STOP_TEXT[analysis.blocker]);
           return;
         }
       }
       await report('stopped', result.reason, byItself ? result.questions : undefined);
       if (WALLS.includes(result.reason)) {
-        if (alone) await end('stopped');
+        if (alone) await end('stopped', STOP_TEXT[result.reason]);
         return;
       }
       if (autoContinue) {
@@ -173,9 +174,10 @@ async function run() {
           result.reason === 'question_unanswered'
             ? 'Saved unknown questions to Inbox.'
             : `Skipped (${result.reason.replace(/_/g, ' ')}).`,
+          result.reason === 'question_unanswered' ? 'It asks something only you can answer. The question is in your Inbox.' : STOP_TEXT[result.reason],
         ));
       }
-      if (alone) return void (await end('done'));
+      if (alone) return void (await end('done', STOP_TEXT[result.reason]));
       if (result.reason === 'closed') return banner(STOP_TEXT.closed, again, nextJob);
       // The user may finish the form without us.
       if (CAN_CARRY_ON.includes(result.reason) || result.reason === 'form_changed') void follow(mine, report, false).catch(() => undefined);
@@ -193,12 +195,12 @@ async function run() {
       if (sent === 'submitted' && autoContinue) {
         banner('Sent, and recorded in QwikApply. Moving to the next job…', nextJob);
         await closeSentNotice(document, sleep);
-        if (alone) return void (await advanceAfterSubmit(jobUrl));
+        if (alone) return void (await advanceAfterSubmit(jobUrl, runJob(names, 'Sent.')));
         await sleep(1500);
         return void (await advanceJob().catch((e: Error) => banner(e.message, nextJob)));
       }
       banner(sent === 'submitted' ? 'Sent, and recorded in QwikApply.' : STOP_TEXT[sent], nextJob);
-      return void (await end(sent === 'submitted' ? 'done' : 'stopped'));
+      return void (await end(sent === 'submitted' ? 'done' : 'stopped', sent === 'submitted' ? 'Sent.' : STOP_TEXT[sent]));
     }
     banner(`The form is filled${result.resume ? `, with ${result.resume}` : ''}. Check every answer, then press Submit yourself.`);
     await report('ready');
@@ -210,10 +212,10 @@ async function run() {
     await report('stopped', 'error').catch(() => undefined);
     const fatalError = /\b(?:unlinked|not linked|401|403|429|limit|cap|paused|network|failed to fetch|offline)\b/i.test(message);
     if (autoContinue && !detectBlocker(document) && (alone || (applicationId !== null && !fatalError))) {
-      await moveOn('Skipped after error.').catch(() => end('done'));
+      await moveOn('Skipped after error.', message).catch(() => end('done', message));
       return;
     }
-    await end('done').catch(() => undefined);
+    await end('done', message).catch(() => undefined);
   } finally {
     busy = false;
   }

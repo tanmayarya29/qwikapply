@@ -1,6 +1,7 @@
 import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { CompanyPostingDto } from '../../job-sites/dto/job-sites.dto';
 import { JobLeadDto } from '../../job-leads/dto/job-lead.dto';
+import { LinkedInRunDto } from './extension.dto';
 
 export class LinkCodeDto {
   code: string;
@@ -33,6 +34,10 @@ export class EasyApplyRulesDto {
   graduationYears: number[];
 }
 
+export class LinkedInLastRunDto extends LinkedInRunDto {
+  at: string;
+}
+
 export class EasyApplyStatusDto {
   /** false when an admin has stopped Easy Apply for everyone. */
   available: boolean;
@@ -51,6 +56,8 @@ export class EasyApplyStatusDto {
   autoNow: boolean;
   /** A job it stopped at whose questions the user has answered since: that one first. */
   retryUrl: string | null;
+  /** What the extension did the last time it worked by itself. */
+  lastRun: LinkedInLastRunDto | null;
   /** null: the user turned "only jobs that fit" off. */
   rules: EasyApplyRulesDto | null;
 }

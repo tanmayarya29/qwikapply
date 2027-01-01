@@ -1,4 +1,4 @@
-import type { ProfileRunState, ReachRunState } from '../shared/types';
+import type { ProfileRunState, ReachRunState, RunJob } from '../shared/types';
 
 /**
  * Working through LinkedIn without a press, for a user who turned that on in Settings after its warning. One job at a
@@ -29,6 +29,8 @@ export interface AutoRun {
   lastNavUrl?: string;
   /** Whether this run already recovered once from a LinkedIn /404/ redirect. */
   recovered404?: boolean;
+  /** What came of each job so far. */
+  jobs?: RunJob[];
   /** Set when the tab is there to write to someone. */
   reach?: ReachRunState;
   /** Set when the tab is there to read the user's own profile. */

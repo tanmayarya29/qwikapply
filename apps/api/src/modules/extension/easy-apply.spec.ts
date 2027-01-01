@@ -59,6 +59,17 @@ describe('turning Easy Apply on', () => {
   });
 });
 
+describe('what it did by itself', () => {
+  it('keeps the last run and gives it back with the state', async () => {
+    const { svc, prisma } = setup();
+    await svc.lastRun('u1', { jobs: [{ title: 'Backend Engineer', company: 'Acme', why: 'Sent.' }] }, NOW);
+    const { linkedinLastRun } = prisma.autopilotSettings.update.mock.calls[0][0].data;
+    expect(linkedinLastRun).toMatchObject({ at: NOW.toISOString(), jobs: [{ why: 'Sent.' }] });
+    expect((await setup({ settings: { linkedinLastRun } }).svc.status('u1', NOW)).lastRun).toEqual(linkedinLastRun);
+    expect((await setup().svc.status('u1', NOW)).lastRun).toBeNull();
+  });
+});
+
 describe('when it may start', () => {
   it.each([
     ['stopped_for_everyone', { on: false }],

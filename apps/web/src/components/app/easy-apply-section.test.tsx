@@ -10,7 +10,7 @@ vi.mock('@/lib/api', async (orig) => {
   return { ...real, api: { ...real.api, easyApply: { get: vi.fn(), set: vi.fn(), setAuto: vi.fn() }, reach: { get: vi.fn(), set: vi.fn() }, autopilot: { ...real.api.autopilot, get: vi.fn(), update: vi.fn() } } };
 });
 
-const status = { available: true, enabled: false, allowed: false, code: 'off', reason: '', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, auto: false, autoNow: false, retryUrl: null, rules: null };
+const status = { available: true, enabled: false, allowed: false, code: 'off', reason: '', nextAllowedAt: null, startedToday: 0, dailyLimit: 10, auto: false, autoNow: false, retryUrl: null, lastRun: null, rules: null };
 const reach = { enabled: false, requestsToday: 0, messagesToday: 0, requestLimit: 5, messageLimit: 5, recent: [] };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><EasyApplySettings /></QueryClientProvider>);
 
@@ -75,4 +75,13 @@ it('writes to people only after its warning, and lists whom it wrote to', async 
   expect(await screen.findByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', sent.profileUrl);
   expect(screen.getByRole('list', { name: 'Sent by itself' })).toHaveTextContent('Message to Asha Rao about Backend Engineer at Acme. LinkedIn did not confirm it');
   expect(screen.getByText(/1 of 5 messages/)).toBeInTheDocument();
+});
+
+it('shows what it did the last time it worked by itself', async () => {
+  const lastRun = { at: new Date().toISOString(), note: 'No other job on this list fits (25 seen).', jobs: [{ title: 'Backend Engineer', company: 'Acme', why: 'Fit 40%, below 60%.' }] };
+  vi.mocked(api.easyApply.get).mockResolvedValue({ ...status, enabled: true, auto: true, lastRun } as never);
+  show();
+  expect(await screen.findByText(/Backend Engineer at Acme/)).toBeInTheDocument();
+  expect(screen.getByText('Fit 40%, below 60%.')).toBeInTheDocument();
+  expect(screen.getByText(/25 seen/)).toBeInTheDocument();
 });

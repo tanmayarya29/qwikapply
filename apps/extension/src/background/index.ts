@@ -1,4 +1,4 @@
-import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, GovQueue, GovQueueJob, GovRunState, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, Task } from '../shared/types';
+import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, GovQueue, GovQueueJob, GovRunState, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, RunJob, Task } from '../shared/types';
 import { isOfficialPage } from '../shared/official';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
@@ -261,12 +261,16 @@ const setGoing = (tabId: number, url: string | null) => chrome.storage.session.s
 const AWAY_S = 120;
 const isAway = async () => (await chrome.idle.queryState(AWAY_S)) === 'idle';
 const autoRun = async () => (await chrome.storage.session.get(RUN_KEY))[RUN_KEY] as AutoRun | undefined;
-async function endRun(end: RunEnd) {
+async function endRun(end: RunEnd, last: { job?: RunJob; note?: string } = {}) {
   const run = await autoRun();
   if (!run) return;
   await chrome.storage.session.remove(RUN_KEY); // first: closing the tab below is not the user's doing
   const rest = restUntil(end, Date.now());
   await chrome.storage.session.set(Object.fromEntries(restsAfter(end, run).map((key) => [key, rest])));
+  if (!run.reach && !run.profile) {
+    const jobs = [...(run.jobs ?? []), ...(last.job ? [last.job] : [])].slice(-20);
+    await api('/extension/linkedin/run', { method: 'POST', body: { jobs, note: last.note ?? (end === 'closed' ? 'The tab was closed.' : undefined) } }).catch(() => undefined);
+  }
   // Where LinkedIn stepped in, the user should see it.
   if (end === 'done' || end === 'empty') await chrome.tabs.remove(run.tabId).catch(() => undefined);
 }
@@ -286,7 +290,7 @@ async function autoStartInner(force = false): Promise<{ started: boolean; reason
   const run = await autoRun();
   const rest = await chrome.storage.session.get([REST_KEY, REACH_REST_KEY, PROFILE_REST_KEY]);
   const step = (key: string) => nextStep(run, force ? undefined : (rest[key] as number | undefined), Date.now());
-  if (step(REST_KEY) === 'replace') await endRun('done');
+  if (step(REST_KEY) === 'replace') await endRun('done', { note: 'LinkedIn took too long.' });
   const active = await autoRun();
   const stepAfter = (key: string) => nextStep(active, force ? undefined : (rest[key] as number | undefined), Date.now());
   if (!force && stepAfter(PROFILE_REST_KEY) === 'start') {
@@ -538,17 +542,18 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       const run = await autoRun();
       if (!run || run.tabId !== tabId) return { more: false };
       if (req.url) await markOpened(req.url);
-      await chrome.storage.session.set({ [RUN_KEY]: { ...run, passed: run.passed + 1 } });
+      await chrome.storage.session.set({ [RUN_KEY]: { ...run, passed: run.passed + 1, jobs: [...(run.jobs ?? []), ...(req.job ? [req.job] : [])] } });
       return { more: run.passed + 1 < MAX_PASSED };
     }
     case 'autoAdvance': {
       const run = await autoRun();
       if (!run || run.tabId !== tabId) return { ok: false };
       if (req.url) await markOpened(req.url);
+      if (req.job) await chrome.storage.session.set({ [RUN_KEY]: { ...run, jobs: [...(run.jobs ?? []), req.job] } });
       return { ok: true };
     }
     case 'autoEnd':
-      if ((await autoRun())?.tabId === tabId) await endRun(req.end);
+      if ((await autoRun())?.tabId === tabId) await endRun(req.end, { job: req.job, note: req.note });
       return { ok: true };
     case 'reachTask': {
       const run = await autoRun();

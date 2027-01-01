@@ -132,6 +132,19 @@ export class LinkedInHoldDto {
   @IsIn(['captcha', 'warning']) reason!: 'captcha' | 'warning';
 }
 
+export class LinkedInRunJobDto {
+  @IsString() @MaxLength(200) title!: string;
+  @IsOptional() @IsString() @MaxLength(200) company?: string;
+  /** What came of it, in words for the user. */
+  @IsString() @MaxLength(300) why!: string;
+}
+
+export class LinkedInRunDto {
+  @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => LinkedInRunJobDto) jobs!: LinkedInRunJobDto[];
+  /** How it ended, when no job says so. */
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+}
+
 export class EasyApplySettingDto {
   @IsBoolean() enabled!: boolean;
   /** Must be true when switching on: the user has read that LinkedIn bans this and may restrict or close the account. */
