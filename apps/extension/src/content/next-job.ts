@@ -1,3 +1,4 @@
+import { wait } from '../shared/wait';
 import { linkedInJobUrl } from '../shared/linkedin';
 import type { BgRequest, BgResponse, NextJobRules, RunJob } from '../shared/types';
 import { banner } from './banner';
@@ -10,7 +11,7 @@ export async function send<T>(msg: BgRequest): Promise<T> {
   return res.data;
 }
 
-export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+export const sleep = wait;
 
 /**
  * After the user pressed "Fill next job": opens the next good job on the list, and its form is filled when it shows.

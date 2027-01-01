@@ -1,5 +1,6 @@
 import { BgRequest, BgResponse, DEFAULT_API_BASE, EasyApplyStatus, GovQueue, GovQueueJob, GovRunState, LinkedInJobFacts, LinkedInQueue, NextJobRules, PageOutcome, ProfileRunState, ReachRunState, ReachTask, ResumeFile, RunJob, Task } from '../shared/types';
 import { isOfficialPage } from '../shared/official';
+import { MAX_WAIT_MS } from '../shared/wait';
 import { buildLinkBody } from '../shared/link';
 import { AUTO_FILL_KEY, taskFor } from '../shared/auto-fill';
 import { PROFILE_STEPS, profileUrl } from '../content/own-profile';
@@ -542,6 +543,9 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       if (ask) await chrome.storage.session.remove(GOING_KEY);
       return { ask };
     }
+    case 'wait':
+      await new Promise((r) => setTimeout(r, Math.min(req.ms, MAX_WAIT_MS)));
+      return { ok: true };
     case 'autoRun?':
       return { auto: tabId !== undefined && (await autoRun())?.tabId === tabId };
     case 'autoStartNow':

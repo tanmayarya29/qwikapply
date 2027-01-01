@@ -5,6 +5,7 @@
  * Sign-ins, human checks, terms, signatures, and visa, legal or demographic questions are always the user's.
  * No chrome.* usage: the messages to the server come in as `api`, so it runs under jsdom.
  */
+import { wait } from '../shared/wait';
 import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
 import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofill';
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
@@ -37,7 +38,7 @@ export interface FlowOptions {
   replySeconds?: number;
 }
 
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const realSleep = wait;
 const show = (t: FieldTarget) => () => {
   const el = t.elements[0];
   (el.offsetParent ? el : (el.closest('label') ?? el.parentElement ?? el)).scrollIntoView({ block: 'center', behavior: 'smooth' });
