@@ -9,6 +9,7 @@ import { isQuietHour, localHour } from '../notifications/quiet-hours';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramReply, TelegramService } from '../telegram/telegram.service';
 import { chosenIn, choicesOf, matchTyped, MOST_BUTTONS, questionMessage } from './question-message';
+import { TelegramCaptchaRoundService } from './telegram-captcha-round.service';
 import { TelegramCaptchasService } from './telegram-captchas.service';
 import { TelegramPicturesService } from './telegram-pictures.service';
 import { TelegramCodesService } from './telegram-codes.service';
@@ -30,6 +31,7 @@ export class TelegramQuestionsService implements OnModuleInit {
     private readonly telegram: TelegramService,
     private readonly codes: TelegramCodesService,
     private readonly captchas: TelegramCaptchasService,
+    private readonly round: TelegramCaptchaRoundService,
     private readonly pictures: TelegramPicturesService,
     private readonly ephemeral: EphemeralStoreService,
   ) {}
@@ -53,7 +55,10 @@ export class TelegramQuestionsService implements OnModuleInit {
     for (const u of users) {
       if (isQuietHour(localHour(now, u.autopilotSettings?.timezone || 'UTC'), u.notificationSettings?.quietStart ?? null, u.notificationSettings?.quietEnd ?? null)) continue;
       try {
-        sent += await this.captchas.run(u.id, u.telegramChatId!);
+        const checks = await this.captchas.run(u.id, u.telegramChatId!);
+        sent += checks;
+        // After the last of them, so that it ends up below.
+        if (!checks && (await this.round.offer(u.id, u.telegramChatId!, now))) sent++;
         if (!this.telegram.isUsedElsewhere() && (await this.next(u.id, u.telegramChatId!))) sent++;
       } catch (err: any) {
         this.logger.warn(`Could not send a question or a check on Telegram: ${err?.response?.statusCode ?? err?.code ?? 'error'}`);
@@ -141,7 +146,7 @@ export class TelegramQuestionsService implements OnModuleInit {
   }
 
   private async pressed(r: TelegramReply): Promise<void> {
-    if ((await this.pictures.pressed(r)) || (await this.captchas.pressed(r))) return;
+    if ((await this.pictures.pressed(r)) || (await this.captchas.pressed(r)) || (await this.round.pressed(r))) return;
     const [action, id, index] = r.pressed!.split(':');
     if (!['q', 's', 'a', 'n', 'd', 'm', 'k'].includes(action) || !id) return;
     if (action === 'n') {
