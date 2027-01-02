@@ -3657,7 +3657,7 @@ export interface components {
             /** @description Skip jobs that state a graduation year/batch not in this list. */
             graduationYears?: number[];
             /**
-             * @description LinkedIn "date posted" window.
+             * @description How old a post may be: on LinkedIn and, for day and week, on every other source too.
              * @enum {string}
              */
             postedWithin?: "day" | "week" | "month" | "any";

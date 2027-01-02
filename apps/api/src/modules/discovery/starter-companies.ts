@@ -1,7 +1,7 @@
 import type { AtsId } from '../ats/ats.types';
 
 /**
- * Companies synced for everyone, so a new user sees jobs before following any company. Every board here answered on its
+ * Hand-picked companies synced for everyone (boards.ts adds many more), so a new user sees jobs before following any company. Every board here answered on its
  * public API with engineering roles on 2026-12-24; the picks lean to India, the Gulf, Europe, the USA, Singapore and
  * remote. A board that later disappears only logs a failed sync.
  */
@@ -213,7 +213,6 @@ export const STARTER_COMPANIES: ReadonlyArray<{ name: string; atsProvider: AtsId
   { name: 'DevRev', atsProvider: 'greenhouse', atsBoardToken: 'devrev' },
   { name: 'DigiCert', atsProvider: 'greenhouse', atsBoardToken: 'digicert' },
   { name: 'DriveWealth', atsProvider: 'ashby', atsBoardToken: 'drivewealth' },
-  { name: 'Enterpret', atsProvider: 'greenhouse', atsBoardToken: 'enterpret' },
   { name: 'Everbridge', atsProvider: 'lever', atsBoardToken: 'everbridge' },
   { name: 'Five9', atsProvider: 'greenhouse', atsBoardToken: 'five9' },
   { name: 'G2', atsProvider: 'ashby', atsBoardToken: 'G2' },

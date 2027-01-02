@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, ApiError, type ExperienceLevelId, type JobPreferences } from '@/lib/api';
+import { api, ApiError, type ExperienceLevelId, type JobPreferences, type PostedWithin } from '@/lib/api';
 import { errorMessage, keys } from '@/lib/queries';
 import { Button } from '@/components/ui/button';
 import { Card, ErrorState, Skeleton } from '@/components/ui/card';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { ChipInput } from './chip-input';
 
 export const WORK_MODES = [
@@ -28,6 +28,13 @@ export const EXPERIENCE_LEVELS: { value: ExperienceLevelId; label: string }[] = 
   { value: 'director', label: 'Director' },
   { value: 'executive', label: 'Executive' },
 ];
+/** Day and week hold for every source; the wider two limit only LinkedIn searches. */
+export const POSTED_WITHIN: { value: PostedWithin; label: string }[] = [
+  { value: 'day', label: 'Last 24 hours' },
+  { value: 'week', label: 'Last 7 days' },
+  { value: 'month', label: 'Last few months' },
+  { value: 'any', label: 'Any time' },
+];
 export const MAX_GRADUATION_YEARS = 6;
 export const MAX_YEARS_LIMIT = 15;
 
@@ -46,6 +53,7 @@ export interface PrefValues {
   salaryMin: string;
   includeKeywords: string[];
   excludeKeywords: string[];
+  postedWithin: PostedWithin;
 }
 
 /** The old single "Experience level" text, mapped to the new levels. */
@@ -66,6 +74,7 @@ export function toValues(p: JobPreferences): PrefValues {
     graduationYears: (p.graduationYears ?? []).map(String),
     salaryMin: p.salaryMin ? String(p.salaryMin) : '',
     includeKeywords: p.includeKeywords, excludeKeywords: p.excludeKeywords,
+    postedWithin: (p.postedWithin as PostedWithin | undefined) ?? 'month',
   };
 }
 
@@ -131,6 +140,7 @@ export function toUpdate(v: PrefValues) {
     salaryMin: salary.ok ? salary.value : 0,
     includeKeywords: v.includeKeywords,
     excludeKeywords: v.excludeKeywords,
+    postedWithin: v.postedWithin,
   };
 }
 
@@ -219,6 +229,11 @@ export function JobPreferencesFormBody({ initial, onSaved }: { initial: PrefValu
             Shows jobs in any other country when the post offers a visa or the employer is on an official sponsor list, and hides all other jobs abroad, even in the places above. Set your country in Profile first. Automatic applying can include these jobs, and waits when a job’s country isn’t known yet.
           </p>
         </div>
+        <Field label="Posted within" htmlFor="pref-posted" hint="For 24 hours and 7 days, older matches you haven’t started are cleared from your list, and so are posts that don’t show a date. Jobs you’ve applied to stay.">
+          <Select id="pref-posted" className="max-w-64" value={v.postedWithin} onChange={(e) => set('postedWithin', e.target.value as PostedWithin)}>
+            {POSTED_WITHIN.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
         <Checks legend="Where you’ll work" options={WORK_MODES} value={v.workModes} onChange={(x) => set('workModes', x)} />
         <Checks legend="Kind of job" options={EMPLOYMENT_TYPES} value={v.employmentTypes} onChange={(x) => set('employmentTypes', x)} />
         <Field label="Lowest yearly salary" htmlFor="pref-salary" hint="Optional. In your own currency." error={showProblems ? problems.salary : undefined}>

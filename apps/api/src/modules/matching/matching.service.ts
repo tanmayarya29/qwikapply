@@ -8,20 +8,22 @@ import { usersWhoPaused } from '../team/agent-pauses';
 import { PrismaService } from '../prisma/prisma.service';
 import { homeOf } from '../jobs/only-sponsored';
 import { isHome, placeRank } from '../jobs/place-rank';
-import { AppStatus } from '../applications/statuses';
+import { AppState } from '../agents/core/state-machine';
+import { AppStatus, skippedUpdate, TOO_OLD } from '../applications/statuses';
 import { LlmService } from '../llm/llm.service';
 import { LlmError, RouteEntry } from '../llm/llm.types';
 import { LlmConfigService } from '../llm/llm-config.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import {
   CandidateJob, FALLBACK_MIN_SIM, FALLBACK_REASON, RERANK_DESCRIPTION_CHARS, RERANK_SCHEMA, RERANK_SYSTEM,
-  MAX_HOME_POST_AGE_DAYS, MAX_POST_AGE_DAYS, RerankItem, filterCandidates, jobEmbeddingText, parseJsonArray, resumeEmbeddingText, validateRerank, vectorLiteral,
+  MAX_HOME_POST_AGE_DAYS, MAX_POST_AGE_DAYS, RerankItem, filterCandidates, jobEmbeddingText, parseJsonArray, resumeEmbeddingText, validateRerank, vectorLiteral, windowDays,
 } from './matching.logic';
 import { buildRulesProfile, roleFit, RulesProfile, scoreByRules } from './rules-match';
 
-export const VECTOR_PREFILTER_LIMIT = 40;
+/** How many jobs AI scores in one hourly run, closest first. */
+export const VECTOR_PREFILTER_LIMIT = 160;
 /** Of those, how many places jobs in the user's own country take first. The rest go to the closest matches anywhere. */
-export const HOME_PLACES = 30;
+export const HOME_PLACES = 120;
 export const RERANK_BATCH_SIZE = 8;
 /** The small model on the owner's computer loses track of more than a few jobs at once. */
 export const SMALL_MODEL_BATCH = 3;
@@ -43,7 +45,11 @@ export interface ScoreComparison {
 
 /** Longest provider-requested pause we wait out inside one run before stopping with partial progress. */
 const MAX_EMBED_RATE_WAIT_MS = 65_000;
-const MAX_EMBED_PER_RUN = 200;
+const MAX_EMBED_PER_RUN = 400;
+/** After this many refusals in a row AI has run out for now: the rest keep their place for the next run. */
+const MAX_RERANK_FAILURES = 2;
+/** Longer than the slowest run, which the model on the owner's computer does. */
+const MATCH_LOCK_SECONDS = 50 * 60;
 const MAX_CANDIDATES = 5000;
 /** Most matches one rules-only run adds, so a first run does not bury the best ones. */
 const RULES_MIN_SCORE = 45;
@@ -239,7 +245,7 @@ export class MatchingService {
   async matchForUser(userId: string): Promise<MatchSummary> {
     const summary: MatchSummary = { userId, candidates: 0, scored: 0, created: 0 };
     const lockKey = `match-user:${userId}`;
-    if (!(await this.ephemeral.acquireLock(lockKey, 10 * 60))) return { ...summary, skipped: 'locked' };
+    if (!(await this.ephemeral.acquireLock(lockKey, MATCH_LOCK_SECONDS))) return { ...summary, skipped: 'locked' };
     try {
       return await this.matchLocked(userId, summary);
     } finally {
@@ -260,6 +266,7 @@ export class MatchingService {
     const wantedRoles = parseJsonArray(prefs?.keywords);
     if (!monitors.length && !wantedRoles.length) return [];
     const home = await homeOf(this.prisma, userId);
+    const newest = windowDays(prefs?.postedWithin);
     const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3600 * 1000);
     // Titles first: the table holds far more jobs than any user wants, and descriptions are large.
     const followed = new Set(monitors.map((m) => m.companyId));
@@ -269,7 +276,7 @@ export class MatchingService {
         platform: { not: POST_PLATFORM },
         ...(wantedRoles.length ? {} : { companyId: { in: monitors.map((m) => m.companyId) } }),
         applications: { none: { userId } },
-        OR: [
+        OR: newest !== null ? [{ postedAt: { gte: daysAgo(newest) } }] : [
           { postedAt: null },
           { postedAt: { gte: daysAgo(MAX_POST_AGE_DAYS) } },
           ...(home.length ? [{ postedAt: { gte: daysAgo(MAX_HOME_POST_AGE_DAYS) }, countries: { hasSome: home } }] : []),
@@ -306,8 +313,35 @@ export class MatchingService {
         excludeKeywords: parseJsonArray(prefs?.excludeKeywords),
         maxYearsRequired: prefs?.maxYearsRequired ?? null,
         graduationYears: Array.isArray(prefs?.graduationYears) ? prefs.graduationYears : [],
+        maxPostAgeDays: newest,
       },
     );
+  }
+
+  /**
+   * Keeps the list fresh: matches nobody acted on leave it once their post is older than the user's "Posted within"
+   * setting, and come back when the user widens it. Started, sent and approved applications stay as they are. A post
+   * without a date counts from the day it was found.
+   */
+  async clearOld(userId: string, now = new Date()): Promise<{ cleared: number; restored: number }> {
+    const prefs = await this.prisma.jobPreference.findUnique({ where: { userId }, select: { postedWithin: true } });
+    const days = windowDays(prefs?.postedWithin);
+    const since = new Date(now.getTime() - (days ?? MAX_POST_AGE_DAYS) * 24 * 3600 * 1000);
+    const back = await this.prisma.application.updateMany({
+      where: { userId, status: AppStatus.SKIPPED, lastError: TOO_OLD, OR: [{ job: { postedAt: { gte: since } } }, { createdAt: { gte: since }, job: { postedAt: null } }] },
+      data: { status: AppStatus.MATCHED, stateMachineState: AppState.IDLE, lastError: null },
+    });
+    if (days === null) return { cleared: 0, restored: back.count };
+    const old = await this.prisma.application.updateMany({
+      where: {
+        userId, status: AppStatus.MATCHED, submitAttemptedAt: null,
+        inboxItems: { none: { kind: 'approval', status: 'answered' } },
+        OR: [{ job: { postedAt: { lt: since } } }, { createdAt: { lt: since }, job: { postedAt: null } }],
+      },
+      data: skippedUpdate(TOO_OLD),
+    });
+    if (old.count || back.count) this.logger.log(`Matches of ${userId}: ${old.count} too old and cleared, ${back.count} back`);
+    return { cleared: old.count, restored: back.count };
   }
 
   private seenKey(userId: string, resumeHash: string, jobId: string) {
@@ -315,6 +349,7 @@ export class MatchingService {
   }
 
   private async matchLocked(userId: string, summary: MatchSummary): Promise<MatchSummary> {
+    await this.clearOld(userId);
     const candidates = await this.findCandidates(userId);
     summary.candidates = candidates.length;
     if (!candidates.length) return { ...summary, skipped: 'no_follows' };
@@ -364,13 +399,16 @@ export class MatchingService {
     const belowThreshold: string[] = [];
     const localSource = await this.localSource(userId);
 
-    for (let i = 0; i < ranked.length; i += RERANK_BATCH_SIZE) {
+    let failures = 0;
+    for (let i = 0; i < ranked.length && failures < MAX_RERANK_FAILURES; i += RERANK_BATCH_SIZE) {
       const batch = ranked.slice(i, i + RERANK_BATCH_SIZE).filter((r) => byId.has(r.id));
       if (!batch.length) continue;
       let results: (RerankItem & { local: boolean })[] | null = null;
       try {
         results = await this.rerank(userId, resume.text, prefsText, batch.map((r) => byId.get(r.id)!));
+        failures = 0;
       } catch (err: any) {
+        failures++;
         summary.llmUnavailable = true;
         this.logger.warn(`Rerank unavailable (${err.message}); using similarity fallback for this batch`);
       }

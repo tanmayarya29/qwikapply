@@ -100,7 +100,7 @@ export class UpdatePreferencesDto {
   @Max(2100, { each: true })
   graduationYears?: number[];
 
-  /** LinkedIn "date posted" window. */
+  /** How old a post may be: on LinkedIn and, for day and week, on every other source too. */
   @IsOptional()
   @IsIn(POSTED_WITHIN as unknown as string[])
   postedWithin?: (typeof POSTED_WITHIN)[number];

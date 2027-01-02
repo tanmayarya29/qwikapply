@@ -47,6 +47,10 @@ describe('experience helpers', () => {
     expect(graduationYearsError(['2020', '2021', '2022', '2023', '2024', '2025'])).toBeUndefined();
     expect(graduationYearsError(['2020', '2021', '2022', '2023', '2024', '2025', '2026'])).toMatch(/up to 6/i);
   });
+  it('keeps and sends how old a post may be', () => {
+    expect(toUpdate(toValues({ ...base, postedWithin: 'week' })).postedWithin).toBe('week');
+    expect(initial.postedWithin).toBe('month');
+  });
   it('presets use the clock', () => {
     const now = new Date('2027-03-01T00:00:00Z');
     expect(presetFields('fresher', now)).toEqual({ experienceLevels: ['internship', 'entry'], maxYears: '1', graduationYears: ['2026', '2027'] });
@@ -65,7 +69,7 @@ describe('experience helpers', () => {
     expect(toUpdate(v)).toEqual({
       roles: 'Designer', locations: '', abroadIfSponsored: false, workModes: [], employmentTypes: [], experienceLevels: ['entry'], maxYearsRequired: 1,
       graduationYears: [2025, 2026],
-      salaryMin: 0, includeKeywords: [], excludeKeywords: [],
+      salaryMin: 0, includeKeywords: [], excludeKeywords: [], postedWithin: 'month',
     });
     expect(toUpdate(initial)).toMatchObject({ maxYearsRequired: null, graduationYears: [] });
   });

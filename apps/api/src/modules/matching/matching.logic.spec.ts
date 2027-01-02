@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CandidateJob, asJsonObject, parseJsonArray, filterCandidates, locationMatches, jobEmbeddingText, resumeEmbeddingText, validateRerank, vectorLiteral,
+  CandidateJob, asJsonObject, parseJsonArray, filterCandidates, locationMatches, jobEmbeddingText, resumeEmbeddingText, validateRerank, vectorLiteral, windowDays,
 } from './matching.logic';
 
 const now = new Date('2026-06-01T00:00:00Z');
@@ -179,5 +179,15 @@ describe('Json column readers', () => {
     expect(asJsonObject([1])).toBeNull();
     expect(asJsonObject('nope')).toBeNull();
     expect(asJsonObject(null)).toBeNull();
+  });
+});
+
+describe('filterCandidates: posted within', () => {
+  it('keeps only dated posts inside the window, at home too', () => {
+    const jobs = [job({ id: 'new', postedAt: new Date(now.getTime() - 2 * day) }), job({ id: 'old', postedAt: new Date(now.getTime() - 8 * day) }), job({ id: 'undated' })];
+    const ids = (within: string) => filterCandidates(jobs, follows, { ...noPrefs, maxPostAgeDays: windowDays(within) }, now).map((j) => j.id);
+    expect(ids('week')).toEqual(['new']);
+    expect(ids('day')).toEqual([]);
+    expect(ids('month')).toEqual(['new', 'old', 'undated']);
   });
 });

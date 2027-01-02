@@ -48,6 +48,8 @@ export function skippedUpdate(reason?: string | null) {
     ...(reason !== undefined ? { lastError: reason, nextRetryAt: null } : {}),
   };
 }
+/** Why a match left the list: its post is older than the user wants to see. */
+export const TOO_OLD = 'too_old';
 /** A new apply run must never start from these. */
 export const NO_REAPPLY_STATUSES = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected', 'withdrawn'];
 /** The only statuses a user may set manually (post-apply outcomes). */

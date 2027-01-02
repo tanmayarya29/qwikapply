@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - Turning a job source off also takes its jobs off the list.
 - Jobs without a company name are left out, and a missing place stays empty instead of saying "Europe" or "United States".
 - One Recruitee or Personio board that does not answer no longer stops the boards after it.
+- Many more company career sites are read for everyone: ones found to hire engineers in India or worldwide, or abroad where the employer is a listed visa sponsor. Board services are read side by side, and a board that is gone closes its jobs.
+- Job preferences have "Posted within". With 24 hours or 7 days, only posts that new are matched, from every source, and older matches you have not started are cleared. They come back if you widen it.
+- Matching knows other names for the same work, such as Member of Technical Staff, Java Developer or a bare Senior Engineer, and scores up to 160 jobs an hour instead of 40.
 
 ## 0.1.1
 
