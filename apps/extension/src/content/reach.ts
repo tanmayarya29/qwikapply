@@ -14,7 +14,6 @@ export type Outcome = 'sent' | 'unconfirmed' | 'skipped';
 export interface Person {
   name: string;
   profileUrl: string;
-  button: HTMLElement;
   works: string[];
 }
 
@@ -42,8 +41,8 @@ export function profileUrl(href: string | null): string | null {
 const cards = (doc: Document) => Array.from(doc.querySelectorAll<HTMLElement>('main [role="listitem"], main li')).filter((c) => c.querySelector('a[href*="/in/"]'));
 export const listShown = (doc: Document) => cards(doc).length > 0;
 const hasButton = (card: HTMLElement) => Array.from(card.querySelectorAll('button')).some((b) => /^(connect|message|follow|following|pending)$/i.test(norm(b.textContent)));
-/** LinkedIn draws the people first and what can be pressed beside them later. "all": every one; "some": at least one. */
-export const buttonsShown = (doc: Document, which: 'all' | 'some') => (which === 'all' ? cards(doc).every(hasButton) : cards(doc).some(hasButton));
+/** LinkedIn draws the people first and what can be pressed beside them later, or never in a tab nobody looks at. */
+export const buttonsShown = (doc: Document) => cards(doc).every(hasButton);
 export const nobodyFound = (doc: Document) => /no results found|no matching people/i.test(norm(doc.querySelector('main')?.textContent));
 
 /** The people on the page who can be written to: a request to someone at 2nd degree, a message to a connection. */
@@ -68,8 +67,9 @@ export function readPeople(doc: Document, kind: ReachKind): Person[] {
         ? /^message$/i.test(norm(b.textContent))
         : /^connect$/i.test(norm(b.textContent)) && (!label || /^invite .+ to connect$/i.test(label) || /^connect with /i.test(label));
     });
-    if (!name || deg !== degree || !url || !button) return [];
-    return [{ name, profileUrl: url, button, works: lines.slice(head ? 1 : 0) }];
+    // A card without any button is not drawn to the end: the invitation or message page shows whether it can be done.
+    if (!name || deg !== degree || !url || (!button && hasButton(card))) return [];
+    return [{ name, profileUrl: url, works: lines.slice(head ? 1 : 0) }];
   });
 }
 
@@ -101,13 +101,20 @@ export function choose(people: Person[], company: string, skip: string[]): Perso
   return fit.find((p) => /engineer|developer|\bsde\b|software|recruit|talent|hiring|engineering|tech lead|\bcto\b|founder/i.test(p.works.join(' '))) ?? fit[0] ?? null;
 }
 
-/** LinkedIn draws its message windows inside a shadow root. */
-const messageRoot = (doc: Document): ParentNode => doc.querySelector('#interop-outlet')?.shadowRoot ?? doc;
+/** The link behind "Message" on a profile. It opens the message on a page of its own, which also works in a tab nobody looks at. */
+export const composeUrl = (doc: Document): string | null => {
+  const href = doc.querySelector('main a[href*="/messaging/compose"]')?.getAttribute('href');
+  const url = href ? new URL(href, 'https://www.linkedin.com') : null;
+  return url?.origin === 'https://www.linkedin.com' && url.pathname.startsWith('/messaging/compose') ? url.href : null;
+};
+export const onProfile = (href: string) => /^https:\/\/www\.linkedin\.com\/in\//.test(href);
+export const onMessaging = (href: string) => /^https:\/\/www\.linkedin\.com\/messaging\//.test(href);
+
 const composerOf = (bubble: Element) => bubble.querySelector<HTMLElement>('[contenteditable="true"]');
 
 /** The window for this one person: a new message names them in a pill, an earlier conversation in its heading. */
 function messageWindow(doc: Document, name: string): HTMLElement | null {
-  const bubbles = Array.from(messageRoot(doc).querySelectorAll<HTMLElement>('.msg-overlay-conversation-bubble'));
+  const bubbles = Array.from(doc.querySelectorAll<HTMLElement>('.msg-convo-wrapper'));
   return (
     bubbles.find((b) => {
       if (!composerOf(b)) return false;
@@ -135,9 +142,8 @@ function write(box: HTMLElement, text: string) {
 }
 
 /** getText takes the one attempt for this person: it runs only when the window is right and nothing stands in it. */
-export async function sendMessage(doc: Document, person: Person, getText: () => Promise<string>, sleep: Sleep): Promise<Outcome> {
-  person.button.click();
-  const bubble = await until(sleep, () => messageWindow(doc, person.name));
+export async function sendMessage(doc: Document, name: string, getText: () => Promise<string>, sleep: Sleep): Promise<Outcome> {
+  const bubble = await until(sleep, () => messageWindow(doc, name));
   const box = bubble && composerOf(bubble);
   // Something the user wrote and has not sent yet stays as it is.
   if (!bubble || !box || norm(box.textContent)) return 'skipped';
@@ -153,7 +159,7 @@ export async function sendMessage(doc: Document, person: Person, getText: () => 
   }
   send.click();
   const gone = await until(sleep, () => !box.isConnected || !norm(box.textContent));
-  return gone && !FAILED.test(`${notices(doc)} ${notices(messageRoot(doc))}`) ? 'sent' : 'unconfirmed';
+  return gone && !FAILED.test(notices(doc)) ? 'sent' : 'unconfirmed';
 }
 
 export const inviteUrl = (profile: string): string | null => {

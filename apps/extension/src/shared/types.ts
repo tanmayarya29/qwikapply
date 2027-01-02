@@ -66,8 +66,14 @@ export interface ReachTask {
   searchUrl: string;
   skip: string[];
 }
+export interface ReachPerson {
+  name: string;
+  profileUrl: string;
+}
 export interface ReachRunState {
   task: ReachTask | null;
+  /** Whom the message is for, while the tab goes from the search to their profile and on to the message. */
+  person?: ReachPerson;
   /** The person the attempt was taken for. */
   claim?: { id: string; name: string; text: string };
   plain?: boolean;
@@ -320,6 +326,8 @@ export type BgRequest =
   | { type: 'reachTask' }
   /** Takes the one attempt to write to this person, and answers with the text. */
   | { type: 'reachClaim'; profileUrl: string; name: string }
+  /** The message is for this person: the tab opens their profile next. */
+  | { type: 'reachPerson'; person: ReachPerson }
   /** No notes left this month: the request goes without one. */
   | { type: 'reachPlain' }
   | { type: 'reachResult'; outcome: 'sent' | 'unconfirmed' | 'skipped' }

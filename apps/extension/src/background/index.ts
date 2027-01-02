@@ -607,6 +607,9 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       await save({ claim: { id: r.id, name: req.name, text: r.text } });
       return { text: r.text };
     }
+    case 'reachPerson':
+      await (await reachRun(tabId)).save({ person: req.person });
+      return { ok: true };
     case 'reachPlain':
       await (await reachRun(tabId)).save({ plain: true });
       return { ok: true };
