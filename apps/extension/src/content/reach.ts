@@ -41,6 +41,9 @@ export function profileUrl(href: string | null): string | null {
 
 const cards = (doc: Document) => Array.from(doc.querySelectorAll<HTMLElement>('main [role="listitem"], main li')).filter((c) => c.querySelector('a[href*="/in/"]'));
 export const listShown = (doc: Document) => cards(doc).length > 0;
+const hasButton = (card: HTMLElement) => Array.from(card.querySelectorAll('button')).some((b) => /^(connect|message|follow|following|pending)$/i.test(norm(b.textContent)));
+/** LinkedIn draws the people first and what can be pressed beside them later. "all": every one; "some": at least one. */
+export const buttonsShown = (doc: Document, which: 'all' | 'some') => (which === 'all' ? cards(doc).every(hasButton) : cards(doc).some(hasButton));
 export const nobodyFound = (doc: Document) => /no results found|no matching people/i.test(norm(doc.querySelector('main')?.textContent));
 
 /** The people on the page who can be written to: a request to someone at 2nd degree, a message to a connection. */
