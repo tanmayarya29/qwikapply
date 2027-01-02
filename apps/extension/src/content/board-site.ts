@@ -324,7 +324,9 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
     }
     if (wall) return { wall, reported: false };
     if (path(d.check.url) !== path(href)) return move(d.check.url);
-    const applied = await until(() => showsApplied(d.site, doc), 12);
+    // These pages can take several seconds to draw, and may show Apply before they know that the user applied.
+    await until(() => showsApplied(d.site, doc) || readBoardJob(d.site, doc, here)?.apply, 40);
+    const applied = !wall && (showsApplied(d.site, doc) || !!(await until(() => showsApplied(d.site, doc), 6)));
     if (wall) return { wall, reported: false };
     const open = !applied && !!readBoardJob(d.site, doc, here)?.apply;
     // Taken down, or not as expected: then nobody can tell.
@@ -360,7 +362,7 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
   }
 
   const earlier = d.retry?.find((r) => path(r.url) === path(href));
-  const job = await until(() => showsApplied(d.site, doc) || readBoardJob(d.site, doc, here), 20);
+  const job = await until(() => showsApplied(d.site, doc) || readBoardJob(d.site, doc, here), 40);
   if (wall) return { wall, reported: false };
   const pass = async (): Promise<BoardEnd> => {
     await d.saw(here);
