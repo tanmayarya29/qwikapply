@@ -46,6 +46,8 @@ export interface WorkdayScreen {
   applyManually: HTMLElement | null;
   autofillResume: HTMLElement | null;
   useLastApp: HTMLElement | null;
+  /** Some tenants show Google or LinkedIn first and keep the email form behind this. */
+  emailOption: HTMLElement | null;
   errors: string[];
 }
 
@@ -98,7 +100,7 @@ export function workdayErrors(doc: Document): string[] {
 const EXISTS_RE = /\balready (?:exists?|registered|in use|been (?:used|registered|taken))\b|\bemail address already\b|\baccount already exists\b/i;
 const LOCKED_RE = /\b(?:account (?:is |has been )?(?:temporarily )?locked|too many (?:failed |login )?attempts|suspended)\b/i;
 const POLICY_RE = /\b(?:password must|does not meet (?:the )?(?:password )?requirements|password requirements|weak password|at least \d+ characters|special character|uppercase|lowercase)\b/i;
-const UNVERIFIED_RE = /\b(?:verify your email|email (?:is |not )?unverified|confirm your email|account (?:is )?not (?:yet )?(?:verified|activated)|sent (?:you )?a verification)\b/i;
+const UNVERIFIED_RE = /\b(?:verify your (?:email|account)|email (?:is |not )?unverified|confirm your email|account (?:is )?not (?:yet )?(?:verified|activated)|sent (?:you )?a verification)\b/i;
 const NO_ACCOUNT_RE = /\b(?:no (?:matching )?account|account (?:does not|doesn['’]t) exist|user not found|not registered|could not find an account)\b/i;
 const INVALID_RE = /\b(?:invalid (?:user ?name|email|password|credentials)|incorrect (?:user ?name|email|password|credentials)|wrong (?:email|password)|credentials? do(?:es)? ?n['’]t match|unrecogni[sz]ed (?:user ?name|email)|login failed|unable to sign in)\b/i;
 
@@ -155,6 +157,9 @@ export function readWorkdayState(doc: Document): WorkdayScreen {
   const useLastApp =
     firstShown<HTMLElement>(doc, '[data-automation-id="useMyLastApplication"]') ??
     byText(doc, /^use my last application$/i);
+  const emailOption =
+    firstShown<HTMLElement>(doc, '[data-automation-id="SignInWithEmailButton"]') ??
+    byText(doc, /^sign ?in with email$/i);
   const errors = workdayErrors(doc);
 
   const headingText = Array.from(doc.querySelectorAll('h1, h2, h3, [role="heading"]'))
@@ -181,9 +186,9 @@ export function readWorkdayState(doc: Document): WorkdayScreen {
   } else if (email && (/forgot|reset password/i.test(headingText) || /reset your password/i.test(bodySnippet))) {
     kind = 'forgot_password';
     submit = submitTarget(doc, '[data-automation-id="forgotPasswordSubmitButton"]', /^(submit|send|reset password|continue)$/i);
-  } else if (applyManually || autofillResume || useLastApp) {
+  } else if (applyManually || autofillResume || useLastApp || emailOption) {
     kind = 'chooser';
-  } else if (!hasAppForm && /\b(?:verify your email|check your (?:email|inbox)|verification link|confirm your email)\b/i.test(bodySnippet)) {
+  } else if (!hasAppForm && (/\/login\/warning\/?$/.test(doc.defaultView?.location.pathname ?? '') || /\b(?:verify your (?:email|account)|check your (?:email|inbox)|verification link|confirm your email)\b/i.test(bodySnippet))) {
     kind = 'verify_email';
   } else if (!hasAppForm && /\b(?:single sign[- ]?on|\bsso\b|sign in with (?:microsoft|google|okta|apple))\b/i.test(bodySnippet)) {
     kind = 'sso';
@@ -191,7 +196,7 @@ export function readWorkdayState(doc: Document): WorkdayScreen {
     kind = 'application';
   }
 
-  return { kind, email, password, verifyPassword, consentBox, submit, createLink, signInLink, forgotLink, applyManually, autofillResume, useLastApp, errors };
+  return { kind, email, password, verifyPassword, consentBox, submit, createLink, signInLink, forgotLink, applyManually, autofillResume, useLastApp, emailOption, errors };
 }
 
 /** Triggers React-friendly input events so Workday enables its submit button and reads typed values. */
@@ -241,6 +246,43 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     }
   }
   const waitFor = (ready: () => boolean | Promise<boolean>) => void carryOnWhen(ready).catch(() => undefined);
+  /** Signed in by hand, or the login was added or corrected in the logins page. */
+  const fixed = async () => readWorkdayState(doc).kind === 'application' || (await api.state()).login?.state === 'new';
+
+  /** Workday draws its pages after they have loaded, so an empty one says nothing yet. */
+  async function settled(): Promise<WorkdayScreen> {
+    let still = 0;
+    await until(() => {
+      const s = readWorkdayState(doc);
+      if (s.kind !== 'none') return true;
+      still = firstShown(doc, 'h1, h2, button, a[href]') ? still + 1 : 0;
+      return still >= 3;
+    }, o.replySeconds ?? 15);
+    return readWorkdayState(doc);
+  }
+  /** Past the sign-in pages, and Workday no longer offers to sign in. */
+  const isIn = (s: WorkdayScreen) => s.kind === 'application' || ((s.kind === 'chooser' || s.kind === 'none') && !s.emailOption && !s.signInLink && !!firstShown(doc, 'h1, h2, button, a[href]'));
+
+  /** Workday often misses the first press after typing. Pressed again only when nothing was sent, so it is still one try. */
+  async function pressUntilSent(target: () => HTMLElement | null, kind: WorkdayScreenKind, path: string) {
+    const from = doc.defaultView!.performance.now();
+    const sent = () => doc.defaultView!.performance.getEntriesByType('resource').some((e) => {
+      if (e.startTime < from) return false;
+      try {
+        return new URL(e.name).pathname.endsWith(path);
+      } catch {
+        return false;
+      }
+    });
+    const before = workdayErrors(doc);
+    target()?.click();
+    // The browser lists a request only once it is answered, so a slow site gets time.
+    for (let i = 0; i < 10; i++) {
+      await o.sleep(1000);
+      if (sent() || readWorkdayState(doc).kind !== kind || humanCheckOpen(doc) || workdayErrors(doc).some((m) => !before.includes(m))) return;
+    }
+    target()?.click();
+  }
 
   async function promptManualPassword(host: string, email?: string) {
     const screen = readWorkdayState(doc);
@@ -303,8 +345,8 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     }
     if (reply === 'unverified') {
       say(
-        `${host} says this email address still needs verification. Open the link Workday emailed you, then continue.`,
-        [cont, ...actions.slice(1)],
+        `${host} wants you to confirm your email first. Open the link Workday emailed you, then press the button here.`,
+        [act('I confirmed it, sign in', () => signInAgain(host), true), logins],
         detail ? `Workday said: “${detail}”.` : undefined,
       );
       return waitFor(() => readWorkdayState(doc).kind === 'application');
@@ -319,11 +361,12 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
         if (after.email && email) setWorkdayInput(after.email, email);
         after.password?.focus();
       }
-      return say(
+      say(
         `An account already exists on ${host}${email ? ` for ${email}` : ''}. Enter your password to sign in, or reset it with Forgot password.`,
         actions,
         'QwikApply never resets passwords or guesses them.',
       );
+      return waitFor(fixed);
     }
     if (reply === 'password_policy') {
       return say(
@@ -333,11 +376,39 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
       );
     }
     actions.push(act('Try saved login once more', () => trySignIn(host, true)));
-    return say(
-      `${host} did not accept the saved password. Type your password yourself or use Forgot password.`,
+    say(
+      `${host} did not accept the saved password. Type your password yourself, correct it in your logins, or use Forgot password.`,
       actions,
       detail ? `Workday said: “${detail}”.` : 'QwikApply stopped retrying automatically to avoid locking your account.',
     );
+    return waitFor(fixed);
+  }
+
+  /** The user asked for the saved login, from whatever sign-in page is showing. */
+  async function signInAgain(host: string) {
+    const screen = readWorkdayState(doc);
+    const link = screen.emailOption ?? (screen.kind === 'sign_in' ? null : screen.signInLink);
+    if (link) {
+      link.click();
+      await until(() => readWorkdayState(doc).kind === 'sign_in', o.replySeconds ?? 15);
+    }
+    if (readWorkdayState(doc).kind !== 'sign_in') return say(`Open the Sign In page on ${host}, then continue.`, [cont]);
+    return trySignIn(host, true);
+  }
+
+  /** Workday goes back to signing in without a word when the email has an account already, and sometimes after making one. */
+  function afterSignUp(host: string, email?: string) {
+    const actions: Action[] = [
+      act('Type password myself', () => promptManualPassword(host, email), true),
+      act('Sign in with the password QwikApply made', () => signInAgain(host)),
+    ];
+    if (readWorkdayState(doc).forgotLink) actions.push(act('Forgot password', () => startForgotPassword(host, email)));
+    say(
+      `${host} went back to its sign-in page. That usually means ${email ?? 'this email'} already has an account there.`,
+      [...actions, logins],
+      'If you are sure the account is new, sign in with the password QwikApply made.',
+    );
+    waitFor(fixed);
   }
 
   async function trySignIn(host: string, retry: boolean) {
@@ -354,7 +425,7 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
     setWorkdayInput(screen.email, username);
     setWorkdayInput(screen.password, password);
     say(`Signing in to Workday (${host})…`);
-    screen.submit.click(); // once only
+    await pressUntilSent(() => readWorkdayState(doc).submit, 'sign_in', '/login');
 
     const freshErrors = () => workdayErrors(doc).filter((m) => !before.includes(m));
     await until(() => {
@@ -370,15 +441,17 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
       return askNoLogin(s, `${host} says there is no account for ${username}.`);
     }
     if (reply) {
-      await api.outcome('failed').catch(() => undefined);
+      // Not confirmed yet says nothing against the password.
+      await api.outcome(reply === 'unverified' ? 'unknown' : 'failed').catch(() => undefined);
       return handleExistingOrRefused(host, username, reply, errs[0]);
     }
     if (humanCheckOpen(doc)) {
       say(`Complete the human check on ${host} yourself, then finish signing in.`, [cont]);
       return waitFor(() => readWorkdayState(doc).kind === 'application' && !humanCheckOpen(doc));
     }
-    const after = readWorkdayState(doc);
+    const after = await settled();
     if (after.kind === 'verify_email') {
+      await api.outcome('unknown').catch(() => undefined);
       return handleExistingOrRefused(host, username, 'unverified', after.errors[0]);
     }
     if (after.kind === 'sign_in') {
@@ -449,10 +522,12 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
           const now = readWorkdayState(doc);
           if (now.kind === 'verify_email') {
             busy = true;
+            await api.outcome('created').catch(() => undefined);
             try { await handleExistingOrRefused(host, username, 'unverified', now.errors[0]); } finally { busy = false; }
             return;
           }
-          if (now.kind === 'application' && pressed) {
+          if (pressed && now.kind === 'sign_in') return afterSignUp(host, username);
+          if (pressed && now.kind !== 'sign_up' && isIn(await settled())) {
             await api.outcome('created').catch(() => undefined);
             say('Workday account created.');
             o.done();
@@ -467,6 +542,7 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
 
   function askNoLogin(s: Awaited<ReturnType<AccountApi['state']>>, why?: string) {
     const actions: Action[] = [];
+    if (s.login?.state === 'draft') actions.push(act('Sign in with the password QwikApply made', () => signInAgain(s.host)));
     if (s.create.allowed) actions.push(act('Create account', () => startCreate(s.host), true));
     actions.push(act('I have an account — enter password', () => openSignIn(s.host, s.email ?? undefined), !s.create.allowed));
     if (readWorkdayState(doc).forgotLink || readWorkdayState(doc).signInLink) {
@@ -488,18 +564,27 @@ export function createWorkdayAccountFlow(o: WorkdayAccountFlowOptions) {
 
   async function decide(resumed = false) {
     round++;
-    const screen = readWorkdayState(doc);
-    if (screen.kind === 'application' || screen.kind === 'none') {
-      if (resumed && screen.kind === 'application') {
-        const s = await api.state().catch(() => null);
-        if (s?.login?.state === 'trying' || s?.login?.state === 'new') {
-          await api.outcome(s.login.state === 'new' ? 'created' : 'signed_in').catch(() => undefined);
-        }
+    const screen = resumed ? await settled() : readWorkdayState(doc);
+    if (resumed) {
+      // The page changed after a press: what it shows now is the answer.
+      const s = await api.state().catch(() => null);
+      const email = s?.login?.username ?? s?.email ?? undefined;
+      if (s?.stage === 'create_sent') {
+        if (screen.kind === 'sign_in') return afterSignUp(s.host, email);
+        if (screen.kind === 'verify_email' || isIn(screen)) await api.outcome('created').catch(() => undefined);
+      } else if (s?.stage === 'password_sent' && isIn(screen)) {
+        await api.outcome('signed_in').catch(() => undefined);
       }
-      return o.done();
     }
+    if (screen.kind === 'application' || screen.kind === 'none') return o.done();
 
     if (screen.kind === 'chooser') {
+      if (screen.emailOption) {
+        screen.emailOption.click();
+        if (await until(() => !readWorkdayState(doc).emailOption, o.replySeconds ?? 10)) return decide();
+        say('Press “Sign in with email” on this page. QwikApply then carries on.', [cont]);
+        return waitFor(() => !readWorkdayState(doc).emailOption);
+      }
       if (screen.applyManually) {
         say('Opening Workday sign-in (Apply Manually)…');
         screen.applyManually.click();
