@@ -237,6 +237,12 @@ export async function jobicyStatus(ids: string[]): Promise<{ open: string[]; clo
 
 // ------------------------------------------------------------------ Remotive (keyless, attribution required, max 4x/day)
 
+/**
+ * Remotive's terms ban showing its jobs to collect sign-ups, and Arbeitnow's free API is for non-commercial use. An app
+ * other people sign up to can meet neither, so both are read only where one person runs the app for themselves.
+ */
+export const isPersonalFeedsEnabled = () => process.env.QWIKAPPLY_PERSONAL_FEEDS === 'true';
+
 interface RemotiveJob {
   id?: number | string;
   url?: string;
@@ -286,10 +292,11 @@ export function mapWwrRss(xml: string): FeedJob[] {
     const link = $(el).find('link').first().text().trim();
     const guid = $(el).find('guid').first().text().trim() || link;
     if (!rawTitle || !guid || !onHost(link, 'weworkremotely.com')) return;
+    // Titles read "Company: Role". Without a company there is nobody to match or limit by, so the job is left out.
     const colon = rawTitle.indexOf(':');
-    const companyName = colon > 0 ? rawTitle.slice(0, colon).trim() : 'Unknown';
-    const title = colon > 0 ? rawTitle.slice(colon + 1).trim() : rawTitle;
-    if (!title) return;
+    const companyName = rawTitle.slice(0, Math.max(colon, 0)).trim();
+    const title = rawTitle.slice(colon + 1).trim();
+    if (!companyName || !title) return;
     const region = $(el).find('region').first().text().trim();
     const pubDate = $(el).find('pubDate').first().text().trim();
     const type = $(el).find('type').first().text().trim();
@@ -340,7 +347,7 @@ export function mapArbeitnow(j: ArbeitnowJob): FeedJob | null {
     title: j.title.trim(),
     url: j.url,
     companyName: j.company_name.trim(),
-    location: j.remote ? (loc && !/\bremote\b/i.test(loc) ? `Remote, ${loc}` : loc || 'Remote') : loc || 'Europe',
+    location: j.remote ? (loc && !/\bremote\b/i.test(loc) ? `Remote, ${loc}` : loc || 'Remote') : loc,
     descriptionHtml: j.description ?? '',
     jobType: j.job_types?.filter(Boolean).join(', ') || undefined,
     postedAt: j.created_at ? validDate(new Date(j.created_at * 1000)) : undefined,
@@ -348,10 +355,9 @@ export function mapArbeitnow(j: ArbeitnowJob): FeedJob | null {
 }
 
 const ARBEITNOW_PAGES = 3;
-export const isArbeitnowEnabled = () => process.env.ARBEITNOW_ENABLED !== 'false';
+export const isArbeitnowEnabled = () => isPersonalFeedsEnabled() && process.env.ARBEITNOW_ENABLED !== 'false';
 
 export async function* readArbeitnow(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
-  if (!isArbeitnowEnabled()) return;
   for (let page = 1; page <= ARBEITNOW_PAGES; page++) {
     const data = await atsFetchJson<{ data?: ArbeitnowJob[]; links?: { next?: string | null } }>(
       `https://www.arbeitnow.com/api/job-board-api?page=${page}`,
@@ -385,6 +391,22 @@ function parseBoardEnv(raw: string | undefined, fallback: BoardEntry[]): BoardEn
   return [...fallback, ...extra].filter((b) => (seen.has(b.slug) ? false : (seen.add(b.slug), true)));
 }
 
+/** Reads every board even when one of them fails, then reports the ones that did. */
+async function* readBoards(boards: BoardEntry[], read: (b: BoardEntry) => Promise<FeedJob[]>, pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
+  const failed: string[] = [];
+  for (let i = 0; i < boards.length; i++) {
+    if (i) await pause();
+    let jobs: FeedJob[] = [];
+    try {
+      jobs = await read(boards[i]);
+    } catch (err: any) {
+      failed.push(`${boards[i].slug} ${err.message}`);
+    }
+    yield jobs;
+  }
+  if (failed.length) throw new Error(failed.join(', '));
+}
+
 interface RecruiteeOffer {
   id?: number | string;
   slug?: string;
@@ -412,7 +434,7 @@ export function mapRecruitee(board: BoardEntry, o: RecruiteeOffer): FeedJob | nu
     title: o.title.trim(),
     url: link,
     companyName: board.name,
-    location: o.remote ? (loc ? `Remote, ${loc}` : 'Remote') : loc || 'Europe',
+    location: o.remote ? (loc ? `Remote, ${loc}` : 'Remote') : loc,
     descriptionHtml: [o.description, o.requirements].filter(Boolean).join('\n'),
     postedAt: o.published_at ? validDate(new Date(o.published_at)) : undefined,
   };
@@ -420,12 +442,10 @@ export function mapRecruitee(board: BoardEntry, o: RecruiteeOffer): FeedJob | nu
 
 export async function* readRecruitee(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
   const boards = parseBoardEnv(process.env.RECRUITEE_BOARDS, DEFAULT_RECRUITEE_BOARDS);
-  for (let i = 0; i < boards.length; i++) {
-    const b = boards[i];
+  yield* readBoards(boards, async (b) => {
     const data = await atsFetchJson<{ offers?: RecruiteeOffer[] }>(`https://${b.slug}.recruitee.com/api/offers/`);
-    yield (data.offers ?? []).map((o) => mapRecruitee(b, o)).filter((j): j is FeedJob => j !== null);
-    if (i < boards.length - 1) await pause();
-  }
+    return (data.offers ?? []).map((o) => mapRecruitee(b, o)).filter((j): j is FeedJob => j !== null);
+  }, pause);
 }
 
 // ------------------------------------------------------------------ Personio (keyless public XML boards, DACH/EU-heavy)
@@ -475,12 +495,11 @@ export function mapPersonioXml(board: BoardEntry, xml: string): FeedJob[] {
 
 export async function* readPersonio(pause: () => Promise<void>): AsyncGenerator<FeedJob[]> {
   const boards = parseBoardEnv(process.env.PERSONIO_BOARDS, DEFAULT_PERSONIO_BOARDS);
-  for (let i = 0; i < boards.length; i++) {
-    const b = boards[i];
-    const xml = await atsFetchText(`https://${b.slug}.jobs.personio.de/xml?language=en`, { accept: 'application/xml, text/xml' });
-    yield mapPersonioXml(b, xml);
-    if (i < boards.length - 1) await pause();
-  }
+  yield* readBoards(
+    boards,
+    async (b) => mapPersonioXml(b, await atsFetchText(`https://${b.slug}.jobs.personio.de/xml?language=en`, { accept: 'application/xml, text/xml' })),
+    pause,
+  );
 }
 
 // ------------------------------------------------------------------ Keyed country connectors (env-gated, 0 requests without keys)
@@ -578,7 +597,8 @@ function isAdzunaUrl(url: string): boolean {
 }
 
 export function mapAdzuna(country: string, j: AdzunaJob): FeedJob | null {
-  if (!j.id || !j.title || !j.redirect_url || !isAdzunaUrl(j.redirect_url)) return null;
+  const companyName = j.company?.display_name?.trim();
+  if (!j.id || !j.title || !companyName || !j.redirect_url || !isAdzunaUrl(j.redirect_url)) return null;
   const info = ADZUNA_COUNTRY_INFO[country] ?? { label: country.toUpperCase(), currency: 'USD' };
   const loc = j.location?.display_name?.trim();
   return {
@@ -586,7 +606,7 @@ export function mapAdzuna(country: string, j: AdzunaJob): FeedJob | null {
     externalId: `${country}:${j.id}`,
     title: j.title.trim(),
     url: j.redirect_url,
-    companyName: j.company?.display_name?.trim() || 'Employer',
+    companyName,
     location: loc ? `${loc}, ${info.label}` : info.label,
     descriptionHtml: j.description ?? '',
     salary: formatPay([{ min: j.salary_min, max: j.salary_max, currency: info.currency, period: 'year' }]),
@@ -633,7 +653,7 @@ export function mapTheMuse(j: TheMuseJob): FeedJob | null {
     title: j.name.trim(),
     url: link,
     companyName: j.company.name.trim(),
-    location: locs || 'United States',
+    location: locs,
     descriptionHtml: j.contents ?? '',
     jobType: j.type || undefined,
     postedAt: j.publication_date ? validDate(new Date(j.publication_date)) : undefined,
