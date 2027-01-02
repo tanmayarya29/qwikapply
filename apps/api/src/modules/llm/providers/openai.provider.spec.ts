@@ -171,3 +171,10 @@ describe('OpenAiProvider', () => {
     expect(embeddings.create.mock.calls[0][0]).toMatchObject({ model: 'text-embedding-3-small', input: ['a', 'b'] });
   });
 });
+
+describe('values that may be empty', () => {
+  it('are written the way OpenAI and Groq understand', () => {
+    const strict = toOpenAiStrictSchema({ type: 'object', properties: { a: { type: 'string', nullable: true }, b: { type: 'string', enum: ['x'], nullable: true } }, required: ['a', 'b'] })!;
+    expect(strict.properties).toEqual({ a: { type: ['string', 'null'] }, b: { type: ['string', 'null'], enum: ['x', null] } });
+  });
+});

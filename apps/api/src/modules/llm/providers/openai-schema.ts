@@ -29,6 +29,12 @@ export function toOpenAiStrictSchema(schema: JsonSchema): JsonSchema | null {
         out[k] = walk(v);
       }
     }
+    // OpenAI's way to say that a value may be empty; it does not know `nullable`.
+    if (out.nullable !== undefined) {
+      if (out.nullable && typeof out.type === 'string') out.type = [out.type, 'null'];
+      if (out.nullable && Array.isArray(out.enum) && !out.enum.includes(null)) out.enum = [...out.enum, null];
+      delete out.nullable;
+    }
     const types = Array.isArray(out.type) ? out.type : [out.type];
     if (types.includes('object')) {
       const keys = Object.keys(out.properties ?? {});

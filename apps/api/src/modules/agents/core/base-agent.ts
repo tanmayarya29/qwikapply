@@ -12,6 +12,8 @@ export interface AgentResult {
   toolsUsed: string[];
   iterations: number;
   error?: string;
+  /** What was thrown, so that callers can tell a limit that passes from a real failure. */
+  cause?: unknown;
 }
 
 /**
@@ -171,6 +173,7 @@ export abstract class BaseAgent {
           toolsUsed,
           iterations: i + 1,
           error: err.message,
+          cause: err,
         };
       }
     }

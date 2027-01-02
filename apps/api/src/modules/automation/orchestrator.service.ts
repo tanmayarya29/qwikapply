@@ -96,6 +96,12 @@ function submittedAnswersMeta(pages: Array<{ filledData: { question: string; ans
   return rows.length ? { submittedAnswers: rows } : undefined;
 }
 
+const TAILORING = "tailoring";
+/** Failures of AI that pass by themselves. */
+const PASSING = ["rate_limit", "server", "timeout", "network"];
+/** At least this long between tries: a model that is back for a minute may be used up again at once. About 24 hours in all. */
+const TAILORING_WAITS_MIN = [5, 30, 120, 360, 480, 480];
+
 @Injectable()
 export class OrchestratorService {
   private readonly logger = new Logger("Orchestrator");
@@ -129,6 +135,19 @@ export class OrchestratorService {
     ]);
     if (settings && !settings.tailorResume) return false;
     return current?.targetJobId !== jobId;
+  }
+
+  /**
+   * How long to wait for AI to be back before tailoring again, or null to go on with the original resume: when the
+   * failure would not pass by itself, or after waiting long enough for daily limits to have reset.
+   */
+  private async tailoringWaitMs(applicationId: string, err: LlmError): Promise<number | null> {
+    if (!PASSING.includes(err.kind)) return null;
+    const waits = await this.prisma.applicationTimeline.count({
+      where: { applicationId, status: "RATE_LIMITED", metadata: { path: ["waitsFor"], equals: TAILORING }, createdAt: { gte: new Date(Date.now() - 3 * 24 * 3600_000) } },
+    });
+    if (waits >= TAILORING_WAITS_MIN.length) return null;
+    return Math.min(Math.max(err.retryAfterMs ?? 0, TAILORING_WAITS_MIN[waits] * 60_000), 24 * 3600_000);
   }
 
   private emitStatus(
@@ -748,8 +767,14 @@ export class OrchestratorService {
             );
           }
         } catch (err: any) {
-          // continue anyway with the master resume
+          const wait = err instanceof LlmError ? await this.tailoringWaitMs(applicationId, err) : null;
+          if (wait !== null) {
+            this.logger.warn(`Resume tailoring waits for ${applicationId}: ${err.message}`);
+            await this.addTimelineEvent(applicationId, "RATE_LIMITED", "AI is busy. Your resume will be tailored when it is back, and then sent.", { waitsFor: TAILORING });
+            throw this.rateLimitAbort(application, new LlmError("rate_limit", err.message, wait));
+          }
           this.logger.warn(`Resume tailoring skipped: ${err.message}`);
+          await this.addTimelineEvent(applicationId, "TAILORED", "Your resume could not be tailored for this job. Your original resume was used.");
         }
       }
       step("tailor_resume");

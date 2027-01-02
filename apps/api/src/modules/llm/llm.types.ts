@@ -109,6 +109,8 @@ export interface LlmProvider {
   readonly noTools?: boolean;
   /** Slow ones get at least this long. */
   readonly minTimeoutMs?: number;
+  /** False when the request is known to be too large for this model: such work goes to the next in the order. */
+  fits?(req: LlmRequest, model: string): boolean;
   isConfigured(): boolean;
   listModels(): Promise<ModelInfo[]>;
   generate(req: LlmRequest, model: string, signal: AbortSignal): Promise<LlmResponse>;

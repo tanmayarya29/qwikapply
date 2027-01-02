@@ -50,6 +50,8 @@ const RULES_MIN_SCORE = 45;
 const MAX_RULES_MATCHES = 100;
 /** Sources whose score AI replaces as soon as it is available. */
 const PROVISIONAL_SOURCES = ['rules', 'similarity'];
+/** Passed by the small model on the owner's computer only: it is too kind to weak jobs, so a stronger one looks again before autopilot applies. */
+const LOCAL_SOURCE = 'local';
 const DEFAULT_MIN_SCORE = 60;
 const SEEN_TTL_SECONDS = 14 * 24 * 3600;
 const RUN_COOLDOWN_SECONDS = 10 * 60;
@@ -360,11 +362,12 @@ export class MatchingService {
 
     const toCreate: { userId: string; jobId: string; status: string; matchScore: number; matchReason: string; matchSource: string }[] = [];
     const belowThreshold: string[] = [];
+    const localSource = await this.localSource(userId);
 
     for (let i = 0; i < ranked.length; i += RERANK_BATCH_SIZE) {
       const batch = ranked.slice(i, i + RERANK_BATCH_SIZE).filter((r) => byId.has(r.id));
       if (!batch.length) continue;
-      let results: RerankItem[] | null = null;
+      let results: (RerankItem & { local: boolean })[] | null = null;
       try {
         results = await this.rerank(userId, resume.text, prefsText, batch.map((r) => byId.get(r.id)!));
       } catch (err: any) {
@@ -375,7 +378,7 @@ export class MatchingService {
         for (const r of results) {
           summary.scored++;
           if (r.score >= threshold) {
-            toCreate.push({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: 'ai' });
+            toCreate.push({ userId, jobId: r.jobId, status: AppStatus.MATCHED, matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: r.local ? localSource : 'ai' });
           } else {
             belowThreshold.push(r.jobId);
           }
@@ -473,8 +476,13 @@ export class MatchingService {
     // Long enough for the model on the owner's computer, which takes minutes where the others take seconds.
     if (!(await this.ephemeral.acquireLock(lockKey, 20 * 60))) return { scored: 0 };
     try {
+      const localSource = await this.localSource(userId);
+      // Asking the small model again would say the same: its passes wait until another one can take them.
+      const again = (await this.llm.next(userId, 'job_match'))?.provider === 'ollama' ? PROVISIONAL_SOURCES : [...PROVISIONAL_SOURCES, LOCAL_SOURCE];
+      const provisional: Prisma.ApplicationWhereInput[] = [{ matchScore: null }, { matchSource: { in: again } }];
+      const threshold = (await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { minMatchScore: true } }))?.minMatchScore ?? DEFAULT_MIN_SCORE;
       const read = (inPlace: Prisma.ApplicationWhereInput, take: number) => this.prisma.application.findMany({
-        where: { ...inPlace, userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
+        where: { ...inPlace, userId, status: AppStatus.MATCHED, job: { isActive: true }, OR: provisional },
         // Jobs with no score at all first, then the most promising: a free AI plan may not get through all of them today.
         orderBy: [{ matchScore: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }],
         take,
@@ -500,7 +508,7 @@ export class MatchingService {
       let scored = 0;
       for (let i = 0; i < apps.length; i += RERANK_BATCH_SIZE) {
         const batch = apps.slice(i, i + RERANK_BATCH_SIZE);
-        let results: RerankItem[];
+        let results: (RerankItem & { local: boolean })[];
         try {
           results = await this.rerank(userId, resumeText, prefsText, batch.map((a) => a.job as CandidateJob));
         } catch (err: any) {
@@ -512,8 +520,8 @@ export class MatchingService {
           const applicationId = byJob.get(r.jobId);
           if (!applicationId) continue;
           const res = await this.prisma.application.updateMany({
-            where: { id: applicationId, userId, status: AppStatus.MATCHED, OR: [{ matchScore: null }, { matchSource: { in: PROVISIONAL_SOURCES } }] },
-            data: { matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: 'ai' },
+            where: { id: applicationId, userId, status: AppStatus.MATCHED, OR: provisional },
+            data: { matchScore: r.score, matchReason: r.reason || 'Matches your resume', matchSource: r.local && r.score >= threshold ? localSource : 'ai' },
           });
           scored += res.count;
         }
@@ -561,10 +569,15 @@ export class MatchingService {
     };
   }
 
-  private async rerank(userId: string, resumeText: string, prefsText: string, jobs: CandidateJob[], route?: RouteEntry[]): Promise<RerankItem[]> {
+  /** How a pass by the small local model is kept: provisional, unless the owner uses no other model for scoring. */
+  private async localSource(userId: string): Promise<string> {
+    return (await this.llm.hasOther(userId, 'job_match', 'ollama')) ? LOCAL_SOURCE : 'ai';
+  }
+
+  private async rerank(userId: string, resumeText: string, prefsText: string, jobs: CandidateJob[], route?: RouteEntry[]): Promise<(RerankItem & { local: boolean })[]> {
     const first = route?.[0] ?? (jobs.length > SMALL_MODEL_BATCH ? await this.llm.next(userId, 'job_match') : null);
     if (first?.provider === 'ollama' && jobs.length > SMALL_MODEL_BATCH) {
-      const out: RerankItem[] = [];
+      const out: (RerankItem & { local: boolean })[] = [];
       for (let i = 0; i < jobs.length; i += SMALL_MODEL_BATCH) out.push(...(await this.rerank(userId, resumeText, prefsText, jobs.slice(i, i + SMALL_MODEL_BATCH), route)));
       return out;
     }
@@ -576,8 +589,9 @@ export class MatchingService {
       description: (j.description ?? '').slice(0, RERANK_DESCRIPTION_CHARS),
     }));
     const user = `CANDIDATE RESUME:\n${resumeText}\n\nCANDIDATE PREFERENCES (JSON):\n${prefsText}\n\nJOBS (JSON):\n${JSON.stringify(payload)}`;
-    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId, minTimeoutMs: 180_000, ...(route ? { route } : {}) });
-    return validateRerank(raw, new Set(jobs.map((j) => j.id)));
+    let local = false;
+    const raw = await this.llm.generateJSON<unknown>('job_match', RERANK_SYSTEM, user, RERANK_SCHEMA as any, { userId, minTimeoutMs: 180_000, onAnswer: (by) => { local = by.provider === 'ollama'; }, ...(route ? { route } : {}) });
+    return validateRerank(raw, new Set(jobs.map((j) => j.id))).map((r) => ({ ...r, local }));
   }
 
   private async mapChunked<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {

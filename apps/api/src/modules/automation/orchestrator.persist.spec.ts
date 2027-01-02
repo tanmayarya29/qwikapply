@@ -9,7 +9,7 @@ const confirmation = {
 };
 const formWithSubmit = { ...confirmation, pageType: 'form', scenario: 'form', submitButton: '#go' };
 
-function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any; onlyYou?: string[]; ask?: any[]; waiting?: number } = {}) {
+function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string; app?: any; ats?: (input: any) => Promise<any>; gate?: any; rate?: any; row?: any; clickApply?: any; tailorResume?: boolean; currentResume?: any; onlyYou?: string[]; ask?: any[]; waiting?: number; waits?: number; tailorError?: Error } = {}) {
   const writes: any[] = [];
   const prisma: any = {
     application: {
@@ -24,6 +24,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
       update: vi.fn(async () => ({})),
     },
     applicationTimeline: {
+      count: vi.fn(async () => opts.waits ?? 0),
       create: vi.fn(async ({ data }: any) => {
         if (opts.timelineFail && data.status === opts.timelineFail) throw new Error('timeline down');
         return {};
@@ -52,7 +53,7 @@ function build(opts: { analysis?: any; clickSubmit?: any; timelineFail?: string;
     clickSubmit: opts.clickSubmit ?? vi.fn(),
     fillPage: vi.fn(),
   };
-  const resumeTailor: any = { tailorForJob: vi.fn(async () => { throw new Error('skip'); }) };
+  const resumeTailor: any = { tailorForJob: vi.fn(async () => { throw opts.tailorError ?? new Error('skip'); }) };
   const knowledge: any = {
     getBestStrategy: vi.fn(async () => null), getReplayFlow: vi.fn(async () => null),
     recordSuccess: vi.fn(async () => { throw new Error('k down'); }), recordFailure: vi.fn(async () => {}),
@@ -204,6 +205,24 @@ describe('orchestrator: ServerRunner path', () => {
     expect(t.atsRunner.run.mock.calls[0][0].userInitiated).toBe(true);
     expect(t.pageAnalyzer.analyzePage).not.toHaveBeenCalled();
     expect(t.terminal()[0]).toMatchObject({ status: 'submitted', stateMachineState: 'submitted', lastError: null });
+  });
+
+  it('waits for AI to be back instead of sending the original resume, for about a day at most', async () => {
+    const { LlmError } = await import('../llm/llm.types');
+    const ats = async () => ({ kind: 'submitted' });
+    const t = build({ ats, tailorError: new LlmError('rate_limit', 'All are cooling down', 20_000) });
+    const before = Date.now();
+    await t.svc.applyToJob('a1');
+    expect(t.atsRunner.run).not.toHaveBeenCalled();
+    expect(t.terminal()[0]).toMatchObject({ status: 'failed', lastError: 'rate_limited' });
+    expect(t.terminal()[0].nextRetryAt.getTime() - before).toBeGreaterThanOrEqual(5 * 60_000);
+
+    const longEnough = build({ ats, waits: 6, tailorError: new LlmError('server', 'overloaded') });
+    await longEnough.svc.applyToJob('a1');
+    expect(longEnough.atsRunner.run).toHaveBeenCalled();
+    const forGood = build({ ats, tailorError: new LlmError('refusal', 'no') });
+    await forGood.svc.applyToJob('a1');
+    expect(forGood.atsRunner.run).toHaveBeenCalled();
   });
 
   it('skips tailoring when the user turned it off, or a version for this job already exists', async () => {

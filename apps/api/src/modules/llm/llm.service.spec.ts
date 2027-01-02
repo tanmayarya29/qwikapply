@@ -368,3 +368,21 @@ describe('LlmService BYOK wiring', () => {
     expect(seen).toEqual(['u1', 'u2', undefined]);
   });
 });
+
+describe('work that is too large for a model', () => {
+  it('waits for the resting one before it, not for the one it does not fit', async () => {
+    const a = fakeProvider('a', async () => { throw new LlmError('rate_limit', 'used up', 3_600_000); });
+    const b = Object.assign(fakeProvider('b', async (_r, m) => resp('b', m)), { fits: () => false });
+    const { svc } = setup([a, b]);
+    await expect(svc.generate(base())).rejects.toMatchObject({ kind: 'rate_limit' });
+    await expect(svc.generate(base())).rejects.toMatchObject({ kind: 'rate_limit' });
+    expect(b.generate).not.toHaveBeenCalled();
+    expect(a.generate).toHaveBeenCalledTimes(1);
+  });
+  it('tells which model gave an answer', async () => {
+    const { svc } = setup([fakeProvider('a', async () => { throw new LlmError('bad_request', 'no'); }), fakeProvider('b', async (_r, m) => resp('b', m, '{}'))]);
+    const by: RouteEntry[] = [];
+    await svc.generateJSON('job_match', 's', 'u', { type: 'object' }, { onAnswer: (e) => by.push(e) });
+    expect(by).toEqual([B]);
+  });
+});
