@@ -17,7 +17,7 @@ export const PICK_KEY = 'linkedInPickTurn';
 export const JOBS_HOME = 'https://www.linkedin.com/jobs/';
 export const TRY_EVERY_MIN = 5;
 /** Longer than any form takes: after this the tab is given up. */
-export const RUN_MS = 12 * 60_000;
+export const RUN_MS = 30 * 60_000;
 /** Jobs passed over in one run before it rests. */
 export const MAX_PASSED = 8;
 

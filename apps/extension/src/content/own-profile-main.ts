@@ -1,4 +1,5 @@
 /** The extension's own tab, when its task is to read the user's own profile. It changes nothing there. */
+import { looks } from '../shared/wait';
 import { banner } from './banner';
 import { detectBlocker } from './easy-apply';
 import { send, sleep } from './next-job';
@@ -20,7 +21,7 @@ export async function readOwnProfile(steppedIn: (wall: 'login_wall' | 'captcha' 
   const shown = () => document.querySelector('main')?.innerText ?? '';
   let text = '';
   // It is drawn in parts: wait until it has some, and stops growing.
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < looks(24); i++) {
     await sleep(1000);
     const wall = detectBlocker(document);
     if (wall) {

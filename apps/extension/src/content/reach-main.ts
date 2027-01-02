@@ -1,4 +1,5 @@
 /** The extension's own tab, when its task is to write to someone rather than to apply. */
+import { looks } from '../shared/wait';
 import type { ReachRunState } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker } from './easy-apply';
@@ -11,7 +12,7 @@ declare global {
   }
 }
 
-const end = (how: 'done' | 'empty' | 'stopped') => send({ type: 'autoEnd', end: how });
+const end = (how: 'done' | 'empty' | 'stopped', note?: string) => send({ type: 'autoEnd', end: how, note });
 const report = (outcome: 'sent' | 'unconfirmed' | 'skipped') => send({ type: 'reachResult', outcome });
 
 /** True when this tab has such a task, so nothing else here should act on the page. */
@@ -47,7 +48,7 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
   }
 
   banner(task.kind === 'message' ? `Looking for people you know at ${task.company}…` : `Looking for someone at ${task.company}…`);
-  for (let i = 0; i < 30 && !listShown(document) && !nobodyFound(document); i++) {
+  for (let i = 0; i < looks(30) && !listShown(document) && !nobodyFound(document); i++) {
     const stop = wall();
     if (stop) {
       await steppedIn(stop);
@@ -63,7 +64,7 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
   }
   // Neither people nor "no results": the page is not as expected, so nothing is concluded from it.
   if (!listShown(document) && !nobodyFound(document)) {
-    await end('empty');
+    await end('empty', 'LinkedIn did not show its people search.');
     return true;
   }
   const person = choose(readPeople(document, task.kind), task.company, task.skip);

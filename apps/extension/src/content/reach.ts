@@ -4,6 +4,7 @@
  * whose card says that they work at the job's company now, checks the window names that person, and never presses Send
  * twice. No chrome.* usage, so it runs under jsdom.
  */
+import { looks } from '../shared/wait';
 import { companyKeys } from '../../../api/src/modules/linkedin-connections/company-names';
 import { findModal } from './easy-apply';
 import { fillText } from './dom';
@@ -24,7 +25,7 @@ const POLL_MS = 500;
 export type Sleep = (ms: number) => Promise<void>;
 
 async function until<T>(sleep: Sleep, look: () => T | null | undefined | false, polls = POLLS): Promise<T | null> {
-  for (let i = 0; i < polls; i++) {
+  for (let i = 0; i < looks(polls); i++) {
     const found = look();
     if (found) return found;
     await sleep(POLL_MS);

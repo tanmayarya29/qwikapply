@@ -7,6 +7,7 @@
  * job that is not a clear fit. A second switch lets that tab write to people too (reach-main.ts), and a third thing the
  * user can turn on has it read their own profile once a week (own-profile-main.ts).
  */
+import { looks } from '../shared/wait';
 import { companyApplyUrl, jobNames, linkedInJobUrl, signInState } from '../shared/linkedin';
 import type { EasyApplyStatus, LinkedInJobFacts } from '../shared/types';
 import { banner, closeBanner } from './banner';
@@ -54,7 +55,7 @@ const on404Page = (href: string) => /^\/404(?:\/|$)/.test(new URL(href).pathname
 /** From LinkedIn's jobs page to a list it made for the user. Without one, the search does the next time. */
 async function toPicks() {
   banner('Looking at the jobs LinkedIn picked for you…');
-  for (let i = 0; i < 20 && !pickLists(document).length; i++) await sleep(500);
+  for (let i = 0; i < looks(20) && !pickLists(document).length; i++) await sleep(500);
   await sleep(1000); // the second list
   const urls = pickLists(document);
   await send(urls.length ? { type: 'linkedInPicks', urls } : { type: 'autoEnd', end: 'done', note: 'LinkedIn showed no list of jobs for you.' });
@@ -95,7 +96,7 @@ async function look(url: string, wanted: boolean) {
   if (!wanted) {
     const { ask } = await send<{ ask: 'fill' | 'choose' | null }>({ type: 'linkedInArrived', url });
     if (ask === 'choose') {
-      for (let i = 0; i < 20 && !readCards(document).length; i++) await sleep(500);
+      for (let i = 0; i < looks(20) && !readCards(document).length; i++) await sleep(500);
       if (!(await chooseOnArrival())) return;
     }
     wanted = !!ask;
@@ -106,7 +107,7 @@ async function look(url: string, wanted: boolean) {
     passOver(url, runJob({ title: job.title ?? card()?.title, company: job.company ?? card()?.company }, why));
   if (window.__qwikapplyBanner) banner(READING);
   // The job's own part of the page shows up after the address changes.
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < looks(20); i++) {
     await sleep(500);
     if (linkedInJobUrl(location.href) !== url) return;
     const wall = detectBlocker(document);
@@ -117,7 +118,7 @@ async function look(url: string, wanted: boolean) {
     if (page.kind === 'none') continue;
     const description = readJobDescription(document);
     const read = window.__qwikapplyRead;
-    if (i < 12 && (!description || (read && read.url !== url && read.text === description))) continue;
+    if (i < looks(12) && (!description || (read && read.url !== url && read.text === description))) continue;
     window.__qwikapplyRead = { url, text: description };
     const next = nextJob;
     if (alone && page.kind !== 'ready' && page.kind !== 'external') return pass(page.kind === 'applied' ? 'You have already applied to it.' : 'It takes no applications.');

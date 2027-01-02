@@ -1,4 +1,4 @@
-import { wait } from '../shared/wait';
+import { looks, wait } from '../shared/wait';
 import { linkedInJobUrl } from '../shared/linkedin';
 import type { BgRequest, BgResponse, NextJobRules, RunJob } from '../shared/types';
 import { banner } from './banner';
@@ -44,7 +44,7 @@ async function go(arrived = false): Promise<boolean> {
   if (more) {
     const first = cards[0].id;
     more.click();
-    for (let i = 0; i < 20 && !pick; i++) {
+    for (let i = 0; i < looks(20) && !pick; i++) {
       await sleep(500);
       cards = readCards(document);
       if (cards.length && cards[0].id !== first) pick = nextCard(cards, by, skip);

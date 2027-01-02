@@ -16,3 +16,9 @@ export function wait(ms: number): Promise<void> {
 }
 /** The longest the background script waits at once: Chrome may stop it after 30 quiet seconds. */
 export const MAX_WAIT_MS = 10_000;
+
+/**
+ * How many times to look for something LinkedIn has yet to draw. Its own timers are held back in a tab nobody looks at,
+ * so there it can take a minute over what otherwise takes seconds.
+ */
+export const looks = (times: number): number => (typeof document !== 'undefined' && document.hidden ? times * 8 : times);

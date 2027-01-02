@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { wait } from './wait';
+import { looks, wait } from './wait';
 
 const hide = (hidden: boolean) => Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   hide(false);
+});
+
+it('looks longer for what LinkedIn draws in a tab nobody looks at', () => {
+  hide(false);
+  expect(looks(20)).toBe(20);
+  hide(true);
+  expect(looks(20)).toBe(160);
 });
 
 describe('wait', () => {
