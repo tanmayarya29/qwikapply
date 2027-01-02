@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { AtsHttpError } from '../ats/ats-http';
+import { ALL_BOARDS } from './boards';
 import { DiscoveryService } from './discovery.service';
 
 vi.mock('../../common/security/url-guard', () => ({
@@ -142,7 +144,7 @@ describe('DiscoveryService.syncCompany', () => {
   });
 
   it('stores only software roles for a company nobody follows, without treating the rest as missing', async () => {
-    const gh = adapter('greenhouse', 'acme', [{ ...jobs[0], title: 'Backend Engineer' }, { ...jobs[1], title: 'Account Executive' }]);
+    const gh = adapter('greenhouse', 'acme', [{ ...jobs[0], title: 'Backend Engineer', postedAt: new Date() }, { ...jobs[1], title: 'Account Executive' }]);
     const { svc, prisma } = setup(gh);
     prisma.company.findUnique.mockResolvedValue(company);
     prisma.careerMonitor.findFirst.mockResolvedValue(null);
@@ -167,6 +169,27 @@ describe('DiscoveryService.syncCompany', () => {
     expect(prisma.jobListing.updateMany).not.toHaveBeenCalled();
   });
 
+  it('closes the jobs of a board that has been gone for over a day, and not one that is only briefly missing', async () => {
+    const gh = adapter('greenhouse', 'acme');
+    gh.listJobs.mockRejectedValue(new AtsHttpError(404, 'https://x'));
+    const { svc, prisma } = setup(gh);
+    prisma.company.findUnique.mockResolvedValue({ ...company, lastScrapedAt: new Date() });
+    await expect(svc.syncCompany('co1')).rejects.toThrow('404');
+    expect(prisma.jobListing.updateMany).not.toHaveBeenCalled();
+    prisma.company.findUnique.mockResolvedValue({ ...company, lastScrapedAt: new Date(Date.now() - 3 * 86_400_000) });
+    await expect(svc.syncCompany('co1')).rejects.toThrow('404');
+    expect(prisma.jobListing.updateMany).toHaveBeenCalledWith({ where: { companyId: 'co1', isActive: true }, data: { isActive: false } });
+  });
+
+  it('leaves out old posts of a company nobody follows, and does not count them as missing', async () => {
+    const gh = adapter('greenhouse', 'acme', [{ ...jobs[0], title: 'Backend Engineer', postedAt: new Date(Date.now() - 200 * 86_400_000) }, { ...jobs[1], title: 'Frontend Engineer', postedAt: new Date() }]);
+    const { svc, prisma } = setup(gh);
+    prisma.company.findUnique.mockResolvedValue(company);
+    prisma.careerMonitor.findFirst.mockResolvedValue(null);
+    expect(await svc.syncCompany('co1')).toMatchObject({ fetched: 2, upserted: 1 });
+    expect(prisma.jobListing.updateMany.mock.calls[0][0].where.url).toEqual({ notIn: ['https://x/1', 'https://x/2'] });
+  });
+
   it('returns null for non-ATS companies', async () => {
     const { svc, prisma } = setup(null);
     prisma.company.findUnique.mockResolvedValue({ ...company, atsProvider: null, atsBoardToken: null });
@@ -186,6 +209,25 @@ describe('DiscoveryService.runScheduledSync', () => {
     expect(matching.matchForUsers).toHaveBeenCalledWith(['u2']);
     expect(prisma.company.findMany.mock.calls[0][0].where.OR[0]).toEqual({ careerMonitors: { some: { isActive: true } } });
     expect(prisma.company.createMany.mock.calls[0][0]).toMatchObject({ skipDuplicates: true });
+  });
+
+  it('reads each board service in its own lane, so a slow one does not hold up the rest', async () => {
+    const { svc, prisma } = setup(null);
+    prisma.company.findMany.mockResolvedValue([
+      { id: 'g1', name: 'G1', atsProvider: 'greenhouse', careerMonitors: [] },
+      { id: 'g2', name: 'G2', atsProvider: 'greenhouse', careerMonitors: [] },
+      { id: 'a1', name: 'A1', atsProvider: 'ashby', careerMonitors: [] },
+    ]);
+    const order: string[] = [];
+    let release = () => {};
+    vi.spyOn(svc, 'syncCompany').mockImplementation(async (id) => {
+      order.push(id);
+      if (id === 'g1') await new Promise<void>((r) => { release = r; });
+      if (id === 'a1') release();
+      return null;
+    });
+    await svc.syncAll();
+    expect(order).toEqual(['g1', 'a1', 'g2']);
   });
 
   it('does nothing when another instance holds the lock', async () => {
@@ -223,5 +265,13 @@ describe('DiscoveryService follow detail and check now', () => {
     expect((await svc.checkNow('u1', 'm1')).supported).toBe(false);
     ephemeral.acquireLock.mockResolvedValue(false);
     await expect(svc.checkNow('u1', 'm1')).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe('ALL_BOARDS', () => {
+  it('has each board once, with a name and a token that is safe in an address', () => {
+    const keys = ALL_BOARDS.map((b) => `${b.atsProvider}/${b.atsBoardToken.toLowerCase()}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(ALL_BOARDS.filter((b) => !b.name.trim() || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(b.atsBoardToken))).toEqual([]);
   });
 });

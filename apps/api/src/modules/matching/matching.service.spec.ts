@@ -53,6 +53,30 @@ describe('MatchingService.matchForUser', () => {
     expect(where.applications).toEqual({ none: { userId: 'u1' } });
   });
 
+  it('clears untouched matches older than the chosen window, and brings them back when it is widened', async () => {
+    const { svc, prisma } = setup();
+    const now = new Date('2027-01-02T12:00:00Z');
+    prisma.jobPreference.findUnique.mockResolvedValue({ postedWithin: 'week' });
+    await svc.clearOld('u1', now);
+    const [[back], [old]] = prisma.application.updateMany.mock.calls;
+    const since = new Date('2026-12-26T12:00:00Z');
+    expect(back).toMatchObject({ where: { userId: 'u1', status: 'skipped', lastError: 'too_old' }, data: { status: 'matched', lastError: null } });
+    expect(old.where).toMatchObject({ userId: 'u1', status: 'matched', submitAttemptedAt: null, OR: [{ job: { postedAt: { lt: since } } }, { createdAt: { lt: since }, job: { postedAt: null } }] });
+    expect(old.data).toMatchObject({ status: 'skipped', lastError: 'too_old' });
+
+    prisma.application.updateMany.mockClear();
+    prisma.jobPreference.findUnique.mockResolvedValue({ postedWithin: 'month' });
+    await svc.clearOld('u1', now);
+    expect(prisma.application.updateMany).toHaveBeenCalledTimes(1); // only brings back
+  });
+
+  it('stops asking AI after two refusals in a row and leaves the rest for the next run', async () => {
+    const { svc, llm } = setup({ jobs: Array.from({ length: 40 }, (_, i) => jobRow(`j${i}`)) });
+    llm.generateJSON.mockRejectedValue(new LlmError('rate_limited' as any, 'busy'));
+    await svc.matchForUser('u1');
+    expect(llm.generateJSON.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it('runs the vector prefilter with bound parameters, never interpolating', async () => {
     const { svc, prisma, llm } = setup();
     llm.generateJSON.mockResolvedValue({ matches: [] });
@@ -69,17 +93,17 @@ describe('MatchingService.matchForUser', () => {
   });
 
   it('gives AI the user’s own country first, and keeps some places for the closest matches anywhere', async () => {
-    const abroad = Array.from({ length: 20 }, (_, i) => jobRow(`x${i}`, { countries: ['germany'] }));
-    const home = Array.from({ length: 35 }, (_, i) => jobRow(`h${i}`, { countries: ['india'] }));
+    const abroad = Array.from({ length: 60 }, (_, i) => jobRow(`x${i}`, { countries: ['germany'] }));
+    const home = Array.from({ length: 130 }, (_, i) => jobRow(`h${i}`, { countries: ['india'] }));
     const { svc, prisma, llm } = setup({ jobs: [...abroad, ...home] });
     prisma.applicationProfile.findUnique.mockResolvedValue({ country: 'India' });
     const read: string[] = [];
     llm.generateJSON.mockImplementation(async (...args: any[]) => { read.push(...(JSON.stringify(args).match(/\b[xh]\d+\b/g) ?? [])); return { matches: [] }; });
     await svc.matchForUser('u1');
     const order = [...new Set(read)];
-    expect(order).toHaveLength(40);
-    expect(order.slice(0, 30).every((id) => id.startsWith('h'))).toBe(true);
-    expect(order.slice(30)).toEqual(abroad.slice(0, 10).map((j) => j.id));
+    expect(order).toHaveLength(160);
+    expect(order.slice(0, 120).every((id) => id.startsWith('h'))).toBe(true);
+    expect(order.slice(120)).toEqual(abroad.slice(0, 40).map((j) => j.id));
   });
 
   it('writes embeddings via parameterized UPDATE with ::vector', async () => {
@@ -184,15 +208,15 @@ describe('MatchingService.matchForUser', () => {
     expect((await b.svc.findCandidates('u1')).map((j) => j.id)).toEqual(['wanted']);
   });
 
-  it('never updates existing applications', async () => {
+  it('never updates existing applications, except ones cleared for age that are fresh again', async () => {
     const { svc, prisma, llm } = setup();
     prisma.application.update = vi.fn();
-    prisma.application.updateMany = vi.fn();
+    prisma.application.updateMany = vi.fn().mockResolvedValue({ count: 0 });
     prisma.application.upsert = vi.fn();
     llm.generateJSON.mockResolvedValue({ matches: [{ jobId: 'j1', score: 90, reason: 'a' }] });
     await svc.matchForUser('u1');
     expect(prisma.application.update).not.toHaveBeenCalled();
-    expect(prisma.application.updateMany).not.toHaveBeenCalled();
+    expect(prisma.application.updateMany.mock.calls.map((c: any[]) => c[0].where.lastError)).toEqual(['too_old']);
     expect(prisma.application.upsert).not.toHaveBeenCalled();
   });
 });

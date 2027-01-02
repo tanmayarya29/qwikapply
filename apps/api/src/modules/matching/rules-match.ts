@@ -72,9 +72,32 @@ const roleTokens = (s: string): Set<string> => {
   return new Set(t.split(/[^a-z0-9+#]+/).filter((w) => w && !LEVEL_WORDS.has(w)));
 };
 
+/**
+ * Other names for the same work, added to what the title says: "Java Developer" and "Member of Technical Staff" are
+ * software engineers, and so is a bare "Senior Engineer". AI reads the post afterwards, so a wrong guess costs a look, not an application.
+ */
+const ALSO: [RegExp, string][] = [
+  [/\b(?:member of (?:the )?technical staff|s?mts|software development lead|technical lead|tech lead)\b/, 'software engineer'],
+  [/(?<![a-z0-9])(?:java|python|golang|go|node(?:\.?js)?|react(?:\.?js)?|angular|vue|\.?net|c\+\+|c#|ruby|rails|rust|php|kotlin|scala|typescript|javascript|web|api|application|product|platform|mern|mean) (?:software )?(?:engineer|developer|programmer|sde)\b/, 'software engineer'],
+  [/\b(?:react(?:\.?js)?|angular|vue|ui|javascript) (?:engineer|developer)\b/, 'frontend engineer'],
+  [/(?<![a-z0-9])(?:java|golang|go|node(?:\.?js)?|\.?net|ruby|rails|php) (?:engineer|developer)\b/, 'backend engineer'],
+  [/\b(?:machine learning|ml|gen ?ai|generative ai|llm|agentic)\b.*\b(?:engineer|developer)\b|\b(?:engineer|developer)\b.*\b(?:machine learning|ml|gen ?ai|generative ai|llm)\b/, 'ai engineer'],
+];
+const BARE_ENGINEER = /^(?:(?:senior|sr\.?|staff|lead|principal|associate|junior|jr\.?) +)*engineer(?: +(?:i{1,3}|iv|[1-4]))?$/;
+
+const OTHER_TRADE = /\b(?:mechanical|electrical|electronics?|civil|structural|hardware|manufacturing|process|chemical|quality|sales|field|network|design|test|validation|construction|maintenance)\b/;
+
+const titleTokens = (title: string): Set<string> => {
+  const have = roleTokens(title);
+  const t = title.toLowerCase().replace(/\s+/g, ' ');
+  for (const [re, also] of ALSO) if (re.test(t)) for (const w of also.split(' ')) have.add(w);
+  if (!OTHER_TRADE.test(t) && BARE_ENGINEER.test(t.split(/ [-–|] |[,(:|]/)[0].trim())) have.add('software');
+  return have;
+};
+
 /** 0..1: how much of the best-fitting wanted role is in the job title. */
 export function roleFit(title: string, roles: string[]): number {
-  const have = roleTokens(title);
+  const have = titleTokens(title);
   let best = 0;
   for (const role of roles) {
     const want = [...roleTokens(role)];

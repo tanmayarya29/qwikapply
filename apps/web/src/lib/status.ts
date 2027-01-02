@@ -128,6 +128,7 @@ export function skipReason(raw: string | null | undefined): string | null {
 }
 
 const SKIPPED_FOR_TERMS: Record<string, string> = {
+  too_old: 'Cleared from your matches: the post is older than your “Posted within” setting. It comes back if you widen that.',
   terms_binding: 'Skipped: the form asks you to accept terms that would bind you beyond the application. You can still apply on the job page.',
   terms_untrue: 'Skipped: the form asks you to state that you wrote the application yourself, without help. You can still apply on the job page.',
   terms_declined: 'Skipped: you didn’t agree to this employer’s terms.',

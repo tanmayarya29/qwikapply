@@ -5,11 +5,14 @@ import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { PrismaService } from '../prisma/prisma.service';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { assertPublicHttpUrl } from '../../common/security/url-guard';
+import { AtsHttpError } from '../ats/ats-http';
 import { AtsRegistry } from '../ats/ats.registry';
 import type { AtsId, DiscoveredJob } from '../ats/ats.types';
+import { MAX_HOME_POST_AGE_DAYS } from '../matching/matching.logic';
 import { MatchingService } from '../matching/matching.service';
 import { FollowCompanyDto } from './dto/discovery.dto';
-import { careerPageUrl, STARTER_COMPANIES, TECH_TITLE_RE } from './starter-companies';
+import { ALL_BOARDS } from './boards';
+import { careerPageUrl, TECH_TITLE_RE } from './starter-companies';
 import { cleanKeywords, ensureProtocol, stripHtml, titleCaseToken, whoCanApply } from './discovery.util';
 
 export interface SyncResult {
@@ -19,6 +22,8 @@ export interface SyncResult {
 }
 
 const UPSERT_CONCURRENCY = 10;
+/** A board that keeps answering "no such board" this long is gone, and its jobs with it. */
+const BOARD_GONE_MS = 24 * 3600 * 1000;
 
 @Injectable()
 export class DiscoveryService implements OnApplicationBootstrap {
@@ -191,11 +196,16 @@ export class DiscoveryService implements OnApplicationBootstrap {
 
     const adapter = this.ats.get(company.atsProvider as AtsId);
     // A failed fetch throws here, before anything is deactivated.
-    const jobs = await adapter.listJobs(company.atsBoardToken);
+    const jobs = await adapter.listJobs(company.atsBoardToken).catch(async (err) => {
+      if (err instanceof AtsHttpError && err.status === 404) await this.closeIfGone(company);
+      throw err;
+    });
     const now = new Date();
     const platform = adapter.id;
     const followed = await this.prisma.careerMonitor.findFirst({ where: { companyId, isActive: true }, select: { id: true } });
-    const toStore = followed ? jobs : jobs.filter((j) => TECH_TITLE_RE.test(j.title));
+    // Matching never looks at a post this old, so a board nobody follows doesn't bring it in.
+    const oldest = now.getTime() - MAX_HOME_POST_AGE_DAYS * 24 * 3600 * 1000;
+    const toStore = followed ? jobs : jobs.filter((j) => TECH_TITLE_RE.test(j.title) && !(j.postedAt && j.postedAt.getTime() < oldest));
 
     let upserted = 0;
     for (let i = 0; i < toStore.length; i += UPSERT_CONCURRENCY) {
@@ -225,6 +235,12 @@ export class DiscoveryService implements OnApplicationBootstrap {
     await this.prisma.careerMonitor.updateMany({ where: { companyId, isActive: true }, data: { lastChecked: now } });
     this.logger.log(`Synced ${company.name} (${platform}/${company.atsBoardToken}): ${jobs.length} fetched, ${closed} deactivated`);
     return { fetched: jobs.length, upserted, deactivated: closed };
+  }
+
+  private async closeIfGone(company: { id: string; name: string; lastScrapedAt: Date | null }) {
+    if (!company.lastScrapedAt || Date.now() - company.lastScrapedAt.getTime() < BOARD_GONE_MS) return;
+    const { count } = await this.prisma.jobListing.updateMany({ where: { companyId: company.id, isActive: true }, data: { isActive: false } });
+    if (count) this.logger.warn(`${company.name} has no job board any more: closed its ${count} jobs`);
   }
 
   private storeJob(companyId: string, j: DiscoveredJob, now: Date) {
@@ -263,7 +279,7 @@ export class DiscoveryService implements OnApplicationBootstrap {
     return result;
   }
 
-  /** Cron: every 3 hours, sync the starter companies and all ATS-backed ones that someone follows or that have open jobs here, then match the affected users. */
+  /** Cron: every 3 hours, sync every board in our list and all ATS-backed ones that someone follows or that have open jobs here, then match the affected users. */
   @Cron(CronExpression.EVERY_3_HOURS)
   async runScheduledSync() {
     await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
@@ -275,9 +291,9 @@ export class DiscoveryService implements OnApplicationBootstrap {
     void this.runScheduledSync();
   }
 
-  private async ensureStarterCompanies() {
+  private async ensureCompanies() {
     await this.prisma.company.createMany({
-      data: STARTER_COMPANIES.map((c) => ({ ...c, careerPageUrl: careerPageUrl(c) })),
+      data: ALL_BOARDS.map((c) => ({ ...c, careerPageUrl: careerPageUrl(c) })),
       skipDuplicates: true,
     });
   }
@@ -285,7 +301,7 @@ export class DiscoveryService implements OnApplicationBootstrap {
   /** Unlocked full pass (also used by the admin trigger). */
   async syncAll() {
     {
-      await this.ensureStarterCompanies();
+      await this.ensureCompanies();
       const companies = await this.prisma.company.findMany({
         where: {
           atsProvider: { not: null },
@@ -294,27 +310,30 @@ export class DiscoveryService implements OnApplicationBootstrap {
             { careerMonitors: { some: { isActive: true } } },
             // Boards found through alert emails, and ones nobody follows any more: their jobs must still close when the company closes them.
             { jobListings: { some: { isActive: true } } },
-            { OR: STARTER_COMPANIES.map(({ atsProvider, atsBoardToken }) => ({ atsProvider, atsBoardToken })) },
+            ...[...new Set(ALL_BOARDS.map((b) => b.atsProvider))].map((atsProvider) => ({
+              atsProvider, atsBoardToken: { in: ALL_BOARDS.filter((b) => b.atsProvider === atsProvider).map((b) => b.atsBoardToken) },
+            })),
           ],
         },
-        select: { id: true, name: true, careerMonitors: { where: { isActive: true }, select: { userId: true } } },
+        select: { id: true, name: true, atsProvider: true, careerMonitors: { where: { isActive: true }, select: { userId: true } } },
       });
       this.logger.log(`Discovery sync for ${companies.length} ATS-backed compan${companies.length === 1 ? 'y' : 'ies'}`);
 
       const affected = new Set<string>();
-      for (let i = 0; i < companies.length; i++) {
-        const c = companies[i];
-        try {
-          await this.syncCompany(c.id);
-          c.careerMonitors.forEach((m) => affected.add(m.userId));
-        } catch (err: any) {
-          this.logger.error(`Sync failed for ${c.name}: ${err.message}`);
+      // One lane for each board service: they don't wait for each other, and none gets more than about one request a second.
+      const lanes = new Map<string | null, typeof companies>();
+      for (const c of companies) lanes.set(c.atsProvider, [...(lanes.get(c.atsProvider) ?? []), c]);
+      await Promise.all([...lanes.values()].map(async (lane) => {
+        for (const [i, c] of lane.entries()) {
+          if (i) await this.sleep(Math.round(this.interCompanyDelayMs * (0.75 + Math.random() * 0.75)));
+          try {
+            await this.syncCompany(c.id);
+            c.careerMonitors.forEach((m) => affected.add(m.userId));
+          } catch (err: any) {
+            this.logger.error(`Sync failed for ${c.name}: ${err.message}`);
+          }
         }
-        if (i < companies.length - 1) {
-          const jitter = Math.round(this.interCompanyDelayMs * (0.75 + Math.random() * 0.75));
-          await this.sleep(jitter);
-        }
-      }
+      }));
       if (affected.size) await this.matching.matchForUsers([...affected]);
     }
   }

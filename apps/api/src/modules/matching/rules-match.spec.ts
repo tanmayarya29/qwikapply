@@ -33,6 +33,16 @@ describe('roleFit and yearsOfExperience', () => {
     expect(roleFit('Forward Deployed Engineer', ['Forward Deploy Engineer'])).toBe(1);
     expect(roleFit('Account Executive', ['Backend Engineer'])).toBe(0);
   });
+  it('knows other names for the same work', () => {
+    const wanted = ['Software engineer', 'Ai engineer', 'Backend Engineer'];
+    for (const t of ['Member of Technical Staff', 'MTS 2', 'Senior Engineer', 'Staff Engineer, Payments', 'Engineer II', 'Java Developer', '.NET Developer', 'C++ Engineer', 'Platform Engineer', 'Web Developer', 'Tech Lead', 'Machine Learning Engineer', 'GenAI Developer', 'Software Development Lead']) {
+      expect([t, roleFit(t, wanted)]).toEqual([t, 1]);
+    }
+    for (const t of ['Sales Engineer', 'Mechanical Engineer', 'Senior Civil Engineer', 'Lead Recruiter', 'Product Manager', 'Platform Product Manager', 'Engineering Manager', 'JavaScript Trainer', 'Staff Accountant', 'DevOps Engineer', 'QA Engineer', 'Staff Engineer - Mechanical Design']) {
+      expect([t, roleFit(t, wanted)]).not.toEqual([t, 1]);
+    }
+    expect(roleFit('Java Developer', ['Data Engineer'])).toBeLessThan(1);
+  });
   it('counts overlapping jobs once and gives null without dates', () => {
     expect(yearsOfExperience({ experience: [{ startDate: '2020', endDate: '2022' }, { startDate: '2021', endDate: '2023' }] }, NOW)).toBe(3);
     expect(yearsOfExperience({ experience: [{ startDate: '', endDate: '' }] }, NOW)).toBeNull();

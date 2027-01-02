@@ -42,9 +42,13 @@ export interface HardPreferences {
   maxYearsRequired?: number | null;
   /** Jobs that state a graduation year/batch outside this list never become applications. */
   graduationYears?: number[];
+  /** Only posts at most this old. A post without a date can't be shown to be new, so it is left out. */
+  maxPostAgeDays?: number | null;
 }
 
 export const MAX_POST_AGE_DAYS = 60;
+/** How old a post may be for the user's "Posted within" setting; null = the usual limits above and below. */
+export const windowDays = (postedWithin?: string | null): number | null => (postedWithin === 'day' ? 1 : postedWithin === 'week' ? 7 : null);
 /** In the user's own country, where their chances are best, a post still open on the company's board counts for longer. */
 export const MAX_HOME_POST_AGE_DAYS = 120;
 // ~1500 chars keeps a 20-job batch well under free-tier per-minute token limits; the start of a
@@ -162,7 +166,8 @@ export function filterCandidates(
 ): CandidateJob[] {
   const kwByCompany = new Map(follows.map((f) => [f.companyId, f.keywords]));
   const excluded = prefs.excludeCompanies.map((c) => c.toLowerCase());
-  const cutoff = (j: CandidateJob) => now.getTime() - (isHome(j, prefs.home ?? []) ? MAX_HOME_POST_AGE_DAYS : MAX_POST_AGE_DAYS) * 24 * 3600 * 1000;
+  const newest = prefs.maxPostAgeDays ?? null;
+  const cutoff = (j: CandidateJob) => now.getTime() - (newest ?? (isHome(j, prefs.home ?? []) ? MAX_HOME_POST_AGE_DAYS : MAX_POST_AGE_DAYS)) * 24 * 3600 * 1000;
   return jobs.filter((j) => {
     const keywords = kwByCompany.get(j.companyId);
     if (!keywords) return false; // not followed
@@ -171,7 +176,7 @@ export function filterCandidates(
     if (excluded.some((e) => company === e || company.includes(e))) return false;
     if (excludedByKeyword(j, prefs.excludeKeywords ?? [])) return false;
     if (!placeFits(j, prefs)) return false;
-    if (j.postedAt && j.postedAt.getTime() < cutoff(j)) return false;
+    if (j.postedAt ? j.postedAt.getTime() < cutoff(j) : newest !== null) return false;
     if ((prefs.maxYearsRequired != null || prefs.graduationYears?.length) && !checkEligibility(j, prefs).eligible) return false;
     return true;
   });
