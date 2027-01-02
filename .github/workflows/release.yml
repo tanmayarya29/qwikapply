@@ -35,7 +35,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -65,7 +65,7 @@ jobs:
           echo "$V" > "bundle/qwikapply-$V/VERSION"
           (cd bundle && zip -qr "$GITHUB_WORKSPACE/dist/qwikapply-docker-$V.zip" "qwikapply-$V")
           (cd dist && sha256sum -- *.zip > SHA256SUMS && cat SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: files
           path: |
@@ -90,7 +90,7 @@ jobs:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build
         run: |
           build() {
@@ -162,7 +162,7 @@ jobs:
               "$IMAGE-$part:$V-amd64" "$IMAGE-$part:$V-arm64"
           done
       # A signed record that these files came out of this workflow: gh attestation verify <file> -R <this repository>
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*.zip
       - name: Release
