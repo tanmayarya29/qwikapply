@@ -30,7 +30,7 @@ function setup(opts: { jobs?: any[]; rankedIds?: string[]; sims?: number[]; minS
   };
   const llm: any = {
     embed: vi.fn().mockImplementation(async (texts: string[]) => ({ vectors: texts.map(() => [0.1, 0.2, 0.3]), provider: 'gemini', model: 'emb-1' })),
-    next: vi.fn(async (): Promise<any> => null), generateJSON: vi.fn(),
+    next: vi.fn(async (): Promise<any> => null), hasOther: vi.fn(async () => true), generateJSON: vi.fn(),
   };
   const llmConfig: any = { getEmbedRoute: vi.fn().mockResolvedValue([{ provider: 'gemini', model: 'emb-1' }]) };
   const store = new Map<string, string>();
@@ -284,10 +284,33 @@ describe('MatchingService.scoreUnscoredApplications', () => {
     const res = await svc.scoreUnscoredApplications('u1');
     expect(res.scored).toBe(2);
     const calls = prisma.application.updateMany.mock.calls.map((c: any[]) => c[0]);
-    expect(calls[0].where).toMatchObject({ id: 'a1', userId: 'u1', status: 'matched', OR: [{ matchScore: null }, { matchSource: { in: ['rules', 'similarity'] } }] });
+    expect(calls[0].where).toMatchObject({ id: 'a1', userId: 'u1', status: 'matched', OR: [{ matchScore: null }, { matchSource: { in: ['rules', 'similarity', 'local'] } }] });
     expect(Object.keys(calls[0].data).sort()).toEqual(['matchReason', 'matchScore', 'matchSource']);
     expect(calls[0].data).toMatchObject({ matchScore: 82, matchReason: 'Strong fit', matchSource: 'ai' });
     expect(prisma.application.createMany).not.toHaveBeenCalled();
+  });
+
+  const byMac = async (_t: any, _s: any, _u: any, _schema: any, opts: any) => {
+    opts.onAnswer({ provider: 'ollama', model: 'm' });
+    return { matches: [{ jobId: 'j1', score: 82, reason: 'Fit' }, { jobId: 'j2', score: 30, reason: 'No' }] };
+  };
+  const sources = (prisma: any) => prisma.application.updateMany.mock.calls.map((c: any[]) => c[0].data.matchSource);
+
+  it('keeps what the model on the computer passes for a second look, and takes its no', async () => {
+    const t = scoreSetup();
+    t.llm.generateJSON.mockImplementation(byMac);
+    await t.svc.scoreUnscoredApplications('u1');
+    expect(sources(t.prisma)).toEqual(['local', 'ai']);
+  });
+
+  it('does not ask the same model again, and takes its word when the owner uses no other', async () => {
+    const t = scoreSetup();
+    t.llm.next.mockResolvedValue({ provider: 'ollama', model: 'm' });
+    t.llm.hasOther.mockResolvedValue(false);
+    t.llm.generateJSON.mockImplementation(byMac);
+    await t.svc.scoreUnscoredApplications('u1');
+    expect(t.prisma.application.findMany.mock.calls[0][0].where.OR).toEqual([{ matchScore: null }, { matchSource: { in: ['rules', 'similarity'] } }]);
+    expect(sources(t.prisma)).toEqual(['ai', 'ai']);
   });
 
   it('leaves jobs unscored (no invented number) when the LLM is unavailable', async () => {

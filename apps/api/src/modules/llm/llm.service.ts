@@ -13,6 +13,8 @@ export interface LlmCallOpts {
   userId?: string;
   maxTokens?: number;
   route?: RouteEntry[];
+  /** Told which model gave the answer. */
+  onAnswer?: (by: RouteEntry) => void;
   /** For background work that may take longer than the configured time limit. */
   minTimeoutMs?: number;
 }
@@ -92,7 +94,7 @@ export class LlmService {
       task, system, jsonSchema: schema, messages: [{ role: 'user', parts: [{ type: 'text', text: user }] }], ...opts,
     };
     const validate = this.validatorFor(schema);
-    const { value } = await this.execute<T>(req, undefined, (resp) => {
+    const { value, resp: answer } = await this.execute<T>(req, undefined, (resp) => {
       let parsed: unknown;
       try {
         parsed = parseJsonLoose(resp.text);
@@ -104,6 +106,7 @@ export class LlmService {
       }
       return { value: parsed as T };
     });
+    opts.onAnswer?.({ provider: answer.provider, model: answer.model });
     return value as T;
   }
 
@@ -203,6 +206,12 @@ export class LlmService {
     });
   }
 
+  /** Whether this user has any other connection for a kind of work than the one given, ready or resting. */
+  hasOther(userId: string, task: LlmTask, provider: string): Promise<boolean> {
+    return this.withUserKeys(userId, async () =>
+      (await this.routeFor(task)).some((e) => e.provider !== provider && !!this.provider(e.provider)?.isConfigured()));
+  }
+
   /** How many questions the Claude plan got today. */
   async planUsedToday(userId: string): Promise<number> {
     const day = dayOf(new Date());
@@ -284,7 +293,7 @@ export class LlmService {
     let soonestCooldownMs: number | undefined;
     for (const e of route) {
       const p = this.provider(e.provider);
-      if (!p?.isConfigured() || (p.noTools && req.tools?.length)) continue;
+      if (!p || !this.canTake(p, e, req)) continue;
       const remaining = await this.restingMs(e, req.userId);
       if (remaining > 0) {
         soonestCooldownMs = Math.min(soonestCooldownMs ?? Infinity, remaining);
@@ -305,6 +314,11 @@ export class LlmService {
       throw new LlmError('auth', `No LLM provider configured for task "${req.task}"`);
     }
     return out;
+  }
+
+  /** Whether a model could do this work at all, resting or not. */
+  private canTake(p: LlmProvider, e: RouteEntry, req: LlmRequest): boolean {
+    return p.isConfigured() && !(p.noTools && req.tools?.length) && p.fits?.(req, e.model) !== false;
   }
 
   private execute<T>(
@@ -378,7 +392,7 @@ export class LlmService {
     for (const e of req.route?.length ? req.route : await this.routeFor(req.task)) {
       if (e.provider === tried.provider && e.model === tried.model) break;
       const p = this.provider(e.provider);
-      if (!p?.isConfigured() || (p.noTools && req.tools?.length)) continue;
+      if (!p || !this.canTake(p, e, req)) continue;
       const rest = await this.restingMs(e, req.userId);
       if (rest > 0) soonest = Math.min(soonest ?? Infinity, rest);
     }

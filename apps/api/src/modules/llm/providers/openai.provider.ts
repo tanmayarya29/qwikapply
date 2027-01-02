@@ -75,7 +75,7 @@ export class OpenAiProvider implements LlmProvider {
       params.tool_choice = 'auto';
     }
     if (req.jsonSchema) params.response_format = openAiResponseFormat(req.jsonSchema);
-    this.adjust(params);
+    this.adjust(params, req);
 
     let completion: ChatCompletion;
     try {
@@ -87,7 +87,7 @@ export class OpenAiProvider implements LlmProvider {
   }
 
   /** For services that speak the same language with other limits. */
-  protected adjust(_params: ChatCompletionCreateParamsNonStreaming): void {}
+  protected adjust(_params: ChatCompletionCreateParamsNonStreaming, _req: LlmRequest): void {}
 
   async embed(texts: string[], model: string, signal: AbortSignal) {
     let res;

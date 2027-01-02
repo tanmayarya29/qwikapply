@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../../llm/llm.service';
-import { LlmTask } from '../../llm/llm.types';
+import { LlmError, LlmTask } from '../../llm/llm.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { BaseAgent, AgentTool, AgentRunContext } from '../core/base-agent';
@@ -112,7 +112,7 @@ Use the provided tools to fetch data and save results.`;
               resumeJson: { type: 'string', description: 'Tailored resume as JSON string' },
               atsScore: { type: 'number' },
               deviationPct: { type: 'number' },
-              changes: { type: 'string', description: 'JSON array of change descriptions' },
+              changes: { type: 'array', items: { type: 'string' }, description: 'Short descriptions of the changes' },
             },
             required: ['resumeJson', 'atsScore', 'deviationPct'],
           },
@@ -286,7 +286,9 @@ Steps:
       ctx,
     );
 
-    if (!result.success) {
+    // A version saved before the last answer failed is as good as any.
+    if (!result.success && !ctx.savedResumeId) {
+      if (result.cause instanceof LlmError) throw result.cause;
       throw new Error(`Resume tailoring failed: ${result.error}`);
     }
 

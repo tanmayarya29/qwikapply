@@ -215,6 +215,24 @@ describe('free services', () => {
     expect(sent().url).toBe('https://api.groq.com/openai/v1/chat/completions');
     expect(sent().body).toMatchObject({ max_completion_tokens: 3000, reasoning_effort: 'low' });
   });
+  it('Groq says how much it takes: the next try asks for less, and what can never fit goes elsewhere', async () => {
+    const tooLarge = { error: { message: 'Request too large for model `m` on tokens per minute (TPM): Limit 8000, Requested 9100, please reduce' } };
+    const fetch = vi.fn(async (..._a: any[]) => fetch.mock.calls.length === 1
+      ? new Response(JSON.stringify(tooLarge), { status: 413, headers: { 'content-type': 'application/json' } })
+      : new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    const p = new GroqProvider(on);
+    const sized = (chars: number, extra = {}) => ({ ...ask(), messages: [{ role: 'user' as const, parts: [{ type: 'text' as const, text: 'x'.repeat(chars) }] }], ...extra });
+    expect(p.fits(sized(90_000), 'm')).toBe(true); // not known yet
+    await p.generate(sized(21_000), 'm', signal());
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const room = JSON.parse(fetch.mock.calls[1][1].body).max_completion_tokens;
+    expect(room).toBeGreaterThanOrEqual(1500);
+    expect(room).toBeLessThan(2400);
+    expect(p.fits(sized(21_000), 'm')).toBe(true);
+    expect(p.fits(sized(21_000, { tools: [{ name: 't', description: '', parameters: {} }] }), 'm')).toBe(false);
+    expect(p.fits(sized(30_000), 'm')).toBe(false);
+  });
   it('OpenRouter never keeps the resume, and never costs money', async () => {
     const sent = listen();
     const p = new OpenRouterProvider(on);

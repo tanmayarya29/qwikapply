@@ -165,7 +165,7 @@ export function timelineText(e: Pick<TimelineEntry, 'status' | 'details'>): stri
   return base;
 }
 
-const SCORED_BY: Record<string, string> = { ai: 'AI', similarity: 'comparing it with your resume', rules: 'comparing skills and titles' };
+const SCORED_BY: Record<string, string> = { ai: 'AI', similarity: 'comparing it with your resume', rules: 'comparing skills and titles', local: 'the model on your computer, to be checked again' };
 
 /** Newest-first list of what happened, for the detail drawer, down to how the job was found. */
 export function plainTimeline(
