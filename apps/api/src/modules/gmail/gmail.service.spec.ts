@@ -176,3 +176,25 @@ describe('GmailService.getLatestMessage & base64url decoding', () => {
     expect(svc.extractGmailBody({ payload: { mimeType: 'text/plain', body: { data: b64url } } })).toBe(text);
   });
 });
+
+describe('employers’ answers over IMAP', () => {
+  it('lists every sender and subject first, then reads each email once', async () => {
+    const bodies: number[] = [];
+    const search = vi.fn(async (criteria: any[], o: any) => {
+      if (o.bodies.length) {
+        const uids: number[] = criteria[0].slice(1);
+        bodies.push(...uids);
+        return uids.map((uid) => ({ attributes: { uid }, parts: [{ which: '', body: `From: hr@acme.com\r\nSubject: Mail ${uid}\r\nDate: Thu, 31 Dec 2026 00:00:00 GMT\r\n\r\nHello\r\n` }] }));
+      }
+      const [, what] = criteria;
+      if (what[1] === 'greenhouse-mail.io') return Array.from({ length: 400 }, (_, i) => ({ attributes: { uid: i + 1 }, parts: [] }));
+      return what[1] === 'codesignal.com' || what[1] === 'assessment' ? [{ attributes: { uid: 999 }, parts: [] }] : [];
+    });
+    vi.mocked(imaps.connect).mockResolvedValueOnce({ openBox: vi.fn(), search, end: vi.fn() } as any);
+    const mails = await make({ status: 'active', email: 'me@example.com', imapPassword: 'pw' }).applicationMail('u1', new Date('2026-12-01'));
+    expect(mails).toHaveLength(401);
+    expect(mails[0].subject).toBe('Mail 999');
+    expect(new Set(bodies).size).toBe(bodies.length);
+    vi.mocked(imaps.connect).mockReset();
+  });
+});
