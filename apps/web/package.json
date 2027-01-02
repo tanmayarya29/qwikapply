@@ -12,7 +12,7 @@
     "a11y": "node scripts/a11y.mjs"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.1.0",
+    "@hookform/resolvers": "^7.1.1",
     "@qwikapply/shared": "*",
     "@radix-ui/react-dialog": "^1.3.8",
     "@tanstack/react-query": "^5.109.0",
