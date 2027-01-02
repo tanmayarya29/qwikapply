@@ -143,6 +143,7 @@ export class AutopilotSchedulerService {
       description: r.job.description,
       platform: r.job.platform,
       placeRank: placeRank(r.job, home),
+      postedAt: r.job.postedAt,
       dismissed: r.inboxItems.some((i) => i.status === 'dismissed'),
       approvalPending: r.inboxItems.some((i) => i.status === 'open'),
       // Use createdAt (not updatedAt) so periodic rules re-scoring cannot extend awaitingAi indefinitely.

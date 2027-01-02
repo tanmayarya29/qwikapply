@@ -50,7 +50,7 @@ const LABELS: Record<string, string> = {
   fastapi: 'FastAPI', nestjs: 'NestJS', rabbitmq: 'RabbitMQ', dynamodb: 'DynamoDB', bigquery: 'BigQuery', pytorch: 'PyTorch', tensorflow: 'TensorFlow', powerbi: 'Power BI', jquery: 'jQuery',
   oauth: 'OAuth', jwt: 'JWT', saml: 'SAML', sso: 'SSO', soap: 'SOAP', sap: 'SAP', clickhouse: 'ClickHouse', elasticsearch: 'Elasticsearch', sqs: 'SQS', sns: 'SNS', s3: 'S3', ec2: 'EC2', cdn: 'CDN', dbt: 'dbt',
 };
-const label = (t: string) => LABELS[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+export const skillLabel = (t: string): string => LABELS[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Skills named in a text, in one spelling each. */
 export function extractSkills(text: string): Set<string> {
@@ -150,7 +150,7 @@ export function buildRulesProfile(content: any, rawText: string | null | undefin
   return { skills: new Set([...extractSkills(text), ...listed]), roles: wantedRoles.length ? wantedRoles : own, years: yearsOfExperience(c, now) };
 }
 
-const list = (terms: string[], max: number) => terms.slice(0, max).map(label).join(', ');
+const list = (terms: string[], max: number) => terms.slice(0, max).map(skillLabel).join(', ');
 
 /** Titles that usually expect about eight years or more, even when the posting does not say so. */
 const LEADERSHIP_TITLE = /\b(?:staff|principal|distinguished|architect|director|head|vp|manager)\b/i;

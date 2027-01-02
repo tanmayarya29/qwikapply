@@ -12,6 +12,8 @@ export interface ScheduleCandidate {
   platform: string;
   /** Lower goes first whatever the score; see placeRank. */
   placeRank?: number;
+  /** When the job was posted, if the site says so. */
+  postedAt?: Date | null;
   /** The user said no to an approval request: leave it alone. */
   dismissed: boolean;
   /** An approval request is waiting for an answer: never ask twice. */
@@ -37,8 +39,11 @@ export interface ScheduleLimits {
 
 export const DEFAULT_SCHEDULE_LIMITS: ScheduleLimits = { maxApply: 5, maxApproval: 10 };
 
+/** Companies read the first applications most closely, so jobs posted in the last week go before better matches that are older. */
+export const FRESH_MS = 7 * 86_400_000;
+
 /**
- * Pure selection for one user: the user's own country first and best matches first within it, the policy decides each candidate, and the daily
+ * Pure selection for one user: the user's own country first, then new jobs, then best matches, the policy decides each candidate, and the daily
  * counters / company cooldown are advanced locally as applies are chosen so one tick can never exceed a
  * cap or hit the same company twice. Caller-supplied `counters` are not mutated.
  */
@@ -60,7 +65,8 @@ export function selectActions(
   let approvals = 0;
 
   const rank = (c: ScheduleCandidate) => c.placeRank ?? 0;
-  const ordered = [...candidates].sort((a, b) => rank(a) - rank(b) || b.matchScore - a.matchScore);
+  const old = (c: ScheduleCandidate) => (c.postedAt && now.getTime() - c.postedAt.getTime() <= FRESH_MS ? 0 : 1);
+  const ordered = [...candidates].sort((a, b) => rank(a) - rank(b) || old(a) - old(b) || b.matchScore - a.matchScore);
   // One application per company: a job at home that AI is about to score keeps the company's place from its jobs abroad.
   const heldForHome = new Set(settings.companyCooldownDays > 0 ? candidates.filter((c) => c.awaitingAi && !c.dismissed && rank(c) === 0).map((c) => c.companyId) : []);
   for (const c of ordered) {

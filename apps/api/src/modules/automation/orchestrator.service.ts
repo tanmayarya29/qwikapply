@@ -756,7 +756,7 @@ export class OrchestratorService {
             await this.addTimelineEvent(
               applicationId,
               "TAILORED",
-              ["Optimized resume version created", tailorResult.repairNote].filter(Boolean).join(". ").replace(/\.\.$/, "."),
+              ["Optimized resume version created.", tailorResult.skillsNote, tailorResult.repairNote].filter(Boolean).join(" "),
             );
           } else if (tailorResult.groundingViolations?.length) {
             // The tailored version added details the master resume does not have: it was discarded.
