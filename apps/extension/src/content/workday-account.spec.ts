@@ -202,4 +202,93 @@ describe('createWorkdayAccountFlow', () => {
     expect(views.at(-1)?.status).toContain('Password reset opened');
     expect(views.at(-1)?.actions.map((a) => a.label)).toContain('I reset it — sign in');
   });
+
+  const VERIFY_HTML = '<h1>Verify your account</h1><p>We sent a verification link to your email.</p>';
+  const POSTING_HTML = '<h1>Software Engineer</h1><a href="#">Apply</a>';
+  const quick = () => new Promise<void>((r) => setTimeout(r, 1));
+  const setup = (over: Partial<AccountState>, html: string) => {
+    document.body.innerHTML = html;
+    const s = baseState(over);
+    const api = makeApi(s);
+    const views: PanelView[] = [];
+    const done = vi.fn();
+    const flow = createWorkdayAccountFlow({ doc: document, api, render: (v) => views.push(v), done, sleep: quick, replySeconds: 5 });
+    return { s, api, done, flow, last: () => views[views.length - 1]!, labels: () => views[views.length - 1]!.actions.map((a) => a.label) };
+  };
+  const made = (state: string) => ({ state, username: 'asha@example.com' }) as AccountState['login'];
+
+  it('keeps the new account when Workday goes to the job page', async () => {
+    const t = setup({ login: made('draft'), stage: 'create_sent' }, POSTING_HTML);
+    await t.flow.run(true);
+    expect(t.api.outcome).toHaveBeenCalledWith('created');
+    expect(t.done).toHaveBeenCalledTimes(1);
+    t.flow.stop();
+  });
+  it('waits for a page that is still being drawn', async () => {
+    const t = setup({ login: made('draft'), stage: 'create_sent' }, '');
+    setTimeout(() => { document.body.innerHTML = VERIFY_HTML; }, 2);
+    await t.flow.run(true);
+    expect(t.api.outcome).toHaveBeenCalledWith('created');
+    expect(t.labels()).toContain('I confirmed it, sign in');
+    expect(t.done).not.toHaveBeenCalled();
+    t.flow.stop();
+  });
+  it('back at the sign-in page after a sign-up: says an account may exist, and tries nothing', async () => {
+    const t = setup({ login: made('draft'), stage: 'create_sent' }, SIGN_IN_HTML);
+    await t.flow.run(true);
+    expect(t.last().status).toContain('already has an account');
+    expect(t.labels()).toContain('Sign in with the password QwikApply made');
+    expect(t.api.signIn).not.toHaveBeenCalled();
+    expect(t.api.outcome).not.toHaveBeenCalled();
+    t.flow.stop();
+  });
+  it('a job page that still offers to sign in does not count as signed in', async () => {
+    const t = setup({ login: made('trying'), stage: 'password_sent' }, `${POSTING_HTML}<button data-automation-id="utilityButtonSignIn">Sign In</button>`);
+    await t.flow.run(true);
+    expect(t.api.outcome).not.toHaveBeenCalled();
+    t.flow.stop();
+  });
+  it('opens the email form behind “Sign in with email”', async () => {
+    const t = setup({ login: made('works') }, '<h1>Sign In</h1><p>Sign in with Google</p><button id="mail" data-automation-id="SignInWithEmailButton">Sign in with email</button>');
+    $('mail').onclick = () => {
+      document.body.innerHTML = SIGN_IN_HTML;
+      $('filter').onclick = () => { document.body.innerHTML = APP_HTML; };
+    };
+    await t.flow.run();
+    expect(t.api.outcome).toHaveBeenCalledWith('signed_in');
+    expect(t.done).toHaveBeenCalled();
+    t.flow.stop();
+  });
+  it('presses again only when Workday sent nothing', async () => {
+    const clicks = vi.fn();
+    const t = setup({ login: made('works') }, SIGN_IN_HTML);
+    $('filter').onclick = () => { clicks(); if (clicks.mock.calls.length === 2) document.body.innerHTML = APP_HTML; };
+    await t.flow.run();
+    expect(clicks).toHaveBeenCalledTimes(2);
+    expect(t.done).toHaveBeenCalled();
+    const sent = vi.spyOn(window.performance, 'getEntriesByType').mockImplementation(() => [{ name: 'https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/x/login', startTime: Infinity }] as any);
+    const again = vi.fn();
+    const u = setup({ login: made('works') }, SIGN_IN_HTML);
+    $('filter').onclick = again;
+    await u.flow.run();
+    expect(again).toHaveBeenCalledTimes(1);
+    sent.mockRestore();
+    t.flow.stop();
+    u.flow.stop();
+  });
+  it('an unconfirmed email does not count against the password, and a corrected password carries on', async () => {
+    const t = setup({ login: made('new') }, SIGN_IN_HTML);
+    $('filter').onclick = () => { $('err').style.display = ''; $('err').textContent = 'Verify your account before you sign in.'; };
+    await t.flow.run();
+    expect(t.api.outcome).toHaveBeenCalledWith('unknown');
+    t.flow.stop();
+
+    const u = setup({ login: made('failed') }, SIGN_IN_HTML);
+    await u.flow.run();
+    expect(u.api.signIn).not.toHaveBeenCalled();
+    $('filter').onclick = () => { document.body.innerHTML = APP_HTML; };
+    u.s.login = made('new');
+    await vi.waitFor(() => expect(u.done).toHaveBeenCalled());
+    u.flow.stop();
+  });
 });
