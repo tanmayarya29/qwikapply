@@ -48,7 +48,7 @@ export default function AutofillPage() {
           <h2 className="text-2xl font-bold tracking-tight">What it leaves to you</h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>CAPTCHAs and other checks that you’re human</li>
-            <li>Signatures, non-disclosure agreements and arbitration terms</li>
+            <li>Terms and signatures, unless you turn on “Answer, agree and sign for me”</li>
             <li>Any question it has no true answer for</li>
           </ul>
           <p>Those applications wait in your Inbox with everything else already filled in.</p>

@@ -9,7 +9,8 @@ The server part has not been deployed yet. The whole setup was run on a test mac
 
 - The terms and privacy pages are placeholders and need a lawyer.
 - The password vault needs an outside security test (`QWIKAPPLY_REAL_LOGINS` stays off).
-- The job boards' reuse terms need written answers.
+- The job boards' reuse terms need written answers. Remotive doesn't allow collecting sign-ups with its jobs, and Arbeitnow may need
+  a paid licence. `ARBEITNOW_ENABLED=false` in `deploy/.env.app` turns Arbeitnow off; Remotive has no switch yet.
 - Free AI tiers may not see other people's resumes, so a paid AI key is needed.
 - Vercel's free plan is for non-commercial use. Charging anyone needs the Pro plan.
 - Gmail through Google sign-in needs Google's review.
@@ -20,7 +21,7 @@ An Ubuntu server in Mumbai or Bengaluru with 2 CPUs, 4 GB of memory and 40 GB of
 443, plus SSH for yourself. Then, on the server:
 
 ```bash
-git clone <this repository> qwikapply && cd qwikapply
+git clone https://github.com/tanmayarya29/qwikapply.git && cd qwikapply
 sudo SIGNUP_EMAILS=you@example.com WEB_URL=https://your-domain ./deploy/setup-server.sh
 ```
 
