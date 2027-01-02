@@ -238,7 +238,7 @@ export function GmailSection() {
   const showForm = !!q.data && (form || (!connected && !viaGoogle));
 
   return (
-    <Section id="email" title="Email" description="Connect Gmail so we can read sign-in codes, confirmations, and the job alerts that LinkedIn, Indeed, Instahyre, Naukri and Foundit email you.">
+    <Section id="email" title="Email" description="Connect Gmail so we can read sign-in codes, what employers answer to your applications, and the job alerts that LinkedIn, Indeed, Instahyre, Naukri and Foundit email you.">
       <Card className="space-y-3 p-4">
         {q.isError ? (
           <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
@@ -290,7 +290,7 @@ function AppPasswordForm({ email: saved, onDone, onCancel }: { email: string; on
       <Field label="Gmail address" htmlFor="gmail-address">
         <Input id="gmail-address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
-      <Field label="App password" htmlFor="gmail-app-password" hint="Stored encrypted. It lets us read your mail for codes and job alerts. Recruiter emails have their own switch." error={save.isError ? errorMessage(save.error) : undefined}>
+      <Field label="App password" htmlFor="gmail-app-password" hint="Stored encrypted. It lets us read your mail for codes, employers’ answers and job alerts. Recruiter emails have their own switch." error={save.isError ? errorMessage(save.error) : undefined}>
         <Input id="gmail-app-password" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <div className="flex flex-wrap gap-2">

@@ -50,6 +50,7 @@ import { AiKeysModule } from './modules/ai-keys/ai-keys.module';
 import { AccountModule } from './modules/account/account.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { JobLeadsModule } from './modules/job-leads/job-leads.module';
+import { ApplicationRepliesModule } from './modules/application-replies/application-replies.module';
 import { JobSitesModule } from './modules/job-sites/job-sites.module';
 import { TelegramInboxModule } from './modules/telegram-inbox/telegram-inbox.module';
 import { GovJobsModule } from './modules/gov-jobs/gov-jobs.module';
@@ -141,6 +142,7 @@ import { RetentionModule } from './modules/retention/retention.module';
     LinkedInConnectionsModule,
     LinkedInPostsModule,
     JobLeadsModule,
+    ApplicationRepliesModule,
     JobSitesModule,
     GovJobsModule,
     PersonalAnswersModule,
