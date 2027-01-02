@@ -5,7 +5,8 @@ import { Check, ExternalLink, ShieldAlert, X } from 'lucide-react';
 import { api, type InboxItem, type PreviewRow } from '@/lib/api';
 import { shortLocation } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
-import { timeAgo } from '@/lib/utils';
+import { plainFailureReason } from '@/lib/status';
+import { cn, timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge, Card } from '@/components/ui/card';
 import { ScoreBadge } from './score-badge';
@@ -90,6 +91,8 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
   const isDryRun = item.kind === 'info' && !!preview;
   const score = p.matchScore ?? item.application?.matchScore;
   const reason = p.matchReason ?? item.application?.matchReason;
+  // A short check on the site: one row with its buttons, since there can be many.
+  const row = (item.kind === 'login' && !finishYourself) || item.kind === 'captcha';
   const busy = answer.isPending || dismiss.isPending || applied.isPending;
 
   const jobLink = url && (
@@ -100,15 +103,15 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
 
   return (
     <Card className="p-4">
-      <article aria-label={item.title}>
-        <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+      <article aria-label={item.title} className={cn(row && 'md:flex md:items-center md:justify-between md:gap-6')}>
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-2 md:last:mb-0">
           <div className="min-w-0">
             <div className="mb-1 flex items-center gap-2">
               <Badge tone={item.kind === 'info' ? 'neutral' : 'warning'}>{isDryRun ? 'Test run' : finishYourself ? 'Yours to finish' : KIND_LABEL[item.kind] ?? 'Needs you'}</Badge>
               <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{timeAgo(item.createdAt)}</time>
             </div>
-            <h2 className="font-semibold leading-snug">{item.title}</h2>
-            {job && <p className="text-sm text-muted-foreground">{[job.title, job.company.name, job.location && shortLocation(job.location)].filter(Boolean).join(' · ')}</p>}
+            <h2 className="font-semibold leading-snug">{row && job ? job.title : item.title}</h2>
+            {job && <p className="text-sm text-muted-foreground">{[!row && job.title, job.company.name, job.location && shortLocation(job.location)].filter(Boolean).join(' · ')}</p>}
             {job && <p className="mt-1 flex flex-wrap gap-2 empty:hidden"><WhoCanApplyBadges job={job} /></p>}
           </div>
         </header>
@@ -162,7 +165,7 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
 
         {item.kind === 'info' && !isDryRun && (
           <div className="space-y-3">
-            {(p.message || p.reason) && <p className="text-sm">{String(p.message ?? p.reason)}</p>}
+            {(p.message || p.reason) && <p className="text-sm">{p.message ? String(p.message) : plainFailureReason(String(p.reason))}</p>}
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="outline" size="sm" onClick={() => dismiss.mutate()} loading={dismiss.isPending}>Dismiss</Button>
               {jobLink}
@@ -186,8 +189,8 @@ export function InboxItemCard({ item }: { item: InboxItem }) {
           </div>
         )}
 
-        {((item.kind === 'login' && !finishYourself) || item.kind === 'captcha') && (
-          <div className="space-y-3">
+        {row && (
+          <div className="space-y-2 md:w-1/2 md:shrink-0">
             <p className="flex items-start gap-2 text-sm">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
               {(typeof p.message === 'string' && p.message) ||

@@ -6,12 +6,12 @@ import { Activity, ArrowRight, Mail, Network, RefreshCw, Search, Send, Users } f
 import { toast } from 'sonner';
 import { api, type AgentActivityEntry, type AgentStatus } from '@/lib/api';
 import { platformLabel } from '@/lib/application-view';
-import { errorMessage, keys } from '@/lib/queries';
+import { errorMessage, keys, useMe } from '@/lib/queries';
 import { cn, timeAgo } from '@/lib/utils';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Switch, Select } from '@/components/ui/form';
-import { onTabListKeyDown } from '@/components/ui/tablist';
+import { tabIds, Tabs } from '@/components/ui/tabs';
 
 const ABOUT: Record<string, { name: string; job: string; icon: React.ComponentType<{ className?: string }> }> = {
   finder: { name: 'Job finder', job: 'Finds new jobs and scores how well they fit you', icon: Search },
@@ -70,10 +70,10 @@ const LANE_BADGE: Record<'active' | 'paused' | 'held' | 'idle', string> = {
 };
 
 const SOURCE_TABS: { id: 'all' | 'timeline' | 'automation' | 'audit'; label: string }[] = [
-  { id: 'all', label: 'All events' },
   { id: 'timeline', label: 'Applications' },
-  { id: 'automation', label: 'Automation' },
-  { id: 'audit', label: 'Audit log' },
+  { id: 'automation', label: 'Background work' },
+  { id: 'audit', label: 'Changes to your account' },
+  { id: 'all', label: 'Everything' },
 ];
 
 const statusTone = (s: string): 'success' | 'danger' | 'info' | 'neutral' => {
@@ -107,7 +107,7 @@ function ActivityRow({ entry }: { entry: AgentActivityEntry }) {
 }
 
 function ActivityPanel() {
-  const [source, setSource] = useState<'all' | 'timeline' | 'automation' | 'audit'>('all');
+  const [source, setSource] = useState<'all' | 'timeline' | 'automation' | 'audit'>('timeline');
   const [platform, setPlatform] = useState<string>('all');
   const q = useQuery({
     queryKey: [...keys.team, 'activity', source, platform],
@@ -129,12 +129,12 @@ function ActivityPanel() {
                   <button type="button" onClick={() => setPlatform((cur) => (cur === p.platform ? 'all' : p.platform))} className="text-left font-medium hover:underline">
                     {platformLabel(p.platform)}
                   </button>
-                  <Badge tone={p.submitted24h > 0 ? 'success' : 'neutral'}>{p.submitted24h} / 24h</Badge>
+                  <Badge tone={p.submitted24h > 0 ? 'success' : 'neutral'}>{p.submitted24h} in the last day</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {p.submitted} sent · {p.needsInput} waiting · {p.failed} failed ({p.total} total)
+                  {[`${p.submitted} sent`, p.unconfirmed && `${p.unconfirmed} not confirmed`, p.needsInput && `${p.needsInput} need you`, p.failed && `${p.failed} failed`].filter(Boolean).join(', ')}, of {p.total}
                 </p>
-                <Link href={`/applications?platform=${encodeURIComponent(p.platform)}`} className="inline-flex items-center gap-1 text-xs text-primary underline">
+                <Link href={`/applications?platform=${encodeURIComponent(p.platform)}`} className="inline-flex min-h-9 items-center gap-1 text-sm text-primary underline">
                   Open list<ArrowRight className="size-3" aria-hidden />
                 </Link>
               </Card>
@@ -180,7 +180,7 @@ function ActivityPanel() {
       ) : q.data && q.data.activity.length > 0 ? (
         <Card><ul className="divide-y divide-border">{q.data.activity.map((e) => <ActivityRow key={e.id} entry={e} />)}</ul></Card>
       ) : (
-        <EmptyState icon={Activity} title="No events yet" description="Agent runs, LinkedIn and Instahyre submissions, and audit events appear here live." />
+        <EmptyState icon={Activity} title="No events yet" description="What the agents do for you shows up here." />
       )}
     </div>
   );
@@ -189,32 +189,15 @@ function ActivityPanel() {
 export default function AgentsPage() {
   const [tab, setTab] = useState<'overview' | 'activity'>('overview');
   const q = useQuery({ queryKey: keys.team, queryFn: api.team.list, refetchInterval: 20_000 });
-  const lanes = useQuery({ queryKey: [...keys.team, 'lanes'], queryFn: api.team.lanes, refetchInterval: 20_000 });
+  const admin = useMe().data?.role === 'admin';
+  // How the work is split between workers: only useful to whoever runs the app.
+  const lanes = useQuery({ queryKey: [...keys.team, 'lanes'], queryFn: api.team.lanes, refetchInterval: 20_000, enabled: admin });
+  const panel = tabIds('agents', tab);
   return (
     <>
-      <PageHeader title="Agents" description="Each one does a single job for you. Switch one off to pause it, or inspect live progress and audit logs." />
-      <div role="tablist" aria-label="Agents view" onKeyDown={onTabListKeyDown} className="mb-4 flex gap-2">
-        {([
-          { id: 'overview', label: 'Overview' },
-          { id: 'activity', label: 'Activity & audit' },
-        ] as const).map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            type="button"
-            id={`agents-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'min-h-10 rounded-full border px-4 text-sm font-medium',
-              tab === t.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <PageHeader title="Agents" description="Each one does a single job for you. Switch one off to pause it." />
+      <Tabs tabs={[{ id: 'overview', label: 'Overview' }, { id: 'activity', label: 'Activity' }]} value={tab} onChange={(t) => setTab(t as typeof tab)} label="Agents view" idPrefix="agents" className="mb-4" />
+      <div role="tabpanel" id={panel.panel} aria-labelledby={panel.tab}>
       {tab === 'activity' ? (
         <ActivityPanel />
       ) : (
@@ -226,7 +209,7 @@ export default function AgentsPage() {
           ) : (
             <Skeleton className="h-96" />
           )}
-          {lanes.data && (
+          {admin && lanes.data && (
             <section className="mt-6 space-y-3" aria-label="Execution lanes">
               <h2 className="text-lg font-semibold">Execution lanes</h2>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -245,6 +228,7 @@ export default function AgentsPage() {
           )}
         </>
       )}
+      </div>
     </>
   );
 }

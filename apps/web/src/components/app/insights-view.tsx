@@ -126,10 +126,10 @@ export function InsightsView({ data }: { data: Insights }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Stat label="Response rate" value={pct(data.responseRate)} />
-        <Stat label="Median days to a response" value={data.medianDaysToResponse == null ? '—' : String(data.medianDaysToResponse)} />
-        <Stat label="Best platform" small value={bestPlatform ? platformLabel(bestPlatform.platform) : '—'} note={bestPlatform ? `${pct(bestPlatform.rate)} replied, from ${bestPlatform.applied} applications` : `Shows once a platform has ${MIN_FOR_BEST} applications`} />
-        <Stat label="Top resume" small value={topResume?.name ?? '—'} note={topResume ? `${pct(topResume.rate)} replied, from ${topResume.applied} applications` : `Shows once a resume has ${MIN_FOR_BEST} applications`} />
+        <Stat label="Response rate" value={pct(data.responseRate)} note={`${data.byPlatform.reduce((n, r) => n + r.responses, 0)} replies to ${f.applied} applications`} />
+        <Stat label="Median days to a response" small={data.medianDaysToResponse == null} value={data.medianDaysToResponse == null ? 'No replies yet' : String(data.medianDaysToResponse)} />
+        <Stat label="Best platform" small value={bestPlatform ? platformLabel(bestPlatform.platform) : 'Not enough replies yet'} note={bestPlatform ? `${pct(bestPlatform.rate)} replied, from ${bestPlatform.applied} applications` : `Needs a platform with ${MIN_FOR_BEST} applications and a reply`} />
+        <Stat label="Top resume" small value={topResume?.name ?? 'Not enough replies yet'} note={topResume ? `${pct(topResume.rate)} replied, from ${topResume.applied} applications` : `Needs a resume with ${MIN_FOR_BEST} applications and a reply`} />
       </div>
       <Card className="space-y-3 p-4"><h2 className="font-semibold">Funnel</h2><Funnel f={f} /></Card>
       <Card className="space-y-3 p-4"><h2 className="font-semibold">Last weeks</h2>

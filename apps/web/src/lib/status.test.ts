@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applicationSkipReason, groupByStage, skipReason, plainFailureReason, scoreTone, stageOf, plainTimeline, timelineText } from './status';
+import { applicationSkipReason, groupByStage, needsYou, stageOfApp, statusLabel, skipReason, plainFailureReason, scoreTone, stageOf, plainTimeline, timelineText } from './status';
 
 describe('stageOf', () => {
   it.each([
-    ['matched', 'queued'],
+    ['matched', 'ready'],
     ['queued', 'queued'],
     ['applying', 'in_progress'],
     ['needs_input', 'needs_you'],
@@ -29,10 +29,33 @@ describe('stageOf', () => {
 describe('groupByStage', () => {
   it('buckets every stage, including empty ones', () => {
     const g = groupByStage([{ status: 'matched' }, { status: 'failed' }, { status: 'applying' }]);
-    expect(g.queued).toHaveLength(1);
+    expect(g.ready).toHaveLength(1);
     expect(g.failed).toHaveLength(1);
     expect(g.in_progress).toHaveLength(1);
     expect(g.offer).toEqual([]);
+  });
+});
+
+describe('an application that was probably sent', () => {
+  const pressed = { status: 'needs_input', submitAttemptedAt: '2026-12-26T10:00:00Z', lastError: 'requires_extension' };
+  it('has its own stage and asks for nothing', () => {
+    expect(stageOfApp(pressed)).toBe('unconfirmed');
+    expect(statusLabel(pressed)).toBe('Sent, not confirmed');
+    expect(groupByStage([pressed]).needs_you).toEqual([]);
+    expect(needsYou(pressed)).toBeNull();
+  });
+  it('needs the user when the site refused it', () => {
+    expect(needsYou({ ...pressed, lastError: 'submit_rejected' })?.text).toMatch(/turned the form down/);
+  });
+});
+
+describe('needsYou', () => {
+  const waiting = { status: 'needs_input', submitAttemptedAt: null };
+  it('names the reason and leads to where it is settled', () => {
+    expect(needsYou({ ...waiting, lastError: 'question_unanswered', openInboxItems: 1 })).toEqual({ text: 'A question only you can answer', action: 'Answer', href: '/inbox?kind=question' });
+    expect(needsYou({ ...waiting, lastError: 'requires_extension', openInboxItems: 0 })).toMatchObject({ action: 'Open job page', href: null });
+    expect(needsYou({ ...waiting, lastError: 'weird_internal_thing', openInboxItems: 1 })).toEqual({ text: 'Waiting for you', action: 'Open in Inbox', href: '/inbox' });
+    expect(needsYou({ status: 'matched' })).toBeNull();
   });
 });
 

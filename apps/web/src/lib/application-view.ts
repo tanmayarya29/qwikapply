@@ -37,18 +37,18 @@ const TERMINAL_FAILURE = /closed|no longer|not found|404|expired|removed|unavail
 
 type ActionFields = Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt' | 'openInboxItems'>;
 
-/** Submit was pressed but nothing confirmed it. */
-export const maybeSent = (app: Pick<Application, 'status' | 'lastError' | 'submitAttemptedAt'>): boolean =>
-  app.status === 'needs_input' && !!app.submitAttemptedAt && app.lastError === 'submit_unconfirmed';
+/** Submit was pressed and the site neither confirmed nor refused it. The API counts these the same way (isUnconfirmed). */
+export const maybeSent = (app: { status: string; lastError?: string | null; submitAttemptedAt?: string | null }): boolean =>
+  app.status === 'needs_input' && !!app.submitAttemptedAt && app.lastError !== 'submit_rejected';
 
 /** "Retry" is only for failed runs that never clicked the final submit and failed for a reason that can change. */
 export function canRetry(app: ActionFields): boolean {
   return app.status === 'failed' && !app.submitAttemptedAt && !TERMINAL_FAILURE.test(app.lastError ?? '');
 }
 
-/** "Resume" is for items waiting on answers that have all been given, and never after a submit attempt. */
+/** "Resume" is for items waiting on answers that have all been given, never after a submit attempt or where the user has to send the form. */
 export function canResume(app: ActionFields): boolean {
-  return app.status === 'needs_input' && !app.submitAttemptedAt && (app.openInboxItems ?? 0) === 0;
+  return app.status === 'needs_input' && app.lastError !== 'requires_extension' && !app.submitAttemptedAt && (app.openInboxItems ?? 0) === 0;
 }
 
 /** Runs in progress cannot be removed (the API refuses too). */
@@ -123,7 +123,14 @@ const PLATFORM_NAMES: Record<string, string> = {
   remotive: 'Remotive', weworkremotely: 'We Work Remotely', arbeitnow: 'Arbeitnow',
   recruitee: 'Recruitee', personio: 'Personio',
   usajobs: 'USAJOBS', adzuna: 'Adzuna', themuse: 'The Muse',
+  linkedin_post: 'LinkedIn post', job_alert: 'Job alert email',
 };
+
+/** One value for every company's own site, so they share one filter. */
+export function normPlatform(platform: string | null | undefined): string {
+  const p = (platform ?? '').trim().toLowerCase();
+  return !p || ['generic', 'direct', 'custom'].includes(p) ? 'generic' : p;
+}
 
 /** Job feeds where people apply on the feed's own page. */
 export const appliesAtSource = (platform: string | null | undefined) => [
@@ -135,8 +142,8 @@ export const appliesAtSource = (platform: string | null | undefined) => [
 
 /** Friendly ATS name, e.g. "greenhouse" -> "Greenhouse". Unknown values are title-cased. */
 export function platformLabel(platform: string | null | undefined): string {
-  const p = (platform ?? '').trim().toLowerCase();
-  if (!p || p === 'generic' || p === 'direct') return 'Company site';
+  const p = normPlatform(platform);
+  if (p === 'generic') return 'Company site';
   return PLATFORM_NAMES[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 }
 

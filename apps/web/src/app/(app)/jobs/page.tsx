@@ -1,131 +1,23 @@
 'use client';
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Database, ExternalLink, MapPin, Search } from 'lucide-react';
-import { appliesAtSource, platformLabel, shortLocation } from '@/lib/application-view';
+import { Database, Search, SlidersHorizontal } from 'lucide-react';
+import { platformLabel } from '@/lib/application-view';
 import { Badge } from '@/components/ui/card';
-import { Sheet } from '@/components/ui/sheet';
-import { onTabListKeyDown } from '@/components/ui/tablist';
+import { tabIds, Tabs } from '@/components/ui/tabs';
 import { ApplyMany } from '@/components/app/apply-many';
-import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { AlertLeads } from '@/components/app/alert-leads';
 import { JobSearchLinks } from '@/components/app/job-search-links';
-import { KnownPeopleBadge, KnownPeoplePanel } from '@/components/app/known-people';
-import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
-import { JobDetails, postedOn } from '@/components/app/job-detail';
-import { api, type FeedItem, type JobSourceSummary } from '@/lib/api';
-import { breaksRule, errorMessage, keys, useFollows } from '@/lib/queries';
+import { JobCard } from '@/components/app/job-card';
+import { api, type JobSourceSummary } from '@/lib/api';
+import { errorMessage, keys, useFollows } from '@/lib/queries';
 import { emptyJobsMessage, freshnessLine, UNREVIEWED_NOTE, type WhereFilter } from '@/lib/match-view';
 import { cn, timeAgo } from '@/lib/utils';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Select } from '@/components/ui/form';
-import { ScoreBadge } from '@/components/app/score-badge';
 import Link from 'next/link';
-
-function JobCard({ item }: { item: FeedItem }) {
-  const qc = useQueryClient();
-  const [details, setDetails] = useState(false);
-  const [warning, setWarning] = useState<string | null>(null);
-  const done = () => {
-    qc.invalidateQueries({ queryKey: keys.jobs });
-    qc.invalidateQueries({ queryKey: keys.applications });
-    qc.invalidateQueries({ queryKey: keys.inbox });
-    qc.invalidateQueries({ queryKey: keys.stats });
-  };
-  const apply = useMutation({
-    mutationFn: (anyway: boolean) => api.jobs.apply(item.id, anyway),
-    onSuccess: () => {
-      toast.success(`Applying to ${item.job.company.name}. We’ll tell you if we need anything.`);
-      setWarning(null);
-      setDetails(false);
-      done();
-    },
-    onError: (e) => (breaksRule(e) ? setWarning(errorMessage(e)) : toast.error(errorMessage(e))),
-  });
-  const skip = useMutation({
-    mutationFn: () => api.jobs.skip(item.id),
-    onSuccess: () => {
-      toast('Skipped. We won’t show this one again.');
-      done();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const busy = apply.isPending || skip.isPending;
-  const actions = (
-    <>
-      {appliesAtSource(item.job.platform) ? (
-        <a href={item.job.url} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>
-          Apply on {platformLabel(item.job.platform)} <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span>
-        </a>
-      ) : (
-        <Button onClick={() => apply.mutate(false)} loading={apply.isPending} disabled={busy} aria-label={`Apply now to ${item.job.title} at ${item.job.company.name}`}>
-          Apply now
-        </Button>
-      )}
-      <Button variant="outline" onClick={() => skip.mutate(undefined, { onSuccess: () => setDetails(false) })} loading={skip.isPending} disabled={busy} aria-label={`Skip ${item.job.title}`}>
-        Skip
-      </Button>
-    </>
-  );
-
-  return (
-    <Card className="p-4 transition-colors hover:border-primary/40">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-snug">{item.job.title}</h2>
-          <p className="text-sm text-muted-foreground">{item.job.company.name}</p>
-        </div>
-        <ScoreBadge score={item.matchScore} />
-      </div>
-      {item.job.location && (
-        <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin className="size-4" aria-hidden /> {shortLocation(item.job.location)}
-        </p>
-      )}
-      <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge tone="neutral">{platformLabel(item.job.platform)}</Badge>
-        <KnownPeopleBadge company={item.job.company.name} />
-        <WhoCanApplyBadges job={item.job} />
-        {item.job.salary && <span>{item.job.salary}</span>}
-        {item.job.jobType && <span>{item.job.jobType}</span>}
-        {item.job.postedAt && <span>Posted <time dateTime={item.job.postedAt}>{postedOn(item.job.postedAt)}</time></span>}
-      </p>
-      {item.matchReason && <p className="mt-2 text-sm">{item.matchReason}</p>}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {actions}
-        <Button variant="ghost" onClick={() => setDetails(true)} aria-haspopup="dialog" aria-label={`Details for ${item.job.title} at ${item.job.company.name}`}>
-          Details
-        </Button>
-        <a
-          href={item.job.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1 text-sm text-primary underline"
-        >
-          View posting <ExternalLink className="size-3.5" aria-hidden />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-      </div>
-      <Sheet open={details} onOpenChange={setDetails} title={item.job.title} description={item.job.company.name} size="lg" footer={actions} headerExtra={<ScoreBadge score={item.matchScore} />}>
-        {item.matchReason && <p className="mb-4 text-sm">{item.matchReason}</p>}
-        <JobDetails job={item.job} />
-        <div className="mt-6"><KnownPeoplePanel applicationId={item.id} company={item.job.company.name} /></div>
-      </Sheet>
-      <ConfirmDialog
-        open={!!warning}
-        onOpenChange={(o) => !o && setWarning(null)}
-        title="Apply anyway?"
-        description={warning ?? ''}
-        confirmLabel="Apply anyway"
-        tone="primary"
-        loading={apply.isPending}
-        onConfirm={() => apply.mutate(true)}
-      />
-    </Card>
-  );
-}
 
 type Posted = 'any' | 'day' | 'week';
 const WHERE_QUERY: Record<WhereFilter, { place?: 'home'; remote?: 'open'; visa?: 'likely' | 'stated' }> = {
@@ -158,10 +50,10 @@ const SOURCE_OPTIONS: [value: string, label: string][] = [
 ];
 
 const SOURCE_GROUP_META: { kind: JobSourceSummary['kind']; title: string; subtitle: string }[] = [
-  { kind: 'ats', title: 'Direct company career boards', subtitle: 'Synced every 3 hours — direct apply supported on Greenhouse, Lever, Ashby, SmartRecruiters, and Workable.' },
-  { kind: 'feed', title: 'Public job feeds & country portals', subtitle: 'Synced every 6 hours — remote boards, Europe/DACH, Sweden, Recruitee, and Personio.' },
-  { kind: 'extension', title: 'Browser extension portals', subtitle: 'Captured live from your signed-in Chrome sessions (LinkedIn, Instahyre, Naukri, Foundit).' },
-  { kind: 'connector', title: 'Optional keyed country connectors', subtitle: 'Activate by adding API keys (USAJOBS, Adzuna, The Muse) in .env. Adzuna and The Muse are free for your own job search only.' },
+  { kind: 'ats', title: 'Company career pages', subtitle: 'Read every 3 hours. We can send applications on Greenhouse, Lever, Ashby and Workable.' },
+  { kind: 'feed', title: 'Public job boards', subtitle: 'Read every 6 hours: remote boards, Germany, Sweden, Recruitee and Personio.' },
+  { kind: 'extension', title: 'Through the browser extension', subtitle: 'Read from the sites you are signed in to in Chrome: LinkedIn, Instahyre, Naukri and Foundit.' },
+  { kind: 'connector', title: 'Boards that need a key', subtitle: 'USAJOBS, Adzuna and The Muse. Whoever runs QwikApply adds the keys to its .env file. Adzuna and The Muse are free for your own job search only.' },
 ];
 
 export default function JobsPage() {
@@ -171,6 +63,9 @@ export default function JobsPage() {
   const [where, setWhere] = useState<WhereFilter>('any');
   const [platform, setPlatform] = useState('');
   const [sort, setSort] = useState<'home' | 'best' | 'newest'>('home');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersOn = [minScore > 0, posted !== 'any', where !== 'any', platform !== '', sort !== 'home'].filter(Boolean).length;
+  const panel = tabIds('jobs', tab);
   const follows = useFollows();
   const q = useInfiniteQuery({
     queryKey: [...keys.jobs, minScore, posted, where, platform, sort],
@@ -202,39 +97,20 @@ export default function JobsPage() {
           </Button>
         }
       />
-      <div role="tablist" aria-label="Jobs view" onKeyDown={onTabListKeyDown} className="mb-4 flex gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'matches'}
-          tabIndex={tab === 'matches' ? 0 : -1}
-          onClick={() => setTab('matches')}
-          className={cn(
-            'inline-flex min-h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-            tab === 'matches' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
-          )}
-        >
-          <Search className="size-4" aria-hidden /> Matches
-          {items.length > 0 && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === 'matches' ? 'bg-black/20' : 'bg-muted')}>{items.length}{q.hasNextPage ? '+' : ''}</span>}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'sources'}
-          tabIndex={tab === 'sources' ? 0 : -1}
-          onClick={() => setTab('sources')}
-          className={cn(
-            'inline-flex min-h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-            tab === 'sources' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
-          )}
-        >
-          <Database className="size-4" aria-hidden /> Sources
-          {totalActive > 0 && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === 'sources' ? 'bg-black/20' : 'bg-muted')}>{totalActive.toLocaleString()}</span>}
-        </button>
-      </div>
+      <Tabs
+        tabs={[
+          { id: 'matches', label: 'Matches', icon: Search },
+          { id: 'sources', label: 'Sources', icon: Database, count: totalActive || undefined },
+        ]}
+        value={tab}
+        onChange={(t) => setTab(t as typeof tab)}
+        label="Jobs view"
+        idPrefix="jobs"
+        className="mb-4"
+      />
 
       {tab === 'sources' ? (
-        <div role="tabpanel" className="space-y-6">
+        <div role="tabpanel" id={panel.panel} aria-labelledby={panel.tab} className="space-y-6">
           {sources.isLoading ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-28" />)}</div>
           ) : sources.isError ? (
@@ -266,7 +142,7 @@ export default function JobsPage() {
                             <Badge tone={s.active > 0 ? 'success' : 'neutral'}>{s.active.toLocaleString()} active</Badge>
                           </div>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            {s.total.toLocaleString()} total{s.lastSyncedAt ? ` · synced ${timeAgo(s.lastSyncedAt)}` : ''}
+                            {s.total.toLocaleString()} in total{s.lastSyncedAt ? `, read ${timeAgo(s.lastSyncedAt)}` : ''}
                           </p>
                         </div>
                         <div>
@@ -290,8 +166,11 @@ export default function JobsPage() {
           )}
         </div>
       ) : (
-      <div role="tabpanel">
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-3">
+      <div role="tabpanel" id={panel.panel} aria-labelledby={panel.tab}>
+      <Button variant="outline" className="mb-3 md:hidden" aria-expanded={filtersOpen} aria-controls="job-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+        <SlidersHorizontal className="size-4" aria-hidden />Filters{filtersOn > 0 && ` (${filtersOn} on)`}
+      </Button>
+      <div id="job-filters" className={cn('mb-4 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-3 md:flex', filtersOpen ? 'flex' : 'hidden')}>
         <div className="flex items-center gap-2">
         <label htmlFor="minscore" className="text-sm font-medium">Show</label>
         <Select id="minscore" className="w-auto" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>

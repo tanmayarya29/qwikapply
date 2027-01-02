@@ -154,7 +154,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="hidden text-base font-semibold tracking-tight lg:inline">QwikApply</span>
             <span className="sr-only lg:hidden">QwikApply</span>
           </div>
-          <nav aria-label="Main" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+          <nav aria-label="Main" className="flex flex-1 flex-col gap-4 overflow-y-auto [scrollbar-width:thin]">
             {GROUPS.map((g) => {
               const items = nav.filter((n) => g.hrefs.includes(n.href));
               if (!items.length) return null;
@@ -249,7 +249,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             >
               {isActive(path, href) && <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" />}
               <Icon className="size-5" aria-hidden />
-              {label === 'Applications' ? 'Applied' : label}
+              {label}
               {href === '/inbox' && inbox > 0 && (
                 <span className="num absolute right-[22%] top-1.5 rounded-full bg-danger-solid px-1.5 text-[11px] font-bold text-primary-foreground">
                   <span aria-hidden>{inbox > 99 ? '99+' : inbox}</span>

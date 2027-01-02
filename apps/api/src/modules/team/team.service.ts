@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AppStatus } from '../applications/statuses';
+import { AppStatus, WAITS_FOR_USER } from '../applications/statuses';
 import { isWithinActiveWindow, nextWindowStart, type PolicySettings } from '../autopilot/autopilot-policy';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -88,7 +88,7 @@ export class TeamService {
     const [running, sent, waiting, ready] = await Promise.all([
       this.prisma.application.findMany({ where: { userId, status: AppStatus.APPLYING }, take: 5, select: { job: { select: { company: { select: { name: true } } } } } }),
       this.prisma.application.findMany({ where: { userId, archivedAt: null, appliedAt: { gte: since } }, orderBy: { appliedAt: 'desc' }, select: { job: { select: { company: { select: { name: true } } } } } }),
-      this.prisma.inboxItem.findMany({ where: { userId, status: 'open', kind: { in: ['question', 'login', 'captcha', 'approval'] }, applicationId: { not: null } }, distinct: ['applicationId'], select: { id: true } }),
+      this.prisma.application.count({ where: { userId, archivedAt: null, ...WAITS_FOR_USER } }),
       this.prisma.application.count({ where: { userId, status: { in: [AppStatus.MATCHED, AppStatus.QUEUED] }, matchSource: 'ai', matchScore: { gte: settings.autoApplyThreshold }, archivedAt: null, job: { isActive: true } } }),
     ]);
     const policy = settings as unknown as PolicySettings;
@@ -105,7 +105,7 @@ export class TeamService {
       working: running.length > 0,
       doing: rest,
       did: sent.length ? [`Applied to ${n(sent.length, 'job')}: ${names(sent.map((a) => a.job.company.name))}`] : [],
-      needs: waiting.length ? [{ text: `${n(waiting.length, 'application')} ${waiting.length === 1 ? 'waits' : 'wait'} for you`, link: '/inbox' }] : [],
+      needs: waiting ? [{ text: `${n(waiting, 'application')} ${waiting === 1 ? 'waits' : 'wait'} for you`, link: '/applications?stage=needs_you' }] : [],
     };
   }
 

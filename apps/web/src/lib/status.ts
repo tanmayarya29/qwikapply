@@ -3,13 +3,16 @@
  * Internal states (FSM states, selectors, queues) never leave this layer.
  */
 import type { Application, TimelineEntry } from './api';
+import { maybeSent } from './application-view';
 
-export type Stage = 'queued' | 'in_progress' | 'needs_you' | 'applied' | 'interviewing' | 'offer' | 'closed' | 'failed';
+export type Stage = 'ready' | 'unconfirmed' | 'queued' | 'in_progress' | 'needs_you' | 'applied' | 'interviewing' | 'offer' | 'closed' | 'failed';
 
 export const STAGES: { id: Stage; label: string; hint: string }[] = [
+  { id: 'needs_you', label: 'Needs you', hint: 'Waiting for something only you can do' },
+  { id: 'ready', label: 'Ready to apply', hint: 'Matches that have not been started' },
   { id: 'queued', label: 'Queued', hint: 'Lined up to apply' },
   { id: 'in_progress', label: 'In progress', hint: 'Being filled out now' },
-  { id: 'needs_you', label: 'Needs you', hint: 'Waiting on your answer' },
+  { id: 'unconfirmed', label: 'Sent, not confirmed', hint: 'Submit was pressed, but the site did not say that it arrived' },
   { id: 'applied', label: 'Applied', hint: 'Sent to the company' },
   { id: 'interviewing', label: 'Interviewing', hint: 'In conversation' },
   { id: 'offer', label: 'Offer', hint: 'You got an offer' },
@@ -19,7 +22,8 @@ export const STAGES: { id: Stage; label: string; hint: string }[] = [
 
 export function stageOf(status: string): Stage {
   const s = (status || '').toLowerCase();
-  if (s === 'matched' || s === 'queued') return 'queued';
+  if (s === 'matched') return 'ready';
+  if (s === 'queued') return 'queued';
   if (s === 'applying') return 'in_progress';
   if (s === 'needs_input') return 'needs_you';
   if (s === 'submitted' || s === 'applied' || s === 'screening') return 'applied';
@@ -30,11 +34,38 @@ export function stageOf(status: string): Stage {
   return 'queued';
 }
 
+/** What decides an application's stage: its status, and whether Submit was already pressed. */
+export type StageFields = { status: string; lastError?: string | null; submitAttemptedAt?: string | null };
+export const stageOfApp = (app: StageFields): Stage => (maybeSent(app) ? 'unconfirmed' : stageOf(app.status));
+
+export interface NeedsYou { text: string; action: string; /** In the app, or null for the job's own page. */ href: string | null }
+
+const NEEDS: Record<string, { text: string; kind?: string; action?: string }> = {
+  question_unanswered: { text: 'A question only you can answer', kind: 'question', action: 'Answer' },
+  awaiting_approval: { text: 'Ready to send once you approve it', kind: 'approval', action: 'Review' },
+  captcha: { text: 'The site asks for a human check', kind: 'captcha' },
+  requires_extension: { text: 'You send this one in your own browser', kind: 'login' },
+  submit_rejected: { text: 'The site turned the form down. Check it there and send it yourself' },
+  fill_failed: { text: 'We could not fill in this form' },
+  timeout: { text: 'The site took too long to answer' },
+};
+
+/** Why an application waits for the user and where to settle it. Null when it doesn't. */
+export function needsYou(app: StageFields & { openInboxItems?: number }): NeedsYou | null {
+  if (stageOfApp(app) !== 'needs_you') return null;
+  const n = NEEDS[app.lastError ?? ''] ?? { text: 'Waiting for you' };
+  return app.openInboxItems
+    ? { text: n.text, action: n.action ?? 'Open in Inbox', href: n.kind ? `/inbox?kind=${n.kind}` : '/inbox' }
+    : { text: n.text, action: 'Open job page', href: null };
+}
+
 /** Colour tone for each stage. Always shown with a dot AND a label, so meaning never rides on colour alone. */
 export type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info' | 'violet' | 'teal';
 
 export const STAGE_TONE: Record<Stage, Tone> = {
+  ready: 'brand',
   queued: 'neutral',
+  unconfirmed: 'info',
   in_progress: 'info',
   needs_you: 'warning',
   applied: 'success',
@@ -45,18 +76,12 @@ export const STAGE_TONE: Record<Stage, Tone> = {
 };
 
 export const stageTone = (stage: Stage): Tone => STAGE_TONE[stage];
-/** Tone for a raw API status string. */
-export const statusTone = (status: string): Tone => STAGE_TONE[stageOf(status)];
 
 export const stageLabel = (stage: Stage) => STAGES.find((s) => s.id === stage)!.label;
 
-/** One-word status shown on a card, with a bit more precision than the stage. */
-export function statusLabel(status: string): string {
-  switch ((status || '').toLowerCase()) {
-    case 'matched':
-      return 'Ready to apply';
-    case 'queued':
-      return 'Queued';
+/** Short status shown on a card, with a bit more precision than the stage. */
+export function statusLabel(app: StageFields): string {
+  switch ((app.status || '').toLowerCase()) {
     case 'rejected':
       return 'Not selected';
     case 'withdrawn':
@@ -66,7 +91,7 @@ export function statusLabel(status: string): string {
     case 'screening':
       return 'Under review';
     default:
-      return stageLabel(stageOf(status));
+      return stageLabel(stageOfApp(app));
   }
 }
 
@@ -180,9 +205,9 @@ export function plainTimeline(
   return events;
 }
 
-export function groupByStage<T extends { status: string }>(items: T[]): Record<Stage, T[]> {
+export function groupByStage<T extends StageFields>(items: T[]): Record<Stage, T[]> {
   const out = Object.fromEntries(STAGES.map((s) => [s.id, [] as T[]])) as Record<Stage, T[]>;
-  for (const it of items) out[stageOf(it.status)].push(it);
+  for (const it of items) out[stageOfApp(it)].push(it);
   return out;
 }
 

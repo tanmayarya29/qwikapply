@@ -84,7 +84,10 @@ export class ApplicationDto {
 export class ApplicationStatsDto {
   applied: number;
   inProgress: number;
+  /** Waiting for the user. */
   needsInput: number;
+  /** Submit was pressed and the site never confirmed it. */
+  unconfirmed: number;
   inReview: number;
   interviews: number;
   offers: number;

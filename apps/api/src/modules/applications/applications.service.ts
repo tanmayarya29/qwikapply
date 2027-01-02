@@ -16,6 +16,7 @@ import { StorageService } from '../storage/storage.service';
 import { screenshotPrefix } from '../storage/storage-keys';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
 import { AppState } from '../agents/core/state-machine';
+import { startOfLocalDay } from '../automation/autopilot-counters';
 import { buildTerminalUpdate, SUBMIT_REJECTED, SUBMIT_UNCONFIRMED } from '../automation/run-outcome';
 
 /** Parks whose double-submit marker a user-initiated "apply now" may override (as an explicit force). */
@@ -53,6 +54,7 @@ import {
   RUN_OWNED_STATUSES,
   SKIPPED_STATUS,
   appliedAtBackfill,
+  isUnconfirmed,
   skippedUpdate,
   AppStatus,
 } from './statuses';
@@ -258,13 +260,14 @@ export class ApplicationsService {
   async getStats(userId: string) {
     const apps = await this.prisma.application.findMany({
       where: { userId, archivedAt: null },
-      select: { status: true, appliedAt: true },
+      select: { status: true, appliedAt: true, submitAttemptedAt: true, lastError: true },
     });
 
     const stats = {
       applied: 0,
       inProgress: 0,
       needsInput: 0,
+      unconfirmed: 0,
       inReview: 0,
       interviews: 0,
       offers: 0,
@@ -272,13 +275,14 @@ export class ApplicationsService {
       queueSize: 0, // Mock for now, would connect to BullMQ
     };
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const settings = await this.prisma.autopilotSettings.findUnique({ where: { userId }, select: { timezone: true } });
+    const today = startOfLocalDay(new Date(), settings?.timezone ?? 'UTC');
 
     for (const app of apps) {
       if (APPLIED_STATUSES.includes(app.status) && app.appliedAt !== null) stats.applied++;
       if (IN_PROGRESS_STATUSES.includes(app.status)) stats.inProgress++;
-      if (NEEDS_INPUT_STATUSES.includes(app.status)) stats.needsInput++;
+      if (isUnconfirmed(app)) stats.unconfirmed++;
+      else if (NEEDS_INPUT_STATUSES.includes(app.status)) stats.needsInput++;
       if (app.status === 'screening') stats.inReview++;
       if (app.status === 'interviewing') stats.interviews++;
       if (app.status === 'offered') stats.offers++;

@@ -3,15 +3,15 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Eye, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { ExternalLink, Eye, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, type Application } from '@/lib/api';
-import { canRemove, canResume, canRetry, maybeSent, submittedAnswers } from '@/lib/application-view';
+import { canRemove, canResume, canRetry, maybeSent, platformLabel, submittedAnswers } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { useLiveSteps } from '@/lib/realtime';
-import { applicationSkipReason, hasScreenshots, plainFailureReason, plainTimeline, resumeSentLine, stageOf } from '@/lib/status';
+import { applicationSkipReason, hasScreenshots, needsYou, plainFailureReason, plainTimeline, resumeSentLine, stageOfApp } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { Badge, ErrorState, Skeleton, StatusBadge } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { onTabListKeyDown } from '@/components/ui/tablist';
 import { ScoreBadge } from '@/components/app/score-badge';
 import { ApplicationScreenshots } from '@/components/app/application-screenshots';
@@ -29,7 +29,7 @@ const SENT = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'r
 function ResumeSection({ app }: { app: Application }) {
   const qc = useQueryClient();
   const [viewing, setViewing] = useState(false);
-  const sent = SENT.includes(app.status);
+  const sent = SENT.includes(app.status) || maybeSent(app);
   const canTailor = !sent && !['queued', 'applying'].includes(app.status);
   const tailor = useMutation({
     mutationFn: () => api.applications.tailor(app.id),
@@ -74,8 +74,13 @@ function ResumeSection({ app }: { app: Application }) {
   );
 }
 
+/** Sites where the extension reads the user's list of applications and settles these by itself. */
+const CHECKED_BY_EXTENSION = ['instahyre', 'naukri', 'foundit'];
+
 /** Submit was pressed and the site never confirmed it. Only the user can find out, so ask rather than guess. */
-function MaybeSent({ id }: { id: string }) {
+function MaybeSent({ app }: { app: Application }) {
+  const { id } = app;
+  const site = CHECKED_BY_EXTENSION.includes(app.job.platform) ? platformLabel(app.job.platform) : null;
   const qc = useQueryClient();
   const mark = useMutation({
     mutationFn: () => api.applications.setStatus(id, 'submitted'),
@@ -88,8 +93,12 @@ function MaybeSent({ id }: { id: string }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <div role="note" className="space-y-3 rounded-lg bg-warning-bg p-3 text-sm">
-      <p>Submit was pressed, but the site didn’t confirm it. Look for a confirmation email, or check the company’s site before you apply again.</p>
+    <div role="note" className="space-y-3 rounded-lg bg-info-bg p-3 text-sm">
+      <p>
+        {site
+          ? `Apply was pressed on ${site}, but it showed no confirmation. The extension looks for it in your ${site} applications and updates this. If you can see it there yourself, mark it as sent.`
+          : 'Submit was pressed, but the site didn’t confirm it. Look for a confirmation email, or check the company’s site before you apply again.'}
+      </p>
       <Button variant="outline" size="sm" onClick={() => mark.mutate()} loading={mark.isPending}>It was sent</Button>
     </div>
   );
@@ -105,14 +114,15 @@ export function ApplicationDetail({ id, onClose, initialTab = 'timeline' }: { id
   if (q.isLoading) return <div className="space-y-3"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-24" /></div>;
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const app = q.data!;
-  const stage = stageOf(app.status);
+  const stage = stageOfApp(app);
+  const needs = needsYou(app);
   const events = plainTimeline(app);
   const answers = submittedAnswers(app);
   const company = app.job.company.name;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={app.status} />
+        <StatusBadge app={app} />
         <ScoreBadge score={app.matchScore} />
         <KnownPeopleBadge company={company} onClick={() => setTab('referral')} />
       </div>
@@ -126,9 +136,12 @@ export function ApplicationDetail({ id, onClose, initialTab = 'timeline' }: { id
       {stage === 'failed' && app.submitAttemptedAt && (
         <p role="note" className="rounded-lg bg-warning-bg p-3 text-sm">We may already have sent this one. Check the company’s site before applying again.</p>
       )}
-      {maybeSent(app) && <MaybeSent id={id} />}
+      {maybeSent(app) && <MaybeSent app={app} />}
+      {needs && <p role="note" className="rounded-lg bg-warning-bg p-3 text-sm">{needs.text}.</p>}
       <div className="flex flex-wrap gap-2">
-        {stage === 'needs_you' && (app.openInboxItems ?? 0) > 0 && <Link href="/inbox"><Button>Open your Inbox</Button></Link>}
+        {needs && (needs.href
+          ? <Link href={needs.href} className={buttonVariants()}>{needs.action}</Link>
+          : <a href={app.job.url} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>{needs.action}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens in a new tab)</span></a>)}
         {canRetry(app) && (
           <Button onClick={() => run.mutate({ id, kind: 'retry', company })} loading={run.isPending}>
             <RotateCcw className="size-4" aria-hidden />Retry

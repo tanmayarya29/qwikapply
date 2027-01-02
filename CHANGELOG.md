@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
+- Applications that were sent but not confirmed by the site have their own stage, "Sent, not confirmed", and no longer count as needing you. Every card that does need you says why and links to where you settle it.
+- Applications, Inbox, Jobs and Agents have simpler filters, and long lists open faster.
+- "Sent today" starts at midnight in your own time zone.
 - Remotive and Arbeitnow are read only where you run the app for yourself, because their terms rule out a site other people sign up to. `./scripts/run-local.sh` keeps them on; other installs set `QWIKAPPLY_PERSONAL_FEEDS=true`.
 - Turning a job source off also takes its jobs off the list.
 - Jobs without a company name are left out, and a missing place stays empty instead of saying "Europe" or "United States".

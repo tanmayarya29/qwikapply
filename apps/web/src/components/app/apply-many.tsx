@@ -39,7 +39,7 @@ export function ApplyMany({ items }: { items: FeedItem[] }) {
     <>
       {ready.length > 1 && (
         <div className="mb-4">
-          <Button variant="outline" onClick={() => setAsking(true)}>Apply to all {ready.length} shown</Button>
+          <Button variant="outline" onClick={() => setAsking(true)}>Apply to the {ready.length} we can send for you</Button>
         </div>
       )}
       {left.length > 0 && (

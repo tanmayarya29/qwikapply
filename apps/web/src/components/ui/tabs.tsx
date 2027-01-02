@@ -33,8 +33,15 @@ export function Tabs({
   idPrefix?: string;
   className?: string;
 }) {
+  const list = React.useRef<HTMLDivElement>(null);
+  // On a phone the open tab can sit past the edge, for example when a link leads to it.
+  React.useEffect(() => {
+    const open = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (list.current && open) list.current.scrollLeft = open.offsetLeft - list.current.offsetLeft - (list.current.clientWidth - open.offsetWidth) / 2;
+  }, [value, tabs.length]);
   return (
     <div
+      ref={list}
       role="tablist"
       aria-label={label}
       onKeyDown={onTabListKeyDown}

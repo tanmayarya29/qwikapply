@@ -48,6 +48,7 @@ export class PlatformBreakdownDto {
   submitted: number;
   submitted24h: number;
   needsInput: number;
+  unconfirmed: number;
   inProgress: number;
   failed: number;
 }

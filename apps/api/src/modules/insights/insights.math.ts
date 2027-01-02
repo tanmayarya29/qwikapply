@@ -1,8 +1,11 @@
 /** Pure analytics over a user's applications. Tolerant of status vocabulary drift. */
+import { isUnconfirmed } from '../applications/statuses';
 
 export interface InsightApp {
   status: string;
   appliedAt: Date | null;
+  submitAttemptedAt: Date | null;
+  lastError: string | null;
   updatedAt: Date;
   resumeId: string | null;
   resumeName?: string | null;
@@ -73,7 +76,7 @@ export function computeInsights(apps: InsightApp[], now: Date = new Date()) {
   let responseTotal = 0;
   for (const app of apps) {
     const st = norm(app.status);
-    if (st === 'needs_input') funnel.needsYou++;
+    if (st === 'needs_input' && !isUnconfirmed({ ...app, status: st })) funnel.needsYou++;
     if (!APPLIED.has(st)) continue;
     appliedTotal++;
     funnel.applied++;
