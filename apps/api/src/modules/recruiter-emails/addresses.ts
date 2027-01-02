@@ -15,7 +15,10 @@ export function publishedAddresses(posting: string): PublishedAddress[] {
   const out = new Map<string, PublishedAddress>();
   for (const m of text.matchAll(EMAIL)) {
     // The next sentence can stand right behind it: "careers@acme.com.Our culture".
-    const email = m[0].replace(/(@.+\.[a-z]{2,})\.[A-Z][A-Za-z]*$/, '$1').toLowerCase();
+    const [box, domain] = m[0].split('@');
+    const parts = domain.split('.');
+    if (parts.length > 2 && /^[A-Z]/.test(parts[parts.length - 1]) && /^[a-z]{2,}$/.test(parts[parts.length - 2])) parts.pop();
+    const email = `${box}@${parts.join('.')}`.toLowerCase();
     if (out.has(email) || OTHER_PURPOSE.test(email)) continue;
     const before = text.slice(0, m.index).split(/(?<=[.!?])\s+/).pop() ?? '';
     const after = text.slice(m.index + m[0].length).split(/(?<=[.!?])\s+/)[0] ?? '';
