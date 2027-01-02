@@ -20,6 +20,8 @@ import { isExcludedCompany } from '../linkedin-connections/excluded-company';
 import { formUrlOf } from '../ats/apply-sites';
 import { resolveAnswer } from '../profile/answer-resolver';
 import type { ResolverField, ResolverProfile } from '../profile/answer-resolver';
+import type { InboxQuestion } from '../inbox/inbox.types';
+import { splitChoices } from '../../common/form-rules/multi-choice';
 import { AnswerFieldDto } from './dto/extension.dto';
 import { LOGIN_WALLED_PLATFORMS, detectPlatform } from './device-token';
 
@@ -180,9 +182,11 @@ export class ExtensionTasksService {
       const field: ResolverField = {
         key: f.key,
         label: f.label,
-        fieldType: f.fieldType,
+        // Boxes to tick under one question are a list of choices.
+        fieldType: f.fieldType === 'checkbox' && (f.options?.length ?? 0) > 2 ? 'select' : f.fieldType,
         required: f.required,
         ...(f.options?.length ? { options: f.options } : {}),
+        ...(f.multiple ? { multiple: true } : {}),
       };
       const own = personal ? answerPersonal(field, personal) : null;
       if (own) return { key: f.key, value: own, source: 'qa' as const, userOnly: false };
@@ -193,6 +197,16 @@ export class ExtensionTasksService {
       const r = resolveAnswer(field, rp, qa, ctx);
       return { key: f.key, value: r.answer ?? null, source: r.answer ? r.source : null, userOnly: isUserOnly(f.label, f.key) || onlyPromises(field.options, f.label) };
     });
+
+    // What the app wrote or chose for this form while its questions waited in the Inbox.
+    if (app && mayAnswerAlone && from.applicationId) {
+      const items = await this.prisma.inboxItem.findMany({ where: { userId, applicationId: from.applicationId, kind: 'question' }, orderBy: { createdAt: 'desc' }, take: 5, select: { payload: true } });
+      const before = items.flatMap((i) => (i.payload as { questions?: InboxQuestion[] } | null)?.questions ?? []).filter((q) => q.written && q.draft && !q.personal);
+      fields.forEach((f, i) => {
+        const had = answers[i].value || answers[i].userOnly ? undefined : before.find((q) => plain(q.label) === plain(f.label))?.draft;
+        if (had && (!f.options?.length || splitChoices(had).every((c) => f.options!.includes(c)))) answers[i] = { key: f.key, value: had, source: 'ai', userOnly: false };
+      });
+    }
 
     // Up to 3 required open questions nobody answered yet, on the user's own application only. The form can be sent
     // without anyone reading it, so this needs the user's "Answer, agree and sign for me" switch, and an answer is

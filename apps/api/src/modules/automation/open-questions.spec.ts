@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OpenQuestionsService } from './open-questions.service';
+import { notReallyAsked } from './ats-runner.service';
 
 const q = (key: string, label: string, over: any = {}) => ({ key, label, fieldType: 'textarea', required: true, ...over });
 
@@ -20,7 +21,7 @@ function build(items: any[], knownKeys: string[], drafts: any[] = []) {
     writingFrom: async () => ({ resume: 'Built a deployment tool in Go.', answers: '' }),
   };
   const svc = new OpenQuestionsService(prisma, {} as any, {} as any, runner, { isAvailableFor: async () => true, generateJSON } as any);
-  return { svc, rows, timeline, generateJSON };
+  return { svc, rows, timeline, generateJSON, runner };
 }
 
 describe('questions already waiting', () => {
@@ -49,6 +50,22 @@ describe('questions already waiting', () => {
     expect(t.rows[2].payload.questions[0].draft).toBeUndefined();
     await (t.svc as any).answerOpen('u1');
     expect(t.generateJSON).toHaveBeenCalledTimes(1);
+  });
+
+  it('chooses from a question\'s own list once for every form, and leaves a choice that is not listed', async () => {
+    const pick = (key: string) => q(key, 'Which of these did you build?', { fieldType: 'select', options: ['A tool', 'A game'] });
+    const t = build([[pick('x')], [pick('y')], [q('z', 'Which did you run?', { fieldType: 'select', options: ['A shop'] })]], []);
+    t.runner.chooseFrom = vi.fn(async (_u: string, qs: any[]) => new Map(qs.map((c) => [c.key, 'A tool'])));
+    await (t.svc as any).answerOpen('u1');
+    expect(t.runner.chooseFrom.mock.calls[0][1]).toHaveLength(2);
+    expect(t.rows.map((r) => r.status)).toEqual(['answered', 'answered', 'open']);
+  });
+
+  it('knows what was never a question', () => {
+    const c = (label: string, over: any = {}) => q(label, label, { fieldType: 'checkbox', required: false, ...over });
+    expect(notReallyAsked([c('Yes'), c('JavaScript'), q('pay', 'Current pay')]).map((x) => x.key)).toEqual(['Yes', 'JavaScript']);
+    expect(notReallyAsked([c('I agree to the terms'), q('pay', 'Current pay')])).toEqual([]);
+    expect(notReallyAsked([q('r', 'Please upload your resume', { options: ['Upload now', 'I will do it later'] })])).toHaveLength(1);
   });
 
   it('puts away notes about a run once the application went out or asks something newer', async () => {

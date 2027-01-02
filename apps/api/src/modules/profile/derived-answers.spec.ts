@@ -23,6 +23,18 @@ const ctx = (o: Record<string, unknown> = {}) => ({
 const run = (f: ResolverField, p: ResolverProfile = base, c: any = ctx()) => resolveAnswer(f, p, [], c);
 const YN = ['Yes', 'No'];
 
+describe('a whole career, and a budget against the expected pay', () => {
+  const p = { ...base, yearsExperience: 4, salaryExpectation: 2_000_000, salaryCurrency: 'INR', salaryPeriod: 'year' } as ResolverProfile;
+  it.each([
+    ['How many years of software development experience do you have in Python/Java/Go?', undefined, '4'],
+    ['How many years of software development experience do you have in Rust/Java/Go?', undefined, null],
+    ['How many years of sales experience do you have in Python/Java/Go?', undefined, null],
+    ['Max budget for this role is 9 LPA, are you comfortable with it?', YN, 'No'],
+    ['Max budget for this role is 25 LPA, are you comfortable with it?', YN, 'Yes'],
+  ])('%s', (label, options, want) => expect(run(field(label, options as string[] | undefined), p).answer ?? null).toBe(want));
+  it('leaves the budget open when no expected pay is saved', () => expect(run(field('Max budget is 9 LPA, are you comfortable?', YN)).answer ?? null).toBeNull());
+});
+
 describe('1. employment history', () => {
   const opts = [
     'I have never been employed by Rubrik or contracted to provide services to Rubrik',

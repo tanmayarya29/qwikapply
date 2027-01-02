@@ -13,7 +13,8 @@
  *            [role=option] with id "react-select-question_X-option-N"; chosen text appears in .select__single-value.
  *            Extra DOM-only fields: #country (combobox), #candidate-location (combobox, API name "location"),
  *            phone is intl-tel-input. Files: <input type=file id=resume|cover_letter class=visually-hidden>.
- *            Multi-select = checkboxes id "question_X[]_{valueId}" name "question_X[]". Errors render as #<id>-error.
+ *            Multi-select = checkboxes id "question_X[]_{valueId}" name "question_X[]", or (seen 2027-01-02) a react-select
+ *            list with input#question_X[] whose picks show in .select__multi-value__label. Errors render as #<id>-error.
  *            Submit: form#application-form button[type=submit] ("Submit application"), guarded by reCAPTCHA Enterprise
  *            (invisible); some boards then ask for an emailed 8-char security code (#security-input-N). Seen live
  *            2026-11-17: after the click the page shows the code inputs and the application is NOT complete until the
@@ -435,6 +436,8 @@ export class GreenhouseAdapter implements AtsAdapter {
     const name = field.key; // e.g. question_1[]  (radio groups: plain name)
     const inputs = scope.locator(attr('name', name, 'input'));
     const n = await inputs.count();
+    const list = scope.locator(`${attr('id', name, 'input')}[role="combobox"]`).first();
+    if (n === 0 && (await list.count()) > 0) return this.fillMultiList(scope, field, list, wanted);
     if (n === 0) throw new Error('No checkbox inputs found');
     const labels: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -448,6 +451,19 @@ export class GreenhouseAdapter implements AtsAdapter {
       if (i < 0) throw new Error(`No checkbox matching "${target}"`);
       await inputs.nth(i).check({ timeout: this.pacer.stepTimeout });
       await this.pacer.pause();
+    }
+  }
+
+  /** Several picks from a list: each shows as a chip, and the list closes after every one. */
+  private async fillMultiList(scope: Scope, field: ApplyField, list: Locator, wanted: string[]): Promise<void> {
+    const picked = () => list.evaluate((n) => [...(n.closest('.select')?.querySelectorAll('.select__multi-value__label') ?? [])].map((e) => e.textContent ?? ''));
+    const options = scope.locator(`[id^="react-select-${field.key}-option"]`);
+    for (const w of wanted) {
+      const target = optionLabel(field, w);
+      const has = async () => (await picked()).some((p) => norm(p) === norm(target));
+      if (await has()) continue; // idempotent
+      await pickFromCombobox(list, options, target, this.pacer);
+      if (!(await has())) throw new Error(`"${target}" was not kept`);
     }
   }
 

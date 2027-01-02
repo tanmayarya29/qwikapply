@@ -13,6 +13,7 @@ export interface FieldItem {
 
 export interface RunOptions {
   seen: WeakSet<Element>;
+  groupChoices?: boolean;
   fetchAnswers: FetchAnswers;
   url: string;
   /** Told about every field that matters to the user, for the review panel. */
@@ -25,7 +26,7 @@ export interface RunOptions {
  * Never clicks anything except checkbox/radio inputs and the options of a list.
  */
 export async function runAutofill(root: Root, opts: RunOptions): Promise<AutofillSummary> {
-  const targets = collectFields(root, { seen: opts.seen });
+  const targets = collectFields(root, { seen: opts.seen, groupChoices: opts.groupChoices });
   const summary: AutofillSummary = { filled: 0, unanswered: [] };
   if (!targets.length) return summary;
 
@@ -58,7 +59,7 @@ export async function runAutofill(root: Root, opts: RunOptions): Promise<Autofil
       continue;
     }
     // Filled in by the page or the user while we were asking: theirs stays.
-    if (!['radio', 'checkbox'].includes(t.descriptor.fieldType) && hasValue(t.elements[0])) continue;
+    if (!t.descriptor.multiple && !['radio', 'checkbox'].includes(t.descriptor.fieldType) && hasValue(t.elements[0])) continue;
     const answer = byKey.get(t.descriptor.key);
     if (answer?.value && !answer.userOnly && (await applyValue(t, answer.value))) {
       highlight(t, 'filled');

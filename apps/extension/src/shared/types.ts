@@ -12,6 +12,8 @@ export interface FieldDescriptor {
   fieldType: FieldType;
   options?: string[];
   required: boolean;
+  /** Takes several of its options; the answer has one per line. */
+  multiple?: boolean;
 }
 
 export interface AnswerResult {

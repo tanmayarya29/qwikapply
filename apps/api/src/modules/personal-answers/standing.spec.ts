@@ -10,6 +10,10 @@ describe('questions the user answers once for every employer', () => {
     ['Are you available for a 24x7 on-call rotation?', 'onCall'],
     ['Are you able to come into the office four days per week?', 'office'],
     ['Do you consent to having your interviews recorded and transcribed?', 'recording'],
+    ['Do you know anyone who currently works at Okta?', 'knowsSomeone'],
+    ['Do you personally know someone employed by Okta?', 'knowsSomeone'],
+    ['Do you know anyone who works here, and who referred you?', null],
+    ['Do you know how many employees work at Okta?', null],
     // Each asks more than ours, or the opposite.
     ['Do you object to having your interviews recorded?', null],
     ['Do you have relatives who work for the government?', null],
@@ -36,5 +40,8 @@ describe('questions the user answers once for every employer', () => {
   it('asks about each company when the user has relatives somewhere', () => {
     expect(standingAnswer(q('Do any of your relatives work at Okta?'), { relatives: true })).toBeNull();
     expect(standingAnswer(q('Do any of your relatives work at Okta?'), { relatives: false })).toBe('No');
+    expect(standingAnswer(q('Do you know anyone who works at Okta?'), { knowsSomeone: true })).toBeNull();
+    expect(standingAnswer(q('Do you know anyone who works at Okta?'), { knowsSomeone: false })).toBe('No');
+    expect(standingAnswer(q('Do you know anyone who works at Okta?'), { relatives: false })).toBeNull();
   });
 });

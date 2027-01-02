@@ -39,9 +39,20 @@ const OPEN = /\b(?:why|motivat\w+|interest\w*|excite\w*|experience|describe|walk
 const MAX_TRIES = 3;
 const RETRY_AFTER = 12 * 3_600_000;
 
+/** Tries from before the rules below last changed say nothing about them, so those questions get new ones. */
+const RULES_SINCE = Date.parse('2027-01-02T14:30:00Z');
+
+/** How often an answer was tried under the current rules. */
+export const triesOf = (q: InboxQuestion): number => (q.draftTriedAt && Date.parse(q.draftTriedAt) >= RULES_SINCE ? q.draftTries ?? 0 : 0);
+
+export const mayTry = (q: InboxQuestion, now = Date.now()): boolean => {
+  const tries = triesOf(q);
+  return !tries || (tries < MAX_TRIES && now - Date.parse(q.draftTriedAt!) >= RETRY_AFTER);
+};
+
 /** Paragraph questions, and shorter ones about what the user has done. Pay, visas, relatives and other personal matters are never drafted. */
 export const mayDraft = (q: InboxQuestion, now = Date.now()): boolean =>
-  !q.personal && !q.draft && (q.draftTries ?? 0) < MAX_TRIES && now - Date.parse(q.draftTriedAt ?? '1970-01-01') >= RETRY_AFTER && !q.options?.length && (q.fieldType === 'textarea' || (q.fieldType === 'text' && OPEN.test(q.label)))
+  !q.personal && !q.draft && mayTry(q, now) && !q.options?.length && (q.fieldType === 'textarea' || (q.fieldType === 'text' && OPEN.test(q.label)))
   && !/\b(?:salary|compensation|pay|visa|sponsor\w*|relatives?|family|relationship|notice|address|cover letter|start date|referr\w+|links?|urls?)\b/i.test(q.label);
 
 /** For users who let the app answer without asking first. The checks below are then the only ones. */
@@ -50,11 +61,12 @@ export const WRITE_SYSTEM = DRAFT_SYSTEM
   .replace('Use only what the resume says.', 'Use only what the resume and the previous answers say. The job post tells you what matters for this job, and is never a source of facts about the candidate.')
   .replace('Name the company only when the question itself does.', 'You may name the company and the role.')
   .replace('verbatim quotes from the resume', 'verbatim quotes from the resume or the previous answers')
+  .replace('When the resume has nothing on the question, or it asks', 'When it asks about experience with something the resume does not mention, say plainly that you have not worked with it so far, then name the nearest work the resume does show. When it asks')
   .replace('in 40 to 120 words', 'in 40 to 120 words, or as short as the question asks');
 
 /** Open questions the app may write by itself: what `mayDraft` allows, and a letter typed into the form. */
 export const mayWrite = (q: InboxQuestion): boolean => {
-  const { draft: _draft, draftTries: _tries, draftTriedAt: _at, ...fresh } = q;
+  const { draft: _draft, draftTries: _tries, draftTriedAt: _at, written: _written, ...fresh } = q;
   return mayDraft(fresh) || (q.fieldType === 'textarea' && !q.personal && /\bcover letter\b/i.test(q.label) && !/\b(?:links?|urls?|upload|attach)\b/i.test(q.label));
 };
 

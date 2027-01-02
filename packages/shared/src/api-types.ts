@@ -4996,6 +4996,8 @@ export interface components {
             fieldType: "text" | "textarea" | "select" | "radio" | "checkbox" | "file" | "email" | "tel" | "url" | "number" | "date";
             options?: string[];
             required: boolean;
+            /** @description Takes several of its options; the answer has one per line. */
+            multiple?: boolean;
         };
         AnswersRequestDto: {
             url: string;

@@ -12860,6 +12860,10 @@
           },
           "required": {
             "type": "boolean"
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "Takes several of its options; the answer has one per line."
           }
         },
         "required": [

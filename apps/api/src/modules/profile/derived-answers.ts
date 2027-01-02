@@ -25,7 +25,7 @@ import {
 } from './answer-resolver';
 import type { ResolverField, ResolverProfile } from './answer-resolver';
 import { NUMBER_WORDS } from '../../common/form-rules/number-words';
-import { matchOption } from '../../common/form-rules/option-match';
+import { matchNumberOption, matchOption } from '../../common/form-rules/option-match';
 import { declineTexts } from '../../common/form-rules/text-messages';
 import { WORLDWIDE } from '../../common/remote-reach';
 import { countriesIn } from '../matching/places';
@@ -273,6 +273,27 @@ function mentionsTech(text: string, names: string[]): boolean {
 }
 
 const NONE_OPTION = /^(none|no experience|no professional experience|0|0 years?|zero( years?)?|never)$/i;
+
+/** "Years of software development experience in Python/Java/Go": any one of them counts, so that is the whole career. */
+function yearsInAnyOf(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const total = ctx.profile.yearsExperience;
+  if (total === null || total === undefined || !/\bhow many years\b/.test(n) || !/\b(?:software|backend|programming|coding)\b/.test(n) || !/[\w#+.]+\s*\/\s*[\w#+.]+\s*\/\s*[\w#+.]+/.test(f.label)) return undefined;
+  const named = TECHS.filter((t) => t.label.test(f.label));
+  if (named.length < 2 || !named.some((t) => mentionsTech(ctx.resumeText ?? '', t.names))) return undefined;
+  const answer = isChoice(f) ? matchNumberOption(total, f.options!) : f.fieldType === 'number' || f.fieldType === 'text' ? String(total) : null;
+  return answer ? { answer, basis: 'Your years of experience' } : undefined;
+}
+
+const BUDGET = /\b(?:max(?:imum)?|budget|offered|offering)\b[^?]*?(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?)\b/i;
+
+/** "The max budget is 9 LPA, are you comfortable with it?", measured against the pay the user said they expect. */
+function budgetFits(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
+  const lakhs = Number(BUDGET.exec(f.label)?.[1]);
+  const { salaryExpectation: hoped, salaryCurrency, salaryPeriod } = ctx.profile;
+  if (!lakhs || !hoped || salaryCurrency !== 'INR' || (salaryPeriod || 'year') !== 'year' || !/\b(?:comfortable|okay|ok|fine|acceptable|interested|agree)\b/.test(n)) return undefined;
+  const answer = yesNo(lakhs * 100_000 >= Number(hoped), f);
+  return answer ? { answer, basis: 'Compared with the salary you expect' } : undefined;
+}
 
 function techExperience(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | undefined {
   if (!/\byears?\b/.test(n) || !/\bexperience\b/.test(n)) return undefined;
@@ -647,7 +668,7 @@ export function fallbackAnswer(f: ResolverField, n: string, ctx: Omit<DerivedCon
 
 export function deriveAnswer(f: ResolverField, n: string, ctx: DerivedContext): DerivedAnswer | null {
   if (f.fieldType === 'file') return null;
-  const rules = [employment, workFrom, moreYearsThanWorked, techExperience, hasTechExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
+  const rules = [employment, workFrom, moreYearsThanWorked, yearsInAnyOf, budgetFits, techExperience, hasTechExperience, situation, officeAvailability, locatedElsewhere, currentlyBased, fromResume, studying];
   for (const rule of rules) {
     const r = rule(f, n, ctx);
     if (r) return r;

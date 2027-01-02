@@ -445,6 +445,16 @@ describe('questions asked once for every waiting application', () => {
     await expect(svc.answerQuestions('u1', { [g.id]: 'Go\nJava' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('leaves out what the app answers by itself, as long as the user lets it', async () => {
+    const written = (known: any) => {
+      const row = { id: 'i1', userId: 'u1', kind: 'question', status: 'open', createdAt: new Date(), applicationId: 'a1', payload: { questions: [{ key: 'w', label: 'Describe a tool you built', fieldType: 'textarea', required: true, draft: 'A tool.', written: true }, { key: 'o', label: 'Other offers?', fieldType: 'text', required: true }] }, application: { job: { title: 'Engineer', company: { name: 'Acme' } } } };
+      return new InboxService({ inboxItem: { findMany: async () => [row] }, qAEntry: { findMany: async () => [] } } as any, { known: async () => known } as any);
+    };
+    const labels = async (handsFree: boolean) => (await written({ standing: {}, traits: [], handsFree }).questions('u1')).map((g) => g.question.label);
+    expect(await labels(true)).toEqual(['Other offers?']);
+    expect((await labels(false)).length).toBe(2);
+  });
+
   describe('an employer’s terms', () => {
     const terms = (id: string, refusable = false) => Q('t', 'I agree to the NDA', { fieldType: 'radio', options: ['I agree', 'I don’t agree'], personal: true, terms: { id, company: 'Acme', refusable } });
     const start = async (refusable = false) => {
