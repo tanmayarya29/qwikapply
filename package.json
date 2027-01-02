@@ -29,7 +29,7 @@
     "gen:types": "npm run openapi --workspace=apps/api && openapi-typescript apps/api/openapi.json -o packages/shared/src/api-types.ts"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
+    "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
     "kill-port": "^2.0.1"
   },
