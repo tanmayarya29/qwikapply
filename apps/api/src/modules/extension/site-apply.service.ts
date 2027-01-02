@@ -32,8 +32,10 @@ const MAX_STARTS = 3;
 const startedNote = (site: AlertOnlySite) => `The extension started applying on ${SITE_NAMES[site]}`;
 
 /** Naukri puts the rating, the number of reviews and a badge right behind the company's name. */
-export const plainCompany = (name: string) =>
-  name.replace(/^(.+?)[0-5]\.\d[\d.]*K? Reviews.*$/, '$1').replace(/^(.+?)Featured staffing consultancy$/, '$1').trim() || name;
+export const plainCompany = (name: string) => {
+  const end = [name.search(/[0-5]\.\d[\d.]{0,8}K? Reviews/), name.indexOf('Featured staffing consultancy')].filter((i) => i > 0);
+  return end.length ? name.slice(0, Math.min(...end)).trim() : name;
+};
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
 const siteCap = (settings: Settings, site: AlertOnlySite): number => {
