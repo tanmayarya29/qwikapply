@@ -16,6 +16,10 @@ const seenKey = (site: SiteId) => `siteSeen:${site}`;
 const MAX_SEEN = 1500;
 const STATE = 'siteState';
 const RECHECK_MS = 60 * 60_000;
+/** Pages of earlier applications that told nothing. */
+const gaveUpKey = (site: SiteId) => `siteGaveUp:${site}`;
+/** Times one page is opened in a run: a job that was taken down leads elsewhere. */
+const MAX_VISITS = 2;
 const restKey = (site: SiteId) => `siteRest:${site}`;
 
 interface SiteRun {
@@ -24,6 +28,11 @@ interface SiteRun {
   at: number;
   /** Set when the tab is there to read the user's own profile. */
   profile?: boolean;
+  /** The application begun last in this tab. */
+  started?: { applicationId: string; url: string };
+  /** Apply was pressed for it and its outcome is not known: the page may have changed right after. */
+  pending?: { applicationId: string; url: string };
+  visits?: Record<string, number>;
 }
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
@@ -89,6 +98,12 @@ function openJobPath(): string | null {
     }
   }
   return null;
+}
+
+/** Runs in the page itself: the addresses of the jobs in the list, in order. */
+function listedPaths(): (string | null)[] {
+  const ng = (window as unknown as { angular?: { element: (e: Element) => { scope?: () => { opp?: { job?: { opportunity_url?: string } } } | undefined } } }).angular;
+  return Array.from(document.querySelectorAll('#employer-profile-opportunity')).map((el) => ng?.element(el).scope?.()?.opp?.job?.opportunity_url ?? null);
 }
 
 export function jobAddress(site: SiteId, path: unknown): string | null {
@@ -236,10 +251,17 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
       if (run.profile) return { profile: true };
       const key = seenKey(site);
       const seen = ((await chrome.storage.local.get(key))[key] as string[] | undefined) ?? [];
-      return { facts: await api('/extension/site-apply'), seen };
+      const facts = (await api('/extension/site-apply')) as SiteFacts;
+      if (site === 'instahyre') return { facts, seen };
+      const gaveUp = ((await chrome.storage.local.get(gaveUpKey(site)))[gaveUpKey(site)] as string[] | undefined) ?? [];
+      const may = (url: string) => (run.visits?.[url] ?? 0) < MAX_VISITS;
+      const open = (facts.unfinished ?? []).filter((u) => u.site === site && !gaveUp.includes(u.url) && may(u.url));
+      const last = run.pending && may(run.pending.url) ? { ...run.pending, pressed: true, latest: true } : null;
+      return { facts, seen, check: last ?? open.find((u) => u.pressed) ?? null, retry: open.filter((u) => !u.pressed).map(({ applicationId, url }) => ({ applicationId, url })) };
     }
     if (!mine) throw new Error('This tab has no such task.');
     const path = `/extension/site-apply/${site}`;
+    const note = async (o: Partial<SiteRun>) => session.set({ [RUN]: { ...run, ...o } });
     switch (req.type) {
       case 'siteProfile':
         return api('/extension/site-profile', { method: 'PUT', body: { site, text: req.text, skills: req.skills } });
@@ -254,11 +276,35 @@ export function createSiteRunner(api: Api, linked: () => Promise<boolean>) {
         const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: openJobPath });
         return { url: jobAddress(site, r?.result) };
       }
-      case 'siteStart':
-        return api(`${path}/start`, { method: 'POST', body: { url: req.url, title: req.title, company: req.company, location: req.location } });
-      case 'siteSubmit':
-        return api(`${path}/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST' });
+      case 'siteListed': {
+        const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: listedPaths });
+        return { urls: (Array.isArray(r?.result) ? r.result : []).map((p: unknown) => jobAddress(site, p)) };
+      }
+      case 'siteGoing': {
+        const url = jobAddress(site, req.url);
+        if (!url) throw new Error('That is not a page of this site.');
+        await note({ visits: { ...run.visits, [url]: (run.visits?.[url] ?? 0) + 1 } });
+        return { url };
+      }
+      case 'siteGiveUp': {
+        const key = gaveUpKey(site);
+        const gaveUp = ((await chrome.storage.local.get(key))[key] as string[] | undefined) ?? [];
+        await chrome.storage.local.set({ [key]: [...gaveUp.filter((u) => u !== req.url), req.url].slice(-MAX_SEEN) });
+        return { ok: true };
+      }
+      case 'siteStart': {
+        const begun = await api(`${path}/start`, { method: 'POST', body: { url: req.url, title: req.title, company: req.company, location: req.location } });
+        await note({ started: { applicationId: begun.applicationId, url: req.url } });
+        return begun;
+      }
+      case 'siteSubmit': {
+        const claimed = await api(`${path}/${encodeURIComponent(req.applicationId)}/submit`, { method: 'POST' });
+        // Its page is opened afresh after the press, so how often it was opened before does not count.
+        if (run.started?.applicationId === req.applicationId) await note({ pending: run.started, visits: { ...run.visits, [run.started.url]: 0 } });
+        return claimed;
+      }
       case 'siteResult':
+        if (run.pending?.applicationId === req.applicationId) await note({ pending: undefined });
         return api(`${path}/${encodeURIComponent(req.applicationId)}/result`, { method: 'POST', body: { ...req.result, ...(req.result.questions ? { questions: req.result.questions.slice(0, 60) } : {}) } });
       case 'siteHold':
         return api(`${path}/hold`, { method: 'POST', body: { reason: req.reason } });

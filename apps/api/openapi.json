@@ -14116,6 +14116,43 @@
           "enabled"
         ]
       },
+      "SiteUnfinishedDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "enum": [
+              "instahyre",
+              "naukri",
+              "foundit"
+            ],
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "pressed": {
+            "type": "boolean",
+            "description": "Apply was pressed without a confirmation. False: nothing went out yet, so it may be tried again."
+          }
+        },
+        "required": [
+          "site",
+          "applicationId",
+          "url",
+          "title",
+          "company",
+          "pressed"
+        ]
+      },
       "SiteApplyFactsDto": {
         "type": "object",
         "properties": {
@@ -14123,6 +14160,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SiteApplyStatusDto"
+            }
+          },
+          "unfinished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteUnfinishedDto"
             }
           },
           "profile": {
@@ -14140,6 +14183,7 @@
         },
         "required": [
           "sites",
+          "unfinished",
           "profile",
           "rules"
         ]
@@ -14217,6 +14261,7 @@
               "question_unanswered",
               "form_changed",
               "unconfirmed",
+              "not_sent",
               "error"
             ]
           },

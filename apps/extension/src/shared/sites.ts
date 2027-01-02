@@ -40,9 +40,20 @@ export interface SiteFacts {
   sites: SiteStatus[];
   profile: { skills: string[]; roles: string[]; years: number | null } | null;
   rules: { excludeKeywords: string[]; includeKeywords: string[]; maxYearsRequired: number | null; graduationYears: number[] };
+  /** Begun earlier and not known to be sent. Missing from an older server. */
+  unfinished?: SiteUnfinished[];
+}
+export interface SiteUnfinished {
+  site: string;
+  applicationId: string;
+  url: string;
+  title: string;
+  company: string;
+  /** Apply was pressed, so only the site can say whether it went out. */
+  pressed: boolean;
 }
 
-export type SiteStop = 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'form_changed' | 'unconfirmed' | 'error';
+export type SiteStop = 'captcha' | 'warning' | 'login_wall' | 'question_unanswered' | 'form_changed' | 'unconfirmed' | 'not_sent' | 'error';
 export interface SiteResult {
   outcome: 'submitted' | 'stopped';
   reason?: SiteStop;
@@ -58,6 +69,12 @@ export type SiteRequest =
   | { type: 'siteProfile'; text: string; skills: string[] }
   | { type: 'siteSeen'; key: string }
   | { type: 'siteJobUrl' }
+  /** The addresses of the jobs in the list the page shows, in its order. */
+  | { type: 'siteListed' }
+  /** This tab goes to another page of the site and works on there. */
+  | { type: 'siteGoing'; url: string }
+  /** That page cannot say any more about an earlier application, so it is not opened for it again. */
+  | { type: 'siteGiveUp'; url: string }
   | { type: 'siteStart'; url: string; title: string; company: string; location?: string }
   | { type: 'siteSubmit'; applicationId: string }
   | { type: 'siteResult'; applicationId: string; result: SiteResult }

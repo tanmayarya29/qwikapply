@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { AppStatus } from '../applications/statuses';
 import { AuditAction, AuditService } from '../audit/audit.service';
 import { startOfLocalDay } from '../automation/autopilot-counters';
-import { SUBMITTED_FAMILY_STATUSES } from '../automation/run-outcome';
+import { AppState } from '../agents/core/state-machine';
+import { buildTerminalUpdate, SUBMITTED_FAMILY_STATUSES } from '../automation/run-outcome';
 import { evaluateCandidate, isWithinActiveWindow, nextLocalMidnight } from '../autopilot/autopilot-policy';
 import { AutopilotService } from '../autopilot/autopilot.service';
 import { whoCanApply } from '../discovery/discovery.util';
@@ -14,7 +15,7 @@ import { rulesProfileOf } from '../matching/rules-profile';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { detectPlatform } from './device-token';
-import type { SiteApplyFactsDto, SiteApplyResultDto, SiteApplyStartDto, SiteApplyStatusDto } from './dto/site-apply.dto';
+import type { SiteApplyFactsDto, SiteApplyResultDto, SiteApplyStartDto, SiteApplyStatusDto, SiteUnfinishedDto } from './dto/site-apply.dto';
 import { ExtensionTasksService, REQUIRES_EXTENSION, SUBMITTABLE_STATUSES } from './extension-tasks.service';
 
 export const SITE_NAMES: Record<AlertOnlySite, string> = { instahyre: 'Instahyre', naukri: 'Naukri', foundit: 'Foundit' };
@@ -23,6 +24,18 @@ const BUILT: AlertOnlySite[] = ['instahyre', 'naukri', 'foundit'];
 export const SITE_DAILY_LIMIT = 1000;
 const GAP_MS = 4 * 60_000;
 const HOLD_MS = 24 * 60 * 60_000;
+/** An application still under way is left alone for this long. */
+const SETTLE_AFTER_MS = 10 * 60_000;
+const SETTLE_WITHIN_MS = 30 * 24 * 60 * 60_000;
+/** Times one job is begun before it is left to the user. */
+const MAX_STARTS = 3;
+const startedNote = (site: AlertOnlySite) => `The extension started applying on ${SITE_NAMES[site]}`;
+
+/** Naukri puts the rating, the number of reviews and a badge right behind the company's name. */
+export const plainCompany = (name: string) => {
+  const end = [name.search(/[0-5]\.\d[\d.]{0,8}K? Reviews/), name.indexOf('Featured staffing consultancy')].filter((i) => i > 0);
+  return end.length ? name.slice(0, Math.min(...end)).trim() : name;
+};
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
 const siteCap = (settings: Settings, site: AlertOnlySite): number => {
@@ -66,11 +79,12 @@ export class SiteApplyService {
   }
 
   async facts(userId: string, now = new Date()): Promise<SiteApplyFactsDto> {
-    const [sites, settings, prefs, profile] = await Promise.all([
+    const [sites, settings, prefs, profile, unfinished] = await Promise.all([
       this.status(userId, now),
       this.autopilot.get(userId),
       this.prisma.jobPreference.findUnique({ where: { userId }, select: { maxYearsRequired: true, graduationYears: true } }),
       rulesProfileOf(this.prisma, userId, now),
+      this.unfinished(userId, now),
     ]);
     return {
       sites,
@@ -81,7 +95,34 @@ export class SiteApplyService {
         maxYearsRequired: prefs?.maxYearsRequired ?? null,
         graduationYears: prefs?.graduationYears ?? [],
       },
+      unfinished,
     };
+  }
+
+  /** What the extension looks up on the site itself before it applies to anything new. */
+  private async unfinished(userId: string, now: Date): Promise<SiteUnfinishedDto[]> {
+    const before = new Date(now.getTime() - SETTLE_AFTER_MS);
+    const rows = await this.prisma.application.findMany({
+      where: {
+        userId,
+        status: AppStatus.NEEDS_INPUT,
+        archivedAt: null,
+        job: { platform: { in: [...ALERT_ONLY_SITES] } },
+        siteApplyStartedAt: { gte: new Date(now.getTime() - SETTLE_WITHIN_MS), lt: before },
+        OR: [{ submitAttemptedAt: { lt: before } }, { submitAttemptedAt: null, inboxItems: { none: { kind: 'question', status: 'open' } } }],
+      },
+      orderBy: { siteApplyStartedAt: 'asc' },
+      take: 300,
+      select: {
+        id: true,
+        submitAttemptedAt: true,
+        job: { select: { url: true, title: true, platform: true, company: { select: { name: true } } } },
+        timeline: { where: { details: { startsWith: 'The extension started applying on ' } }, select: { id: true } },
+      },
+    });
+    return rows
+      .filter((a) => a.submitAttemptedAt || a.timeline.length < MAX_STARTS)
+      .map((a) => ({ site: toSite(a.job.platform ?? ''), applicationId: a.id, url: a.job.url, title: a.job.title, company: a.job.company.name, pressed: !!a.submitAttemptedAt }));
   }
 
   async setEnabled(userId: string, site: AlertOnlySite, enabled: boolean, acceptRisk?: boolean): Promise<SiteApplyStatusDto[]> {
@@ -132,6 +173,7 @@ export class SiteApplyService {
     if (!/^https:/i.test(dto.url) || detectPlatform(dto.url) !== site) throw new BadRequestException(`That is not a ${SITE_NAMES[site]} job`);
     const settings = await this.autopilot.get(userId);
     await this.assertAllowed(this.prisma, userId, site, settings, now);
+    const company = plainCompany(dto.company);
     const verdict = evaluateCandidate(
       // Instahyre uses loose browser-side title + experience matching; on the server keep excluded companies blocked only.
       {
@@ -141,13 +183,13 @@ export class SiteApplyService {
         includeKeywords: [],
         ...(site === 'instahyre' ? { excludeKeywords: [], includeCompanies: [] } : {}),
       },
-      { matchScore: 100, matchSource: 'user', companyName: dto.company, title: dto.title, description: '', platform: site },
+      { matchScore: 100, matchSource: 'user', companyName: company, title: dto.title, description: '', platform: site },
       { appliedToday: 0, appliedTodayByPlatform: {} },
       now,
     );
     if (verdict.decision === 'skip') throw new ForbiddenException(verdict.reason);
 
-    const { applicationId, created } = await this.tasks.saveJob(userId, { url: dto.url, title: dto.title, company: dto.company });
+    const { applicationId, created } = await this.tasks.saveJob(userId, { url: dto.url, title: dto.title, company });
     if (created) {
       // These sites list jobs in India, where "Work From Home" is a place.
       const location = dto.location?.trim() || null;
@@ -171,7 +213,7 @@ export class SiteApplyService {
       if (SUBMITTED_FAMILY_STATUSES.includes(app.status) || app.submitAttemptedAt) throw new ConflictException('You have already applied to this job.');
       if (app.status === AppStatus.APPLYING) throw new ConflictException('This application is already being worked on.');
       await tx.application.update({ where: { id: applicationId }, data: { status: AppStatus.NEEDS_INPUT, lastError: REQUIRES_EXTENSION, siteApplyStartedAt: now } });
-      await tx.applicationTimeline.create({ data: { applicationId, status: 'NOTE', details: `The extension started applying on ${SITE_NAMES[site]}`, automated: true } });
+      await tx.applicationTimeline.create({ data: { applicationId, status: 'NOTE', details: startedNote(site), automated: true } });
     });
     return { applicationId };
   }
@@ -201,9 +243,19 @@ export class SiteApplyService {
   }
 
   async report(userId: string, site: AlertOnlySite, applicationId: string, dto: SiteApplyResultDto, now = new Date()) {
-    const app = await this.prisma.application.findFirst({ where: { id: applicationId, userId, siteApplyStartedAt: { not: null }, job: { platform: site } }, select: { status: true } });
+    const app = await this.prisma.application.findFirst({ where: { id: applicationId, userId, siteApplyStartedAt: { not: null }, job: { platform: site } }, select: { status: true, submitAttemptedAt: true, siteApplyStartedAt: true } });
     if (!app) throw new NotFoundException('Application not found');
     if (dto.outcome === 'submitted') {
+      const sentAt = app.submitAttemptedAt ?? app.siteApplyStartedAt;
+      if (sentAt && now.getTime() - sentAt.getTime() > SETTLE_AFTER_MS) {
+        // Found later in the site's own records: it counts for the day it went out, and is no news to tell.
+        const { count } = await this.prisma.application.updateMany({
+          where: { id: applicationId, userId, status: { in: SUBMITTABLE_STATUSES } },
+          data: { ...buildTerminalUpdate({ kind: 'submitted' }, AppState.SUBMITTED, sentAt), submitAttemptedAt: sentAt },
+        });
+        if (count) await this.prisma.applicationTimeline.create({ data: { applicationId, status: 'SUBMITTED', details: `${SITE_NAMES[site]} shows that this application went out`, automated: true } });
+        return { ok: true };
+      }
       await this.tasks.reportResult(userId, applicationId, 'submitted');
       return { ok: true };
     }
@@ -217,7 +269,7 @@ export class SiteApplyService {
         });
       }
       // It stopped before anything went out, so the attempt is not used up.
-      if (reason === 'question_unanswered' || reason === 'form_changed') await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT }, data: { submitAttemptedAt: null } });
+      if (reason === 'question_unanswered' || reason === 'form_changed' || reason === 'not_sent') await this.prisma.application.updateMany({ where: { id: applicationId, userId, status: AppStatus.NEEDS_INPUT }, data: { submitAttemptedAt: null } });
       const name = SITE_NAMES[site];
       const note: Record<typeof reason, string> = {
         captcha: `${name} asked for a human check, so it stopped.`,
@@ -226,6 +278,7 @@ export class SiteApplyService {
         question_unanswered: 'It stopped at a question only you can answer.',
         form_changed: 'It stopped because the page did not look as expected.',
         unconfirmed: `It pressed Apply, but ${name} showed no confirmation. Check your applications there. It is not tried again.`,
+        not_sent: `${name} does not show this application, so it did not go out.`,
         error: 'It stopped because of an error.',
       };
       await this.prisma.applicationTimeline.create({ data: { applicationId, status: 'NOTE', details: note[reason], automated: true } });

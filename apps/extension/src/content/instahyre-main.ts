@@ -63,6 +63,7 @@ async function main() {
       say: (text) => banner(`${text}\nClose this tab to stop.`),
       saw: (key) => ask({ type: 'siteSeen', key }),
       jobUrl: async () => (await ask<{ url: string | null }>({ type: 'siteJobUrl' })).url,
+      listed: async () => (await ask<{ urls: (string | null)[] }>({ type: 'siteListed' })).urls,
       start: async (job) => (await ask<{ applicationId: string }>({ type: 'siteStart', ...job })).applicationId,
       allowed: async () => !!(await ask<SiteFacts>({ type: 'siteFacts' })).sites.find((s) => s.site === 'instahyre')?.allowed,
       submit: (applicationId) => ask({ type: 'siteSubmit', applicationId }),

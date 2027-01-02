@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { SiteApplyService, toSite } from './site-apply.service';
+import { plainCompany, SiteApplyService, toSite } from './site-apply.service';
 
 const NOW = new Date('2026-12-26T10:00:00Z');
 const JOB = { url: 'https://www.instahyre.com/job-12-dev-at-acme/', title: 'Backend Engineer', company: 'Acme', location: 'Work From Home' };
@@ -138,5 +138,27 @@ describe('sending and what came of it', () => {
     const { svc, tasks } = setup();
     await svc.report('u1', 'instahyre', 'a1', { outcome: 'submitted' }, NOW);
     expect(tasks.reportResult).toHaveBeenCalledWith('u1', 'a1', 'submitted');
+  });
+  it('dates one found later in the site’s own list to the day it went out, and sends no news of it', async () => {
+    const { svc, prisma, tasks } = setup();
+    const sentAt = new Date(NOW.getTime() - 3 * 86_400_000);
+    prisma.application.findFirst.mockResolvedValueOnce({ status: 'needs_input', submitAttemptedAt: sentAt, siteApplyStartedAt: sentAt });
+    await svc.report('u1', 'instahyre', 'a1', { outcome: 'submitted' }, NOW);
+    expect(prisma.application.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'submitted', appliedAt: sentAt });
+    expect(tasks.reportResult).not.toHaveBeenCalled();
+  });
+  it('gives the attempt back when the site shows no application', async () => {
+    const { svc, prisma } = setup();
+    await svc.report('u1', 'naukri', 'a1', { outcome: 'stopped', reason: 'not_sent' }, NOW);
+    expect(prisma.application.updateMany.mock.calls[0][0].data).toEqual({ submitAttemptedAt: null });
+  });
+  it('lists what is unfinished, and leaves a job to the user after three starts', async () => {
+    const { svc, prisma } = setup();
+    const row = (id: string, pressed: boolean, starts: number) => ({ id, submitAttemptedAt: pressed ? NOW : null, job: { url: `https://x/${id}`, title: 'T', platform: 'naukri', company: { name: 'Acme' } }, timeline: Array(starts).fill({ id: 't' }) });
+    prisma.application.findMany = vi.fn(async () => [row('a', true, 3), row('b', false, 1), row('c', false, 3)]);
+    expect((await svc['unfinished']('u1', NOW)).map((u) => [u.applicationId, u.pressed])).toEqual([['a', true], ['b', false]]);
+  });
+  it('takes the rating and badge off a company’s name', () => {
+    expect(['Acme Soft4.512 Reviews', 'Big (bigco)3.24.7K Reviews', 'Opt4.09.6K ReviewsEmployees\' choice', 'Oak LabsFeatured staffing consultancy', 'Web3 Labs'].map(plainCompany)).toEqual(['Acme Soft', 'Big (bigco)', 'Opt', 'Oak Labs', 'Web3 Labs']);
   });
 });

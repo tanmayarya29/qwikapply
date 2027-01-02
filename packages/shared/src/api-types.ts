@@ -5347,8 +5347,19 @@ export interface components {
             /** @description Must be true when switching on: the user has read that the site may block the account. */
             acceptRisk?: boolean;
         };
+        SiteUnfinishedDto: {
+            /** @enum {string} */
+            site: "instahyre" | "naukri" | "foundit";
+            applicationId: string;
+            url: string;
+            title: string;
+            company: string;
+            /** @description Apply was pressed without a confirmation. False: nothing went out yet, so it may be tried again. */
+            pressed: boolean;
+        };
         SiteApplyFactsDto: {
             sites: components["schemas"]["SiteApplyStatusDto"][];
+            unfinished: components["schemas"]["SiteUnfinishedDto"][];
             profile: components["schemas"]["LinkedInProfileDto"] | null;
             rules: components["schemas"]["EasyApplyRulesDto"];
         };
@@ -5373,7 +5384,7 @@ export interface components {
             /** @enum {string} */
             outcome: "submitted" | "stopped";
             /** @enum {string} */
-            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "form_changed" | "unconfirmed" | "error";
+            reason?: "captcha" | "warning" | "login_wall" | "question_unanswered" | "form_changed" | "unconfirmed" | "not_sent" | "error";
             /** @description What the form asks and nobody has answered yet, for the Inbox. */
             questions?: components["schemas"]["AnswerFieldDto"][];
         };
