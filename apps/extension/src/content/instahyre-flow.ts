@@ -33,6 +33,9 @@ export function looseExperienceMatches(title: string, description: string, facts
 /** Jobs opened in one run, and pages looked at in one list, before it rests. */
 export const MAX_OPENED = 25;
 const MAX_PAGES = 5;
+/** Pages of the list of applications, which Instahyre does not show newest first. */
+const MAX_APPLIED_PAGES = 60;
+const jobId = (url: string | null) => url?.match(/\/job-(\d+)/)?.[1] ?? null;
 
 export interface Deps {
   facts: SiteFacts;
@@ -40,6 +43,8 @@ export interface Deps {
   sleep: (ms: number) => Promise<void>;
   saw: (key: string) => Promise<unknown>;
   jobUrl: () => Promise<string | null>;
+  /** The addresses of the jobs in the list, in its order. */
+  listed: () => Promise<(string | null)[]>;
   /** Throws when the server refuses this job. */
   start: (job: { url: string; title: string; company: string; location?: string }) => Promise<string>;
   /** Whether another job may start at all. */
@@ -85,7 +90,36 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
   // It opens on the jobs already applied to. An account without any shows none.
   const applied = (await until(() => readCards(doc).some((c) => c.applied) && readCards(doc), 16)) ?? [];
   if (wall) return { wall, reported: false };
-  const skip = { seen: new Set(d.seen), companies: appliedCompanies(applied) };
+  const mine = (d.facts.unfinished ?? []).filter((u) => u.site === 'instahyre');
+  const unsure = new Map(mine.filter((u) => u.pressed).flatMap((u) => (jobId(u.url) ? [[jobId(u.url)!, u.applicationId] as const] : [])));
+  if (unsure.size && applied.length) {
+    d.say('Checking earlier applications in your list on Instahyre…');
+    const total = Number(findTab(doc, /^applied jobs/i)?.textContent?.replace(/\D/g, '') || NaN);
+    let cards = applied;
+    let read = 0;
+    for (let page = 0; page < MAX_APPLIED_PAGES && cards.length; page++) {
+      const urls = await d.listed();
+      read += urls.length;
+      for (const url of urls) {
+        const id = jobId(url);
+        const app = id && unsure.get(id);
+        if (!app) continue;
+        unsure.delete(id);
+        await d.report(app, { outcome: 'submitted' });
+      }
+      const next = unsure.size ? nextPage(doc) : null;
+      if (!next) {
+        // The whole list was read and these are not in it.
+        if (read >= total) for (const app of unsure.values()) await d.report(app, { outcome: 'stopped', reason: 'not_sent' });
+        break;
+      }
+      cards = await list(next, 1000);
+      if (wall) return { wall, reported: false };
+    }
+  }
+  // Nothing went out for these, so they may be opened once more.
+  const again = new Set(mine.filter((u) => !u.pressed).map((u) => `${u.company} - ${u.title}`));
+  const skip = { seen: new Set(d.seen.filter((k) => !again.has(k))), companies: appliedCompanies(applied) };
   let opened = 0;
 
   /** null: nothing here, go on with the next list. */
@@ -256,6 +290,14 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
       appliedTab.click();
       await d.sleep(800);
       if (await until(() => readCards(doc).some(matchesCard), 16)) return true;
+      // The newest application is not always on the first page.
+      for (let page = 0; i === 2 && page < MAX_APPLIED_PAGES && !wall; page++) {
+        const next = nextPage(doc);
+        if (!next) break;
+        const cards = await list(next, 1000);
+        if (cards.some(matchesCard)) return true;
+        if (!cards.length) break;
+      }
     }
     return false;
   };

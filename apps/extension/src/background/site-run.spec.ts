@@ -109,3 +109,28 @@ it('clears a dead tab immediately and keeps empty rest short (10m)', async () =>
   const rest = session.data['siteRest:instahyre'] as number;
   expect(rest - before).toBeLessThan(15 * 60_000);
 });
+
+it('keeps what it pressed Apply for while the tab changes pages, and opens no page over and over', async () => {
+  const unfinished = [
+    { site: 'naukri', applicationId: 'old', url: 'https://www.naukri.com/job-listings-a-1', title: 'A', company: 'A', pressed: true },
+    { site: 'naukri', applicationId: 'idle', url: 'https://www.naukri.com/job-listings-b-2', title: 'B', company: 'B', pressed: false },
+    { site: 'foundit', applicationId: 'other', url: 'https://www.foundit.in/job/c-3', title: 'C', company: 'C', pressed: true },
+  ];
+  const api = vi.fn(async (_path: string, _init?: unknown) => ({ due: [], applicationId: 'new', sites: [{ site: 'naukri', allowed: true }], unfinished }) as any);
+  const r = createSiteRunner(api, async () => true);
+  const on = { url: 'https://www.naukri.com/mnjuser/recommendedjobs', frameId: 0, tab: { id: 7 } } as never;
+  await r.tick();
+  const task = async () => (await r.handle({ type: 'siteTask' }, on)) as { check: { applicationId: string } | null; retry: { applicationId: string }[] };
+  expect(await task()).toMatchObject({ check: { applicationId: 'old' }, retry: [{ applicationId: 'idle' }] });
+  for (let i = 0; i < 2; i++) await r.handle({ type: 'siteGoing', url: unfinished[0].url }, on);
+  await r.handle({ type: 'siteGiveUp', url: unfinished[1].url }, on);
+  expect(await task()).toMatchObject({ check: null, retry: [] });
+
+  await r.handle({ type: 'siteStart', url: 'https://www.naukri.com/job-listings-n-9', title: 'N', company: 'N' }, on);
+  expect((await task()).check).toBe(null);
+  await r.handle({ type: 'siteSubmit', applicationId: 'new' }, on);
+  expect((await task()).check).toMatchObject({ applicationId: 'new', latest: true });
+  await r.handle({ type: 'siteResult', applicationId: 'new', result: { outcome: 'submitted' } }, on);
+  expect((await task()).check).toBe(null);
+  await expect(r.handle({ type: 'siteGoing', url: 'https://evil.example/' }, on)).rejects.toThrow();
+});

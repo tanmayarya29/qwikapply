@@ -55,7 +55,7 @@ function site(o: { applied?: Job[]; recommended?: Job[]; searches?: Record<strin
 const deps = (o: Partial<Deps> = {}) => {
   const d = {
     facts, seen: [], sleep: async () => undefined, saw: vi.fn(async () => undefined), jobUrl: vi.fn(async () => 'https://www.instahyre.com/job-1-x/'),
-    start: vi.fn(async () => 'a1'), allowed: vi.fn(async () => true), submit: vi.fn(async () => undefined), report: vi.fn(async () => undefined),
+    listed: vi.fn(async () => [] as (string | null)[]), start: vi.fn(async () => 'a1'), allowed: vi.fn(async () => true), submit: vi.fn(async () => undefined), report: vi.fn(async () => undefined),
     answers: vi.fn(async () => []), say: () => undefined, ...o,
   };
   return d as typeof d & Deps;
@@ -108,6 +108,29 @@ describe('applying', () => {
     const d = deps({ start: vi.fn(async () => Promise.reject(new Error('limit'))), allowed: vi.fn(async () => false) });
     expect(await workInstahyre(document, d)).toBe('done');
     expect(d.saw).not.toHaveBeenCalled();
+  });
+});
+
+describe('earlier applications', () => {
+  const earlier = (n: number, o: object = {}) => ({ site: 'instahyre', applicationId: `old${n}`, url: `https://www.instahyre.com/job-${n}-x/`, title: 'Backend Engineer', company: `C${n}`, pressed: true, ...o });
+  it('are settled by the user’s own list there', async () => {
+    site({ applied: [beta] });
+    const d = deps({ facts: { ...facts, unfinished: [earlier(1), earlier(2)] }, listed: vi.fn(async () => ['https://www.instahyre.com/job-1-x/']) });
+    await workInstahyre(document, d);
+    expect(d.report.mock.calls).toEqual([['old1', { outcome: 'submitted' }], ['old2', { outcome: 'stopped', reason: 'not_sent' }]]);
+  });
+  it('stay open when the list was not read to its end', async () => {
+    site({ applied: [beta] });
+    document.querySelectorAll('.tab')[1].textContent = 'Applied jobs 40';
+    const d = deps({ facts: { ...facts, unfinished: [earlier(2)] }, listed: vi.fn(async () => ['https://www.instahyre.com/job-1-x/']) });
+    await workInstahyre(document, d);
+    expect(d.report).not.toHaveBeenCalled();
+  });
+  it('may be opened again when nothing went out', async () => {
+    const { sent } = site({ applied: [beta], recommended: [acme] });
+    const d = deps({ seen: ['Acme - Backend Engineer'], facts: { ...facts, unfinished: [earlier(3, { company: 'Acme', pressed: false })] } });
+    await workInstahyre(document, d);
+    expect(sent).toEqual(['Acme - Backend Engineer']);
   });
 });
 

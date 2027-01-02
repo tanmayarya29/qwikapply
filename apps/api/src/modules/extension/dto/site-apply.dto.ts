@@ -29,12 +29,26 @@ export class SiteApplyStatusDto {
   checkedAt: Date | null;
 }
 
+/** An application the extension began on a site and that the app cannot call sent. */
+export class SiteUnfinishedDto {
+  @ApiProperty({ enum: ALERT_ONLY_SITES })
+  site: AlertOnlySite;
+  applicationId: string;
+  url: string;
+  title: string;
+  company: string;
+  /** Apply was pressed without a confirmation. False: nothing went out yet, so it may be tried again. */
+  pressed: boolean;
+}
+
 /** What the user's own extension needs to judge the jobs a site shows them. */
 export class SiteApplyFactsDto {
   @ApiProperty({ type: () => SiteApplyStatusDto, isArray: true })
   sites: SiteApplyStatusDto[];
   profile: LinkedInProfileDto | null;
   rules: EasyApplyRulesDto;
+  @ApiProperty({ type: () => SiteUnfinishedDto, isArray: true })
+  unfinished: SiteUnfinishedDto[];
 }
 
 export class SiteSignInDto {
@@ -49,7 +63,7 @@ export class SiteApplyStartDto {
   @IsOptional() @IsString() @MaxLength(300) location?: string;
 }
 
-export const SITE_APPLY_STOPS = ['captcha', 'warning', 'login_wall', 'question_unanswered', 'form_changed', 'unconfirmed', 'error'] as const;
+export const SITE_APPLY_STOPS = ['captcha', 'warning', 'login_wall', 'question_unanswered', 'form_changed', 'unconfirmed', 'not_sent', 'error'] as const;
 
 export class SiteApplyResultDto {
   @IsIn(['submitted', 'stopped']) outcome!: 'submitted' | 'stopped';
