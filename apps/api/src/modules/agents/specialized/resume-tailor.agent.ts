@@ -7,6 +7,7 @@ import { BaseAgent, AgentTool, AgentRunContext } from '../core/base-agent';
 import { StorageService } from '../../storage/storage.service';
 import { ResumeRenderService } from '../../resumes/resume-render.service';
 import { checkGrounding, restoreFacts, toStructured } from '../../resumes/resume-structured';
+import { describeSkills, keepWhatTheJobAsks, skillsAsked } from '../../resumes/job-skills';
 import { repairBulletGrounding, describeRepair, GroundingRepairReport } from '../../resumes/resume-grounding';
 
 export interface TailorResult {
@@ -22,6 +23,8 @@ export interface TailorResult {
   groundingRepair?: GroundingRepairReport;
   /** Plain-English sentence for the timeline; empty when nothing was repaired. */
   repairNote?: string;
+  /** How many of the skills the posting names the resume names too, and which it does not. */
+  skillsNote?: string;
 }
 
 const MAX_DRAFTS = 3;
@@ -88,6 +91,7 @@ When tailoring:
 - Reorder bullet points to lead with the most relevant ones
 - Adjust the summary to align with the role
 - Highlight matching skills prominently
+- Keep every skill of the original and every bullet that names a tool or skill from the JD
 - Add relevant keywords from JD into existing bullet points naturally
 
 Deviation is calculated as: (number of changed words / total words) * 100
@@ -144,6 +148,7 @@ Use the provided tools to fetch data and save results.`;
           if (res.savedId) {
             ctx.savedResumeId = res.savedId;
             ctx.groundingRepair = res.groundingRepair;
+            ctx.skillsNote = res.skillsNote;
           }
           else if (res.groundingViolations) ctx.groundingViolations = res.groundingViolations;
           return res;
@@ -195,6 +200,7 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
   private async saveTailoredResume(args: any) {
     const jobId: string | undefined = args.jobId;
     let customName = `Tailored — ${new Date().toISOString().split('T')[0]}`;
+    let jobText = '';
 
     if (jobId) {
       try {
@@ -204,6 +210,7 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
         });
         if (job) {
           customName = `Tailored - ${job.company?.name || 'Unknown'} - ${job.title}`;
+          jobText = `${job.title}\n${job.description ?? ''}`;
         }
       } catch {
         // Fallback
@@ -218,6 +225,7 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
         atsScore: undefined as number | null | undefined,
         deviation: undefined as number | null | undefined,
         groundingViolations: undefined as string[] | undefined,
+        skillsNote: undefined as string | undefined,
         error: 'Rejected: resumeJson could not be read as a resume. Send the complete resume as valid JSON, with the same top-level fields as "content" from get_master_resume.',
       };
     }
@@ -239,25 +247,28 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
           atsScore: undefined as number | null | undefined,
           deviation: undefined as number | null | undefined,
           groundingViolations: grounding.violations,
+          skillsNote: undefined as string | undefined,
           error: `Rejected: the tailored resume adds details not in the master resume (${grounding.violations.slice(0, 5).join('; ')}). Only rephrase and reorder existing content.`,
         };
       }
       // Repair claims added inside bullets, the summary and the skills list (revert to the original wording).
       const repaired = await repairBulletGrounding(this.llm, master.contentJson, tailoredContent, { userId: args.userId });
-      tailoredContent = repaired.content;
+      tailoredContent = keepWhatTheJobAsks(master.contentJson, repaired.content, jobText);
       groundingRepair = repaired.report;
       args = { ...args, resumeJson: JSON.stringify(tailoredContent) };
       const note = describeRepair(groundingRepair);
       if (note) this.logger.warn(`Tailored resume repaired: ${note}`);
     }
 
+    // Counted, not taken from the model, which tends to praise its own work.
+    const skills = skillsAsked(jobText, tailoredContent);
     const resume = await this.prisma.resume.create({
       data: {
         userId: args.userId,
         type: 'tailored', // Keep as 'tailored' so it doesn't clutter general repository
         name: customName,
         contentJson: tailoredContent as Prisma.InputJsonValue,
-        atsScore: Math.round(args.atsScore),
+        atsScore: skills.asked.length ? Math.round((100 * skills.named.length) / skills.asked.length) : null,
         deviationPct: args.deviationPct,
         targetJobId: jobId || null,
       },
@@ -282,7 +293,7 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
     // Render the PDF now so the apply run can upload it. Never blocks: on failure the original file is used.
     await this.renderer.request(args.userId, resume.id);
 
-    return { groundingRepair, savedId: resume.id as string | undefined, atsScore: resume.atsScore, deviation: resume.deviationPct, groundingViolations: undefined as string[] | undefined, error: undefined as string | undefined };
+    return { skillsNote: describeSkills(skills), groundingRepair, savedId: resume.id as string | undefined, atsScore: resume.atsScore, deviation: resume.deviationPct, groundingViolations: undefined as string[] | undefined, error: undefined as string | undefined };
   }
 
   // ---- Public API ----
@@ -319,6 +330,7 @@ Steps:
     let savedId: string | undefined = typeof ctx.savedResumeId === 'string' ? ctx.savedResumeId : undefined;
     let groundingViolations: string[] | undefined = Array.isArray(ctx.groundingViolations) ? (ctx.groundingViolations as string[]) : undefined;
     let groundingRepair = ctx.groundingRepair as GroundingRepairReport | undefined;
+    let skillsNote = typeof ctx.skillsNote === 'string' ? ctx.skillsNote : undefined;
 
     if (!savedId && output && output.tailoredResume) {
       const res = await this.saveTailoredResume({
@@ -331,11 +343,13 @@ Steps:
       savedId = res.savedId;
       groundingViolations = res.groundingViolations ?? groundingViolations;
       groundingRepair = res.groundingRepair;
+      skillsNote = res.skillsNote;
     }
 
     return {
       ...output,
       savedId,
+      ...(savedId && skillsNote ? { skillsNote } : {}),
       ...(savedId && groundingRepair ? { groundingRepair, repairNote: describeRepair(groundingRepair) } : {}),
       ...(savedId ? {} : { groundingViolations }),
     };

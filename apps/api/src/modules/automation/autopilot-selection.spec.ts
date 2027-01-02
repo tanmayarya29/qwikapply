@@ -52,6 +52,12 @@ describe('selectActions', () => {
     expect(acts.filter((a) => a.decision === 'apply').map((a) => a.applicationId)).toEqual([cs[1].applicationId, cs[3].applicationId]);
   });
 
+  it('takes jobs posted in the last week before better matches that are older, after the place', () => {
+    const ago = (days: number) => new Date(WED_NOON.getTime() - days * 86_400_000);
+    const list = [cand({ applicationId: 'old', matchScore: 99, postedAt: ago(40) }), cand({ applicationId: 'new', matchScore: 70, postedAt: ago(2) }), cand({ applicationId: 'unknown', matchScore: 80 }), cand({ applicationId: 'abroad', placeRank: 1, postedAt: ago(1) })];
+    expect(selectActions(settings({ dailyCap: 9 }), list, { appliedToday: 0, appliedTodayByPlatform: {} }, {}, WED_NOON).map((x) => x.applicationId)).toEqual(['new', 'old', 'unknown', 'abroad']);
+  });
+
   it('counts what was already applied today (and in flight) against the caps', () => {
     const acts = selectActions(settings({ dailyCap: 3 }), [cand(), cand(), cand()], { appliedToday: 2, appliedTodayByPlatform: {} }, {}, WED_NOON);
     expect(acts).toHaveLength(1);

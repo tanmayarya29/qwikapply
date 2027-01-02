@@ -21,6 +21,16 @@ const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const MAX_EMAILS_PER_READ = 25;
 const CLOCK_SLACK_MS = 5 * 60_000;
 
+/** An email that may be an employer's answer to an application. */
+export interface ApplicationMail { from: string; subject: string; text: string; date: Date; messageId: string | null }
+
+/** Hiring systems write for the employer from these. */
+const HIRING_SENDERS = ['greenhouse-mail.io', 'ashbyhq.com', 'hire.lever.co', 'workablemail.com', 'smartrecruiters.com', 'myworkday.com', 'icims.com', 'jobvite.com', 'hackerrank.com', 'codesignal.com', 'codility.com'];
+const ABOUT_APPLYING = ['application', 'interview', 'assessment', 'applying', 'candidacy', 'next steps', 'offer letter'];
+/** Lists and newsletters that talk about applications without being an answer to one. */
+const NOT_EMPLOYERS = /@(?:[\w.-]+\.)?(?:linkedin|indeed|naukri|foundit|instahyre|glassdoor|monster|ziprecruiter|wellfound|github|medium|substack)\./i;
+const MAX_APPLICATION_MAILS = 300;
+
 export interface AlertEmail { html: string; subject?: string; date: Date; messageId: string | null }
 
 /** The server said no, or was never reached: the email was certainly not sent. */
@@ -786,6 +796,51 @@ export class GmailService implements OnModuleInit {
     } finally {
       await conn.end();
     }
+  }
+
+  /** Emails since a date that look like an employer's answer to an application, by sender or subject. Read only. */
+  async applicationMail(userId: string, since: Date): Promise<ApplicationMail[]> {
+    const config = await this.loadConfig(userId);
+    if (!config || config.status !== 'active') return [];
+    const own = config.email.toLowerCase();
+    const wanted = (m: ApplicationMail) => m.date >= since && addressOf(m.from) !== own && !NOT_EMPLOYERS.test(addressOf(m.from));
+    const read = async (source: Buffer | string): Promise<ApplicationMail> => {
+      const mail = await simpleParser(source);
+      return { from: mail.from?.text ?? '', subject: mail.subject ?? '', text: mail.text ?? '', date: mail.date ?? new Date(0), messageId: mail.messageId ?? null };
+    };
+    const out: ApplicationMail[] = [];
+    if (config.accessToken && this.oauth2Client) {
+      const messages = gmailApi({ version: 'v1', auth: this.newUserClient(config) }).users.messages;
+      const q = `after:${Math.floor(since.getTime() / 1000)} -in:sent {from:(${HIRING_SENDERS.join(' OR ')}) ${ABOUT_APPLYING.map((w) => `subject:"${w}"`).join(' ')}}`;
+      let pageToken: string | undefined;
+      const ids: string[] = [];
+      do {
+        const { data } = await messages.list({ userId: 'me', q, maxResults: 100, pageToken });
+        ids.push(...(data.messages ?? []).map((m) => m.id!));
+        pageToken = data.nextPageToken ?? undefined;
+      } while (pageToken && ids.length < MAX_APPLICATION_MAILS);
+      for (const id of ids.slice(0, MAX_APPLICATION_MAILS)) {
+        const { data } = await messages.get({ userId: 'me', id, format: 'raw' });
+        if (data.raw) out.push(await read(Buffer.from(data.raw, 'base64url')));
+      }
+    } else if (config.imapPassword) {
+      const conn = await this.connectImap(config.email, config.imapPassword);
+      try {
+        await conn.openBox('INBOX');
+        const seen = new Set<number>();
+        for (const criterion of [...HIRING_SENDERS.map((s) => ['FROM', s]), ...ABOUT_APPLYING.map((w) => ['SUBJECT', w])]) {
+          for (const msg of await conn.search([['SINCE', new Date(since.getTime() - 86_400_000)], criterion], { bodies: [''], markSeen: false })) {
+            const all = msg.parts.find((p: any) => p.which === '');
+            if (!all || seen.has(msg.attributes?.uid) || out.length >= MAX_APPLICATION_MAILS) continue;
+            if (msg.attributes?.uid) seen.add(msg.attributes.uid);
+            out.push(await read(all.body));
+          }
+        }
+      } finally {
+        await conn.end();
+      }
+    }
+    return out.filter(wanted);
   }
 
   /** HTML of emails from these exact senders since a date, newest first. Read only: nothing is marked as seen. */

@@ -39,6 +39,10 @@ export default function PrivacyPage() {
           you a code and your Gmail is connected, we look for that site’s email and enter the code there.
         </li>
         <li>
+          If your Gmail is connected, to read job alerts and what employers answer to your applications. We look for emails
+          about applying and interviews to update the stage of your application. Their text isn’t stored or sent to AI services.
+        </li>
+        <li>
           Parts of your resume and the job description may be sent to AI services so we can match jobs and write answers.
         </li>
       </ul>
