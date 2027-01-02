@@ -161,7 +161,7 @@ const SOURCE_GROUP_META: { kind: JobSourceSummary['kind']; title: string; subtit
   { kind: 'ats', title: 'Direct company career boards', subtitle: 'Synced every 3 hours — direct apply supported on Greenhouse, Lever, Ashby, SmartRecruiters, and Workable.' },
   { kind: 'feed', title: 'Public job feeds & country portals', subtitle: 'Synced every 6 hours — remote boards, Europe/DACH, Sweden, Recruitee, and Personio.' },
   { kind: 'extension', title: 'Browser extension portals', subtitle: 'Captured live from your signed-in Chrome sessions (LinkedIn, Instahyre, Naukri, Foundit).' },
-  { kind: 'connector', title: 'Optional keyed country connectors', subtitle: 'Activate by adding free official API keys (USAJOBS, Adzuna, The Muse) in .env.' },
+  { kind: 'connector', title: 'Optional keyed country connectors', subtitle: 'Activate by adding API keys (USAJOBS, Adzuna, The Muse) in .env. Adzuna and The Muse are free for your own job search only.' },
 ];
 
 export default function JobsPage() {

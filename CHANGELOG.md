@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change how things work.
 
+## Unreleased
+
+- Remotive and Arbeitnow are read only where you run the app for yourself, because their terms rule out a site other people sign up to. `./scripts/run-local.sh` keeps them on; other installs set `QWIKAPPLY_PERSONAL_FEEDS=true`.
+- Turning a job source off also takes its jobs off the list.
+- Jobs without a company name are left out, and a missing place stays empty instead of saying "Europe" or "United States".
+- One Recruitee or Personio board that does not answer no longer stops the boards after it.
+
 ## 0.1.1
 
 - More places to find jobs: Remotive, We Work Remotely, Arbeitnow, Recruitee, Personio and more company job boards, with a filter by source. USAJOBS, Adzuna and The Muse work once you add their API keys to `.env`.

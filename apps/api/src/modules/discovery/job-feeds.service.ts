@@ -9,6 +9,7 @@ import {
   type FeedSource,
   isAdzunaEnabled,
   isArbeitnowEnabled,
+  isPersonalFeedsEnabled,
   isTheMuseEnabled,
   isUsaJobsEnabled,
   jobicyStatus,
@@ -38,7 +39,7 @@ const READERS: ReadonlyArray<{ source: FeedSource; read: (pause: () => Promise<v
   { source: 'jobicy', read: readJobicy },
   { source: 'remoteok', read: readRemoteOk },
   { source: 'platsbanken', read: readPlatsbanken },
-  { source: 'remotive', read: readRemotive },
+  { source: 'remotive', read: readRemotive, enabled: isPersonalFeedsEnabled },
   { source: 'weworkremotely', read: readWeWorkRemotely },
   { source: 'arbeitnow', read: readArbeitnow, enabled: isArbeitnowEnabled },
   { source: 'recruitee', read: readRecruitee },
@@ -55,11 +56,12 @@ const FEED_SOURCES: FeedSource[] = READERS.map((r) => r.source);
  * - Himalayas & Jobicy allow commercial use when the source is named and the apply link stays theirs.
  * - Remote OK asks for a followed link to its page and its name, never its logo.
  * - Platsbanken (Swedish employment service) publishes its ads as CC0.
- * - Remotive grants public API access (max 4x/day) when Remotive is credited and linked back.
- * - We Work Remotely publishes official RSS feeds keeping apply links on weworkremotely.com.
- * - Arbeitnow publishes a keyless EU/Germany board API (attribution requested; disable via ARBEITNOW_ENABLED=false).
+ * - Remotive's public API (max 4x/day, credited and linked back) may not be used to collect sign-ups: personal installs only.
+ * - We Work Remotely lets anyone use its RSS feeds when the links go back to it.
+ * - Arbeitnow's free API (linked back) is for non-commercial use: personal installs only.
  * - Recruitee & Personio read public employer JSON/XML feeds directly (add extra slugs via RECRUITEE_BOARDS / PERSONIO_BOARDS).
  * - USAJOBS, Adzuna, and The Muse stay idle (0 requests) unless their official API keys are configured.
+ *   Adzuna wants a paid licence for jobs shown behind a login; The Muse allows personal, non-commercial use only.
  */
 @Injectable()
 export class JobFeedsService implements OnApplicationBootstrap {
@@ -89,7 +91,11 @@ export class JobFeedsService implements OnApplicationBootstrap {
   async syncAll() {
     const failed: string[] = [];
     for (const { source, read, enabled } of READERS) {
-      if (enabled && !enabled()) continue;
+      if (enabled && !enabled()) {
+        // Nobody checks these jobs any more, and the source's terms may be why: they go.
+        await this.prisma.jobListing.updateMany({ where: { platform: source, isActive: true }, data: { isActive: false } });
+        continue;
+      }
       let stored = 0;
       try {
         for await (const jobs of read(this.pause)) for (const job of jobs) if (await this.store(job)) stored++;
