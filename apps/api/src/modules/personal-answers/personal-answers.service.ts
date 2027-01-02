@@ -38,7 +38,7 @@ const standingRows = ({ standing }: SavedPersonal) =>
 
 /** Keeps the user's own work permit, legal and personal answers: encrypted, never sent to AI, deletable at any time. */
 /** When the rules for filling forms last changed in a way that lets stopped forms go on. Move it with such a change, never past the release. */
-const RULES_AS_OF = new Date('2026-12-26T07:40:00Z');
+const RULES_AS_OF = new Date('2027-01-02T14:10:00Z');
 const RETRY_REASONS = ['user_only_questions', 'fill_failed'];
 
 @Injectable()

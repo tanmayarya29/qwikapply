@@ -66,6 +66,8 @@ import {
 
 const SECURITY_INPUT = 'input[id^="security-input"]';
 const SECURITY_ANY = '[id^="security-input"]';
+/** A company's own entry for a school it doesn't list: "Other", "[00] Other - Not Listed". */
+const SCHOOL_NOT_LISTED = /^(?:\d+ )?other(?: (?:school|university|college|institution|not (?:listed|on the list)))*$/;
 /** #school--0, #degree--0...: rendered by the form but not in the API's question list. */
 const EDUCATION_FIELD = /^(school|degree|discipline|start-month|start-year|end-month|end-year)--0$/;
 /** #company-name-0, #start-date-month-0...: the latest job, on boards that ask for it. */
@@ -629,7 +631,7 @@ export class GreenhouseAdapter implements AtsAdapter {
       await el.click({ timeout: this.pacer.stepTimeout });
       await el.fill('');
       await el.pressSequentially(query.slice(0, 60), { delay: this.pacer.typeDelay });
-      const found = () => options.allTextContents().then((t) => t.findIndex((x) => (query === 'Other' ? norm(x) === 'other' : wanted.includes(plain(x)))));
+      const found = () => options.allTextContents().then((t) => t.findIndex((x) => (query === 'Other' ? SCHOOL_NOT_LISTED.test(plain(x)) : wanted.includes(plain(x)))));
       let index = -1;
       for (const until = Date.now() + Math.max(this.pacer.stepTimeout, 5000); index < 0 && Date.now() < until; ) {
         index = await found().catch(() => -1);

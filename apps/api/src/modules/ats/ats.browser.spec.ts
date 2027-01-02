@@ -51,7 +51,7 @@ beforeAll(async () => {
       const box = (id: string, label: string, options: string[]) =>
         `<div class="select" data-options='${JSON.stringify(options).replace(/'/g, '&#39;')}'><label for="${id}">${label}*</label><div class="select__value-container"><input id="${id}" type="text" role="combobox" aria-required="true" autocomplete="off"></div></div>`;
       const more = [
-        box('school--0', 'School', ['Other', 'Sample Institute of Technology and Design', 'Sample Institute of Technology']),
+        box('school--0', 'School', [...(req.url!.endsWith('?unlisted') ? ['Christian Brothers University', '[00] Other - Not Listed'] : ['Other']), 'Sample Institute of Technology and Design', 'Sample Institute of Technology']),
         box('degree--0', 'Degree', ["Bachelor's Degree", "Master's Degree"]),
         '<label for="end-year--0">End date year</label><input id="end-year--0" type="number">',
         '<label for="desk_size">Desk size*</label><input id="desk_size" type="text" aria-required="true">',
@@ -163,10 +163,10 @@ describe('Lever location', () => {
 
 describe('Greenhouse education section', () => {
   const gh = new GreenhouseAdapter(opts);
-  const education = async () => {
+  const education = async (query = '') => {
     (gh as any).educationOptions = async (_b: string, list: string) =>
       list === 'degrees' ? [{ label: "Bachelor's Degree", value: '1' }, { label: "Master's Degree", value: '2' }] : undefined;
-    await page.goto(`${base}/gh-edu`);
+    await page.goto(`${base}/gh-edu${query}`);
     return gh.discoverFields(page, ghPlan());
   };
   const chosen = (id: string) => page.locator(`[id="${id}"]`).getAttribute('data-chosen');
@@ -227,7 +227,11 @@ describe('Greenhouse education section', () => {
   it('uses the site’s own "Other" for a school that is not on its list', async () => {
     await gh.fill(page, await education(), [{ key: 'school--0', value: 'Tiny Village College' }]);
     expect(await chosen('school--0')).toBe('Other');
-  }, 20_000);
+    // Some companies name that entry differently, next to real schools with "other" in their name.
+    const plan = await education('?unlisted');
+    expect((await gh.fill(page, plan, [{ key: 'school--0', value: 'Tiny Village College' }])).failed).toEqual([]);
+    expect(await chosen('school--0')).toBe('[00] Other - Not Listed');
+  }, 30_000);
 });
 
 describe('GreenhouseAdapter DOM', () => {
