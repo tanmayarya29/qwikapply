@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buttonsShown, choose, inviteUrl, nobodyFound, profileUrl, readPeople, sendInvitation, sendMessage, worksAt } from './reach';
+import { buttonsShown, choose, composeUrl, inviteUrl, nobodyFound, profileUrl, readPeople, sendInvitation, sendMessage, worksAt } from './reach';
 
 /** Same shape as LinkedIn's people search in December 2026, with made-up people. */
 const person = (name: string, degree: string, headline: string, current = '', button = degree === '1st' ? 'Message' : 'Connect') => {
@@ -48,14 +48,20 @@ describe('whom to write to', () => {
     expect(choose(all, 'Acme', ['https://www.linkedin.com/in/asha-rao/'])?.name).toBe('Mei Lin');
     expect(choose(all, 'Beta', [])).toBeNull();
   });
-  it('knows when LinkedIn has yet to draw the buttons', () => {
+  it('takes people whose button LinkedIn has not drawn, and leaves out those who can only be followed', () => {
     const late = person('Mei Lin', '2nd', 'SDE at Acme').replace(/<button.*<\/button>/, '');
-    page(late);
-    expect([buttonsShown(document, 'all'), buttonsShown(document, 'some')]).toEqual([false, false]);
-    page(person('Ravi K.', '2nd', 'SDE at Acme'), late);
-    expect([buttonsShown(document, 'all'), buttonsShown(document, 'some')]).toEqual([false, true]);
+    page(late, person('Ravi K.', '2nd', 'SDE at Acme', '', 'Follow'));
+    expect(buttonsShown(document)).toBe(false);
+    expect(readPeople(document, 'request').map((p) => p.name)).toEqual(['Mei Lin']);
     page(person('Ravi K.', '2nd', 'SDE at Acme'), person('Far Away', '3rd', 'SDE at Acme', '', 'Follow'));
-    expect(buttonsShown(document, 'all')).toBe(true);
+    expect(buttonsShown(document)).toBe(true);
+  });
+  it('opens a message only on LinkedIn’s own page for it', () => {
+    const link = (href: string) => (document.body.innerHTML = `<nav><a href="/messaging/compose/?to=menu">Messaging</a></nav><main><a href="${href}">Message</a></main>`);
+    link('/messaging/compose/?recipient=asha');
+    expect(composeUrl(document)).toBe('https://www.linkedin.com/messaging/compose/?recipient=asha');
+    link('https://evil.example/messaging/compose/');
+    expect(composeUrl(document)).toBeNull();
   });
   it('knows an empty search and a plain profile address', () => {
     document.body.innerHTML = '<main><h2>No results found</h2></main>';
@@ -69,16 +75,11 @@ describe('whom to write to', () => {
 
 describe('a message', () => {
   const TEXT = 'Hi Asha,\n\nThe role: https://jobs.example/1';
-  /** What LinkedIn shows after "Message" is pressed. */
+  /** LinkedIn's page for writing a message. */
   function chat(o: { to?: string; draft?: string; sends?: boolean; pills?: string[] } = {}) {
-    page(person('Asha Rao', '1st', 'Engineer at Acme'));
-    const host = document.createElement('div');
-    host.id = 'interop-outlet';
-    document.body.append(host);
-    const root = host.attachShadow({ mode: 'open' });
+    const root = document.body;
     const sent: string[] = [];
-    document.querySelector('main button')!.addEventListener('click', () => {
-      root.innerHTML = `<div class="msg-overlay-conversation-bubble"><header><h2>${o.to ?? 'New message'}</h2></header>${(o.pills ?? (o.to ? [] : ['Asha Rao'])).map((p) => `<span class="artdeco-pill__text">${p}</span>`).join('')}
+    root.innerHTML = `<div class="msg-convo-wrapper"><header><h2>${o.to ?? 'New message'}</h2></header>${(o.pills ?? (o.to ? [] : ['Asha Rao'])).map((p) => `<span class="artdeco-pill__text">${p}</span>`).join('')}
         <div contenteditable="true"><p>${o.draft ?? '<br>'}</p></div><button class="msg-form__send-button" disabled>Send</button></div>`;
       const box = root.querySelector<HTMLElement>('[contenteditable]')!;
       const send = root.querySelector('button')!;
@@ -87,26 +88,25 @@ describe('a message', () => {
         sent.push([...box.children].map((p) => p.textContent).join('\n'));
         if (o.sends !== false) box.innerHTML = '<p><br></p>';
       });
-    });
-    return { sent, asha: () => readPeople(document, 'message')[0] };
+    return { sent };
   }
   it('goes once to the person the window names', async () => {
     const c = chat();
-    expect(await sendMessage(document, c.asha(), async () => TEXT, sleep)).toBe('sent');
+    expect(await sendMessage(document, 'Asha Rao', async () => TEXT, sleep)).toBe('sent');
     expect(c.sent).toEqual([TEXT]);
-    const known = chat({ to: 'Asha Rao' });
-    expect(await sendMessage(document, known.asha(), async () => TEXT, sleep)).toBe('sent');
+    chat({ to: 'Asha Rao' });
+    expect(await sendMessage(document, 'Asha Rao', async () => TEXT, sleep)).toBe('sent');
   });
   it.each([['someone else’s window', { to: 'Ravi K.' }], ['a group', { pills: ['Asha Rao', 'Ravi K.'] }], ['an unsent draft of the user', { draft: 'Hey, about dinner' }]])('leaves %s alone', async (_n, o) => {
     const c = chat(o);
     const text = vi.fn(async () => TEXT);
-    expect(await sendMessage(document, c.asha(), text, sleep)).toBe('skipped');
+    expect(await sendMessage(document, 'Asha Rao', text, sleep)).toBe('skipped');
     expect(text).not.toHaveBeenCalled();
     expect(c.sent).toEqual([]);
   });
   it('says so when LinkedIn does not show that it went, and does not press again', async () => {
     const c = chat({ sends: false });
-    expect(await sendMessage(document, c.asha(), async () => TEXT, sleep)).toBe('unconfirmed');
+    expect(await sendMessage(document, 'Asha Rao', async () => TEXT, sleep)).toBe('unconfirmed');
     expect(c.sent).toHaveLength(1);
   });
 });

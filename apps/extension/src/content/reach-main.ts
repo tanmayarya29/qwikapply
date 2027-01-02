@@ -1,10 +1,10 @@
 /** The extension's own tab, when its task is to write to someone rather than to apply. */
 import { looks } from '../shared/wait';
-import type { ReachRunState } from '../shared/types';
+import type { ReachPerson, ReachRunState } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker } from './easy-apply';
 import { send, sleep } from './next-job';
-import { buttonsShown, choose, inviteUrl, listShown, nobodyFound, onInvitePage, readPeople, sendInvitation, sendMessage } from './reach';
+import { buttonsShown, choose, composeUrl, inviteUrl, listShown, nobodyFound, onInvitePage, onMessaging, onProfile, readPeople, sendInvitation, sendMessage } from './reach';
 
 declare global {
   interface Window {
@@ -18,7 +18,7 @@ const report = (outcome: 'sent' | 'unconfirmed' | 'skipped') => send({ type: 're
 /** True when this tab has such a task, so nothing else here should act on the page. */
 export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | 'warning') => Promise<void>): Promise<boolean> {
   if (window.__qwikapplyReach) return true;
-  const { task, claim, plain } = await send<ReachRunState>({ type: 'reachTask' });
+  const { task, claim, plain, person } = await send<ReachRunState>({ type: 'reachTask' });
   if (!task) return false;
   window.__qwikapplyReach = true;
   const wall = () => detectBlocker(document);
@@ -47,6 +47,12 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
     return true;
   }
 
+  // A message goes from the person's profile to LinkedIn's page for writing it.
+  if (person) {
+    await writeTo(person, steppedIn);
+    return true;
+  }
+
   banner(task.kind === 'message' ? `Looking for people you know at ${task.company}…` : `Looking for someone at ${task.company}…`);
   for (let i = 0; i < looks(30) && !listShown(document) && !nobodyFound(document); i++) {
     const stop = wall();
@@ -56,44 +62,70 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
     }
     await sleep(500);
   }
-  for (let i = 0; i < looks(20) && !buttonsShown(document, 'all'); i++) await sleep(500);
+  // Who can only be followed shows by the button. In a tab nobody looks at it never comes, so there is no use in waiting.
+  for (let i = 0; i < 20 && !document.hidden && !buttonsShown(document); i++) await sleep(500);
   await sleep(1500); // the rest of the list
   const stop = wall();
   if (stop) {
     await steppedIn(stop);
     return true;
   }
-  // Neither people nor "no results", or nothing to press beside anyone: the page is not as expected, so nothing is concluded from it.
-  if (!nobodyFound(document) && !(listShown(document) && buttonsShown(document, 'some'))) {
+  // Neither people nor "no results": the page is not as expected, so nothing is concluded from it.
+  if (!listShown(document) && !nobodyFound(document)) {
     await end('empty', 'LinkedIn did not show its people search.');
     return true;
   }
-  const person = choose(readPeople(document, task.kind), task.company, task.skip);
-  if (!person) {
+  const found = choose(readPeople(document, task.kind), task.company, task.skip);
+  if (!found) {
     await send({ type: 'reachNone' });
     await end('done');
     return true;
   }
-  const take = async () => (await send<{ text: string }>({ type: 'reachClaim', profileUrl: person.profileUrl, name: person.name })).text;
+  const { name, profileUrl } = found;
+  const target = task.kind === 'request' ? inviteUrl(profileUrl) : profileUrl;
+  if (!target) {
+    await end('empty');
+    return true;
+  }
   try {
-    if (task.kind === 'request') {
-      const target = inviteUrl(person.profileUrl);
-      if (!target) {
-        await end('empty');
-        return true;
-      }
-      await take();
-      location.assign(target);
-      return true;
-    }
-    banner(`Asking ${person.name} for a referral…`);
-    const outcome = await sendMessage(document, person, take, sleep);
-    await report(outcome);
-    const after = wall();
-    if (after) await steppedIn(after);
-    else await end(outcome === 'skipped' ? 'empty' : 'done');
+    await send(task.kind === 'request' ? { type: 'reachClaim', profileUrl, name } : { type: 'reachPerson', person: { profileUrl, name } });
+    location.assign(target);
   } catch {
     await end('empty'); // the limit was reached meanwhile, or the app does not answer
   }
   return true;
+}
+
+/** The profile first, then the page its "Message" link leads to. */
+async function writeTo(person: ReachPerson, steppedIn: (wall: 'login_wall' | 'captcha' | 'warning') => Promise<void>): Promise<void> {
+  const { name } = person;
+  let taken = false;
+  const take = async () => {
+    const { text } = await send<{ text: string }>({ type: 'reachClaim', ...person });
+    taken = true;
+    return text;
+  };
+  banner(`Asking ${name} for a referral…`);
+  try {
+    if (onProfile(location.href)) {
+      let link: string | null = null;
+      for (let i = 0; i < looks(20) && !link; i++) {
+        const wall = detectBlocker(document);
+        if (wall) return await steppedIn(wall);
+        link = composeUrl(document);
+        if (!link) await sleep(500);
+      }
+      if (link) return location.assign(link);
+    }
+    const outcome = onMessaging(location.href) ? await sendMessage(document, name, take, sleep) : 'skipped';
+    const wall = detectBlocker(document);
+    if (wall && !taken) return await steppedIn(wall);
+    // Noted for this person as well, or the next run would come back to them for ever.
+    if (!taken) await take();
+    await report(outcome);
+    if (wall) await steppedIn(wall);
+    else await end(outcome === 'skipped' ? 'empty' : 'done');
+  } catch {
+    await end('empty'); // the limit was reached meanwhile, or the app does not answer
+  }
 }
