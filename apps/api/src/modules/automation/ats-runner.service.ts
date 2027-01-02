@@ -17,6 +17,8 @@ import { GmailService } from '../gmail/gmail.service';
 import { RunAbort, RunOutcome, SUBMIT_UNCONFIRMED, shortReason } from './run-outcome';
 import { ParkApp, ParkingService, SUBMIT_UNCONFIRMED_TEXT } from './parking.service';
 import type { InboxQuestion } from '../inbox/inbox.types';
+import { notAQuestion } from '../../common/form-rules/question-text';
+import { joinChoices, splitChoices } from '../../common/form-rules/multi-choice';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import type { PersonalContext } from '../personal-answers/personal-answers';
 import { SubmitGateService } from './submit-gate.service';
@@ -35,6 +37,7 @@ import {
   formatQa,
   resolveFields,
   fromInboxQuestion,
+  toFilledValue,
   toInboxQuestion,
   toPersonalQuestion,
   isUserOnlyField,
@@ -471,7 +474,8 @@ export class AtsRunnerService {
       const { values, skip } = resolveFields(questions.filter((q) => handsFree || !q.terms).map(fromInboxQuestion), profile as any, qa, null, ctx, personal && { ...personal, jobLocation: job.location ?? null, jobCountries: job.countries ?? [], company: job.company?.name ?? null });
       // Ashby's education block was once asked as a single question; the form is now read box by box.
       // A form with terms the app never accepts is opened once more, which ends it.
-      return new Set([...values.map((v) => v.key), ...(skip ? questions.map((q) => q.key) : []), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
+      const idle = notReallyAsked(questions);
+      return new Set([...values.map((v) => v.key), ...idle.map((q) => q.key), ...(skip ? questions.map((q) => q.key) : []), ...questions.filter((q) => q.key === EDUCATION).map((q) => q.key)]);
     };
   }
 
@@ -485,9 +489,17 @@ export class AtsRunnerService {
     return { resume, answers: formatQa(qa) };
   }
 
+  /** The choices a waiting question's own list has for what the resume and earlier answers show, one per line when several. */
+  async chooseFrom(userId: string, questions: InboxQuestion[]): Promise<Map<string, string>> {
+    const fields = questions.map(fromInboxQuestion);
+    const [profile, qa, resume] = await Promise.all([this.profiles.get(userId), this.savedAnswers(userId), this.loadResume(userId, null)]);
+    const { accepted } = await this.askModel({ userId, job: { title: 'several jobs', company: { name: 'several companies' } } } as AtsApplication, fields, resume.text, profile, qa);
+    return new Map(accepted.map((a) => [a.key, Array.isArray(a.value) ? joinChoices(a.value) : String(a.value)]));
+  }
+
   /** Answers to open questions, from what the app wrote for this form before, else in one call. Each has passed every check. */
   private async writeAnswers(app: AtsApplication, fields: ApplyField[], corpus: { resume: string; answers: string }): Promise<FilledValue[]> {
-    const open = fields.filter((f) => isLlmEligible(f) && mayWrite(toInboxQuestion(f)));
+    const open = fields.filter((f) => isLlmEligible(f) && (mayWrite(toInboxQuestion(f)) || f.options?.length));
     if (!open.length || !corpus.resume.trim()) return [];
     const job = { title: app.job.title, company: app.job.company.name };
     const earlier = await this.prisma.inboxItem.findMany({ where: { applicationId: app.id, kind: 'question' }, orderBy: { createdAt: 'desc' }, take: 5, select: { payload: true } });
@@ -500,6 +512,10 @@ export class AtsRunnerService {
     const ask: ApplyField[] = [];
     for (const f of open) {
       const had = before.get(questionIdentity(f.label, f.key));
+      if (f.options?.length) {
+        if (had && splitChoices(had).every((c) => f.options!.some((o) => o.label === c))) out.push(toFilledValue(f, had));
+        continue;
+      }
       if (had && isSafeAnswer(had, toInboxQuestion(f), corpus, job)) out.push({ key: f.key, value: had });
       else ask.push(f);
     }
@@ -698,6 +714,20 @@ export class AtsRunnerService {
       text: master ? (master.rawText?.trim() ? `${master.rawText}\n${JSON.stringify(master.contentJson)}` : JSON.stringify(master.contentJson)) : '',
     };
   }
+}
+
+/**
+ * Stored questions that were none: what a job site's chat says first, its offer to take a resume later, and choices once
+ * kept one by one without the question above them. The form is read afresh when the application is tried again.
+ */
+export function notReallyAsked(questions: InboxQuestion[]): InboxQuestion[] {
+  const loneChoice = (q: InboxQuestion) => /^(?:yes|no)$/i.test(q.label.trim()) || (q.options?.length === 1 && q.options[0].trim() === q.label.trim());
+  const lostHeading = questions.some(loneChoice);
+  return questions.filter((q) =>
+    notAQuestion(q.label) === 'greeting'
+    || (/\b(?:upload|attach)\b.*\b(?:resume|cv)\b/i.test(q.label) && !!q.options?.some((o) => /\blater\b/i.test(o)))
+    || loneChoice(q)
+    || (lostHeading && q.fieldType === 'checkbox' && !q.options?.length));
 }
 
 export type ResumeSource = 'tailored' | 'original' | null;

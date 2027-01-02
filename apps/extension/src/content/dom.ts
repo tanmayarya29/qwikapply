@@ -257,6 +257,8 @@ function selectOptions(el: HTMLSelectElement): string[] {
 export interface CollectOptions {
   /** Elements already sent to the API (rescans skip them). */
   seen?: WeakSet<Element>;
+  /** Reads boxes and buttons that stand together without a shared name as the choices of the question above them. */
+  groupChoices?: boolean;
 }
 
 /**
@@ -276,7 +278,30 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
   };
 
   const radioGroups = new Map<string, HTMLInputElement[]>();
+  const grouped = new Set<HTMLElement>();
+  const choices = opts.groupChoices ? (controls.filter((el) => ['radio', 'checkbox'].includes(fieldTypeOf(el))) as HTMLInputElement[]) : [];
+  for (const el of choices) {
+    // Buttons that share a name are a group already.
+    if (grouped.has(el) || (el.type === 'radio' && el.name && choices.some((c) => c !== el && c.name === el.name))) continue;
+    const group = choicesAround(el, choices);
+    const label = group.length > 1 ? headingOf(group) : '';
+    if (!label || group.some((c) => grouped.has(c))) continue;
+    group.forEach((c) => grouped.add(c));
+    if (group.some((c) => c.checked)) continue;
+    targets.push({
+      descriptor: {
+        key: uniqueKey(slug(label)),
+        label,
+        fieldType: el.type === 'radio' ? 'radio' : 'select',
+        options: group.map((c) => choiceText(c, group)).filter(Boolean),
+        required: group.some((c) => isRequired(c, label)),
+        ...(el.type === 'checkbox' ? { multiple: true } : {}),
+      },
+      elements: group,
+    });
+  }
   for (const el of controls) {
+    if (grouped.has(el)) continue;
     const type = fieldTypeOf(el);
     if (type === 'radio') {
       const r = el as HTMLInputElement;
@@ -317,6 +342,22 @@ export function collectFields(root: Root, opts: CollectOptions = {}): FieldTarge
     });
   }
   return targets;
+}
+
+/** The choices standing together with this one: everything of its kind in the smallest block that holds another. */
+function choicesAround(el: HTMLInputElement, all: HTMLInputElement[]): HTMLInputElement[] {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const within = all.filter((c) => box!.contains(c));
+    if (within.length < 2) continue;
+    return within.every((c) => c.type === el.type) ? within : [el];
+  }
+  return [el];
+}
+
+/** The question above a block of choices; empty when only the choices themselves can be read. */
+function headingOf(group: HTMLInputElement[]): string {
+  const label = groupLabel(group);
+  return label && !group.some((c) => norm(choiceText(c, group)) === norm(label)) ? label : '';
 }
 
 /** Label plus the text of a few enclosing blocks: upload inputs are often labelled just "Attach" or deeply nested inside a dropzone. */
@@ -467,6 +508,14 @@ export function fillRadio(radios: HTMLInputElement[], value: string): boolean {
   return hit.checked;
 }
 
+/** Ticks each of the choices, or none when one of them is not there. */
+export function fillBoxes(boxes: HTMLInputElement[], value: string): boolean {
+  const found = value.split('\n').map(norm).filter(Boolean).map((want) => boxes.find((b) => norm(choiceText(b, boxes)) === want));
+  if (!found.length || found.some((b) => !b)) return false;
+  for (const b of found) if (!b!.checked) b!.click();
+  return found.every((b) => b!.checked);
+}
+
 export function fillCheckbox(el: HTMLInputElement, value: string): boolean {
   const yes = /^(true|yes|y|1)$/i.test(value.trim());
   if (!yes) return false; // never un-check, never guess
@@ -479,6 +528,7 @@ export function applyValue(target: FieldTarget, value: string): boolean | Promis
   const { fieldType } = target.descriptor;
   const el = target.elements[0];
   if (isCombobox(el)) return fillCombobox(el, value);
+  if (target.descriptor.multiple) return fillBoxes(target.elements as HTMLInputElement[], value);
   switch (fieldType) {
     case 'file':
       return false;

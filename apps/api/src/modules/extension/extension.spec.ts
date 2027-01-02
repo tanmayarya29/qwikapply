@@ -130,7 +130,7 @@ describe('ExtensionTasksService', () => {
       resume: { findFirst: vi.fn(async () => null) },
       autopilotSettings: { findUnique: vi.fn(async () => ({ excludeCompanies: ['Own Employer'] })) },
       qAEntry: { findMany: vi.fn(async () => [{ question: 'Favorite language?', answer: 'TypeScript' }]) },
-      inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      inboxItem: { updateMany: vi.fn(async () => ({ count: 1 })), findMany: vi.fn(async () => [] as any[]) },
       applicationTimeline: { create: vi.fn(async () => ({})) },
       jobListing: { findUnique: vi.fn(async () => null), upsert: vi.fn(async ({ create }: any) => ({ id: 'j1', ...create })) },
       company: { findFirst: vi.fn(async () => null), create: vi.fn(async ({ data }: any) => ({ id: 'c1', ...data })) },
@@ -179,6 +179,11 @@ describe('ExtensionTasksService', () => {
       { key: 't', label: 'I agree to the terms and conditions', fieldType: 'checkbox', required: true },
       { key: 'n', label: 'I agree to a non-compete agreement', fieldType: 'checkbox', required: true },
     ];
+    // What the app wrote while the questions waited is used again, but never what the user still has to answer.
+    prisma.inboxItem.findMany.mockResolvedValue([{ payload: { questions: [{ key: 'h', label: 'Hardest bug?', draft: 'A race.', written: true }, { key: 'v', label: 'Your visa?', draft: 'None', written: true, personal: true }, { key: 'd', label: 'Only a draft?', draft: 'Maybe', written: false }] } }]);
+    const again = ['Hardest bug?', 'Your visa?', 'Only a draft?'].map((label, i) => ({ key: `w${i}`, label, fieldType: 'textarea', required: true }));
+    const written = await svc.answers('u1', 'https://jobs.lever.co/acme/1-2/apply', again as any, { applicationId: 'a1', round: true });
+    expect(written.answers.map((a) => a.value)).toEqual(['A race.', null, null]);
     const ask = async (url: string, from: any) => (await svc.answers('u1', url, fields as any, from)).answers.map((a) => a.value);
     const round = { applicationId: 'a1', round: true };
     const [why, terms, binding] = await ask('https://jobs.lever.co/acme/1-2/apply', round);

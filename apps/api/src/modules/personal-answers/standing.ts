@@ -7,13 +7,18 @@
 import { cleanQuestionText } from '../../common/form-rules/question-text';
 import { yesNo, type ResolverField } from '../profile/answer-resolver';
 
-export const STANDING_KEYS = ['relatives', 'onCall', 'office', 'recording'] as const;
+export const STANDING_KEYS = ['relatives', 'knowsSomeone', 'onCall', 'office', 'recording'] as const;
 export type StandingKey = (typeof STANDING_KEYS)[number];
 
 export const STANDING_QUESTIONS: Record<StandingKey, { label: string; description: string; options: [yes: string, no: string] }> = {
   relatives: {
     label: 'Do any relatives, a partner or close friends of yours work at a company you apply to, or at its suppliers?',
     description: 'If you answer yes, we ask you about each company instead.',
+    options: ['Yes, at some of them', 'No, at none of them'],
+  },
+  knowsSomeone: {
+    label: 'Do you personally know anyone who works at a company you apply to?',
+    description: 'Used on every form that asks this. If you answer yes, we ask you about each company instead.',
     options: ['Yes, at some of them', 'No, at none of them'],
   },
   onCall: {
@@ -40,6 +45,7 @@ const AT_WORK = /\b(?:work\w*|employ\w*|relationships? (?:at|with))\b/;
 /** Asks about something else as well, or about public office. */
 const MORE_THAN_FAMILY = /\boutside (?:business|activit\w+|employment|work)\b|\binvestments?\b|\bgovernment\b|\bsuch a position\b|\bpolitic\w*|\bpublic (?:official|office)\b|\bunderstand\b|\bcertify\b|\bagree\b|\bfinancial interest\b|\bcollected\b|\bconsent\b/;
 
+const KNOWS = /\b(?:do you|you) (?:personally )?(?:know|have) (?:any ?one|any ?body|someone|any (?:current )?(?:employees?|friends?|acquaintances?))\b.*\b(?:work\w*|employ\w*)\b/;
 const ON_CALL = /\b24 ?x? ?7\b|\bon ?call\b/;
 const WOULD = /\b(?:available|willing|able|comfortable|open to|happy|can you|would you|ok with|okay with)\b/;
 const NOT_JUST_ON_CALL = /\bshifts?\b|\bexperience\b|\bhave you\b|\bsalary\b|\btravel\w*|\brelocat\w*|\boffice\b/;
@@ -60,6 +66,7 @@ export function standingKey(f: Pick<ResolverField, 'label' | 'fieldType' | 'opti
   if (!t || /^if\b/.test(t)) return null;
   const hits: StandingKey[] = [];
   if (FAMILY.test(t) && AT_WORK.test(t) && !MORE_THAN_FAMILY.test(t)) hits.push('relatives');
+  if (KNOWS.test(t) && !FAMILY.test(t) && !MORE_THAN_FAMILY.test(t) && !/\b(?:how|where|experience|refer\w*|(?:and|so|please|list|name) who|their name\w*)\b/.test(t)) hits.push('knowsSomeone');
   if (ON_CALL.test(t) && WOULD.test(t) && !NOT_JUST_ON_CALL.test(t)) hits.push('onCall');
   if (OFFICE.test(t) && (COMMIT.test(t) || MOVES_OR_LIVES(f)) && !NOT_JUST_OFFICE.test(t)) hits.push('office');
   if (RECORDING.test(t) && !NOT_JUST_RECORDING.test(t)) hits.push('recording');
@@ -123,6 +130,7 @@ export function standingAnswer(f: ResolverField, saved: Partial<Record<StandingK
   const value = key ? saved[key] : undefined;
   if (!key || value === undefined) return null;
   if (key === 'relatives') return value ? null : relatives(f); // a yes names nobody, so each form is asked about
+  if (key === 'knowsSomeone') return value ? null : yesNo(false, f);
   if (key === 'onCall') return yesNo(value, f);
   if (key === 'recording') return recording(f, value);
   return office(f, value, livesThere);

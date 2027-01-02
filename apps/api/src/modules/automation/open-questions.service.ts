@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import { EphemeralStoreService } from '../../common/ephemeral/ephemeral-store.service';
+import { splitChoices } from '../../common/form-rules/multi-choice';
 import { runScheduled } from '../../common/scheduled/scheduled-job';
 import { InboxService } from '../inbox/inbox.service';
 import type { InboxQuestion } from '../inbox/inbox.types';
@@ -9,7 +10,7 @@ import { LlmService } from '../llm/llm.service';
 import { PersonalAnswersService } from '../personal-answers/personal-answers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { questionIdentity } from '../profile/answer-resolver';
-import { DRAFT_SCHEMA, DRAFT_SYSTEM, WRITE_SYSTEM, checkedAnswer, checkedDraft, draftPrompt, isSafeAnswer, mayDraft, mayWrite, writePrompt, type Draft } from './answer-drafts';
+import { DRAFT_SCHEMA, DRAFT_SYSTEM, WRITE_SYSTEM, checkedAnswer, checkedDraft, draftPrompt, isSafeAnswer, mayDraft, mayTry, triesOf, mayWrite, writePrompt, type Draft } from './answer-drafts';
 import { fromInboxQuestion, isLlmEligible } from './field-values';
 import { AtsRunnerService } from './ats-runner.service';
 import { SUBMITTED_FAMILY_STATUSES } from './run-outcome';
@@ -122,13 +123,21 @@ export class OpenQuestionsService implements OnModuleInit {
     const corpus = await this.runner.writingFrom(userId);
     if (!corpus.resume.trim()) return;
     const mine = (q: InboxQuestion) => !q.personal && !q.terms && mayWrite(q) && isLlmEligible(fromInboxQuestion(q));
-    const ready = (q: InboxQuestion) => mine(q) && !!q.draft && isSafeAnswer(q.draft, q, corpus);
+    const listed = (q: InboxQuestion) => !q.personal && !q.terms && !!q.options?.length && isLlmEligible(fromInboxQuestion(q));
+    const ready = (q: InboxQuestion) =>
+      !!q.draft && (listed(q) ? splitChoices(q.draft).every((c) => q.options!.includes(c)) : mine(q) && isSafeAnswer(q.draft, q, corpus));
     const items = (await this.open(userId)).map((i) => ({ ...i, questions: (i.payload as { questions?: InboxQuestion[] } | null)?.questions ?? [] }));
     const ask = new Map<string, InboxQuestion>();
     for (const q of items.flatMap((i) => i.questions)) {
       const id = sameQuestion(q);
       if (mine(q) && !ready(q) && mayDraft({ ...q, draft: undefined }) && !ask.has(id) && ask.size < DRAFTS_PER_RUN) ask.set(id, { ...q, key: `q${ask.size + 1}` });
     }
+    const choose = new Map<string, InboxQuestion>();
+    for (const q of items.flatMap((i) => i.questions)) {
+      const id = `${sameQuestion(q)}|${(q.options ?? []).join('|')}`;
+      if (listed(q) && !ready(q) && mayTry(q) && !choose.has(id) && choose.size < DRAFTS_PER_RUN) choose.set(id, { ...q, key: `c${choose.size + 1}` });
+    }
+    const chosen = choose.size && (await this.llm.isAvailableFor(userId)) ? await this.runner.chooseFrom(userId, [...choose.values()]) : null;
     let drafts: Draft[] = [];
     if (ask.size && (await this.llm.isAvailableFor(userId))) {
       const res = await this.llm.generateJSON<{ drafts: Draft[] }>('draft', WRITE_SYSTEM, writePrompt([...ask.values()], corpus), DRAFT_SCHEMA, { userId });
@@ -136,10 +145,15 @@ export class OpenQuestionsService implements OnModuleInit {
     } else ask.clear();
     for (const item of items) {
       const questions = item.questions.map((q) => {
+        const picking = chosen && listed(q) && !ready(q) ? choose.get(`${sameQuestion(q)}|${(q.options ?? []).join('|')}`) : undefined;
+        if (picking) {
+          const draft = chosen!.get(picking.key);
+          return { ...q, draftTries: triesOf(q) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft, written: true } : {}) };
+        }
         const asked = mine(q) && !ready(q) ? ask.get(sameQuestion(q)) : undefined;
-        if (!asked) return q;
+        if (!asked) return ready(q) === !!q.written ? q : { ...q, written: ready(q) };
         const draft = checkedAnswer(drafts.find((d) => d.key === asked.key), q, corpus);
-        return { ...q, draftTries: (q.draftTries ?? 0) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft } : {}) };
+        return { ...q, draftTries: triesOf(q) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft, written: true } : { written: false }) };
       });
       if (questions.some((q, i) => q !== item.questions[i])) await this.write(item.id, item.payload, questions, item.application?.job);
       const required = questions.filter((q) => q.required);
@@ -174,7 +188,7 @@ export class OpenQuestionsService implements OnModuleInit {
         if (!asked) return q;
         const draft = checkedDraft(res.drafts.find((d) => d.key === asked.key), resume);
         if (draft) kept++;
-        return { ...q, draftTries: (q.draftTries ?? 0) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft } : {}) };
+        return { ...q, draftTries: triesOf(q) + 1, draftTriedAt: new Date().toISOString(), ...(draft ? { draft } : {}) };
       });
       await this.write(item.id, item.payload, questions, item.application?.job);
     }

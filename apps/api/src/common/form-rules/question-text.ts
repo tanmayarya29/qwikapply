@@ -22,7 +22,10 @@ const ONE_TIME_CODE = /\b(?:verification|security|one[- ]time|sms|authentication
 const TRAP = /\bhoney ?pot\b|\bbeecatcher\b|\brobots only\b|\bbot[-_ ]?(?:trap|check|field)\b|\b(?:leave|keep) (?:this |it )?(?:field |box )?(?:blank|empty)\b|\bdo not (?:fill|complete)\b|\bif you(?:'re| are) human\b/i;
 const PAGE_CONTROL = /^(?:current )?step \d+(?: (?:of|\/) \d+)?$|^progress:? \d+ ?%|^(?:search|filter|sort)(?: (?:jobs?|by|roles?|openings|locations?|results))*$|^(?:select|change) (?:your )?language$|^(?:subscribe|job alerts?|newsletter)\b|\b(?:selector|dropdown|toggle) button\b/i;
 
-export type NotAQuestion = 'human_check' | 'one_time_code' | 'trap' | 'page_control';
+/** What a job site's chat says before its first question. */
+const GREETING = /\bthank(?:s| you) for (?:showing |your )interest\b|\banswer all (?:of )?the recruiter\W?s questions\b/i;
+
+export type NotAQuestion = 'human_check' | 'one_time_code' | 'trap' | 'page_control' | 'greeting';
 
 /** Why this field must be left alone; null when it is an ordinary question. */
 export function notAQuestion(label: string | null | undefined, name?: string | null): NotAQuestion | null {
@@ -31,6 +34,7 @@ export function notAQuestion(label: string | null | undefined, name?: string | n
   if (TRAP.test(both)) return 'trap';
   if (HUMAN_CHECK.test(both)) return 'human_check';
   if (ONE_TIME_CODE.test(text)) return 'one_time_code';
+  if (GREETING.test(text) && !text.includes('?')) return 'greeting';
   return PAGE_CONTROL.test(text) ? 'page_control' : null;
 }
 

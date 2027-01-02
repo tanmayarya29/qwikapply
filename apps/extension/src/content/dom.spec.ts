@@ -88,6 +88,27 @@ describe('collectFields', () => {
   });
 });
 
+describe('choices that stand together without a shared name', () => {
+  const box = (type: string, text: string) => `<label class="opt"><input type="${type}"> ${text}</label>`;
+  const page = (head: string) => `<div class="q">${head}<div>${['Yes', 'No', '3-5'].map((t) => box('radio', t)).join('')}</div></div><div class="q"><p>Which of these do you use?</p><div>${['AWS', 'MySQL', 'Redis'].map((t) => box('checkbox', t)).join('')}</div></div>`;
+  it('are read as one question with its options, and several boxes can be ticked', () => {
+    html(page('<p>Have you worked with Node.js?</p>'));
+    const fields = collectFields(document, { groupChoices: true });
+    expect(fields.map((f) => f.descriptor)).toEqual([
+      expect.objectContaining({ label: 'Have you worked with Node.js?', fieldType: 'radio', options: ['Yes', 'No', '3-5'] }),
+      expect.objectContaining({ label: 'Which of these do you use?', fieldType: 'select', options: ['AWS', 'MySQL', 'Redis'], multiple: true }),
+    ]);
+    expect(applyValue(fields[1], 'AWS\nOracle')).toBe(false);
+    expect(document.querySelectorAll(':checked')).toHaveLength(0);
+    expect(applyValue(fields[1], 'AWS\nRedis')).toBe(true);
+    expect(document.querySelectorAll(':checked')).toHaveLength(2);
+  });
+  it('are not grouped under a made-up question, nor on other sites', () => {
+    html(page('<p>Have you worked with Node.js?</p>'));
+    expect(collectFields(document).some((f) => f.descriptor.multiple)).toBe(false);
+  });
+});
+
 describe('value setting', () => {
   it('fills text via native setter and fires input/change', () => {
     html(`<input id="t">`);

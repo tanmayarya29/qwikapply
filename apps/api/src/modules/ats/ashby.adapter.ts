@@ -280,6 +280,8 @@ export class AshbyAdapter implements AtsAdapter {
       const help = r.help || (['text', 'textarea', 'url'].includes(f.fieldType) ? r.intro : '');
       fields.push(help ? { ...f, meta: { ...f.meta, descriptionHtml: help } } : f);
     }
+    // Such a list shows its choices only once opened, and an answer has to be one of them.
+    for (const f of fields) if (f.required && f.meta?.combobox && !f.meta.typeahead) f.options = await this.listOptions(scope, f.key);
     return { ...plan, fields };
   }
 
@@ -314,6 +316,24 @@ export class AshbyAdapter implements AtsAdapter {
           return fillText(entry.locator('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea'), asString(value), this.pacer);
       }
     });
+  }
+
+  /** The choices of a closed list; undefined when it shows none before something is typed. */
+  private async listOptions(scope: Scope, key: string): Promise<ApplyField['options']> {
+    const input = scope.locator(ENTRY(key)).first().locator('input[role="combobox"]').first();
+    const options = scope.locator('[role="option"]');
+    try {
+      await input.click({ timeout: this.pacer.stepTimeout });
+      await input.press('ArrowDown');
+      await options.first().waitFor({ state: 'visible', timeout: Math.min(this.pacer.stepTimeout, 2_000) });
+      const labels = (await options.allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      return labels.length ? labels.map((l) => ({ label: l, value: l })) : undefined;
+    } catch {
+      return undefined;
+    } finally {
+      await input.press('Escape').catch(() => undefined);
+      await options.first().waitFor({ state: 'hidden', timeout: 1_000 }).catch(() => undefined);
+    }
   }
 
   private async fillEducation(scope: Scope, part: string, value: string): Promise<void> {

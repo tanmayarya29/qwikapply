@@ -32,6 +32,8 @@ describe('notAQuestion', () => {
     ['Digit 1 of 6', 'one_time_code'],
     ['Step 2 of 5', 'page_control'],
     ['Search jobs', 'page_control'],
+    ["Hi, thank you for showing interest. Kindly answer all the recruiter's questions to apply", 'greeting'],
+    ['Thank you for showing interest. What is your notice period?', null],
   ])('%s', (label, why) => expect(notAQuestion(label)).toBe(why));
   it('finds a trap by its field name', () => expect(notAQuestion('Website', 'honeypot_field')).toBe('trap'));
   it.each(['Pin code', 'Country code', 'What did you build with search?', 'Describe your testing steps', 'Website'])('keeps %s', (l) => expect(notAQuestion(l)).toBeNull());

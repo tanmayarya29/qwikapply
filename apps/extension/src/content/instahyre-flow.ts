@@ -236,8 +236,8 @@ export async function workInstahyre(doc: Document, d: Deps): Promise<FlowEnd> {
     const asked = step && 'asked' in step ? step.asked : null;
     if (modalShowsApplied(doc, priorNotices)) confirmedInModal = true;
     if (asked) {
-      await runAutofill(asked, { seen: new WeakSet(), url, fetchAnswers: (_u, fields) => d.answers(fields) });
-      const fields = collectFields(asked);
+      await runAutofill(asked, { seen: new WeakSet(), groupChoices: true, url, fetchAnswers: (_u, fields) => d.answers(fields) });
+      const fields = collectFields(asked, { groupChoices: true });
       const open = fields.filter((t) => !t.elements.some((e) => ((e as HTMLInputElement).type === 'radio' || (e as HTMLInputElement).type === 'checkbox' ? (e as HTMLInputElement).checked : hasValue(e))));
       const send = open.length ? null : sendAnswers(asked);
       if (!send) {

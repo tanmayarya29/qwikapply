@@ -38,7 +38,7 @@ const standingRows = ({ standing }: SavedPersonal) =>
 
 /** Keeps the user's own work permit, legal and personal answers: encrypted, never sent to AI, deletable at any time. */
 /** When the rules for filling forms last changed in a way that lets stopped forms go on. Move it with such a change, never past the release. */
-const RULES_AS_OF = new Date('2027-01-02T14:10:00Z');
+const RULES_AS_OF = new Date('2027-01-02T15:30:00Z');
 const RETRY_REASONS = ['user_only_questions', 'fill_failed'];
 
 @Injectable()
@@ -173,9 +173,10 @@ export class PersonalAnswersService {
   }
 
   /** What the user has said once for every employer, and which personal details are saved. */
-  async known(userId: string): Promise<{ standing: Partial<Record<StandingKey, boolean>>; traits: TraitKey[] }> {
-    const saved = withLearned((await this.open(userId)).saved);
-    return { standing: standingOf(saved), traits: Object.keys(saved.traits ?? {}) as TraitKey[] };
+  async known(userId: string): Promise<{ standing: Partial<Record<StandingKey, boolean>>; traits: TraitKey[]; handsFree?: boolean }> {
+    const opened = await this.open(userId);
+    const saved = withLearned(opened.saved);
+    return { handsFree: !!opened.use.handsFree, standing: standingOf(saved), traits: Object.keys(saved.traits ?? {}) as TraitKey[] };
   }
 
   async saveStanding(userId: string, given: Partial<Record<StandingKey, boolean>>): Promise<void> {

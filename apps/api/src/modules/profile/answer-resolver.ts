@@ -68,6 +68,7 @@ export function normalizeQuestion(text: string): string {
   return (text ?? '')
     .toLowerCase()
     .replace(/\((required|optional)\)/g, ' ')
+    .replace(/(?<=\s)&(?=\s)/g, 'and')
     .replace(/\*/g, ' ')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')

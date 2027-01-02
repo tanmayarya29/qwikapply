@@ -71,7 +71,7 @@ function fits(q: InboxQuestion, answer: string): boolean {
   return chosen.length > 0 && chosen.length <= (takesSeveral(q) ? limitOf(q) : 1) && chosen.every((c) => q.options!.includes(c));
 }
 /** The question as the Inbox shows it. */
-function shown({ draftTries: _tries, draftTriedAt: _at, ...q }: InboxQuestion): InboxQuestion {
+function shown({ draftTries: _tries, draftTriedAt: _at, written: _written, ...q }: InboxQuestion): InboxQuestion {
   if (!isChoice(q) || !takesSeveral(q)) return q;
   const max = limitOf(q);
   return { ...q, multiple: true, ...(max < q.options!.length ? { max } : {}) };
@@ -520,6 +520,8 @@ export class InboxService {
     const groups = new Map<string, InboxQuestionGroupDto & { standing?: StandingKey; minSim?: number; labelSet?: Set<string> }>();
     for (const item of items) {
       for (const q of askable(item.payload)) {
+        // The app answers this one itself as soon as the form has nothing else open.
+        if (q.written && known?.handsFree) continue;
         const { id, standing } = topicOf(q);
         const ours = standing && { ...STANDING_QUESTIONS[standing], options: [...STANDING_QUESTIONS[standing].options], fieldType: 'radio', required: q.required, personal: true };
         const group = groups.get(id) ?? {

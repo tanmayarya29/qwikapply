@@ -44,6 +44,8 @@ export class AnswerFieldDto {
   @IsIn(FIELD_TYPES as unknown as string[]) fieldType!: (typeof FIELD_TYPES)[number];
   @IsOptional() @IsArray() @ArrayMaxSize(300) @IsString({ each: true }) @MaxLength(300, { each: true }) options?: string[];
   @IsBoolean() required!: boolean;
+  /** Takes several of its options; the answer has one per line. */
+  @IsOptional() @IsBoolean() multiple?: boolean;
 }
 
 export class AnswersRequestDto {

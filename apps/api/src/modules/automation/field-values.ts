@@ -137,7 +137,7 @@ export function fromInboxQuestion(q: InboxQuestion): ApplyField {
   return {
     key: q.key,
     label: q.label,
-    fieldType: takesSeveral(q) ? 'multiselect' : (q.fieldType as ApplyField['fieldType']),
+    fieldType: takesSeveral(q) || (q.fieldType === 'checkbox' && (q.options?.length ?? 0) > 2) ? 'multiselect' : (q.fieldType as ApplyField['fieldType']),
     required: true,
     selector: '',
     ...(q.options?.length ? { options: q.options.map((o) => ({ label: o, value: o })) } : {}),

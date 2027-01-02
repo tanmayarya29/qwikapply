@@ -33,6 +33,7 @@
         var d=document.createElement('div'); d.className='select__option'; d.setAttribute('role','option'); d.id='react-select-'+id+'-option-'+i; d.textContent=o.l;
         d.addEventListener('mousedown',function(e){e.preventDefault();});
         d.addEventListener('click',function(){
+          if(w.dataset.multi){ var chip=document.createElement('div'); chip.className='select__multi-value__label'; chip.textContent=o.l; w.querySelector('.select__value-container').prepend(chip); input.value=''; input.dataset.chosen=o.l; close(); return; }
           var sv=w.querySelector('.select__single-value'); if(!sv){sv=document.createElement('div');sv.className='select__single-value';w.querySelector('.select__value-container').prepend(sv);}
           sv.textContent=o.l; input.value=''; input.dataset.chosen=o.l; input.setAttribute('aria-invalid','false'); close();
         });

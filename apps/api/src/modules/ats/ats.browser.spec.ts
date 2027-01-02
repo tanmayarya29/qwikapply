@@ -60,6 +60,13 @@ beforeAll(async () => {
       res.end(read('greenhouse-form.html').replace('  <button type="submit"', `${more}<button type="submit"`));
       return;
     }
+    if (url === '/gh-list') {
+      // Since January 2027 some forms draw a question with several answers as a list instead of check boxes.
+      const list = `<div class="select" data-multi="1" data-options='["India","Germany","Prefer not to say"]'><label id="question_105[]-label" for="question_105[]">Citizenship*</label><div class="select__value-container"><input id="question_105[]" class="select__input" type="text" role="combobox" aria-required="true" autocomplete="off"></div></div>`;
+      res.setHeader('content-type', 'text/html');
+      res.end(read('greenhouse-form.html').replace('  <button type="submit"', `${list}<button type="submit"`));
+      return;
+    }
     const file = route[url];
     if (!file) {
       res.statusCode = 404;
@@ -522,6 +529,22 @@ describe('LeverAdapter DOM', () => {
   }, 30_000);
 });
 
+describe('Greenhouse lists that take several answers', () => {
+  it('picks each answer once, also when it fills the form again, and says which one is not there', async () => {
+    await page.goto(`${base}/gh-list`);
+    const gh = new GreenhouseAdapter(opts);
+    const options = ['India', 'Germany', 'Prefer not to say'].map((label, i) => ({ label, value: String(i) }));
+    const plan: ApplyPlan = { ref: ref('greenhouse'), applyUrl: `${base}/gh-list`, fields: [{ key: 'question_105[]', label: 'Citizenship', fieldType: 'multiselect', required: true, options }] };
+    const picked = () => page.locator('.select__multi-value__label').allTextContents();
+    for (let i = 0; i < 2; i++) {
+      expect((await gh.fill(page, plan, [{ key: 'question_105[]', value: ['India', 'Germany'] }])).failed).toEqual([]);
+      expect((await picked()).sort()).toEqual(['Germany', 'India']);
+    }
+    plan.fields[0].options!.push({ label: 'France', value: '9' });
+    expect((await gh.fill(page, plan, [{ key: 'question_105[]', value: ['France'] }])).failed).toHaveLength(1);
+  }, 40_000);
+});
+
 // --------------------------------------------------------------------- Ashby
 describe('AshbyAdapter DOM', () => {
   const ashby = new AshbyAdapter(opts);
@@ -683,6 +706,26 @@ describe('AshbyAdapter DOM', () => {
     const plan = await ashby.discoverFields!(page, base0());
     const required = Object.fromEntries(plan.fields.map((f) => [f.key, f.required]));
     expect(required).toMatchObject({ 'yn-class': true, 'yn-star': true, 'yn-optional': false });
+  }, 30_000);
+
+  it('reads the choices of a required list that shows them only once opened', async () => {
+    await page.goto(`${base}/ashby`);
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('data-field-path', 'pay');
+      d.innerHTML = '<label for="pay" class="_required_1">Expected salary</label><input id="pay" role="combobox" required>';
+      document.querySelector('[data-field-path]')!.parentElement!.appendChild(d);
+      const input = d.querySelector('input')!;
+      const close = () => d.querySelector('[role=listbox]')?.remove();
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') close();
+        if (e.key !== 'ArrowDown' || d.querySelector('[role=listbox]')) return;
+        d.insertAdjacentHTML('beforeend', '<div role="listbox"><div role="option">Up to 1,000,000 INR</div><div role="option">Over 1,000,000 INR</div></div>');
+      });
+    });
+    const plan = await ashby.discoverFields!(page, base0());
+    expect(plan.fields.find((f) => f.key === 'pay')?.options?.map((o) => o.label)).toEqual(['Up to 1,000,000 INR', 'Over 1,000,000 INR']);
+    expect(await page.locator('[role=option]').count()).toBe(0);
   }, 30_000);
 
   it('types a phone number into the number box, not the country list in front of it', async () => {

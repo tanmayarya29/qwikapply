@@ -22,6 +22,8 @@ export interface InboxQuestion {
   terms?: { id: string; company: string; refusable: boolean };
   /** An answer AI wrote from the resume, for the user to check. Never sent unless they use it. */
   draft?: string;
+  /** The draft goes on the form as it is, for a user who lets the app answer by itself: nothing to ask. */
+  written?: boolean;
   /** How often a draft was tried without one worth keeping, and when last. */
   draftTries?: number;
   draftTriedAt?: string;
