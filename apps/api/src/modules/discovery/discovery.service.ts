@@ -32,6 +32,7 @@ export class DiscoveryService implements OnApplicationBootstrap {
   /** Replaceable in tests. */
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
   interCompanyDelayMs = 1000;
+  private syncing = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -282,7 +283,14 @@ export class DiscoveryService implements OnApplicationBootstrap {
   /** Cron: every 3 hours, sync every board in our list and all ATS-backed ones that someone follows or that have open jobs here, then match the affected users. */
   @Cron(CronExpression.EVERY_3_HOURS)
   async runScheduledSync() {
-    await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
+    // On a computer that sleeps, a pass can outlast its lock. A second one beside it would only read the same boards twice.
+    if (this.syncing) return;
+    this.syncing = true;
+    try {
+      await this.runLocked('discovery-sync', 2.5 * 60 * 60, () => this.syncAll());
+    } finally {
+      this.syncing = false;
+    }
   }
 
   /** A new install has no jobs at all, so it fetches them now instead of at the next 3-hour tick. */
@@ -315,6 +323,8 @@ export class DiscoveryService implements OnApplicationBootstrap {
             })),
           ],
         },
+        // Longest unread first: a laptop that sleeps or restarts halfway goes on with the rest next time, not with the same ones again.
+        orderBy: { lastScrapedAt: { sort: 'asc', nulls: 'first' } },
         select: { id: true, name: true, atsProvider: true, careerMonitors: { where: { isActive: true }, select: { userId: true } } },
       });
       this.logger.log(`Discovery sync for ${companies.length} ATS-backed compan${companies.length === 1 ? 'y' : 'ies'}`);

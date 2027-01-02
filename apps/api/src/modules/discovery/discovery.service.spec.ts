@@ -230,6 +230,19 @@ describe('DiscoveryService.runScheduledSync', () => {
     expect(order).toEqual(['g1', 'a1', 'g2']);
   });
 
+  it('goes on with the boards unread for longest, and never runs beside an unfinished pass', async () => {
+    const { svc, prisma } = setup(null);
+    let finish = () => {};
+    prisma.company.findMany.mockImplementation(() => new Promise((r) => { finish = () => r([]); }));
+    const first = svc.runScheduledSync();
+    await vi.waitFor(() => expect(prisma.company.findMany).toHaveBeenCalled());
+    await svc.runScheduledSync();
+    expect(prisma.company.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.company.findMany.mock.calls[0][0].orderBy).toEqual({ lastScrapedAt: { sort: 'asc', nulls: 'first' } });
+    finish();
+    await first;
+  });
+
   it('does nothing when another instance holds the lock', async () => {
     const { svc, prisma, ephemeral } = setup(null);
     ephemeral.acquireLock.mockResolvedValue(false);
