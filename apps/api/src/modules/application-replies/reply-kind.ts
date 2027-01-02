@@ -1,11 +1,14 @@
 /** Tells what an employer's email about an application says. Pure and local: no email text goes to an AI service. */
 
-export type ReplyKind = 'offer' | 'rejection' | 'assessment' | 'interview' | 'received';
+export type ReplyKind = 'offer' | 'rejection' | 'assessment' | 'assessment_done' | 'interview' | 'received';
 
 const REJECTION = /\b(?:not (?:be )?(?:moving|move|progress\w*|proceed\w*|going|continu\w*) (?:forward|ahead|further|with)\b(?! until)|(?:decided|chosen|chose) (?:not )?to (?:not )?(?:proceed|move forward|pursue|go) (?:with )?(?:other|another|forward|further)|(?:pursue|proceed with|move forward with|moving forward with|selected|focus on) (?:other|another) (?:candidates?|applicants?)|regret to inform|position has (?:now |already )?been filled|(?:not|n['’]t) (?:been )?selected|unable to (?:offer you|move forward|proceed)|no longer (?:under consideration|being considered))/i;
 const OFFER = /\b(?:offer of employment|pleased to (?:extend|offer)(?: you)?|extend (?:you )?an offer|your offer letter)\b/i;
 const TEST_SITE = /\b(?:hackerrank|codility|codesignal|hackerearth|testgorilla|mettl|coderbyte|glider\.ai)\b/i;
 const ASSESSMENT = /\b(?:complete|take|taking|invit\w+|start|begin|finish|attempt)\b[^.!?\n]{0,70}\b(?:assessment|coding (?:challenge|test|exercise)|take[- ]home|online test|technical test)\b/i;
+const TEST = String.raw`(?:assessment|coding (?:challenge|test|exercise)|take[- ]home|online test|technical test)`;
+const TEST_DONE = new RegExp(String.raw`\b${TEST} (?:is |was |has been )?(?:completed|submitted|received)\b|\byou(?:['’]ve| have)? (?:successfully )?(?:completed|finished|submitted)\b[^.!?\n]{0,70}\b${TEST}\b`, 'i');
+const NOT_DONE = /\b(?:once|when|after|until|unless|not|n['’]t|yet|before)\b/i;
 const INTERVIEW = new RegExp(
   [
     String.raw`\binterview (?:invitation|invite|confirmation|confirmed|scheduled|reminder)\b`,
@@ -30,6 +33,7 @@ export function replyKind(subject: string, text: string): ReplyKind | null {
   const says = (re: RegExp) => plain.some((s) => re.test(s));
   if (sentences.some((s) => REJECTION.test(s) && !/\bif\b/i.test(s))) return 'rejection';
   if (says(OFFER)) return 'offer';
+  if (plain.some((s) => TEST_DONE.test(s) && !NOT_DONE.test(s))) return 'assessment_done';
   if (says(ASSESSMENT) || (says(TEST_SITE) && says(/\b(?:invit\w+|assessment|test|challenge)\b/i))) return 'assessment';
   if (says(INTERVIEW)) return 'interview';
   return sentences.some((s) => RECEIVED.test(s)) ? 'received' : null;
@@ -50,7 +54,9 @@ const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').
 /** The one application an email is about: by company, and by job title when there are several at that company. */
 export function applicationFor<T extends { company: string; title: string }>(mail: { from: string; subject: string; text: string }, applications: T[]): { company: string; application: T | null } | null {
   const sender = mail.from.replace(/<[^>]*>/, ' ');
-  const at = applications.filter((a) => namesCompany(`${sender}\n${mail.subject}`, a.company));
+  // A test site writes in its own name, and may name the employer only in the text.
+  const where = `${sender}\n${mail.subject}${TEST_SITE.test(mail.from) ? `\n${mail.text}` : ''}`;
+  const at = applications.filter((a) => namesCompany(where, a.company));
   if (!at.length) return null;
   // The longest name wins: "Scale AI" over "Scale".
   const company = at.reduce((best, a) => (a.company.length > best.length ? a.company : best), '');

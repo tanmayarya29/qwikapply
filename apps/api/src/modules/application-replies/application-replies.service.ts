@@ -12,11 +12,12 @@ const DAY = 86_400_000;
 const FIRST_LOOK_DAYS = 30;
 const SENT = ['submitted', 'applied', 'screening', 'interviewing'];
 
-const STATUS: Record<ReplyKind, string> = { offer: 'offered', interview: 'interviewing', assessment: 'interviewing', rejection: 'rejected', received: 'submitted' };
+const STATUS: Record<ReplyKind, string> = { offer: 'offered', interview: 'interviewing', assessment: 'interviewing', assessment_done: 'interviewing', rejection: 'rejected', received: 'submitted' };
 const SAYS: Record<ReplyKind, (company: string) => string> = {
   offer: (c) => `${c} wrote about an offer`,
   interview: (c) => `${c} wrote about an interview`,
   assessment: (c) => `${c} sent you a test to take`,
+  assessment_done: (c) => `You finished the test for ${c}`,
   rejection: (c) => `${c} decided not to go on with your application`,
   received: (c) => `${c} confirmed that your application arrived`,
 };
@@ -50,7 +51,8 @@ export class ApplicationRepliesService {
     for (const { userId } of mailboxes) {
       if (paused.has(userId)) continue;
       try {
-        const key = `application-replies:${userId}`;
+        // A new number looks back over the whole time once more, for what an earlier version did not know. Nothing counts twice.
+        const key = `application-replies:2:${userId}`;
         const last = Number(await this.ephemeral.get(key)) || 0;
         // An hour twice rather than an email missed; each is counted once below.
         const since = new Date(Math.max(last - 2 * 3_600_000, now.getTime() - FIRST_LOOK_DAYS * DAY));
@@ -72,6 +74,7 @@ export class ApplicationRepliesService {
     const applications = rows.map((r) => ({ ...r, title: r.job.title, company: r.job.company?.name ?? '' })).filter((a) => a.company);
     const mails = (await this.gmail.applicationMail(userId, since)).sort((a, b) => a.date.getTime() - b.date.getTime());
     let changed = 0;
+    const found: { mail: ApplicationMail; kind: ReplyKind; company: string; application: { id: string; status: string } | null }[] = [];
     for (const mail of mails) {
       const kind = replyKind(mail.subject, mail.text);
       if (!kind) continue;
@@ -81,15 +84,19 @@ export class ApplicationRepliesService {
         return !!sent && sent.getTime() <= mail.date.getTime() + 10 * 60_000;
       });
       const about = applicationFor(mail, sentBefore);
-      if (!about) continue;
-      if (await this.record(userId, kind, about.company, about.application, mail)) changed++;
+      if (about) found.push({ mail, kind, ...about });
+    }
+    for (const [i, f] of found.entries()) {
+      const done = f.kind === 'assessment' && found.slice(i + 1).some((g) => g.kind === 'assessment_done' && g.company === f.company);
+      if (await this.record(userId, f.kind, f.company, f.application, f.mail, done)) changed++;
     }
     return changed;
   }
 
-  private async record(userId: string, kind: ReplyKind, company: string, app: { id: string; status: string } | null, mail: ApplicationMail): Promise<boolean> {
-    const says = SAYS[kind](company);
-    const good = kind === 'interview' || kind === 'assessment' || kind === 'offer';
+  private async record(userId: string, kind: ReplyKind, company: string, app: { id: string; status: string } | null, mail: ApplicationMail, done: boolean): Promise<boolean> {
+    let says = SAYS[kind](company);
+    // A test the user has finished since is no news.
+    const good = !done && (kind === 'interview' || kind === 'assessment' || kind === 'offer');
     if (!app) {
       // Several applications there and no title: the user still hears good news, once.
       const key = `application-reply:${userId}:${mail.messageId ?? mail.date.getTime()}`;
@@ -100,6 +107,7 @@ export class ApplicationRepliesService {
     }
     const seen = await this.prisma.applicationTimeline.findFirst({ where: { applicationId: app.id, metadata: { path: ['emailId'], equals: mail.messageId ?? mail.date.toISOString() } }, select: { id: true } });
     if (seen) return false;
+    if (kind === 'assessment' && (await this.prisma.applicationTimeline.findFirst({ where: { applicationId: app.id, metadata: { path: ['reply'], equals: 'assessment' } }, select: { id: true } }))) says = `${company} reminded you of its test`;
     const status = STATUS[kind];
     // A receipt only settles what was not certain yet, and a later stage is never taken back by an interview email.
     if (kind === 'received' && app.status !== 'needs_input') return false;

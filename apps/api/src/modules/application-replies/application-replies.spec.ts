@@ -8,6 +8,8 @@ describe('what an employer’s email says', () => {
     ['Next steps', 'Could you share your availability for a call this week?', 'interview'],
     ['Your application to Acme', 'Please book a slot: https://calendly.com/acme/30min', 'interview'],
     ['Acme online test', 'Please complete the coding assessment within 5 days.', 'assessment'],
+    ['Assessment completed: Industry Coding Assessment', 'You have completed the Industry Coding Assessment on December 31st.', 'assessment_done'],
+    ['Reminder', 'You have not completed the coding assessment yet. Please complete the coding assessment today.', 'assessment'],
     ['Your application', 'Thank you for your interest in Acme. Unfortunately, we will not be moving forward with your application.', 'rejection'],
     ['Update', 'After careful review we have decided to move forward with other candidates. We enjoyed the interview.', 'rejection'],
     ['Good news', 'We are pleased to extend you an offer for this role.', 'offer'],
@@ -50,7 +52,7 @@ describe('the stage of an application', () => {
         findMany: async () => rows.map((r) => ({ ...r })),
         updateMany: async ({ where, data }: any) => ({ count: rows.filter((r) => r.id === where.id && where.status.in.includes(r.status)).map((r) => Object.assign(r, data)).length }),
       },
-      applicationTimeline: { findFirst: async ({ where }: any) => timeline.find((t) => t.metadata.emailId === where.metadata.equals) ?? null, create: async ({ data }: any) => timeline.push(data) },
+      applicationTimeline: { findFirst: async ({ where }: any) => timeline.find((t) => t.metadata[where.metadata.path[0]] === where.metadata.equals) ?? null, create: async ({ data }: any) => timeline.push(data) },
       inboxItem: { updateMany: vi.fn(async () => ({ count: 0 })) },
     };
     const notify = vi.fn(async (_u: string, _n: any) => undefined);
@@ -70,6 +72,16 @@ describe('the stage of an application', () => {
     // The first look goes back 30 days, later ones only a little.
     const since = t.gmail.applicationMail.mock.calls.map((c: any[]) => (now.getTime() - c[1].getTime()) / 3_600_000);
     expect(since).toEqual([720, 2]);
+  });
+  it('counts reminders of one test as one test, and none once it is finished', async () => {
+    const test = { from: 'CodeSignal <no-reply@codesignal.com>', subject: 'Complete the Acme assessment', text: 'Please complete the coding assessment.' };
+    const open = build([test, { ...test, subject: 'Reminder: complete the Acme assessment' }]);
+    await open.svc.runOnce(now);
+    expect(open.timeline.map((e: any) => e.details)).toEqual(['Acme sent you a test to take, by email.', 'Acme reminded you of its test, by email.']);
+    const t = build([test, { from: 'CodeSignal <no-reply@codesignal.com>', subject: 'Assessment completed', text: 'You have completed the coding assessment. Your score will be shared with Acme.', date: new Date('2027-01-02T10:00:00Z') }]);
+    await t.svc.runOnce(now);
+    expect(t.timeline.map((e: any) => e.details)).toEqual(['Acme sent you a test to take, by email.', 'You finished the test for Acme, by email.']);
+    expect(t.notify).not.toHaveBeenCalled();
   });
   it('takes a later rejection, quietly', async () => {
     const t = build([invite, { subject: 'Update', text: 'We will not be moving forward.', date: new Date('2027-01-02T10:00:00Z') }]);
