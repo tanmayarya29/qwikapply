@@ -21,6 +21,7 @@
     "db:seed": "ts-node prisma/seed.ts",
     "migrate:encrypt-credentials": "ts-node scripts/migrate-encrypt-credentials.ts",
     "openapi": "nest build && node dist/openapi.js",
+    "captcha:results": "ts-node scripts/captcha-results.ts",
     "captcha:practice": "ts-node scripts/captcha-practice.ts",
     "user:set-password": "ts-node scripts/set-password.ts",
     "user:set-admin": "ts-node scripts/set-admin.ts",

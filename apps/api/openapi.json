@@ -4127,6 +4127,46 @@
         ]
       }
     },
+    "/api/v1/extension/page/{applicationId}/check": {
+      "post": {
+        "operationId": "ExtensionController_pageCheck",
+        "parameters": [
+          {
+            "name": "applicationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Extension"
+        ]
+      }
+    },
     "/api/v1/extension/page/{applicationId}/result": {
       "post": {
         "operationId": "ExtensionController_pageResult",
@@ -13048,6 +13088,38 @@
         },
         "required": [
           "url"
+        ]
+      },
+      "PageCheckDto": {
+        "type": "object",
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "enum": [
+              "hcaptcha",
+              "recaptcha",
+              "turnstile",
+              "other"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "closed",
+              "left"
+            ]
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "vendor",
+          "state",
+          "seconds"
         ]
       },
       "PageResultDto": {

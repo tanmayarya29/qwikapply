@@ -6,10 +6,10 @@
  * No chrome.* usage: the messages to the server come in as `api`, so it runs under jsdom.
  */
 import { wait } from '../shared/wait';
-import type { AnswerResult, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
+import type { AnswerResult, CheckSeen, FieldDescriptor, PageOutcome, PageStarted, ResumeFile, SavedAnswer } from '../shared/types';
 import { FieldItem, RunOptions, runAutofill, watchForNewFields } from './autofill';
 import { FieldTarget, Root, collectFields, fileContextText, highlight, queryControls } from './dom';
-import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, findUserForm, hasNextStep, humanCheckOpen, isRefused, isSent, openQuestions, readJob } from './page';
+import { currentValue, embeddedForm, findApplicationForm, findObstacle, findSend, findUserForm, hasNextStep, isRefused, isSent, openHumanCheck, openQuestions, readJob } from './page';
 import type { PanelItem, PanelView } from './panel';
 import { AccountApi, createAccountFlow } from './account-flow';
 import { createWorkdayAccountFlow, isWorkdayHost } from './workday-account';
@@ -22,6 +22,8 @@ export interface FlowApi {
   /** Takes the one allowed attempt; rejects when it may not be sent. */
   claimSubmit: (applicationId: string, url: string) => Promise<unknown>;
   report: (applicationId: string, outcome: PageOutcome, pageUrl: string) => Promise<unknown>;
+  /** Notes that a human check showed or went away, so its performance can be measured. */
+  check?: (applicationId: string, check: CheckSeen) => Promise<unknown>;
   /** Keeps answers the user typed, when they ask for it. */
   saveAnswers: (answers: SavedAnswer[]) => Promise<{ saved: number }>;
 }
@@ -72,12 +74,32 @@ export function createFlow(o: FlowOptions) {
   let steady = 0;
   const ROUND_STEADY = 3;
 
+  let clock: { vendor: CheckSeen['vendor']; at: number } | null = null;
+  const noteCheck = (vendor: CheckSeen['vendor'], state: CheckSeen['state'], at: number) => {
+    if (started) void api.check?.(started.applicationId, { vendor, state, seconds: Math.round((Date.now() - at) / 1000) }).catch(() => undefined);
+  };
+  function endCheck(state: 'closed' | 'left') {
+    if (clock) noteCheck(clock.vendor, state, clock.at);
+    clock = null;
+  }
+  /** Whether a human check is open. The first sight is noted at once: answering it can load another page. */
+  function checkOpen(): boolean {
+    const vendor = openHumanCheck(doc);
+    if (!vendor) endCheck('closed');
+    else if (!clock) {
+      clock = { vendor, at: Date.now() };
+      noteCheck(vendor, 'shown', clock.at);
+    }
+    return !!vendor;
+  }
+
   /** Leaves this form. Only offered while it can't have been sent. */
   async function skip() {
     const pressed = phase === 'sending';
     if (phase === 'over') return;
     phase = 'over';
     stopWatch?.();
+    endCheck('left');
     say('Opening the next one…');
     if (pressed && started) await api.report(started.applicationId, 'not_sent', url()).catch(() => undefined);
     await o.round!.skip();
@@ -188,7 +210,7 @@ export function createFlow(o: FlowOptions) {
     const needs = open.filter((t) => known.get(t.elements[0]) !== 'yours');
     const done = items.filter((i) => !isOpen(i.target) && currentValue(i.target)).map((i) => i.target);
 
-    const check = humanCheckOpen(doc);
+    const check = checkOpen();
     const send = findSend(form);
     const next = !send && hasNextStep(form);
     const ready = !open.length && !check;
@@ -216,6 +238,7 @@ export function createFlow(o: FlowOptions) {
   }
 
   async function finish(outcome: PageOutcome, why = 'The site did not accept the form. Fix the marked fields, then send it again.') {
+    if (outcome === 'submitted') endCheck('closed');
     await api.report(started!.applicationId, outcome, url()).catch(() => undefined);
     if (outcome === 'not_sent') {
       problem = why;
@@ -254,7 +277,7 @@ export function createFlow(o: FlowOptions) {
     const form = root();
     const send = findSend(form);
     // The page may have changed since the panel was drawn.
-    if (!send || openQuestions(form).length || humanCheckOpen(doc)) return o.render(view());
+    if (!send || openQuestions(form).length || checkOpen()) return o.render(view());
     if (form instanceof (doc.defaultView as any).HTMLFormElement && !(form as unknown as HTMLFormElement).noValidate && !(form as unknown as HTMLFormElement).reportValidity()) {
       problem = 'The site marks a field that needs fixing.';
       return o.render(view());
@@ -276,11 +299,14 @@ export function createFlow(o: FlowOptions) {
       await sleep(1000);
       if ((phase as string) !== 'sending') return; // the user went on to the next one
       if (isSent(doc)) return finish('submitted');
-      if (humanCheckOpen(doc)) {
+      if (checkOpen()) {
         if (!asked) say('The site asks for a human check. Please do it yourself and finish on the page.', { actions: o.round ? [roundActions()[0]] : [] });
         asked = true;
         // Still open after all this time: the site has not taken the form.
-        if (i > 600) return finish('not_sent', 'The check was not done in time, so nothing was sent.');
+        if (i > 600) {
+          endCheck('left');
+          return finish('not_sent', 'The check was not done in time, so nothing was sent.');
+        }
         continue; // the user is busy with it
       }
       if (asked) {

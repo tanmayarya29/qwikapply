@@ -2020,6 +2020,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/extension/page/{applicationId}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionController_pageCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/extension/page/{applicationId}/result": {
         parameters: {
             query?: never;
@@ -5049,6 +5065,13 @@ export interface components {
             /** Format: uri */
             url: string;
             round?: boolean;
+        };
+        PageCheckDto: {
+            /** @enum {string} */
+            vendor: "hcaptcha" | "recaptcha" | "turnstile" | "other";
+            /** @enum {string} */
+            state: "shown" | "closed" | "left";
+            seconds: number;
         };
         PageResultDto: {
             /**
@@ -9288,6 +9311,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PageSubmitDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    ExtensionController_pageCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageCheckDto"];
             };
         };
         responses: {

@@ -181,6 +181,14 @@ export class PageResultDto {
   @IsOptional() @IsString() @MaxLength(2048) pageUrl?: string;
 }
 
+export const CHECK_VENDORS = ['hcaptcha', 'recaptcha', 'turnstile', 'other'] as const;
+/** A human check the user met while sending a form: how long it was open, never what they answered. */
+export class PageCheckDto {
+  @IsIn(CHECK_VENDORS as unknown as string[]) vendor!: (typeof CHECK_VENDORS)[number];
+  @IsIn(['shown', 'closed', 'left']) state!: 'shown' | 'closed' | 'left';
+  @IsInt() @Min(0) @Max(86_400) seconds!: number;
+}
+
 export const REACH_KINDS = ['request', 'message'] as const;
 /** The person LinkedIn's search shows, whom the extension is about to write to. */
 export class ReachClaimDto {

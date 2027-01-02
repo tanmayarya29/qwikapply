@@ -12,7 +12,7 @@ const WHO = { userId: 'u1', applicationId: 'a1', label: 'Engineer at Acme' };
 function build(answers: any[], o: { chat?: any; locked?: boolean } = {}) {
   let now = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
-  const page: any = { waitForTimeout: vi.fn(async (ms: number) => { now += ms; }) };
+  const page: any = { frames: () => [{ url: () => 'https://newassets.hcaptcha.com/captcha/v1/x' }], waitForTimeout: vi.fn(async (ms: number) => { now += ms; }) };
   const pictures: any = {
     chatOf: vi.fn(async () => (o.chat === undefined ? { chatId: '7', timezone: 'UTC' } : o.chat)),
     show: vi.fn(async () => undefined),
@@ -38,6 +38,13 @@ describe('a check answered from its picture', () => {
     expect(await t.svc.ask(t.page, WHO)).toBe('passed');
     expect(vi.mocked(captcha.enterCaptchaAnswer).mock.calls).toEqual([[t.page, { do: 'answer', squares: [1, 2] }]]);
     expect(t.ephemeral.releaseLock).toHaveBeenCalled();
+  });
+
+  it('records how it went, never what was picked', async () => {
+    const t = build([null, null, { do: 'answer', squares: [1, 2] }]);
+    const record = vi.fn(async () => undefined);
+    await t.svc.ask(t.page, { ...WHO, record });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ via: 'telegram', vendor: 'hcaptcha', shapes: ['squares'], pictures: 1, answers: 1, answerSeconds: [2], seconds: 3, result: 'passed' });
   });
 
   it('gives up in under two minutes without an answer, having entered nothing', async () => {

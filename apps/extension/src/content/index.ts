@@ -51,6 +51,7 @@ if (!window.__qwikapplyLoaded) {
         claimSubmit: (applicationId, url) => send({ type: 'pageSubmit', applicationId, url, round: !!round }),
         saveAnswers: (answers) => send<{ saved: number }>({ type: 'saveAnswers', answers }),
         report: (applicationId, outcome, pageUrl) => send({ type: 'pageResult', applicationId, outcome, pageUrl }),
+        check: (applicationId, check) => send({ type: 'pageCheck', applicationId, check }),
       },
     });
     ui = {
