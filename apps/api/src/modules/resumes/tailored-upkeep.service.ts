@@ -24,7 +24,29 @@ export class TailoredUpkeepService {
 
   @Cron('2-59/10 * * * *')
   async run(): Promise<void> {
-    await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'tailored-resume-upkeep', 9 * 60, () => this.runOnce());
+    await runScheduled({ prisma: this.prisma, ephemeral: this.ephemeral, logger: this.logger }, 'tailored-resume-upkeep', 9 * 60, async () => {
+      const mended = await this.runOnce();
+      return mended + (await this.saveMissingPdfs());
+    });
+  }
+
+  /**
+   * A PDF that could not be saved (storage or the computer was away) is made again. Without this the application goes
+   * out with the older PDF. Saving one moves updatedAt by a moment too, hence the minute.
+   */
+  async saveMissingPdfs(now = Date.now()): Promise<number> {
+    const settled = new Date(now - 5 * 60_000);
+    const rows = await this.prisma.$queryRaw<{ id: string; userId: string }[]>`
+      SELECT r."id", r."userId" FROM "resumes" r
+      WHERE r."type" = 'tailored' AND r."updatedAt" < ${settled}
+        AND (r."renderedAt" IS NULL OR r."renderedAt" < r."updatedAt" - interval '1 minute')
+        AND EXISTS (SELECT 1 FROM "applications" a WHERE a."resumeId" = r."id" AND a."submitAttemptedAt" IS NULL
+          AND a."archivedAt" IS NULL AND a."status" IN ('matched', 'needs_input', 'queued'))
+      ORDER BY r."updatedAt" DESC LIMIT ${PER_RUN}`;
+    let saved = 0;
+    for (const r of rows) if (await this.renderer.request(r.userId, r.id)) saved++;
+    if (rows.length) this.logger.log(`Saved ${saved} of ${rows.length} missing resume PDFs`);
+    return saved;
   }
 
   async runOnce(): Promise<number> {
