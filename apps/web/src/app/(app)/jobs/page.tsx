@@ -53,7 +53,7 @@ const SOURCE_GROUP_META: { kind: JobSourceSummary['kind']; title: string; subtit
   { kind: 'ats', title: 'Company career pages', subtitle: 'Read every 3 hours. We can send applications on Greenhouse, Lever, Ashby and Workable.' },
   { kind: 'feed', title: 'Public job boards', subtitle: 'Read every 6 hours: remote boards, Germany, Sweden, Recruitee and Personio.' },
   { kind: 'extension', title: 'Through the browser extension', subtitle: 'Read from the sites you are signed in to in Chrome: LinkedIn, Instahyre, Naukri and Foundit.' },
-  { kind: 'connector', title: 'Boards that need a free key', subtitle: 'USAJOBS, Adzuna and The Muse. Whoever runs QwikApply adds the keys to its .env file.' },
+  { kind: 'connector', title: 'Boards that need a key', subtitle: 'USAJOBS, Adzuna and The Muse. Whoever runs QwikApply adds the keys to its .env file. Adzuna and The Muse are free for your own job search only.' },
 ];
 
 export default function JobsPage() {

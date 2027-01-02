@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { JobFeedsService } from './job-feeds.service';
 import {
   mapAdzuna,
@@ -18,7 +18,9 @@ import {
 const fetchJson = vi.hoisted(() => vi.fn());
 const fetchText = vi.hoisted(() => vi.fn());
 vi.mock('../ats/ats-http', () => ({ atsFetchJson: fetchJson, atsFetchText: fetchText }));
+beforeEach(() => vi.stubEnv('QWIKAPPLY_PERSONAL_FEEDS', 'true'));
 afterEach(() => {
+  vi.unstubAllEnvs();
   fetchJson.mockReset();
   fetchText.mockReset();
 });
@@ -151,6 +153,14 @@ describe('new public feeds and keyed country connectors', () => {
     expect(per[0]).toMatchObject({ source: 'personio', externalId: 'examplede:55', location: 'Munich', companyName: 'ExampleDE' });
   });
 
+  it('never makes up a place or a company', () => {
+    expect(mapArbeitnow({ slug: 's', company_name: 'A', title: 'Dev', url: 'https://www.arbeitnow.com/jobs/s' })?.location).toBe('');
+    expect(mapRecruitee({ name: 'A', slug: 'a' }, { id: 1, title: 'Dev', careers_url: 'https://a.test/1' })?.location).toBe('');
+    expect(mapTheMuse({ id: 1, name: 'Dev', company: { name: 'A' }, refs: { landing_page: 'https://www.themuse.com/jobs/a/1' } })?.location).toBe('');
+    expect(mapAdzuna('gb', { id: 1, title: 'Dev', redirect_url: 'https://www.adzuna.co.uk/jobs/land/ad/1' })).toBeNull();
+    expect(mapWwrRss('<rss><channel><item><title>Dev</title><link>https://weworkremotely.com/remote-jobs/x</link></item></channel></rss>')).toEqual([]);
+  });
+
   it('maps USAJOBS, Adzuna, and The Muse with host guards', () => {
     expect(mapUsaJobs({
       MatchedObjectId: 'u1',
@@ -186,6 +196,33 @@ describe('JobFeedsService.syncAll', () => {
     expect(updates.filter((u: any) => u.where.scrapedAt?.lt).map((u: any) => u.where.platform)).toEqual([
       'himalayas', 'jobicy', 'remoteok', 'platsbanken', 'remotive', 'weworkremotely', 'arbeitnow', 'recruitee', 'personio',
     ]);
+  });
+
+  it('reads Remotive and Arbeitnow only on a personal install, and closes their jobs elsewhere', async () => {
+    for (const value of ['', 'false']) {
+      vi.stubEnv('QWIKAPPLY_PERSONAL_FEEDS', value);
+      fetchJson.mockClear();
+      serve([]);
+      const { svc, prisma } = setup();
+      await svc.syncAll();
+      expect(fetchJson.mock.calls.map((c: any) => hostOf(c[0])).filter((h: string) => /remotive|arbeitnow/.test(h))).toEqual([]);
+      for (const platform of ['remotive', 'arbeitnow']) {
+        expect(prisma.jobListing.updateMany).toHaveBeenCalledWith({ where: { platform, isActive: true }, data: { isActive: false } });
+      }
+    }
+  });
+
+  it('reads the other boards when one does not answer, and reports it', async () => {
+    serve([]);
+    const other = fetchJson.getMockImplementation()!;
+    fetchJson.mockImplementation(async (url: string) => {
+      if (hostOf(url) === 'bunq.recruitee.com') throw new Error('HTTP 404');
+      if (hostOf(url) === 'channable.recruitee.com') return { offers: [{ id: 1, title: 'Software Engineer', careers_url: 'https://jobs.channable.com/o/se' }] };
+      return other(url);
+    });
+    const { svc, prisma } = setup();
+    await expect(svc.syncAll()).rejects.toThrow('recruitee: bunq HTTP 404');
+    expect(prisma.jobListing.upsert.mock.calls.map((c: any) => c[0].create.platform)).toContain('recruitee');
   });
 
   it('skips a job the company’s own board already lists', async () => {

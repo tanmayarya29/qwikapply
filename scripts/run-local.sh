@@ -65,6 +65,10 @@ export QWIKAPPLY_LOCAL_AI=true
 # The login vault takes real sites only when the owner of this computer put this in .env (see apps/extension/README.md).
 export QWIKAPPLY_REAL_LOGINS="$(sed -n 's/^QWIKAPPLY_REAL_LOGINS=//p' .env | tail -1)"
 
+# Two job feeds allow personal use only (see .env.example). Turn them off here with QWIKAPPLY_PERSONAL_FEEDS=false in .env.
+QWIKAPPLY_PERSONAL_FEEDS="$(sed -n 's/^QWIKAPPLY_PERSONAL_FEEDS=//p' .env | tail -1)"
+export QWIKAPPLY_PERSONAL_FEEDS="${QWIKAPPLY_PERSONAL_FEEDS:-true}"
+
 echo "1/4 Starting the database"; "${COMPOSE[@]}" up -d --wait
 # Only reinstall packages when node_modules is missing or a package manifest/lockfile changed (override with FORCE_INSTALL=1).
 DEPS_HASH=$(node -e '

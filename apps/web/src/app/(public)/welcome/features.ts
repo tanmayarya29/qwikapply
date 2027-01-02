@@ -43,7 +43,7 @@ export const ALL = [
     title: 'Finding jobs',
     items: [
       'Company career pages on Greenhouse, Lever, Ashby, Workable and SmartRecruiters',
-      'Public job boards: Himalayas, Jobicy, Remote OK, Remotive, We Work Remotely, Arbeitnow and Sweden’s JobTech',
+      'Public job boards: Himalayas, Jobicy, Remote OK, We Work Remotely and Sweden’s JobTech. On your own computer also Remotive and Arbeitnow',
       'Career pages on Recruitee and Personio',
       'Job alert emails from LinkedIn, Indeed, Instahyre, Naukri and Foundit',
       'Follow companies and watch their career pages',
