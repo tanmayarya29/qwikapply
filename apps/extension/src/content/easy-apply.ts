@@ -5,7 +5,7 @@
  * empty required field, and stops at any login wall, human check or warning. The waits only let the page render.
  * Written against generic dialog patterns (role=dialog, buttons by accessible name). No chrome.* usage, so it runs under jsdom.
  */
-import { wait } from '../shared/wait';
+import { looks, wait } from '../shared/wait';
 import type { FieldDescriptor, FillResult, ResumeFile } from '../shared/types';
 import { FetchAnswers, FieldItem, runAutofill } from './autofill';
 import { collectFields, extractLabel, fileContextText, fillText } from './dom';
@@ -205,7 +205,7 @@ export function findSubmit(doc: Document): HTMLElement | null {
 export async function fillEasyApply(doc: Document, deps: FillDeps): Promise<FillResult> {
   const sleep = deps.sleep ?? realSleep;
   const settle = () => sleep(deps.settleMs !== undefined ? deps.settleMs : jitter(650));
-  const polls = deps.polls ?? 40;
+  const polls = deps.polls ?? looks(40);
   const pollMs = deps.pollMs ?? 250;
 
   async function waitFor<T>(fn: () => T | null | false | undefined): Promise<T | null> {
@@ -315,7 +315,7 @@ export async function closeSentNotice(doc: Document, sleep: (ms: number) => Prom
   const modal = findModal(doc);
   if (!modal || !detectConfirmation(doc)) return;
   findButton(modal, /^(done|dismiss|close|not now)$/i)?.click();
-  for (let i = 0; i < 10 && findModal(doc); i++) await sleep(200);
+  for (let i = 0; i < looks(10) && findModal(doc); i++) await sleep(200);
 }
 
 const SAVE_PROMPT_RE = /save this application|discard (?:this )?application|application will be discarded/i;
@@ -348,7 +348,7 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
   const alreadyPrompted = findDiscardButton(doc);
   if (alreadyPrompted) {
     alreadyPrompted.click();
-    for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+    for (let j = 0; j < looks(10) && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
     return !findModal(doc) && !findDiscardButton(doc);
   }
   const modal = findModal(doc);
@@ -356,12 +356,12 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
   const dismiss = findButton(modal, /^(dismiss|close|cancel)$/i);
   if (!dismiss) return false;
   dismiss.click();
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < looks(10); i++) {
     await sleep(200);
     const discard = findDiscardButton(doc);
     if (discard) {
       discard.click();
-      for (let j = 0; j < 10 && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
+      for (let j = 0; j < looks(10) && (findModal(doc) || findDiscardButton(doc)); j++) await sleep(200);
       return !findModal(doc) && !findDiscardButton(doc);
     }
     if (!findModal(doc)) return true;
@@ -376,7 +376,7 @@ export async function closeEasyApplyModal(doc: Document, sleep: (ms: number) => 
 export async function pressSubmit(doc: Document, opts: { sleep?: (ms: number) => Promise<void>; maxChecks?: number } = {}): Promise<'submitted' | 'unconfirmed' | 'captcha' | 'warning' | 'login_wall'> {
   const sleep = opts.sleep ?? realSleep;
   let btn = findSubmit(doc);
-  for (let i = 0; !btn && i < 20; i++) {
+  for (let i = 0; !btn && i < looks(20); i++) {
     const wall = detectBlocker(doc);
     if (wall) return wall;
     await sleep(500);
@@ -388,7 +388,7 @@ export async function pressSubmit(doc: Document, opts: { sleep?: (ms: number) =>
   const liveBtn = findSubmit(doc) ?? btn;
   liveBtn.click();
   let gone = 0;
-  for (let i = 0; i < (opts.maxChecks ?? 45); i++) {
+  for (let i = 0; i < (opts.maxChecks ?? Math.max(45, looks(12))); i++) {
     await sleep(1000);
     if (detectConfirmation(doc) || (!findModal(doc) && readJobPage(doc).kind === 'applied')) return 'submitted';
     const wall = detectBlocker(doc);

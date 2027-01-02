@@ -270,8 +270,8 @@ async function endRun(end: RunEnd, last: { job?: RunJob; note?: string } = {}) {
   await chrome.storage.session.set(Object.fromEntries(restsAfter(end, run).map((key) => [key, rest])));
   const other = run.reach ? 'looked for people to write to' : run.profile ? 'read your profile' : null;
   const upset = end === 'closed' || end === 'stopped';
-  // Everything rests after those two, so the user should know, whatever the tab was there for.
-  if (!other || upset) {
+  // Everything rests after those two, and a note says what went wrong, so the user should know, whatever the tab was there for.
+  if (!other || upset || last.note) {
     const jobs = [...(run.jobs ?? []), ...(last.job ? [last.job] : [])].slice(-20);
     const how = last.note ?? (end === 'closed' ? 'The tab was closed.' : undefined);
     const note = other ? `${how ?? 'LinkedIn stepped in.'} That was while QwikApply ${other}.` : how;
