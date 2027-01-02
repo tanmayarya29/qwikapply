@@ -29,7 +29,8 @@ const HIRING_SENDERS = ['greenhouse-mail.io', 'ashbyhq.com', 'hire.lever.co', 'w
 const ABOUT_APPLYING = ['application', 'interview', 'assessment', 'applying', 'candidacy', 'next steps', 'offer letter'];
 /** Lists and newsletters that talk about applications without being an answer to one. */
 const NOT_EMPLOYERS = /@(?:[\w.-]+\.)?(?:linkedin|indeed|naukri|foundit|instahyre|glassdoor|monster|ziprecruiter|wellfound|github|medium|substack)\./i;
-const MAX_APPLICATION_MAILS = 300;
+/** Hundreds of receipts a month are normal here. The newest are kept when there are more. */
+const MAX_APPLICATION_MAILS = 1_500;
 
 export interface AlertEmail { html: string; subject?: string; date: Date; messageId: string | null }
 
@@ -827,13 +828,19 @@ export class GmailService implements OnModuleInit {
       const conn = await this.connectImap(config.email, config.imapPassword);
       try {
         await conn.openBox('INBOX');
-        const seen = new Set<number>();
+        const found = new Set<number>();
         for (const criterion of [...HIRING_SENDERS.map((s) => ['FROM', s]), ...ABOUT_APPLYING.map((w) => ['SUBJECT', w])]) {
-          for (const msg of await conn.search([['SINCE', new Date(since.getTime() - 86_400_000)], criterion], { bodies: [''], markSeen: false })) {
+          for (const msg of await conn.search([['SINCE', new Date(since.getTime() - 86_400_000)], criterion], { bodies: [], markSeen: false })) {
+            if (msg.attributes?.uid) found.add(msg.attributes.uid);
+          }
+        }
+        if (found.size > MAX_APPLICATION_MAILS) this.logger.warn(`${found.size} emails may be employers' answers; reading the newest ${MAX_APPLICATION_MAILS}`);
+        // A higher number arrived later.
+        const uids = [...found].sort((a, b) => b - a).slice(0, MAX_APPLICATION_MAILS);
+        for (let i = 0; i < uids.length; i += 50) {
+          for (const msg of await conn.search([['UID', ...uids.slice(i, i + 50)]], { bodies: [''], markSeen: false })) {
             const all = msg.parts.find((p: any) => p.which === '');
-            if (!all || seen.has(msg.attributes?.uid) || out.length >= MAX_APPLICATION_MAILS) continue;
-            if (msg.attributes?.uid) seen.add(msg.attributes.uid);
-            out.push(await read(all.body));
+            if (all) out.push(await read(all.body));
           }
         }
       } finally {

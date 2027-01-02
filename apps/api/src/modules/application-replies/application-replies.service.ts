@@ -52,7 +52,7 @@ export class ApplicationRepliesService {
       if (paused.has(userId)) continue;
       try {
         // A new number looks back over the whole time once more, for what an earlier version did not know. Nothing counts twice.
-        const key = `application-replies:2:${userId}`;
+        const key = `application-replies:3:${userId}`;
         const last = Number(await this.ephemeral.get(key)) || 0;
         // An hour twice rather than an email missed; each is counted once below.
         const since = new Date(Math.max(last - 2 * 3_600_000, now.getTime() - FIRST_LOOK_DAYS * DAY));

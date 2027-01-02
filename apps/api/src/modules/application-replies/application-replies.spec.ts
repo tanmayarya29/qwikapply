@@ -8,7 +8,7 @@ describe('what an employer’s email says', () => {
     ['Next steps', 'Could you share your availability for a call this week?', 'interview'],
     ['Your application to Acme', 'Please book a slot: https://calendly.com/acme/30min', 'interview'],
     ['Acme online test', 'Please complete the coding assessment within 5 days.', 'assessment'],
-    ['Assessment completed: Industry Coding Assessment', 'You have completed the Industry Coding Assessment on December 31st.', 'assessment_done'],
+    ['Assessment completed: Industry Coding Assessment', '| |\n| Assessment completed: Industry Coding Assessment |\n\nHi Ada,\n\nYou have completed the Industry Coding Assessment on December 31st, 2:15 pm PST.\n\nYour score and assessment report will be shared with Acme soon.\n\nWant to keep building your skills? Download our app to practice anytime.', 'assessment_done'],
     ['Reminder', 'You have not completed the coding assessment yet. Please complete the coding assessment today.', 'assessment'],
     ['Your application', 'Thank you for your interest in Acme. Unfortunately, we will not be moving forward with your application.', 'rejection'],
     ['Update', 'After careful review we have decided to move forward with other candidates. We enjoyed the interview.', 'rejection'],
