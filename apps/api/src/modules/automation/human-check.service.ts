@@ -12,9 +12,13 @@ import { detectCaptchaChallenge } from './page-checks';
 export const PICTURE_WAIT_MS = 115_000;
 export const CHECK_WAIT_MS = 8 * 60_000;
 const LOOK_EVERY_MS = 1_000;
+/** Sites that don't trust this browser go on asking whatever the answer is. After this many answers we stop. */
+export const MOST_ANSWERS = 3;
+/** With the pictures that replace pressed squares, and the ones the user asked to change. */
+const MOST_PICTURES = 8;
 
-/** passed: the user's answers were accepted. Any other result leaves the check on the form, unanswered. */
-export type HumanCheckResult = 'passed' | 'cannot_ask' | 'busy' | 'no_picture' | 'timed_out' | 'expired' | 'stopped';
+/** passed: the user's answers were accepted. refused: the site asked again after each of them. Any other result leaves the check on the form, unanswered. */
+export type HumanCheckResult = 'passed' | 'cannot_ask' | 'busy' | 'no_picture' | 'timed_out' | 'expired' | 'stopped' | 'refused';
 
 /**
  * Keeps a form open at its CAPTCHA while the user answers it from a picture on Telegram. Every answer is the user's own.
@@ -50,9 +54,11 @@ export class HumanCheckService {
   private async rounds(page: Page, who: { userId: string; applicationId: string; label: string }, chat: { chatId: string; timezone: string }, end: number): Promise<HumanCheckResult> {
     let note: string | undefined;
     let answered = false;
-    for (;;) {
+    let answers = 0;
+    for (let pictures = 0; ; pictures++) {
       const view = await loadedCaptcha(page);
       if (!view) return answered ? 'passed' : 'expired';
+      if (answers >= MOST_ANSWERS || pictures >= MOST_PICTURES) return 'refused';
       if (view.kind === 'unsupported') {
         this.logger.warn(`No picture for ${who.applicationId}: the check says "${view.prompt.slice(0, 120)}"`);
         return 'no_picture';
@@ -63,6 +69,8 @@ export class HumanCheckService {
       await this.pictures.show(who.userId, chat, png, { applicationId: who.applicationId, label: who.label, kind: view.kind, prompt: view.prompt, columns: view.columns, count: view.count, picked: view.picked, until: new Date(until), note });
 
       const answer = await this.wait(page, who.applicationId, view.prompt, until);
+      // Without this a check that failed can't be told from one nobody saw. Never what was picked.
+      this.logger.log(`Check for ${who.applicationId}: ${view.kind} picture ${pictures + 1}, ${answer === null ? 'no answer in time' : typeof answer === 'string' ? answer : answer.do}`);
       if (answer === 'gone') return 'expired';
       if (answer === null) return 'timed_out';
       if (answer === 'changed') {
@@ -80,6 +88,7 @@ export class HumanCheckService {
       answered = sent;
       note = 'New pictures came in. Press any that still fit, then Done.';
       if (!sent) continue;
+      answers++;
       note = 'The site wants one more.';
       if (await this.closes(page)) return 'passed';
     }

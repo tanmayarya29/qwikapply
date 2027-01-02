@@ -32,6 +32,11 @@ export interface FlowOptions {
   render: (view: PanelView) => void;
   /** Saved logins and new accounts. Without it, sign-in pages are left to the user. */
   accounts?: AccountApi;
+  /**
+   * One of the user's waiting checks: they started a run through them, so a form that is complete goes out without
+   * another press, and the next one follows. The check itself stays theirs.
+   */
+  round?: { applicationId: string; left: number; skip: () => Promise<unknown>; stop: () => Promise<unknown> };
   openTab?: (url: string) => void;
   sleep?: (ms: number) => Promise<void>;
   /** How many seconds to watch for the site's reply after Submit was pressed. */
@@ -62,7 +67,38 @@ export function createFlow(o: FlowOptions) {
   let stopWatch: (() => void) | null = null;
   const kept = new WeakMap<Element, string>();
 
+  /** In a round: set once a question was open or Submit was pressed. From then on the user presses it. */
+  let usersTurn = false;
+  let steady = 0;
+  const ROUND_STEADY = 3;
+
+  /** Leaves this form. Only offered while it can't have been sent. */
+  async function skip() {
+    const pressed = phase === 'sending';
+    if (phase === 'over') return;
+    phase = 'over';
+    stopWatch?.();
+    say('Opening the next one…');
+    if (pressed && started) await api.report(started.applicationId, 'not_sent', url()).catch(() => undefined);
+    await o.round!.skip();
+  }
+  async function stopRound() {
+    const r = o.round!;
+    o.round = undefined;
+    usersTurn = true;
+    await r.stop().catch(() => undefined);
+    if (phase === 'review') o.render(view());
+  }
+  const roundActions = () => (o.round ? [{ label: o.round.left ? `Skip this one (${o.round.left} more)` : 'Skip this one', run: () => void skip() }, { label: 'Stop after this one', run: () => void stopRound() }] : []);
+
   const say = (status: string, extra: Partial<PanelView> = {}) => o.render({ status, groups: [], actions: [], ...extra });
+  /** This form can't be filled now: in a round the next one follows. */
+  async function leave(why: string) {
+    if (!o.round) return say(why, { actions: [again] });
+    say(`${why} Opening the next one…`);
+    await sleep(3000);
+    await skip();
+  }
   const root = (): Root => findApplicationForm(doc) ?? doc;
   const again = { label: 'Fill again', run: () => void fill() };
 
@@ -159,7 +195,7 @@ export function createFlow(o: FlowOptions) {
     const status = open.length
       ? `${open.length} ${open.length === 1 ? 'question needs' : 'questions need'} your answer.`
       : check
-        ? 'This site has a human check. Please do it yourself.'
+        ? `This site has a human check. Please do it yourself.${o.round && !usersTurn ? ' QwikApply then sends the form.' : ''}`
         : next
           ? 'This step is filled. Check it and press the site’s button for the next step. I’ll fill that one too.'
           : 'The form is filled. Check every answer before it goes out.';
@@ -175,14 +211,14 @@ export function createFlow(o: FlowOptions) {
       note: canSend
         ? 'QwikApply presses the site’s Submit button once, for this application only.'
         : (started?.fillOnlyReason ?? (next ? undefined : 'Press the site’s own Submit button to send it.')),
-      actions: [...(canSend ? [{ label: 'Submit for me', run: () => void submit(), primary: true, disabled: !ready }] : []), ...(fresh ? [{ label: fresh === 1 ? 'Save my answer for next time' : `Save my ${fresh} answers for next time`, run: () => void keep() }] : []), again],
+      actions: [...(canSend ? [{ label: 'Submit for me', run: () => void submit(), primary: true, disabled: !ready }] : []), ...(fresh ? [{ label: fresh === 1 ? 'Save my answer for next time' : `Save my ${fresh} answers for next time`, run: () => void keep() }] : []), again, ...roundActions()],
     };
   }
 
-  async function finish(outcome: PageOutcome) {
+  async function finish(outcome: PageOutcome, why = 'The site did not accept the form. Fix the marked fields, then send it again.') {
     await api.report(started!.applicationId, outcome, url()).catch(() => undefined);
     if (outcome === 'not_sent') {
-      problem = 'The site did not accept the form. Fix the marked fields, then send it again.';
+      problem = why;
       phase = 'review';
       return;
     }
@@ -200,7 +236,14 @@ export function createFlow(o: FlowOptions) {
     while (phase === 'review' || phase === 'sending') {
       if (phase === 'review') {
         if (isSent(doc)) return finish('submitted');
-        o.render(view());
+        const now = view();
+        o.render(now);
+        if (o.round && !usersTurn) {
+          if (openQuestions(root()).length) usersTurn = true;
+          else if (now.actions.some((a) => a.primary && !a.disabled) && !newAnswers().length) steady++;
+          else steady = 0;
+          if (steady >= ROUND_STEADY) await submit();
+        }
       }
       await sleep(1000);
     }
@@ -217,6 +260,7 @@ export function createFlow(o: FlowOptions) {
       return o.render(view());
     }
     phase = 'sending';
+    usersTurn = true;
     problem = '';
     say('Sending…');
     try {
@@ -230,12 +274,18 @@ export function createFlow(o: FlowOptions) {
     let asked = false;
     for (let i = 0, left = o.replySeconds ?? 30; left > 0; i++) {
       await sleep(1000);
+      if ((phase as string) !== 'sending') return; // the user went on to the next one
       if (isSent(doc)) return finish('submitted');
       if (humanCheckOpen(doc)) {
-        if (!asked) say('The site asks for a human check. Please do it yourself and finish on the page.');
+        if (!asked) say('The site asks for a human check. Please do it yourself and finish on the page.', { actions: o.round ? [roundActions()[0]] : [] });
         asked = true;
-        if (i > 600) break;
+        // Still open after all this time: the site has not taken the form.
+        if (i > 600) return finish('not_sent', 'The check was not done in time, so nothing was sent.');
         continue; // the user is busy with it
+      }
+      if (asked) {
+        asked = false;
+        say('Sending…');
       }
       if (i >= 2 && isRefused(form)) return finish('not_sent');
       left--;
@@ -262,6 +312,8 @@ export function createFlow(o: FlowOptions) {
       say('Sign in or create the account on this page yourself. QwikApply then carries on.', { actions: [again] });
       return void afterSignIn();
     }
+    // These pages draw their form after they have loaded.
+    for (let i = 0; o.round && i < 15 && !findApplicationForm(doc); i++) await sleep(1000);
     let form = findApplicationForm(doc) ?? (started && collectFields(doc).length ? doc : null);
     if (!form) {
       const framed = embeddedForm(doc);
@@ -274,7 +326,7 @@ export function createFlow(o: FlowOptions) {
         form = findApplicationForm(doc) ?? findUserForm(doc);
       }
       if (!form) {
-        return say('There is no application form here yet. Press Apply on the page, then fill again.', { actions: [again] });
+        return leave(o.round ? 'There is no application form here, so the job may be closed.' : 'There is no application form here yet. Press Apply on the page, then fill again.');
       }
     }
     const curUrl = url();
@@ -289,6 +341,7 @@ export function createFlow(o: FlowOptions) {
     say('Filling the form…');
     try {
       started ??= await api.start({ url: url(), ...readJob(doc) });
+      if (o.round && started.applicationId !== o.round.applicationId) throw new Error('This is another job than the one that was waiting.');
       await attachResume(form);
       await runAutofill(root(), opts);
       stopWatch ??= watchForNewFields(doc, root, opts);
@@ -297,6 +350,7 @@ export function createFlow(o: FlowOptions) {
       else o.render(view());
     } catch (e) {
       phase = before;
+      if (o.round && before === 'idle') return leave((e as Error).message);
       say((e as Error).message, { actions: [again] });
       if (before === 'review') problem = (e as Error).message;
     }

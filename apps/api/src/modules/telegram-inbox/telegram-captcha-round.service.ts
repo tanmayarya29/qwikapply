@@ -149,7 +149,7 @@ export class TelegramCaptchaRoundService {
   }
 
   private offerText(n: number): string {
-    return `${jobs(n)} wait only for a check that you’re human.\n\nPress Start when you have some time. We open the forms one after another and send you each check here as a picture. You have about two minutes to answer each one. If you leave one unanswered, we stop.`;
+    return `${jobs(n)} wait only for a check that you’re human.\n\nPress Start when you have some time. We open the forms one after another and send you each check here as a picture. You have about two minutes to answer each one. If you leave one unanswered, we stop.\n\nAt your computer, your own Chrome works better: open the QwikApply extension and press Do the waiting checks.`;
   }
 
   /** A new message, so that the user notices it, in place of the one before. */

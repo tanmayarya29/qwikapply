@@ -1,5 +1,5 @@
 /** Injected into the page the user has open when they press "Fill this application" in the popup. */
-import type { AnswerResult, BgRequest, BgResponse, PageStarted, ResumeFile } from '../shared/types';
+import type { AnswerResult, BgRequest, BgResponse, CheckRound, PageStarted, ResumeFile } from '../shared/types';
 import type { AccountState, CodeReply, Credentials } from '../vault/messages';
 import { createFlow } from './apply-flow';
 import { banner } from './banner';
@@ -22,7 +22,7 @@ if (!window.__qwikapplyLoaded) {
   window.__qwikapplyLoaded = true;
   let ui: { fill: () => void; resume: () => void } | null = null;
 
-  const open = (resume = false) => {
+  const open = (resume = false, round?: CheckRound) => {
     if (ui) return resume ? ui.resume() : ui.fill();
     const panel = createPanel();
     const flow = createFlow({
@@ -38,12 +38,17 @@ if (!window.__qwikapplyLoaded) {
         code: () => send<CodeReply>({ type: 'accountCode' }),
         openVault: () => send({ type: 'accountOpenVault' }),
       },
+      round: round && {
+        ...round,
+        skip: () => send({ type: 'checksSkip', applicationId: round.applicationId }),
+        stop: () => send({ type: 'checksStop' }),
+      },
       openTab: (url) => void window.open(url, '_blank', 'noopener'),
       api: {
         start: (job) => send<PageStarted>({ type: 'pageStart', ...job }),
-        answers: async (url, fields) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url, fields })).answers,
+        answers: async (url, fields) => (await send<{ answers: AnswerResult[] }>({ type: 'answers', url, fields, ...(round ? { applicationId: round.applicationId, round: true } : {}) })).answers,
         resume: (applicationId) => send<ResumeFile | null>({ type: 'resumeFile', applicationId }),
-        claimSubmit: (applicationId, url) => send({ type: 'pageSubmit', applicationId, url }),
+        claimSubmit: (applicationId, url) => send({ type: 'pageSubmit', applicationId, url, round: !!round }),
         saveAnswers: (answers) => send<{ saved: number }>({ type: 'saveAnswers', answers }),
         report: (applicationId, outcome, pageUrl) => send({ type: 'pageResult', applicationId, outcome, pageUrl }),
       },
@@ -62,10 +67,10 @@ if (!window.__qwikapplyLoaded) {
     else ui.fill();
   };
 
-  chrome.runtime.onMessage.addListener((msg: { type?: string }, _sender: unknown, sendResponse: (r: unknown) => void) => {
+  chrome.runtime.onMessage.addListener((msg: { type?: string; round?: CheckRound }, _sender: unknown, sendResponse: (r: unknown) => void) => {
     if (msg?.type === 'qwik:fill') {
       sendResponse({ ok: true });
-      open();
+      open(false, msg.round);
     } else if (msg?.type === 'qwik:account') {
       sendResponse({ ok: true });
       open(true);

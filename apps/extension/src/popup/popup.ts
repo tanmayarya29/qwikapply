@@ -312,6 +312,9 @@ async function render() {
   }
 
   waiting = tasks;
+  const checks = tasks.filter((t) => t.checkUrl).length;
+  show('checks', checks > 0);
+  $('checksText').textContent = `${checks} ${checks === 1 ? 'form waits' : 'forms wait'} for a CAPTCHA. QwikApply opens them here one after another, fills them in and presses Submit. You do the CAPTCHA on each page.`;
   const wanted = (await chrome.storage.local.get(AUTO_FILL_KEY))[AUTO_FILL_KEY] === true;
   // A job on a site that was not there before needs the user's yes again.
   const on = wanted && (await chrome.permissions.contains({ origins: originsFor(tasks) }));
@@ -402,6 +405,14 @@ $('autoOn').onclick = guard(async () => {
   }
   msg('On. Open a job and it starts filling.');
   await render();
+});
+
+$('checksStart').onclick = guard(async () => {
+  // Chrome's question has to be the first thing after the click. It can close this popup: then press the button again.
+  const ok = await chrome.permissions.request({ origins: originsFor(waiting.flatMap((t) => (t.checkUrl ? [{ url: t.checkUrl }] : []))) });
+  if (!ok) throw new Error('Chrome needs your permission for those sites. Nothing was opened.');
+  await bg({ type: 'checksStart' });
+  window.close();
 });
 
 $('autoOff').onclick = guard(async () => {

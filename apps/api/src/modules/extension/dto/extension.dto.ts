@@ -49,6 +49,10 @@ export class AnswerFieldDto {
 export class AnswersRequestDto {
   @IsString() @MaxLength(2048) url!: string;
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AnswerFieldDto) fields!: AnswerFieldDto[];
+  /** The application the form was opened for; its page can have another address than the job. */
+  @IsOptional() @IsString() @MaxLength(64) applicationId?: string;
+  /** The user started their waiting checks, so the form is filled and sent as autopilot would. */
+  @IsOptional() @IsBoolean() round?: boolean;
 }
 
 export class NewAnswerDto {
@@ -164,6 +168,7 @@ export class PageStartDto {
 
 export class PageSubmitDto {
   @IsUrl({ require_tld: false }) @MaxLength(2048) url!: string;
+  @IsOptional() @IsBoolean() round?: boolean;
 }
 
 export const PAGE_OUTCOMES = ['submitted', 'not_sent', 'unconfirmed'] as const;
