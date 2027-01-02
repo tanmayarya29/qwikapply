@@ -18,7 +18,7 @@ const report = (outcome: 'sent' | 'unconfirmed' | 'skipped') => send({ type: 're
 /** True when this tab has such a task, so nothing else here should act on the page. */
 export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | 'warning') => Promise<void>): Promise<boolean> {
   if (window.__qwikapplyReach) return true;
-  const { task, claim, plain, person } = await send<ReachRunState>({ type: 'reachTask' });
+  const { task, claim, plain, person = task?.person } = await send<ReachRunState>({ type: 'reachTask' });
   if (!task) return false;
   window.__qwikapplyReach = true;
   const wall = () => detectBlocker(document);
@@ -75,20 +75,23 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
     await end('empty', 'LinkedIn did not show its people search.');
     return true;
   }
-  const found = choose(readPeople(document, task.kind), task.company, task.skip);
+  const other = task.orRequest;
+  const known = choose(readPeople(document, task.kind), task.company, task.skip);
+  const found = known ?? (other ? choose(readPeople(document, 'request'), task.company, other.skip) : null);
+  const kind = known ? task.kind : 'request';
   if (!found) {
     await send({ type: 'reachNone' });
     await end('done');
     return true;
   }
   const { name, profileUrl } = found;
-  const target = task.kind === 'request' ? inviteUrl(profileUrl) : profileUrl;
+  const target = kind === 'request' ? inviteUrl(profileUrl) : profileUrl;
   if (!target) {
     await end('empty');
     return true;
   }
   try {
-    await send(task.kind === 'request' ? { type: 'reachClaim', profileUrl, name } : { type: 'reachPerson', person: { profileUrl, name } });
+    await send(kind === 'request' ? { type: 'reachClaim', kind, profileUrl, name } : { type: 'reachPerson', person: { profileUrl, name } });
     location.assign(target);
   } catch {
     await end('empty'); // the limit was reached meanwhile, or the app does not answer
@@ -101,7 +104,7 @@ async function writeTo(person: ReachPerson, steppedIn: (wall: 'login_wall' | 'ca
   const { name } = person;
   let taken = false;
   const take = async () => {
-    const { text } = await send<{ text: string }>({ type: 'reachClaim', ...person });
+    const { text } = await send<{ text: string }>({ type: 'reachClaim', kind: 'message', ...person });
     taken = true;
     return text;
   };

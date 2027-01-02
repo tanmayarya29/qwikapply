@@ -5240,6 +5240,13 @@ export interface components {
             title?: string;
             company?: string;
         };
+        ReachPersonDto: {
+            name: string;
+            profileUrl: string;
+        };
+        ReachOrRequestDto: {
+            skip: string[];
+        };
         ReachTaskDto: {
             /** @enum {string} */
             kind: "request" | "message";
@@ -5248,6 +5255,10 @@ export interface components {
             searchUrl: string;
             /** @description People written to before. */
             skip: string[];
+            /** @description Someone the user knows there: searchUrl is their profile. */
+            person?: components["schemas"]["ReachPersonDto"];
+            /** @description When nobody the user knows works there, a request to someone else may go out, except to these people. */
+            orRequest?: components["schemas"]["ReachOrRequestDto"];
         };
         ReachNextDto: {
             task: components["schemas"]["ReachTaskDto"] | null;
@@ -5264,8 +5275,11 @@ export interface components {
             text: string;
         };
         ReachNoneDto: {
-            /** @enum {string} */
-            kind: "request" | "message";
+            /**
+             * @description any: the search was for both kinds.
+             * @enum {string}
+             */
+            kind: "request" | "message" | "any";
             applicationId: string;
         };
         ReachResultDto: {

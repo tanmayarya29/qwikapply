@@ -38,8 +38,8 @@ const keyOf = (company: string) => companyKeys(company)?.key ?? company.toLowerC
  * LinkedIn's own people search: F are the user's connections, S are the people their connections know. In quotes, because
  * LinkedIn otherwise "corrects" a name it does not know, and without "Inc.", which few people write in their profile.
  */
-export const peopleSearch = (company: string, kind: ReachKind) =>
-  `https://www.linkedin.com/search/results/people/?${new URLSearchParams({ keywords: `"${keyOf(company)}"`, network: JSON.stringify([kind === 'message' ? 'F' : 'S']) })}`;
+export const peopleSearch = (company: string, kind: ReachKind | 'any') =>
+  `https://www.linkedin.com/search/results/people/?${new URLSearchParams({ keywords: `"${keyOf(company)}"`, network: JSON.stringify(kind === 'any' ? ['F', 'S'] : [kind === 'message' ? 'F' : 'S']) })}`;
 
 /**
  * Connection requests, and referral messages to people the user is connected to, sent by the extension in the user's own
@@ -130,20 +130,45 @@ export class LinkedInReachService {
       }),
     ]);
     const done = new Map<string, number>();
+    const written = new Set<string>();
     for (const r of past) {
-      const k = `${r.kind}:${keyOf(r.application.job.company.name)}`;
-      // A search that found nobody settles it for this company, too.
-      done.set(k, (done.get(k) ?? 0) + (r.state === 'none' ? PER_COMPANY : 1));
+      if (r.state !== 'none') written.add(keyOf(r.application.job.company.name));
+      for (const kind of r.kind === 'any' ? ['message', 'request'] : [r.kind]) {
+        const k = `${kind}:${keyOf(r.application.job.company.name)}`;
+        // A search that found nobody settles it for this company, too.
+        done.set(k, (done.get(k) ?? 0) + (r.state === 'none' ? PER_COMPANY : 1));
+      }
     }
-    // Interleave connection requests and 1st-degree messages across top companies so empty 1st-degree
-    // searches never starve connection requests.
-    for (const { id, job } of apps) {
-      const name = job.company.name;
-      if (isExcludedCompany(settings.excludeCompanies, name) || isStrictPlace(`${job.location ?? ''} ${job.description ?? ''}`, '')) continue;
-      for (const kind of kinds) {
-        if ((done.get(`${kind}:${keyOf(name)}`) ?? 0) >= PER_COMPANY) continue;
-        const known = await this.prisma.linkedInReach.findMany({ where: { userId, kind, profileUrl: { not: null } }, orderBy: { createdAt: 'desc' }, take: 500, select: { profileUrl: true } });
-        return { kind, applicationId: id, company: name, searchUrl: peopleSearch(name, kind), skip: known.map((k) => k.profileUrl!) };
+    const count = (kind: ReachKind, company: string) => done.get(`${kind}:${keyOf(company)}`) ?? 0;
+    const open = apps
+      .map(({ id, job }) => ({ id, name: job.company.name, place: `${job.location ?? ''} ${job.description ?? ''}` }))
+      .filter((a) => !isExcludedCompany(settings.excludeCompanies, a.name) && !isStrictPlace(a.place, ''));
+    const known = await this.prisma.linkedInReach.findMany({ where: { userId, profileUrl: { not: null } }, orderBy: { createdAt: 'desc' }, take: 1000, select: { kind: true, profileUrl: true } });
+    const skip = (kind: ReachKind) => known.filter((k) => k.kind === kind).map((k) => k.profileUrl!);
+
+    // People the user knows, from the file LinkedIn gave them: no search is needed for those.
+    if (kinds.includes('message')) {
+      const mine = open.filter((a) => count('message', a.name) < PER_COMPANY);
+      const people = mine.length
+        ? await this.prisma.linkedInConnection.findMany({ where: { userId, companyKey: { in: [...new Set(mine.map((a) => keyOf(a.name)))] }, profileUrl: { notIn: skip('message') } }, orderBy: [{ connectedOn: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }], take: 500, select: { name: true, profileUrl: true, companyKey: true } })
+        : [];
+      const asked = new Set(skip('message').map((u) => u.toLowerCase()));
+      // The file writes the links without the last slash, the search with it.
+      const link = (url: string) => `${/^https:\/\/www\.linkedin\.com\/in\/[^/?#\s]{1,200}/.exec(url)?.[0] ?? ''}/`;
+      const free = people.map((p) => ({ ...p, profileUrl: link(p.profileUrl) })).filter((p) => p.profileUrl !== '/' && !asked.has(p.profileUrl.toLowerCase()));
+      for (const a of mine) {
+        const person = free.find((p) => p.companyKey === keyOf(a.name));
+        if (person) return { kind: 'message', applicationId: a.id, company: a.name, searchUrl: person.profileUrl, skip: [], person: { name: person.name, profileUrl: person.profileUrl } };
+      }
+    }
+    // Searches are few, so each one looks for both, and every company gets someone before any gets a second person.
+    for (const most of [1, PER_COMPANY]) {
+      for (const { id, name } of open) {
+        if (most === 1 && written.has(keyOf(name))) continue;
+        const left = kinds.filter((kind) => count(kind, name) < most);
+        if (!left.length) continue;
+        const both = left.length === 2;
+        return { kind: left[0], applicationId: id, company: name, searchUrl: peopleSearch(name, both ? 'any' : left[0]), skip: skip(left[0]), ...(both ? { orRequest: { skip: skip('request') } } : {}) };
       }
     }
     return null;

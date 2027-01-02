@@ -67,6 +67,10 @@ export interface ReachTask {
   company: string;
   searchUrl: string;
   skip: string[];
+  /** Someone the user knows there: searchUrl is their profile. */
+  person?: ReachPerson;
+  /** When nobody the user knows works there, a request to someone else may go out, except to these people. */
+  orRequest?: { skip: string[] };
 }
 export interface ReachPerson {
   name: string;
@@ -327,7 +331,7 @@ export type BgRequest =
   /** From that tab: is its task to write to someone? */
   | { type: 'reachTask' }
   /** Takes the one attempt to write to this person, and answers with the text. */
-  | { type: 'reachClaim'; profileUrl: string; name: string }
+  | { type: 'reachClaim'; kind: ReachTask['kind']; profileUrl: string; name: string }
   /** The message is for this person: the tab opens their profile next. */
   | { type: 'reachPerson'; person: ReachPerson }
   /** No notes left this month: the request goes without one. */

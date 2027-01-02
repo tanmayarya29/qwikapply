@@ -603,7 +603,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     }
     case 'reachClaim': {
       const { task, save } = await reachRun(tabId);
-      const r = await api('/extension/linkedin/reach/claim', { method: 'POST', body: { kind: task.kind, applicationId: task.applicationId, profileUrl: req.profileUrl, name: req.name } });
+      const r = await api('/extension/linkedin/reach/claim', { method: 'POST', body: { kind: req.kind, applicationId: task.applicationId, profileUrl: req.profileUrl, name: req.name } });
       await save({ claim: { id: r.id, name: req.name, text: r.text } });
       return { text: r.text };
     }
@@ -619,7 +619,7 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
     }
     case 'reachNone': {
       const { task } = await reachRun(tabId);
-      return api('/extension/linkedin/reach/none', { method: 'POST', body: { kind: task.kind, applicationId: task.applicationId } });
+      return api('/extension/linkedin/reach/none', { method: 'POST', body: { kind: task.orRequest ? 'any' : task.kind, applicationId: task.applicationId } });
     }
     case 'profileStep': {
       const run = await autoRun();

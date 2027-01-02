@@ -15,6 +15,10 @@ describe('addresses in a posting', () => {
   it('finds hiring addresses with their sentence', () => {
     expect(publishedAddresses('We build tools. Send your CV to Jobs@Acme.example. Thanks!')).toEqual([{ email: TO, context: 'Send your CV to Jobs@Acme.example.' }]);
   });
+  it('does not take the next sentence into the address', () => {
+    expect(publishedAddresses('Send your CV to jobs@acme.example.Culture matters here.').map((a) => a.email)).toEqual([TO]);
+    expect(publishedAddresses('Send your CV to jobs@acme.co.in today').map((a) => a.email)).toEqual(['jobs@acme.co.in']);
+  });
   it('leaves out addresses meant for something else', () => {
     const text = `Need adjustments? For accommodation requests write to people@acme.example. Contact privacy@acme.example about your data.
       Beware of scams: we only email from talent@acme.example. No agencies: agency@acme.example`;

@@ -190,7 +190,8 @@ export class ReachClaimDto {
   @IsString() @Length(1, 120) name!: string;
 }
 export class ReachNoneDto {
-  @IsIn(REACH_KINDS) kind!: (typeof REACH_KINDS)[number];
+  /** any: the search was for both kinds. */
+  @IsIn([...REACH_KINDS, 'any']) kind!: (typeof REACH_KINDS)[number] | 'any';
   @IsString() @MaxLength(64) applicationId!: string;
 }
 export class ReachResultDto {
