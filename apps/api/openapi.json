@@ -13725,6 +13725,35 @@
           "url"
         ]
       },
+      "ReachPersonDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "profileUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "profileUrl"
+        ]
+      },
+      "ReachOrRequestDto": {
+        "type": "object",
+        "properties": {
+          "skip": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "skip"
+        ]
+      },
       "ReachTaskDto": {
         "type": "object",
         "properties": {
@@ -13750,6 +13779,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "person": {
+            "description": "Someone the user knows there: searchUrl is their profile.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReachPersonDto"
+              }
+            ]
+          },
+          "orRequest": {
+            "description": "When nobody the user knows works there, a request to someone else may go out, except to these people.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReachOrRequestDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13828,9 +13873,11 @@
         "properties": {
           "kind": {
             "type": "string",
+            "description": "any: the search was for both kinds.",
             "enum": [
               "request",
-              "message"
+              "message",
+              "any"
             ]
           },
           "applicationId": {

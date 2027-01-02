@@ -11,7 +11,7 @@ const PERSON = { applicationId: 'a1', profileUrl: 'https://www.linkedin.com/in/a
 const app = (id: string, company: string, location = 'Pune, India') => ({ id, job: { title: 'Backend Engineer', location, company: { name: company } } });
 
 /** Rows as the few queries read them. */
-function setup(o: { settings?: object; switchOn?: boolean; rows?: any[]; apps?: any[]; draft?: string } = {}) {
+function setup(o: { settings?: object; switchOn?: boolean; rows?: any[]; apps?: any[]; people?: any[]; draft?: string } = {}) {
   const settings = {
     timezone: 'UTC', linkedinApplyEnabled: true, linkedinConsentAt: NOW, linkedinReachAt: NOW, linkedinHoldUntil: null, paused: false, pausedAgents: [],
     activeHoursStart: 9, activeHoursEnd: 18, activeDays: [], excludeCompanies: ['BadCo'], ...o.settings,
@@ -34,6 +34,7 @@ function setup(o: { settings?: object; switchOn?: boolean; rows?: any[]; apps?: 
         return { count: hit.length };
       }),
     },
+    linkedInConnection: { findMany: vi.fn(async ({ where: w }: any) => (o.people ?? []).filter((p) => w.companyKey.in.includes(p.companyKey) && !w.profileUrl.notIn.includes(p.profileUrl))) },
     application: { findMany: vi.fn(async () => o.apps ?? [app('a1', 'Acme')]), findFirst: vi.fn(async ({ where }: any) => (where.id === 'a1' ? { id: 'a1' } : null)) },
     outreachMessage: { findFirst: vi.fn(async () => (o.draft ? { text: o.draft } : null)), updateMany: vi.fn(async () => ({})) },
     connectionAsk: { upsert: vi.fn(async () => ({})) },
@@ -62,10 +63,25 @@ describe('the switch', () => {
 });
 
 describe('what comes next', () => {
-  it('asks people the user knows first', async () => {
+  it('looks in one search for people the user knows, and for others to connect with', async () => {
     const task = await setup().svc.next('u1', NOW);
-    expect(task).toEqual({ kind: 'message', applicationId: 'a1', company: 'Acme', searchUrl: peopleSearch('Acme', 'message'), skip: [] });
-    expect(new URL(task!.searchUrl).searchParams.get('network')).toBe('["F"]');
+    expect(task).toEqual({ kind: 'message', applicationId: 'a1', company: 'Acme', searchUrl: peopleSearch('Acme', 'any'), skip: [], orRequest: { skip: [] } });
+    expect(new URL(task!.searchUrl).searchParams.get('network')).toBe('["F","S"]');
+  });
+  it('goes straight to someone in the user’s connections file, once', async () => {
+    const people = [{ name: 'Asha Rao', profileUrl: 'https://www.linkedin.com/in/asha', companyKey: 'beta' }];
+    const apps = [app('a1', 'Acme'), app('a2', 'Beta Inc.')];
+    expect(await setup({ apps, people }).svc.next('u1', NOW)).toEqual({ kind: 'message', applicationId: 'a2', company: 'Beta Inc.', searchUrl: PERSON.profileUrl, skip: [], person: { name: 'Asha Rao', profileUrl: PERSON.profileUrl } });
+    const asked = await setup({ apps, people, rows: [{ company: 'Beta', profileUrl: PERSON.profileUrl }] }).svc.next('u1', NOW);
+    expect(asked).toMatchObject({ applicationId: 'a1' });
+    expect(asked!.person).toBeUndefined();
+    const two = [...people, { name: 'Ravi Kay', profileUrl: 'https://www.linkedin.com/in/ravi', companyKey: 'beta' }];
+    expect(await setup({ apps, people: two, rows: [{ company: 'Beta', profileUrl: PERSON.profileUrl }] }).svc.next('u1', NOW)).toMatchObject({ applicationId: 'a2', person: { name: 'Ravi Kay' } });
+  });
+  it('gives every company one person before any gets a second', async () => {
+    const apps = [app('a1', 'Acme'), app('a2', 'Beta')];
+    expect(await setup({ apps, rows: [{ company: 'Acme' }] }).svc.next('u1', NOW)).toMatchObject({ applicationId: 'a2' });
+    expect(await setup({ apps, rows: [{ company: 'Acme' }, { company: 'Beta', kind: 'any', state: 'none', profileUrl: null }] }).svc.next('u1', NOW)).toMatchObject({ applicationId: 'a1' });
   });
   it.each([
     ['it is off', { settings: { linkedinReachAt: null } }],

@@ -125,6 +125,13 @@ export class PageStartedDto {
   fillOnlyReason: string | null;
 }
 
+export class ReachPersonDto {
+  name: string;
+  profileUrl: string;
+}
+export class ReachOrRequestDto {
+  skip: string[];
+}
 export class ReachTaskDto {
   @ApiProperty({ enum: ['request', 'message'] })
   kind: 'request' | 'message';
@@ -133,6 +140,10 @@ export class ReachTaskDto {
   searchUrl: string;
   /** People written to before. */
   skip: string[];
+  /** Someone the user knows there: searchUrl is their profile. */
+  person?: ReachPersonDto;
+  /** When nobody the user knows works there, a request to someone else may go out, except to these people. */
+  orRequest?: ReachOrRequestDto;
 }
 export class ReachNextDto {
   task: ReachTaskDto | null;
