@@ -162,7 +162,7 @@ jobs:
               "$IMAGE-$part:$V-amd64" "$IMAGE-$part:$V-arm64"
           done
       # A signed record that these files came out of this workflow: gh attestation verify <file> -R <this repository>
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*.zip
       - name: Release
