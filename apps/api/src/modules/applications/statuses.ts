@@ -22,8 +22,15 @@ export const KEPT_FROM_LINKEDIN = { status: AppStatus.NEEDS_INPUT, lastError: 'r
 export const APPLIED_STATUSES = ['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected'];
 /** Counted as "in progress". */
 export const IN_PROGRESS_STATUSES: string[] = [AppStatus.QUEUED, AppStatus.APPLYING];
-/** Counted as "needs you". */
+/** Waits for the user, or went out without the site confirming it: see isUnconfirmed. */
 export const NEEDS_INPUT_STATUSES: string[] = [AppStatus.NEEDS_INPUT];
+/** The site turned the form down after Submit, so it did not go out. */
+const SUBMIT_REJECTED = 'submit_rejected';
+/** Submit was pressed and the site never confirmed it: probably sent, so it is not counted as "needs you". */
+export const isUnconfirmed = (a: { status: string; submitAttemptedAt: Date | null; lastError: string | null }): boolean =>
+  a.status === AppStatus.NEEDS_INPUT && !!a.submitAttemptedAt && a.lastError !== SUBMIT_REJECTED;
+/** The applications that count as "needs you", as a database filter. */
+export const WAITS_FOR_USER = { status: AppStatus.NEEDS_INPUT, OR: [{ submitAttemptedAt: null }, { lastError: SUBMIT_REJECTED }] };
 /**
  * The user (or the autopilot policy) decided not to apply. Written directly (never via the FSM):
  * the machine's states describe runs, and a skipped application never has one. Only an explicit

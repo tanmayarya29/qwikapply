@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
+import { GithubFigures } from '@/components/app/github-figures';
 import { CreateAccount, FilledForm, JsonLd, Questions, StartNow } from '@/components/app/public-parts';
 import { REPO_URL, shareCard, signupsOpen, siteUrl } from '@/lib/site';
 import { ALL, PAINS, SETUP, THEN, TOP, YOURS } from './features';
@@ -142,6 +143,8 @@ export default function WelcomePage() {
           ))}
         </div>
       </section>
+
+      <GithubFigures />
 
       <section aria-labelledby="all" className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
         <h2 id="all" className="text-3xl font-bold tracking-tight">Every feature</h2>

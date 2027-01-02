@@ -258,6 +258,31 @@ describe('ApplicationsService.getStats', () => {
   });
 });
 
+describe('ApplicationsService.getStats: what waits and what counts as today', () => {
+  it('keeps unconfirmed applications apart from the ones that need the user', async () => {
+    const { svc, prisma } = setup(baseApp());
+    const at = new Date();
+    prisma.application.findMany = vi.fn().mockResolvedValue([
+      { status: 'needs_input', submitAttemptedAt: null, lastError: 'question_unanswered' },
+      { status: 'needs_input', submitAttemptedAt: at, lastError: 'submit_rejected' },
+      { status: 'needs_input', submitAttemptedAt: at, lastError: 'requires_extension' },
+    ]);
+    expect(await svc.getStats('u1')).toMatchObject({ needsInput: 2, unconfirmed: 1 });
+  });
+
+  it('starts today at midnight where the user lives', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T19:00:00Z') }); // 00:30 on the 25th in India
+    try {
+      const { svc, prisma } = setup(baseApp());
+      prisma.autopilotSettings.findUnique.mockResolvedValue({ timezone: 'Asia/Kolkata' });
+      await svc.getStats('u1');
+      expect(prisma.application.count.mock.calls[0][0].where.appliedAt.gte.toISOString()).toBe('2026-12-24T18:30:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('ApplicationsService.sweepStaleRuns', () => {
   const old = new Date(Date.now() - 5 * 3_600_000);
 

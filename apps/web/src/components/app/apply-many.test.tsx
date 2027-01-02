@@ -22,7 +22,7 @@ describe('ApplyMany', () => {
     applyMany.mockResolvedValueOnce({ started: 1, failed: 0, leftOut: [{ applicationId: 'b', reason: 'company', message: 'You already have an application at Example Corp.' }] });
     applyMany.mockResolvedValueOnce({ started: 1, failed: 0, leftOut: [] });
     show([item('a'), item('b')]);
-    fireEvent.click(screen.getByRole('button', { name: 'Apply to all 2 shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to the 2 we can send for you' }));
     expect(applyMany).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(await screen.findByText('1 job left out because of your rules')).toBeTruthy();

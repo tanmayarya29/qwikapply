@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { AlertTriangle, Inbox } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { statusLabel, statusTone } from '@/lib/status';
+import { stageOfApp, stageTone, statusLabel, type StageFields } from '@/lib/status';
 import { Button } from './button';
 
 const card = cva('rounded-xl border text-foreground', {
@@ -123,10 +123,10 @@ export function Badge({
 }
 
 /** A status pill: tone from the stage, coloured dot + the plain label. */
-export function StatusBadge({ status, className }: { status: string; className?: string }) {
+export function StatusBadge({ app, className }: { app: StageFields; className?: string }) {
   return (
-    <Badge tone={statusTone(status)} dot className={className}>
-      {statusLabel(status)}
+    <Badge tone={stageTone(stageOfApp(app))} dot className={className}>
+      {statusLabel(app)}
     </Badge>
   );
 }

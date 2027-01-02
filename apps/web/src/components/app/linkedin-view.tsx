@@ -113,7 +113,7 @@ function EasyApplyHistory() {
                     <span className="block text-sm text-muted-foreground">{a.job.company.name}</span>
                   </span>
                   <span className="text-sm text-muted-foreground">{timeAgo(a.easyApplyStartedAt!)}</span>
-                  <StatusBadge status={a.status} />
+                  <StatusBadge app={a} />
                 </button>
               </li>
             ))}

@@ -3895,7 +3895,10 @@ export interface components {
         ApplicationStatsDto: {
             applied: number;
             inProgress: number;
+            /** @description Waiting for the user. */
             needsInput: number;
+            /** @description Submit was pressed and the site never confirmed it. */
+            unconfirmed: number;
             inReview: number;
             interviews: number;
             offers: number;
@@ -4034,6 +4037,7 @@ export interface components {
             submitted: number;
             submitted24h: number;
             needsInput: number;
+            unconfirmed: number;
             inProgress: number;
             failed: number;
         };

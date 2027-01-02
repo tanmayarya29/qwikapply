@@ -5,7 +5,7 @@ const d = (s: string) => new Date(s + 'T12:00:00Z');
 const NOW = d('2026-11-17'); // Tuesday; week starts 2026-11-16
 
 const app = (o: Partial<InsightApp>): InsightApp => ({
-  status: 'submitted', appliedAt: null, updatedAt: NOW, resumeId: null, timeline: [], ...o,
+  status: 'submitted', appliedAt: null, submitAttemptedAt: null, lastError: null, updatedAt: NOW, resumeId: null, timeline: [], ...o,
 });
 
 const fixture: InsightApp[] = [
@@ -31,6 +31,11 @@ describe('computeInsights', () => {
 
   it('builds the funnel', () => {
     expect(r.funnel).toEqual({ matched: 6, applied: 4, interviewing: 1, offer: 1, rejected: 1, needsYou: 1 });
+  });
+  it('leaves applications that were probably sent out of "needs you"', () => {
+    const pressed = { status: 'needs_input', submitAttemptedAt: NOW };
+    const apps = [app({ ...pressed, lastError: 'submit_unconfirmed' }), app({ ...pressed, lastError: 'requires_extension' }), app({ ...pressed, lastError: 'submit_rejected' })];
+    expect(computeInsights(apps, NOW).funnel.needsYou).toBe(1);
   });
   it('computes response rate', () => {
     expect(r.responseRate).toBe(0.75);

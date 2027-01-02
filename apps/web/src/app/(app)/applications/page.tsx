@@ -1,19 +1,20 @@
 'use client';
 import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { KanbanSquare, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ExternalLink, KanbanSquare, Loader2, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { api, type Application } from '@/lib/api';
-import { applyingNowText, canRemove, canResume, canRetry, platformLabel, searchApplications, SORTS, sortApplications, type SortKey } from '@/lib/application-view';
+import { applyingNowText, canRemove, canResume, canRetry, normPlatform, platformLabel, searchApplications, SORTS, sortApplications, type SortKey } from '@/lib/application-view';
 import { errorMessage, keys } from '@/lib/queries';
 import { useLiveSteps } from '@/lib/realtime';
-import { applicationSkipReason, groupByStage, plainFailureReason, STAGES, stageOf, type Stage } from '@/lib/status';
+import { applicationSkipReason, groupByStage, needsYou, plainFailureReason, STAGES, stageOfApp, type Stage } from '@/lib/status';
 import { cn, timeAgo } from '@/lib/utils';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/form';
 import { Sheet } from '@/components/ui/sheet';
-import { onTabListKeyDown } from '@/components/ui/tablist';
-import { Button } from '@/components/ui/button';
+import { tabIds, Tabs } from '@/components/ui/tabs';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ApplicationDetail } from '@/components/app/application-detail';
 import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
 import { KnownPeopleBadge } from '@/components/app/known-people';
@@ -22,32 +23,46 @@ import { postedOn } from '@/components/app/job-detail';
 
 type Tab = Stage | 'all';
 const TABS: { id: Tab; label: string; hint: string }[] = [{ id: 'all', label: 'All', hint: 'Everything in one list' }, ...STAGES];
-const normPlatform = (p: string | null | undefined) => (p ?? '').trim().toLowerCase() || 'generic';
-const SUBMITTED_SET = new Set(['submitted', 'applied', 'screening', 'interviewing', 'offered', 'rejected']);
+const PAGE = 50;
+
+/** Keeps the choice in the address, so a link or a reload shows the same list. */
+function setParam(name: string, value: string) {
+  const params = new URLSearchParams(window.location.search);
+  if (value === 'all') params.delete(name); else params.set(name, value);
+  const query = params.toString();
+  window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
+}
 
 function AppCard({ app, selected, onToggle, onOpen }: { app: Application; selected: boolean; onToggle: () => void; onOpen: () => void }) {
-  const stage = stageOf(app.status);
+  const stage = stageOfApp(app);
+  const needs = needsYou(app);
   const { run } = useApplicationActions();
   const step = useLiveSteps()[app.id]?.message;
   const company = app.job.company.name;
   return (
     <Card className={cn('flex gap-2.5 p-3.5 transition-colors hover:border-primary/40', selected && 'ring-2 ring-primary')}>
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={onToggle}
-        aria-label={`Select ${app.job.title} at ${company}`}
-        className="mt-1 size-5 shrink-0 accent-[var(--color-primary)]"
-      />
+      <label className="-m-2.5 flex size-10 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggle}
+          aria-label={`Select ${app.job.title} at ${company}`}
+          className="size-5 accent-[var(--color-primary)]"
+        />
+      </label>
       <div className="min-w-0 flex-1">
-        <button type="button" onClick={onOpen} aria-haspopup="dialog" className="block w-full rounded-lg text-left hover:opacity-80">
+        {/* The title's button covers the card's text, so the whole of it opens the details. */}
+        <div className="relative rounded-lg hover:opacity-80">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate font-medium">{app.job.title}</p>
+              <h2 className="truncate font-medium">
+                <button type="button" onClick={onOpen} aria-haspopup="dialog" className="max-w-full truncate text-left after:absolute after:inset-0">{app.job.title}</button>
+              </h2>
               <p className="truncate text-sm text-muted-foreground">{company}</p>
             </div>
-            <StatusBadge status={app.status} />
+            <StatusBadge app={app} className="shrink-0" />
           </div>
+          {needs && <p className="mt-2 text-sm">{needs.text}</p>}
           {stage === 'failed' && <p className="mt-2 text-sm text-danger">{plainFailureReason(app.lastError)}</p>}
           {applicationSkipReason(app) && <p className="mt-2 text-sm text-muted-foreground">{applicationSkipReason(app)}</p>}
           {app.status === 'applying' && (
@@ -62,10 +77,17 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
             {app.job.postedAt && <span>Posted <time dateTime={app.job.postedAt}>{postedOn(app.job.postedAt)}</time></span>}
             <span>{app.appliedAt ? `Applied ${timeAgo(app.appliedAt)}` : `Updated ${timeAgo(app.updatedAt)}`}</span>
           </p>
-        </button>
-        {(canRetry(app) || canResume(app)) && (
-          <div className="mt-2">
-            <Button
+        </div>
+        {(needs || canRetry(app) || canResume(app)) && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {needs && (needs.href ? (
+              <Link href={needs.href} className={buttonVariants({ size: 'sm', variant: 'outline' })}>{needs.action}<span className="sr-only">: {app.job.title} at {company}</span></Link>
+            ) : (
+              <a href={app.job.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+                {needs.action}<ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">: {app.job.title} at {company} (opens in a new tab)</span>
+              </a>
+            ))}
+            {(canRetry(app) || canResume(app)) && <Button
               size="sm"
               variant="outline"
               loading={run.isPending && run.variables?.id === app.id}
@@ -73,7 +95,7 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
               aria-label={`${canRetry(app) ? 'Retry' : 'Resume'} ${app.job.title} at ${company}`}
             >
               {canRetry(app) ? <><RotateCcw className="size-4" aria-hidden />Retry</> : 'Resume'}
-            </Button>
+            </Button>}
           </div>
         )}
       </div>
@@ -83,30 +105,30 @@ function AppCard({ app, selected, onToggle, onOpen }: { app: Application; select
 
 function ApplicationsView() {
   const searchParams = useSearchParams();
-  const urlPlatform = searchParams.get('platform')?.trim().toLowerCase() || null;
-  const [tab, setTab] = useState<Tab>('all');
-  const [pickedPlatform, setPickedPlatform] = useState<{ base: string | null; value: string } | null>(null);
-  const platform = pickedPlatform && pickedPlatform.base === urlPlatform ? pickedPlatform.value : (urlPlatform ?? 'all');
-  const setPlatform = (value: string) => setPickedPlatform({ base: urlPlatform, value });
+  const urlStage = searchParams.get('stage');
+  const tab: Tab = TABS.find((t) => t.id === urlStage)?.id ?? 'all';
+  const urlPlatform = searchParams.get('platform');
+  const platform = !urlPlatform || urlPlatform === 'all' ? 'all' : normPlatform(urlPlatform);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Application | null>(null);
+  const [shown, setShown] = useState(PAGE);
+  const setTab = (value: string) => { setParam('stage', value); setShown(PAGE); };
+  const setPlatform = (value: string) => { setParam('platform', value); setShown(PAGE); };
   const q = useQuery({ queryKey: [...keys.applications, 'all'], queryFn: () => api.applications.list() });
   const { archive } = useApplicationActions();
   const live = useLiveSteps();
 
-  const platformSummary = useMemo(() => {
-    const map = new Map<string, { platform: string; total: number; submitted: number }>();
+  const platforms = useMemo(() => {
+    const totals = new Map<string, number>();
     for (const a of q.data ?? []) {
       const p = normPlatform(a.job.platform);
-      const cur = map.get(p) ?? { platform: p, total: 0, submitted: 0 };
-      cur.total++;
-      if (SUBMITTED_SET.has(a.status)) cur.submitted++;
-      map.set(p, cur);
+      totals.set(p, (totals.get(p) ?? 0) + 1);
     }
-    return Array.from(map.values()).sort((a, b) => b.submitted - a.submitted || b.total - a.total || a.platform.localeCompare(b.platform));
-  }, [q.data]);
+    if (platform !== 'all' && !totals.has(platform)) totals.set(platform, 0);
+    return [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [q.data, platform]);
   const filteredByPlatform = useMemo(
     () => (platform === 'all' ? (q.data ?? []) : (q.data ?? []).filter((a) => normPlatform(a.job.platform) === platform)),
     [q.data, platform],
@@ -117,6 +139,9 @@ function ApplicationsView() {
     [filteredByPlatform, groups, tab, query, sort],
   );
   const count = (t: Tab) => (t === 'all' ? filteredByPlatform.length : groups[t].length);
+  // Empty stages stay out of the way, apart from the one that is open.
+  const tabs = TABS.filter((t) => t.id === 'all' || t.id === tab || count(t.id) > 0).map((t) => ({ id: t.id, label: t.label, count: q.data ? count(t.id) : undefined }));
+  const panel = tabIds('stage', tab);
   const applying = (q.data ?? []).filter((a) => a.status === 'applying');
   const tabMeta = TABS.find((t) => t.id === tab)!;
   const selectedVisible = current.filter((a) => selected.has(a.id));
@@ -128,7 +153,7 @@ function ApplicationsView() {
     <>
       <PageHeader
         title="Applications"
-        description="Everything you’ve queued, sent and heard back on — across LinkedIn, Instahyre, Naukri, Foundit, and company sites."
+        description="Everything you’ve queued, sent and heard back on."
         actions={applying.length > 0 ? (
           <p role="status" className="inline-flex max-w-full items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm text-accent-foreground">
             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
@@ -137,86 +162,26 @@ function ApplicationsView() {
           </p>
         ) : undefined}
       />
-      {(q.data?.length ?? 0) > 0 && (
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {[
-            { label: 'Total', value: filteredByPlatform.length },
-            { label: 'Submitted', value: filteredByPlatform.filter((a) => SUBMITTED_SET.has(a.status)).length },
-            { label: 'Needs you', value: groups.needs_you.length },
-            { label: 'In progress', value: groups.in_progress.length },
-            { label: 'Failed', value: groups.failed.length },
-          ].map((stat) => (
-            <div key={stat.label} className="rounded-xl border border-border bg-card px-3 py-2">
-              <p className="text-xs text-muted-foreground">{stat.label}</p>
-              <p className="text-lg font-semibold tabular-nums">{stat.value}</p>
-            </div>
-          ))}
-        </div>
-      )}
-      {platformSummary.length > 0 && (
-        <div role="group" aria-label="Filter by source" className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
-          <button
-            type="button"
-            onClick={() => setPlatform('all')}
-            aria-pressed={platform === 'all'}
-            className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium',
-              platform === 'all' ? 'border-foreground bg-foreground text-background' : 'border-border bg-card hover:bg-muted',
-            )}
-          >
-            All sources
-            <span className="tabular-nums opacity-75">{q.data?.length ?? 0}</span>
-          </button>
-          {platformSummary.map((s) => (
-            <button
-              key={s.platform}
-              type="button"
-              onClick={() => setPlatform(s.platform)}
-              aria-pressed={platform === s.platform}
-              className={cn(
-                'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium',
-                platform === s.platform ? 'border-foreground bg-foreground text-background' : 'border-border bg-card hover:bg-muted',
-              )}
-            >
-              {platformLabel(s.platform)}
-              <span className="tabular-nums opacity-75">{s.submitted}/{s.total}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div role="tablist" aria-label="Application stage" onKeyDown={onTabListKeyDown} className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        {TABS.map((s) => (
-          <button
-            key={s.id}
-            role="tab"
-            id={`tab-${s.id}`}
-            type="button"
-            aria-selected={tab === s.id}
-            tabIndex={tab === s.id ? 0 : -1}
-            aria-controls="stage-panel"
-            onClick={() => setTab(s.id)}
-            className={cn(
-              'inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium',
-              tab === s.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
-            )}
-          >
-            {s.label}
-            <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === s.id ? 'bg-black/20' : 'bg-muted')}>{count(s.id)}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} label="Application stage" idPrefix="stage" className="mb-4" />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1">
+        <div className="min-w-48 flex-1 max-sm:basis-full">
           <label htmlFor="app-search" className="mb-1 block text-sm font-medium">Search</label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input id="app-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Company or role" className="pl-9" />
+            <Input id="app-search" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} placeholder="Company or role" className="pl-9" />
           </div>
         </div>
-        <div>
+        <div className="min-w-0 max-sm:flex-1">
+          <label htmlFor="app-source" className="mb-1 block text-sm font-medium">Source</label>
+          <Select id="app-source" className="w-full sm:w-auto" value={platform} onChange={(e) => setPlatform(e.target.value)}>
+            <option value="all">All sources</option>
+            {platforms.map(([p, total]) => <option key={p} value={p}>{platformLabel(p)} ({total})</option>)}
+          </Select>
+        </div>
+        <div className="min-w-0 max-sm:flex-1">
           <label htmlFor="app-sort" className="mb-1 block text-sm font-medium">Sort by</label>
-          <Select id="app-sort" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+          <Select id="app-sort" className="w-full sm:w-auto" value={sort} onChange={(e) => { setSort(e.target.value as SortKey); setShown(PAGE); }}>
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </Select>
         </div>
@@ -250,7 +215,7 @@ function ApplicationsView() {
         </div>
       )}
 
-      <div id="stage-panel" role="tabpanel" tabIndex={0} aria-labelledby={`tab-${tab}`}>
+      <div id={panel.panel} role="tabpanel" tabIndex={0} aria-labelledby={panel.tab}>
         {q.isLoading ? (
           <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
         ) : q.isError ? (
@@ -262,11 +227,20 @@ function ApplicationsView() {
             <EmptyState icon={KanbanSquare} title={`Nothing in “${tabMeta.label}”`} description={tabMeta.hint + '.'} />
           )
         ) : (
+          <>
+          {tabMeta.id !== 'all' && <p className="mb-3 text-sm text-muted-foreground">{tabMeta.hint}.</p>}
           <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {current.map((a) => (
+            {current.slice(0, shown).map((a) => (
               <li key={a.id}><AppCard app={a} selected={selected.has(a.id)} onToggle={() => toggle(a.id)} onOpen={() => setOpen(a)} /></li>
             ))}
           </ul>
+          {current.length > shown && (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <p className="text-sm text-muted-foreground">Showing {shown} of {current.length}</p>
+              <Button variant="outline" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, current.length - shown)} more</Button>
+            </div>
+          )}
+          </>
         )}
       </div>
 

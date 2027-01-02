@@ -2,18 +2,15 @@
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertCircle, BarChart3, Bell, CheckCircle2, Clock, Hourglass, Inbox, MessagesSquare, Percent, Sparkles, Trophy, XCircle } from 'lucide-react';
-import { shortLocation } from '@/lib/application-view';
+import { AlertCircle, BarChart3, Bell, CheckCircle2, CircleHelp, Clock, Hourglass, Inbox, MessagesSquare, Sparkles, Trophy, XCircle } from 'lucide-react';
 import { api, type AppNotification } from '@/lib/api';
-import { errorMessage, keys, useAutopilot, useAutopilotToggle, useInboxCounts, useStats } from '@/lib/queries';
+import { errorMessage, keys, useAutopilot, useAutopilotToggle, useStats } from '@/lib/queries';
 import { timeAgo } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { Switch } from '@/components/ui/form';
-import { offerRate } from '@/lib/stats';
 import { AiWaiting } from '@/components/app/ai-waiting';
-import { ScoreBadge } from '@/components/app/score-badge';
-import { WhoCanApplyBadges } from '@/components/app/who-can-apply';
+import { JobCard } from '@/components/app/job-card';
 
 function Counter({ label, value, href, icon: Icon, loading, highlight }: {
   label: string; value: number | string | undefined; href: string; icon: React.ComponentType<{ className?: string }>; loading: boolean; highlight?: boolean;
@@ -43,13 +40,12 @@ const KIND_ICON: Record<AppNotification['kind'], React.ComponentType<{ className
 export default function HomePage() {
   const qc = useQueryClient();
   const stats = useStats();
-  const counts = useInboxCounts();
   const autopilot = useAutopilot();
   const toggle = useAutopilotToggle();
-  const top = useQuery({ queryKey: keys.feedTop, queryFn: () => api.jobs.feed({ status: 'matched', limit: 20 }) });
+  const top = useQuery({ queryKey: keys.feedTop, queryFn: () => api.jobs.feed({ status: 'matched', limit: 4 }) });
   const feed = useQuery({ queryKey: [...keys.notifications, 'home'], queryFn: () => api.notifications.list({ limit: 12 }) });
 
-  const topMatches = (top.data?.items ?? []).slice(0, 3);
+  const topMatches = (top.data?.items ?? []).slice(0, 4);
   const unread = feed.data?.items.filter((n) => !n.readAt).length ?? 0;
 
   const markRead = useMutation({
@@ -89,12 +85,12 @@ export default function HomePage() {
       </Card>
 
       <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Counter label="Applied" value={stats.data?.applied} href="/applications" icon={CheckCircle2} loading={stats.isLoading} />
-        <Counter label="In progress" value={stats.data?.inProgress} href="/applications" icon={Hourglass} loading={stats.isLoading} />
-        <Counter label="Needs you" value={counts.data?.total} href="/inbox" icon={Inbox} loading={counts.isLoading} highlight={(counts.data?.total ?? 0) > 0} />
-        <Counter label="Interviews" value={stats.data?.interviews} href="/applications" icon={MessagesSquare} loading={stats.isLoading} />
-        <Counter label="Offers" value={stats.data?.offers} href="/applications" icon={Trophy} loading={stats.isLoading} />
-        <Counter label="Offer rate" value={offerRate(stats.data?.offers, stats.data?.applied)} href="/insights" icon={Percent} loading={stats.isLoading} />
+        <Counter label="Needs you" value={stats.data?.needsInput} href="/applications?stage=needs_you" icon={Inbox} loading={stats.isLoading} highlight={(stats.data?.needsInput ?? 0) > 0} />
+        <Counter label="Queued or running" value={stats.data?.inProgress} href="/applications?stage=queued" icon={Hourglass} loading={stats.isLoading} />
+        <Counter label="Sent, not confirmed" value={stats.data?.unconfirmed} href="/applications?stage=unconfirmed" icon={CircleHelp} loading={stats.isLoading} />
+        <Counter label="Applied in total" value={stats.data?.applied} href="/applications?stage=applied" icon={CheckCircle2} loading={stats.isLoading} />
+        <Counter label="Interviews" value={stats.data?.interviews} href="/applications?stage=interviewing" icon={MessagesSquare} loading={stats.isLoading} />
+        <Counter label="Offers" value={stats.data?.offers} href="/applications?stage=offer" icon={Trophy} loading={stats.isLoading} />
       </div>
 
       <section aria-labelledby="top-matches" className="mb-8">
@@ -109,21 +105,8 @@ export default function HomePage() {
         ) : topMatches.length === 0 ? (
           <Card className="p-4 text-sm text-muted-foreground">No matches yet. Follow a few companies and we’ll find jobs that fit.</Card>
         ) : (
-          <ul className="space-y-2">
-            {topMatches.map((m) => (
-              <li key={m.id}>
-                <Link href="/jobs" className="block">
-                  <Card className="flex items-center gap-3 p-3 transition-colors hover:bg-muted">
-                    <ScoreBadge score={m.matchScore} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{m.job.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{[m.job.company.name, m.job.location && shortLocation(m.job.location)].filter(Boolean).join(' · ')}</p>
-                      <p className="mt-1 flex flex-wrap gap-2 empty:hidden"><WhoCanApplyBadges job={{ visa: m.job.visa }} /></p>
-                    </div>
-                  </Card>
-                </Link>
-              </li>
-            ))}
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {topMatches.map((m) => <li key={m.id}><JobCard item={m} /></li>)}
           </ul>
         )}
       </section>

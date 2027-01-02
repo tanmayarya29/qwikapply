@@ -43,7 +43,7 @@ export function PeopleYouKnow() {
                     <span className="block text-sm text-muted-foreground">{a.job.company.name}</span>
                   </span>
                   <KnownPeopleBadge company={a.job.company.name} />
-                  <StatusBadge status={a.status} />
+                  <StatusBadge app={a} />
                 </button>
               </li>
             ))}

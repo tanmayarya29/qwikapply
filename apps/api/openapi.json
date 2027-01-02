@@ -8761,7 +8761,12 @@
             "type": "number"
           },
           "needsInput": {
-            "type": "number"
+            "type": "number",
+            "description": "Waiting for the user."
+          },
+          "unconfirmed": {
+            "type": "number",
+            "description": "Submit was pressed and the site never confirmed it."
           },
           "inReview": {
             "type": "number"
@@ -8783,6 +8788,7 @@
           "applied",
           "inProgress",
           "needsInput",
+          "unconfirmed",
           "inReview",
           "interviews",
           "offers",
@@ -9249,6 +9255,9 @@
           "needsInput": {
             "type": "number"
           },
+          "unconfirmed": {
+            "type": "number"
+          },
           "inProgress": {
             "type": "number"
           },
@@ -9262,6 +9271,7 @@
           "submitted",
           "submitted24h",
           "needsInput",
+          "unconfirmed",
           "inProgress",
           "failed"
         ]

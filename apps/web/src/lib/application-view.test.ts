@@ -36,6 +36,7 @@ describe('action visibility', () => {
     expect(canResume(n)).toBe(true);
     expect(canResume({ ...n, openInboxItems: 1 })).toBe(false);
     expect(canResume({ ...n, submitAttemptedAt: '2026-01-01' })).toBe(false);
+    expect(canResume({ ...n, lastError: 'requires_extension' })).toBe(false);
     expect(canResume(base)).toBe(false);
   });
   it('blocks Remove while a run is live', () => {
@@ -80,7 +81,8 @@ describe('descriptionBlocks', () => {
 describe('labels', () => {
   it('names platforms and the applying pill', () => {
     expect(platformLabel('greenhouse')).toBe('Greenhouse');
-    expect(platformLabel('generic')).toBe('Company site');
+    for (const p of ['generic', 'custom', ' Direct ', null]) expect(platformLabel(p)).toBe('Company site');
+    expect(platformLabel('job_alert')).toBe('Job alert email');
     expect(platformLabel('foo')).toBe('Foo');
     expect(applyingNowText('Acme', 'Filling the form')).toBe('Applying now: Acme — Filling the form');
     expect(applyingNowText('Acme', undefined)).toBe('Applying now: Acme');
@@ -97,9 +99,11 @@ describe('shortLocation', () => {
 });
 
 describe('maybeSent', () => {
-  it('is true only when a pressed Submit was never confirmed', () => {
+  it('is true when a pressed Submit was neither confirmed nor refused', () => {
     const app = { status: 'needs_input', lastError: 'submit_unconfirmed', submitAttemptedAt: '2026-01-01T00:00:00Z' };
     expect(maybeSent(app)).toBe(true);
+    expect(maybeSent({ ...app, lastError: 'requires_extension' })).toBe(true);
+    expect(maybeSent({ ...app, lastError: 'submit_rejected' })).toBe(false);
     expect(maybeSent({ ...app, submitAttemptedAt: null })).toBe(false);
     expect(maybeSent({ ...app, status: 'submitted' })).toBe(false);
   });

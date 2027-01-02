@@ -7,7 +7,7 @@ import { QALearnerAgent } from './specialized/qa-learner.agent';
 import { StatusCheckerAgent } from './specialized/status-checker.agent';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { AgentActivityEntryDto, AgentProgressResponseDto, ClassifyEmailResponseDto, DeletedDto, PlatformBreakdownDto, QAEntryDto, SwarmLaneDto } from './dto/qa-response.dto';
-import { APPLIED_STATUSES, AppStatus, IN_PROGRESS_STATUSES } from '../applications/statuses';
+import { APPLIED_STATUSES, AppStatus, IN_PROGRESS_STATUSES, isUnconfirmed } from '../applications/statuses';
 import { PrismaService } from '../prisma/prisma.service';
 import { saysTooLittle } from '../profile/answer-resolver';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -77,7 +77,7 @@ export class AgentsController {
     const [apps, timeline, automation, audits] = await Promise.all([
       this.prisma.application.findMany({
         where: { userId, archivedAt: null },
-        select: { status: true, appliedAt: true, updatedAt: true, job: { select: { platform: true } } },
+        select: { status: true, appliedAt: true, submitAttemptedAt: true, lastError: true, job: { select: { platform: true } } },
       }),
       !srcFilter || srcFilter === 'timeline'
         ? this.prisma.applicationTimeline.findMany({
@@ -125,7 +125,7 @@ export class AgentsController {
       const p = (a.job?.platform || 'generic').trim().toLowerCase();
       let row = byPlatform.get(p);
       if (!row) {
-        row = { platform: p, total: 0, submitted: 0, submitted24h: 0, needsInput: 0, inProgress: 0, failed: 0 };
+        row = { platform: p, total: 0, submitted: 0, submitted24h: 0, needsInput: 0, unconfirmed: 0, inProgress: 0, failed: 0 };
         byPlatform.set(p, row);
       }
       row.total++;
@@ -134,6 +134,8 @@ export class AgentsController {
         if (a.appliedAt && a.appliedAt >= dayAgo) row.submitted24h++;
       } else if (IN_PROGRESS_STATUSES.includes(a.status)) {
         row.inProgress++;
+      } else if (isUnconfirmed(a)) {
+        row.unconfirmed++;
       } else if (a.status === AppStatus.NEEDS_INPUT) {
         row.needsInput++;
       } else if (a.status === AppStatus.FAILED) {

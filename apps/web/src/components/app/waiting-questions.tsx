@@ -92,7 +92,7 @@ function WaitingQuestion({ group: g, onSaved }: { group: InboxQuestionGroup; onS
           Also matches: {g.variants.filter((v) => v !== q.label).join(' · ')}
         </p>
       )}
-      <div className="flex min-h-10 flex-wrap items-center gap-2 text-sm" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-2 text-sm empty:hidden" aria-live="polite">
         {state === 'soon' && (
           <>
             <span className="text-muted-foreground">Saving in a few seconds. You can still change it.</span>

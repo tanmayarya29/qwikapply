@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { CheckCheck } from 'lucide-react';
 import { api, type InboxKind } from '@/lib/api';
-import { errorMessage, keys } from '@/lib/queries';
-import { cn } from '@/lib/utils';
+import { errorMessage, keys, useInboxCounts } from '@/lib/queries';
+import { tabIds, Tabs } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui/card';
 import { FinishList, isYoursToFinish } from '@/components/app/finish-list';
@@ -20,8 +21,14 @@ const FILTERS: { id: InboxKind | 'all'; label: string }[] = [
   { id: 'info', label: 'Updates' },
 ];
 
-export default function InboxPage() {
-  const [kind, setKind] = useState<InboxKind | 'all'>('all');
+function InboxView() {
+  const asked = useSearchParams().get('kind');
+  const kind = FILTERS.find((f) => f.id === asked)?.id ?? 'all';
+  const setKind = (id: string) => window.history.replaceState(null, '', id === 'all' ? '/inbox' : `/inbox?kind=${id}`);
+  const counts = useInboxCounts().data;
+  const count = (id: InboxKind | 'all') => (id === 'all' ? counts?.total : counts?.byKind[id]);
+  const tabs = FILTERS.filter((f) => f.id === 'all' || f.id === kind || count(f.id)).map((f) => ({ ...f, count: count(f.id) }));
+  const panel = tabIds('inbox', kind);
   const q = useInfiniteQuery({
     queryKey: [...keys.inbox, 'list', kind],
     queryFn: ({ pageParam }) => api.inbox.list({ status: 'open', kind: kind === 'all' ? undefined : kind, cursor: pageParam, limit: 20 }),
@@ -36,21 +43,8 @@ export default function InboxPage() {
   return (
     <>
       <PageHeader title="Inbox" description="Everything that needs you, in one place." />
-      <div role="group" aria-label="Filter" className="mb-4 flex gap-2 overflow-x-auto">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            aria-pressed={kind === f.id}
-            onClick={() => setKind(f.id)}
-            className={cn(
-              'min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium',
-              kind === f.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={tabs} value={kind} onChange={setKind} label="What it is about" idPrefix="inbox" className="mb-4" />
+      <div id={panel.panel} role="tabpanel" aria-labelledby={panel.tab}>
       {(kind === 'all' || kind === 'question') && <><AnswersNudge /><WaitingQuestions /></>}
       {q.isLoading ? (
         <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
@@ -61,7 +55,8 @@ export default function InboxPage() {
       ) : (
         <>
           {(others.length > 0 || toFinish.length > 0) && (
-            <div className="space-y-3" aria-live="polite">
+            <div className="space-y-3">
+              <p role="status" className="sr-only">{others.length + toFinish.length} shown</p>
               {others.length > 0 && (
                 <ul className="space-y-3">
                   {others.map((it) => (
@@ -79,6 +74,15 @@ export default function InboxPage() {
           )}
         </>
       )}
+      </div>
     </>
+  );
+}
+
+export default function InboxPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <InboxView />
+    </Suspense>
   );
 }

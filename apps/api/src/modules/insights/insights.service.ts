@@ -167,6 +167,8 @@ export class InsightsService {
     const apps: InsightApp[] = rows.map((r) => ({
       status: r.status,
       appliedAt: r.appliedAt,
+      submitAttemptedAt: r.submitAttemptedAt,
+      lastError: r.lastError,
       updatedAt: r.updatedAt,
       resumeId: r.resumeId,
       resumeName: r.resume?.name ?? null,
