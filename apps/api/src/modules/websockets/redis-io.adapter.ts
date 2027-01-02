@@ -10,7 +10,7 @@ import { createRealtimeRedis, RedisSettings } from './realtime';
  * @socket.io/redis-emitter) and other api instances reach the sockets connected to this one.
  */
 export class RedisIoAdapter extends IoAdapter {
-  private readonly logger = new Logger(RedisIoAdapter.name);
+  protected readonly logger = new Logger(RedisIoAdapter.name);
   private readonly pub: Redis;
   private readonly sub: Redis;
 
@@ -22,7 +22,7 @@ export class RedisIoAdapter extends IoAdapter {
     this.sub.on('error', onError);
   }
 
-  createIOServer(port: number, options?: ServerOptions) {
+  createIOServer(port: number | undefined, options?: ServerOptions) {
     const server = super.createIOServer(port, options);
     server.adapter(createAdapter(this.pub, this.sub));
     return server;
