@@ -178,6 +178,8 @@ export interface PageStarted {
 
 /** not_sent: the site rejected the form. unconfirmed: Submit was pressed but no confirmation showed. */
 export type PageOutcome = 'submitted' | 'not_sent' | 'unconfirmed';
+/** A human check the user met: when it showed and went away, never what they answered. left: it was still open when the form was given up. */
+export interface CheckSeen { vendor: 'hcaptcha' | 'recaptcha' | 'turnstile' | 'other'; state: 'shown' | 'closed' | 'left'; seconds: number }
 
 export interface GovFile {
   id: string;
@@ -283,6 +285,7 @@ export type BgRequest =
   | { type: 'checksSkip'; applicationId: string }
   | { type: 'checksStop' }
   | { type: 'pageResult'; applicationId: string; outcome: PageOutcome; pageUrl?: string }
+  | { type: 'pageCheck'; applicationId: string; check: CheckSeen }
   /** From the popup: LinkedIn was connected or disconnected. From a LinkedIn page: signed in or out. */
   | { type: 'linkedInState'; state: 'connected' | 'signed_in' | 'signed_out' | 'off' }
   /** The user pressed Connect LinkedIn and Chrome is asking them. */

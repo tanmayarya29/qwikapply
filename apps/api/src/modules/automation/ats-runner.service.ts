@@ -320,7 +320,7 @@ export class AtsRunnerService {
     if (this.humanCheck) {
       input.emit('CAPTCHA', 'The site asks for a check that you’re human. Look at Telegram.');
       const left = input.budgetMs !== undefined && input.startedAt !== undefined ? input.budgetMs - (Date.now() - input.startedAt) : undefined;
-      result = await this.humanCheck.ask(page, { userId: app.userId, applicationId: app.id, label: `${app.job.title} at ${app.job.company.name}` }, left);
+      result = await this.humanCheck.ask(page, { userId: app.userId, applicationId: app.id, label: `${app.job.title} at ${app.job.company.name}`, record: (r) => input.timeline('CHECK', `Human check on Telegram: ${r.pictures} shown, ${r.answers} answered`, { ...r }) }, left);
       if (result === 'passed') {
         await input.timeline('USER', 'You did the site’s human check on Telegram');
         return true;

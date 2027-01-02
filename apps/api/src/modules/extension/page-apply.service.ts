@@ -6,7 +6,7 @@ import { AutopilotService } from '../autopilot/autopilot.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { maySubmitOn, noToolsOn, withoutTracking } from '../ats/apply-sites';
 import { detectPlatform } from './device-token';
-import type { PageResultDto, PageStartDto } from './dto/extension.dto';
+import type { PageCheckDto, PageResultDto, PageStartDto } from './dto/extension.dto';
 import type { PageStartedDto } from './dto/extension-response.dto';
 import { ExtensionTasksService, REQUIRES_EXTENSION, SUBMITTABLE_STATUSES } from './extension-tasks.service';
 
@@ -88,6 +88,15 @@ export class PageApplyService {
       });
       await this.note(applicationId, 'Submit was pressed but the site showed no confirmation. Check your email or the company’s site.');
     }
+    return { ok: true };
+  }
+
+  /** A human check showed or went away in the user's browser. Only its timing is kept, to measure how the checks do. */
+  async check(userId: string, applicationId: string, dto: PageCheckDto) {
+    const app = await this.prisma.application.findFirst({ where: { id: applicationId, userId }, select: { id: true } });
+    if (!app) throw new NotFoundException('Application not found');
+    const details = dto.state === 'shown' ? 'The site showed a human check' : dto.state === 'closed' ? `The human check was done after ${dto.seconds} seconds` : 'The human check was left open';
+    await this.prisma.applicationTimeline.create({ data: { applicationId, status: 'CHECK', details, metadata: { via: 'chrome', vendor: dto.vendor, state: dto.state, seconds: dto.seconds }, automated: false } });
     return { ok: true };
   }
 

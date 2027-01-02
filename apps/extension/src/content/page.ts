@@ -2,6 +2,7 @@
  * Understands an application page: which part is the form, what is still open in it, which button sends it, and whether
  * it went through. Everything read here is data about the page, never instructions. No chrome.* usage, so it runs under jsdom.
  */
+import type { CheckSeen } from '../shared/types';
 import type { FieldTarget, Root } from './dom';
 import { collectFields, extractLabel, fileContextText, isFillable, queryControls } from './dom';
 
@@ -143,17 +144,23 @@ export function findObstacle(doc: Document): Obstacle | null {
 const CHECKBOX_CHECK = /recaptcha\/(api2|enterprise)\/anchor(?!.*size=invisible)|hcaptcha\.com\/captcha.*frame=checkbox(?!.*size=invisible)|challenges\.cloudflare\.com/i;
 const PUZZLE = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/captcha.*frame=challenge|arkoselabs|funcaptcha|captcha-delivery\.com/i;
 
-/** A visible human check that has not been passed. */
-export function humanCheckOpen(doc: Document): boolean {
+/** Whose human check is open and not passed yet, or null. */
+export function openHumanCheck(doc: Document): CheckSeen['vendor'] | null {
   const solved = Array.from(doc.querySelectorAll<HTMLTextAreaElement>('[name="g-recaptcha-response"], [name="h-captcha-response"], [name="cf-turnstile-response"]')).some((t) => !!t.value);
-  return Array.from(doc.querySelectorAll('iframe[src]')).some((f) => {
+  const open = Array.from(doc.querySelectorAll('iframe[src]')).find((f) => {
     const src = f.getAttribute('src')!;
     if (!isShown(f)) return false;
     const r = f.getBoundingClientRect();
     if (PUZZLE.test(src)) return r.width >= 100 && r.height >= 100 && r.bottom > 0 && r.right > 0;
     return CHECKBOX_CHECK.test(src) && !solved && r.width >= 50 && r.height >= 30;
   });
+  const src = open?.getAttribute('src');
+  if (!src) return null;
+  return /hcaptcha\.com/i.test(src) ? 'hcaptcha' : /recaptcha\//i.test(src) ? 'recaptcha' : /challenges\.cloudflare\.com/i.test(src) ? 'turnstile' : 'other';
 }
+
+/** A visible human check that has not been passed. */
+export const humanCheckOpen = (doc: Document): boolean => !!openHumanCheck(doc);
 
 // ------------------------------------------------------------------ what is still open
 

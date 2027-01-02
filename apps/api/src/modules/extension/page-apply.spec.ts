@@ -21,6 +21,17 @@ function setup(o: { app?: object; count?: number; dryRun?: boolean; known?: stri
   return { svc, prisma, tasks };
 }
 
+describe('measuring human checks', () => {
+  it('keeps the timing of a check on the user’s own application only', async () => {
+    const t = setup();
+    await t.svc.check('u1', 'a1', { vendor: 'hcaptcha', state: 'closed', seconds: 12 });
+    expect(t.prisma.applicationTimeline.create.mock.calls[0][0].data).toMatchObject({ status: 'CHECK', metadata: { via: 'chrome', vendor: 'hcaptcha', state: 'closed', seconds: 12 } });
+    t.prisma.application.findFirst.mockResolvedValueOnce(null);
+    await expect(t.svc.check('u2', 'a1', { vendor: 'other', state: 'shown', seconds: 0 })).rejects.toThrow('not found');
+    expect(t.prisma.applicationTimeline.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('where the extension may press Submit', () => {
   it('fills nothing on a site that rules out tools', () => {
     expect(noToolsOn('https://www.instahyre.com/job-1/')).toBe(true);

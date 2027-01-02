@@ -478,6 +478,8 @@ async function handle(req: Exclude<BgRequest, AccountRequest | VaultRequest | Si
       if (tabId !== undefined) await setPending(tabId, { applicationId: req.applicationId, pressed: true, at: Date.now() });
       return r;
     }
+    case 'pageCheck':
+      return api(`/extension/page/${encodeURIComponent(req.applicationId)}/check`, { method: 'POST', body: req.check });
     case 'pageResult': {
       const result = await reportPage(req.applicationId, req.outcome, req.pageUrl);
       if (tabId !== undefined) {

@@ -43,6 +43,7 @@ function flow(maySubmit = true, html = FORM, round?: any) {
     resume: vi.fn(async () => null),
     claimSubmit: vi.fn(async () => ({ ok: true })),
     report: vi.fn(async () => ({ ok: true })),
+    check: vi.fn(async () => ({ ok: true })),
     saveAnswers: vi.fn(async (a: unknown[]) => ({ saved: a.length })),
   };
   const openTab = vi.fn();
@@ -277,6 +278,7 @@ describe('a round of waiting checks', () => {
     await tick(20);
     expect(api.claimSubmit).toHaveBeenCalledTimes(1);
     expect(clicked).toHaveBeenCalledTimes(1);
+    expect(api.check.mock.calls.map((c: any[]) => [c[1].vendor, c[1].state])).toEqual([['recaptcha', 'shown'], ['recaptcha', 'closed']]);
   });
 
   it('leaves Submit to the user when a question was open', async () => {
@@ -316,6 +318,7 @@ describe('a round of waiting checks', () => {
     await tick(3);
     expect(api.report).toHaveBeenCalledWith('a1', 'not_sent', expect.any(String));
     expect(api.report).toHaveBeenCalledTimes(1);
+    expect(api.check).toHaveBeenLastCalledWith('a1', expect.objectContaining({ state: 'left' }));
     expect(r.skip).toHaveBeenCalledTimes(1);
   });
 });
