@@ -197,6 +197,12 @@ export interface ChatQuestion {
   box: HTMLElement | null;
 }
 
+/** Words the chat says before its first question, while its answer box is already there. */
+const GREETING_RE = /thank(s| you) for (showing|your) interest|answer all (of )?the recruiter/i;
+/** The profile on the site already has a resume, and that is the one it sends. */
+const RESUME_RE = /\b(upload|update|attach)\b.*\b(resume|cv)\b/i;
+const LATER_RE = /\b(later|skip|not now)\b/i;
+
 const CHAT_SEL = '[class*="DrawerContentWrapper"], [class*="chatbot_Drawer"]';
 
 export function readChat(doc: Document): ChatQuestion | null {
@@ -205,7 +211,7 @@ export function readChat(doc: Document): ChatQuestion | null {
   const said = shown(chat, '[class*="botMsg"]').map((e) => norm(e.textContent)).filter(Boolean);
   const label = said.at(-1);
   // A closing word, with nothing to answer.
-  if (!label || (/^(thank you|thanks)\b/i.test(label) && !label.includes('?'))) return null;
+  if (!label || GREETING_RE.test(label) || (/^(thank you|thanks)\b/i.test(label) && !label.includes('?'))) return null;
   const choices = shown(chat, 'input[type="radio"], input[type="checkbox"]') as unknown as HTMLInputElement[];
   // The round button itself may be hidden behind its label.
   const all = choices.length ? choices : Array.from(chat.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]'));
@@ -410,8 +416,10 @@ export async function workBoardSite(doc: Document, href: string, d: BoardDeps): 
       await d.sleep(700);
       const q = readChat(doc);
       if (!q || q.id !== chat.id) continue;
-      const a = ++count > MAX_QUESTIONS ? undefined : (await d.answers([q.field])).find((x) => x.key === q.field.key);
-      if (!a?.value || a.userOnly || !(await answerChat(doc, q, a.value, () => d.sleep(500)))) {
+      const later = RESUME_RE.test(q.field.label) ? q.options.find((o) => LATER_RE.test(o.text))?.text : undefined;
+      const a = ++count > MAX_QUESTIONS || later ? undefined : (await d.answers([q.field])).find((x) => x.key === q.field.key);
+      const value = count > MAX_QUESTIONS ? undefined : (later ?? (a?.userOnly ? undefined : a?.value));
+      if (!value || !(await answerChat(doc, q, value, () => d.sleep(500)))) {
         // Nothing was sent: Naukri waits for every answer first.
         await d.report(id, { outcome: 'stopped', reason: 'question_unanswered', questions: [q.field] });
         return 'done';

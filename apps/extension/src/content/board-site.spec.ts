@@ -70,6 +70,18 @@ describe('applying on Naukri', () => {
     expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
     expect(d.start).toHaveBeenCalledWith({ url: NAUKRI, title: 'Backend Engineer', company: 'Acme', location: 'Pune' });
   });
+  it('waits for the first question while the chat only says hello, and keeps the resume on the profile', async () => {
+    document.body.innerHTML = naukriJob();
+    const hello = 'Hi Asha, thank you for showing interest. Kindly answer all the recruiter\'s questions to successfully apply for the job.';
+    const said = chat([hello, 'Please upload your resume.|Upload Resume|I will do it later', 'Years with Node.js?']);
+    let naps = 0;
+    const answers = known({ [hello]: 'Never to be sent', 'Years with Node.js?': '4' });
+    // The site moves on from its greeting by itself.
+    const d = deps({ answers, sleep: async () => void (++naps === 6 && document.querySelector<HTMLElement>('.sendMsg')!.click()) });
+    expect(await workBoardSite(document, NAUKRI, d)).toBe('done');
+    expect(said).toEqual(['', 'I will do it later', '4']);
+    expect(d.report).toHaveBeenCalledWith('a1', { outcome: 'submitted' });
+  });
   it('hands over a question it has no answer to, or whose answer is not among the choices', async () => {
     for (const value of [undefined, 'Maybe']) {
       document.body.innerHTML = naukriJob();
