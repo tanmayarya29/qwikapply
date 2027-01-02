@@ -49,4 +49,10 @@ describe('a tailored resume', () => {
     expect(update.mock.calls[0][0].data).toMatchObject({ atsScore: 80, contentJson: { skills: kept.skills } });
     expect(request).toHaveBeenCalledWith('u1', 'r1');
   });
+  it('makes a PDF again that could not be saved, and goes on when one still fails', async () => {
+    const request = vi.fn(async (_u: string, id: string) => (id === 'r1' ? null : 'key'));
+    const prisma: any = { $queryRaw: vi.fn(async () => [{ id: 'r1', userId: 'u1' }, { id: 'r2', userId: 'u1' }]) };
+    expect(await new TailoredUpkeepService(prisma, {} as any, { request } as any).saveMissingPdfs()).toBe(1);
+    expect(request.mock.calls).toEqual([['u1', 'r1'], ['u1', 'r2']]);
+  });
 });
