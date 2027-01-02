@@ -765,6 +765,8 @@ export class OrchestratorService {
               "TAILORED",
               `Tailored resume discarded because it added details not in your resume (${tailorResult.groundingViolations.slice(0, 3).join("; ")}). Your original resume was used.`,
             );
+          } else {
+            await this.addTimelineEvent(applicationId, "TAILORED", "Your resume could not be tailored for this job. Your original resume was used.");
           }
         } catch (err: any) {
           const wait = err instanceof LlmError ? await this.tailoringWaitMs(applicationId, err) : null;

@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { LlmService } from '../../llm/llm.service';
+import { LlmService, parseJsonLoose } from '../../llm/llm.service';
 import { LlmError, LlmTask } from '../../llm/llm.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { BaseAgent, AgentTool, AgentRunContext } from '../core/base-agent';
 import { StorageService } from '../../storage/storage.service';
 import { ResumeRenderService } from '../../resumes/resume-render.service';
-import { checkGrounding, restoreFacts } from '../../resumes/resume-structured';
+import { checkGrounding, restoreFacts, toStructured } from '../../resumes/resume-structured';
 import { repairBulletGrounding, describeRepair, GroundingRepairReport } from '../../resumes/resume-grounding';
 
 export interface TailorResult {
@@ -25,6 +25,24 @@ export interface TailorResult {
 }
 
 const MAX_DRAFTS = 3;
+
+/** The resume a model sent: also inside code marks, or wrapped in one field as get_master_resume gives it. Null when there is none. */
+export function readTailored(raw: unknown): Record<string, unknown> | null {
+  let value = raw;
+  try {
+    for (let i = 0; i < 2 && typeof value === 'string'; i++) value = parseJsonLoose(value);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const all = value as Record<string, unknown>;
+  for (const c of [all, all.content, all.resume, all.tailoredResume, all.resumeJson]) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+    const s = toStructured(c);
+    if (s.summary || s.experience.length || s.education.length) return c as Record<string, unknown>;
+  }
+  return null;
+}
 
 /**
  * Resume Tailoring Agent
@@ -192,11 +210,16 @@ Return JSON with: title, requiredSkills[], preferredSkills[], experienceLevel, k
       }
     }
 
-    let tailoredContent: unknown;
-    try {
-      tailoredContent = JSON.parse(args.resumeJson);
-    } catch {
-      tailoredContent = { _legacyRaw: args.resumeJson };
+    let tailoredContent: unknown = readTailored(args.resumeJson);
+    if (!tailoredContent) {
+      this.logger.warn('Tailored resume could not be read; asked for it again');
+      return {
+        savedId: undefined as string | undefined,
+        atsScore: undefined as number | null | undefined,
+        deviation: undefined as number | null | undefined,
+        groundingViolations: undefined as string[] | undefined,
+        error: 'Rejected: resumeJson could not be read as a resume. Send the complete resume as valid JSON, with the same top-level fields as "content" from get_master_resume.',
+      };
     }
     // Grounding guard: a tailored version may rephrase and reorder but never add employers, titles, degrees,
     // schools, dates or certifications. If it does, discard it: the application keeps the original resume.
