@@ -4,7 +4,7 @@ import type { ReachRunState } from '../shared/types';
 import { banner } from './banner';
 import { detectBlocker } from './easy-apply';
 import { send, sleep } from './next-job';
-import { choose, inviteUrl, listShown, nobodyFound, onInvitePage, readPeople, sendInvitation, sendMessage } from './reach';
+import { buttonsShown, choose, inviteUrl, listShown, nobodyFound, onInvitePage, readPeople, sendInvitation, sendMessage } from './reach';
 
 declare global {
   interface Window {
@@ -56,14 +56,15 @@ export async function reachPeople(steppedIn: (wall: 'login_wall' | 'captcha' | '
     }
     await sleep(500);
   }
+  for (let i = 0; i < looks(20) && !buttonsShown(document, 'all'); i++) await sleep(500);
   await sleep(1500); // the rest of the list
   const stop = wall();
   if (stop) {
     await steppedIn(stop);
     return true;
   }
-  // Neither people nor "no results": the page is not as expected, so nothing is concluded from it.
-  if (!listShown(document) && !nobodyFound(document)) {
+  // Neither people nor "no results", or nothing to press beside anyone: the page is not as expected, so nothing is concluded from it.
+  if (!nobodyFound(document) && !(listShown(document) && buttonsShown(document, 'some'))) {
     await end('empty', 'LinkedIn did not show its people search.');
     return true;
   }

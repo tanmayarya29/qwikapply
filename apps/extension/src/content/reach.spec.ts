@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, inviteUrl, nobodyFound, profileUrl, readPeople, sendInvitation, sendMessage, worksAt } from './reach';
+import { buttonsShown, choose, inviteUrl, nobodyFound, profileUrl, readPeople, sendInvitation, sendMessage, worksAt } from './reach';
 
 /** Same shape as LinkedIn's people search in December 2026, with made-up people. */
 const person = (name: string, degree: string, headline: string, current = '', button = degree === '1st' ? 'Message' : 'Connect') => {
@@ -47,6 +47,15 @@ describe('whom to write to', () => {
     const all = readPeople(document, 'message');
     expect(choose(all, 'Acme', ['https://www.linkedin.com/in/asha-rao/'])?.name).toBe('Mei Lin');
     expect(choose(all, 'Beta', [])).toBeNull();
+  });
+  it('knows when LinkedIn has yet to draw the buttons', () => {
+    const late = person('Mei Lin', '2nd', 'SDE at Acme').replace(/<button.*<\/button>/, '');
+    page(late);
+    expect([buttonsShown(document, 'all'), buttonsShown(document, 'some')]).toEqual([false, false]);
+    page(person('Ravi K.', '2nd', 'SDE at Acme'), late);
+    expect([buttonsShown(document, 'all'), buttonsShown(document, 'some')]).toEqual([false, true]);
+    page(person('Ravi K.', '2nd', 'SDE at Acme'), person('Far Away', '3rd', 'SDE at Acme', '', 'Follow'));
+    expect(buttonsShown(document, 'all')).toBe(true);
   });
   it('knows an empty search and a plain profile address', () => {
     document.body.innerHTML = '<main><h2>No results found</h2></main>';
